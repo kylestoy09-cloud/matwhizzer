@@ -32,7 +32,10 @@ const NEXT: Record<string, number> = { Fr: 9, So: 10, Jr: 11, Sr: 12 }
 export type Person = { id: string; name: string; key: string; grade: string | null; schoolId: number | null; kind: 'wrestler' | 'pool' }
 // prospect: a kid from the Middle School pool (pool 'X') or the side's Off-Season Hub list (pool 'M' / 'F'); id is the
 // prospect's id. weak: a name-only hint (class year off by 2+), never confirmed without Kyle
-export type Suggestion = { kind: 'wrestler' | 'pool' | 'prospect'; id: string; name: string; grade: string | null; schoolId: number | null; school: string | null; why: string; pool?: HubGender; weak?: boolean }
+// place (a hub kid, Kyle 2026-11-28: "use the location of their middle school club and high school to help verify it"):
+// fits = his club is in this school's town or other kids from his club wrestle here; other = his club is another
+// school's town; unknown = nothing to go on
+export type Suggestion = { kind: 'wrestler' | 'pool' | 'prospect'; id: string; name: string; grade: string | null; schoolId: number | null; school: string | null; why: string; pool?: HubGender; weak?: boolean; place?: 'fits' | 'other' | 'unknown'; placeWhy?: string }
 export type PlannedRow = {
   schoolId: number; team: string; row: TrackRosterRow
   match: 'wrestler' | 'pool' | 'new'; wrestlerId: string | null; poolId: string | null
@@ -94,7 +97,54 @@ export async function varsityIn(db: Db, side: Side, seasonId: number, seasonLabe
   return new Map([...tally].map(([w, m]) => [w, [...m].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? null]))
 }
 
-type Kid = { id: number; pool: HubGender; name: string; classYear: number | null; wrestlerId: string | null; wrestlerSchool: number | null; best: string | null }
+/** does a hub kid's club fit this high school? (Kyle 2026-11-28) Three signs, strongest first:
+ *  feeder: other kids from the same club already wrestle for this school (hub kids linked to our wrestlers);
+ *  town: the club's name or town is this school's town or name ("Kinnelon" → Kinnelon);
+ *  another town: the club's name is another school's town / name and not this one ("Montville" on Kinnelon's roster). */
+async function placeChecker(db: Db, g: 'M' | 'F', our: OurData) {
+  const clubKey = (c: string | null) => (c ? looseName(c).replace(/\b(wrestling|wc|club|academy|trained|youth|jr|junior|rec|recreation|program|team)\b/g, ' ').replace(/\s+/g, ' ').trim() : '')
+  // feeders: club → school counts, from hub kids already linked to our wrestlers (both lists on the side + the MS pool)
+  const feeders = new Map<string, Map<number, number>>()
+  for (const pool of [g, 'X'] as HubGender[]) {
+    const linked = (await fetchAllRows<{ id: number; wrestler_id: string; club_listed: string | null }>((f, t) => db.from(hubTables(pool).prospects).select('id, wrestler_id, club_listed').not('wrestler_id', 'is', null).not('club_listed', 'is', null).order('id').range(f, t))).data
+    const sch = linked.length ? await schoolIdsOfWrestlers(db, linked.map(l => l.wrestler_id)) : new Map<string, number>()
+    for (const l of linked) { const k = clubKey(l.club_listed), s = sch.get(l.wrestler_id); if (!k || s == null) continue; const m = feeders.get(k) ?? new Map<number, number>(); m.set(s, (m.get(s) ?? 0) + 1); feeders.set(k, m) }
+  }
+  // each school's town and names, loose
+  // a town word is never a common word on its own ("High Pace Wrestling Club" is not a school's town)
+  const COMMON = new Set(['high', 'north', 'south', 'east', 'west', 'central', 'regional', 'valley', 'hills', 'park', 'city', 'lake', 'lakes', 'county', 'tech', 'catholic', 'christian', 'academy', 'prep', 'st', 'saint', 'the', 'new', 'old', 'upper', 'lower', 'river', 'shore', 'point', 'beach', 'mount', 'heights', 'vocational', 'school', 'wrestling'])
+  // the school's town and its own name only: nicknames and abbreviations ("Rams" for Ramsey) aren't towns
+  const words = (id: number) => { const s = our.schools.get(id); return [s?.town, s?.name].filter((x): x is string => !!x).map(x => looseName(x)).filter(x => x.length > 3 && !COMMON.has(x)) }
+  // non-public schools draw from many towns: a club elsewhere says nothing about them
+  const nonPublic = new Set(((await db.from(`${g === 'M' ? 'boys' : 'girls'}_school_profiles`).select('school_id, section').eq('section', 'Non-Public').limit(5000)).data ?? []).map((r: { school_id: number }) => r.school_id))
+  const townOf = new Map<string, number[]>()
+  for (const id of our.programs) for (const w of words(id)) townOf.set(w, [...(townOf.get(w) ?? []), id])
+  const has = (hay: string, needle: string) => (` ${hay} `).includes(` ${needle} `)
+  return (k: { club: string | null; clubTown: string | null }, schoolId: number): { place: 'fits' | 'other' | 'unknown'; placeWhy: string } => {
+    const key = /^unattached$|^ua$|^none$/i.test((k.club ?? '').trim()) ? '' : clubKey(k.club), town = k.clubTown ? looseName(k.clubTown) : ''
+    if (!key && !town) return { place: 'unknown', placeWhy: k.club ? `${k.club}: no club` : 'no club listed' }
+    const label = k.club ?? k.clubTown!
+    const fed = feeders.get(key) ?? new Map<number, number>()
+    const n = fed.get(schoolId) ?? 0
+    if (n) return { place: 'fits', placeWhy: `${label}: ${n} other kid${n === 1 ? '' : 's'} from this club wrestle${n === 1 ? 's' : ''} here` }
+    // the longest school town / name inside the club's name or town ("South Plainfield" is South Plainfield's, not Plainfield's)
+    const found = [...townOf.keys()].filter(w => has(key, w) || (town && town === w)).sort((a, b) => b.length - a.length)[0]
+    if (found) {
+      const ids = townOf.get(found)!
+      if (ids.includes(schoolId)) return { place: 'fits', placeWhy: `${label}: this school’s town` }
+      if (nonPublic.has(schoolId)) return { place: 'unknown', placeWhy: `${label}: ${our.schools.get(ids[0])?.name ?? 'another school'}’s town (a non-public school draws from many towns)` }
+      return { place: 'other', placeWhy: `${label}: ${our.schools.get(ids[0])?.name ?? 'another school'}’s town` }
+    }
+    // a club whose kids went to one or two other schools (a regional club, 3+ schools, says nothing)
+    if (fed.size >= 3) return { place: 'unknown', placeWhy: `${label}: a regional club (kids at ${fed.size} schools)` }
+    const top = [...fed].sort((a, b) => b[1] - a[1])[0]
+    // one kid elsewhere is too little to go on; and a non-public school draws from anywhere
+    if (top && top[1] >= 2 && !nonPublic.has(schoolId)) return { place: 'other', placeWhy: `${label}: its kids go to ${our.schools.get(top[0])?.name ?? 'another school'} (${top[1]}), none here` }
+    return { place: 'unknown', placeWhy: `${label}: no town or feeder to go on` }
+  }
+}
+
+type Kid = { id: number; pool: HubGender; name: string; classYear: number | null; wrestlerId: string | null; wrestlerSchool: number | null; best: string | null; club: string | null; clubTown: string | null }
 /** hub kids by name key (only the names asked for): the Middle School pool and the side's Off-Season list, NJ or no
  *  state; each with its best finish */
 async function prospectsNamed(db: Db, g: 'M' | 'F', keys: Set<string>): Promise<Map<string, Kid[]>> {
@@ -103,7 +153,7 @@ async function prospectsNamed(db: Db, g: 'M' | 'F', keys: Set<string>): Promise<
   const kids: Kid[] = []
   for (const pool of [g, 'X'] as HubGender[]) {
     const T = hubTables(pool)
-    const rows = (await fetchAllRows<{ id: number; first_name: string; last_name: string; state: string | null; class_year: number | null; wrestler_id: string | null }>((f, t) => db.from(T.prospects).select('id, first_name, last_name, state, class_year, wrestler_id').order('id').range(f, t))).data
+    const rows = (await fetchAllRows<{ id: number; first_name: string; last_name: string; state: string | null; class_year: number | null; wrestler_id: string | null; club_id: number | null; club_listed: string | null }>((f, t) => db.from(T.prospects).select('id, first_name, last_name, state, class_year, wrestler_id, club_id, club_listed').order('id').range(f, t))).data
     const hit = rows.filter(p => (!p.state || p.state === 'NJ') && keys.has(personKey(`${p.first_name} ${p.last_name}`)))
     if (!hit.length) continue
     // best finish: the lowest place, newest season first on ties
@@ -118,7 +168,8 @@ async function prospectsNamed(db: Db, g: 'M' | 'F', keys: Set<string>): Promise<
       const e = ev.get(p.event_id), t = e ? tn.get(e.tournament_id) : undefined
       best.set(p.prospect_id, `${placeLabel(p.place, p.place_to)} at ${t?.name ?? 'a tournament'}${e && t ? ` (${hubSeasonLabel(t.hub, e.season)})` : ''}, ${p.weight}`)
     }
-    for (const h of hit) kids.push({ id: h.id, pool, name: `${h.first_name} ${h.last_name}`, classYear: h.class_year, wrestlerId: h.wrestler_id, wrestlerSchool: null, best: best.get(h.id) ?? null })
+    const clubs = new Map(((await db.from('wrestling_clubs').select('id, name, town').limit(5000)).data ?? []).map((c: { id: number; name: string; town: string | null }) => [c.id, c]))
+    for (const h of hit) { const c = h.club_id != null ? clubs.get(h.club_id) : undefined; kids.push({ id: h.id, pool, name: `${h.first_name} ${h.last_name}`, classYear: h.class_year, wrestlerId: h.wrestler_id, wrestlerSchool: null, best: best.get(h.id) ?? null, club: h.club_listed ?? c?.name ?? null, clubTown: c?.town ?? null }) }
   }
   const linked = kids.filter(k => k.wrestlerId)
   if (linked.length) { const sch = await schoolIdsOfWrestlers(db, linked.map(k => k.wrestlerId!)); for (const k of linked) k.wrestlerSchool = sch.get(k.wrestlerId!) ?? null }
@@ -257,6 +308,7 @@ export async function planRosters(db: Db, side: Side, season: { id: number; labe
   }
   // the Middle School pool and the side's Off-Season Hub list (src/lib/hub.ts), NJ (or no state) kids
   const prospects = await prospectsNamed(db, g, new Set(keys))
+  const placeOf = await placeChecker(db, g, our)
   const classOf = (grade: string | null) => (grade && NEXT[grade] ? season.id + (12 - NEXT[grade]) : null)   // Fr in 2026-27 → class of 2030
   for (const r of stillNew) {
     const key = personKey(r.row.name)
@@ -290,13 +342,13 @@ export async function planRosters(db: Db, side: Side, season: { id: number; labe
     if (fit.length) {
       r.suggestions = fit.map(k => k.wrestlerId
         ? { kind: 'wrestler' as const, id: k.wrestlerId, name: k.name, grade: null, schoolId: k.wrestlerSchool, school: name(k.wrestlerSchool), why: `our wrestler (linked through the ${k.pool === 'X' ? 'Middle School' : 'Off-Season'} Hub)` }
-        : { kind: 'prospect' as const, id: String(k.id), name: k.name, grade: null, schoolId: null, school: null, pool: k.pool, why: `${k.pool === 'X' ? 'Middle School' : 'Off-Season'} Hub${k.best ? `: ${k.best}` : ''}${k.classYear ? ` · class of ${k.classYear}` : ''}` })
+        : { kind: 'prospect' as const, id: String(k.id), name: k.name, grade: null, schoolId: null, school: null, pool: k.pool, why: `${k.pool === 'X' ? 'Middle School' : 'Off-Season'} Hub${k.best ? `: ${k.best}` : ''}${k.classYear ? ` · class of ${k.classYear}` : ''}`, ...placeOf(k, r.schoolId) })
       r.reason = fit.some(k => k.wrestlerId) ? 'Linked to one of our wrestlers through the hubs' : `In the ${[...new Set(fit.map(k => (k.pool === 'X' ? 'Middle School' : 'Off-Season')))].join(' and ')} Hub: the same kid?`
       continue
     }
     if (kids.length) {
       // the name only (class year 2+ off): a hint, never confirmed without Kyle
-      r.suggestions = kids.map(k => ({ kind: 'prospect' as const, id: String(k.id), name: k.name, grade: null, schoolId: null, school: null, pool: k.pool, weak: true, why: `name only: ${k.pool === 'X' ? 'Middle School' : 'Off-Season'} Hub, class of ${k.classYear}` }))
+      r.suggestions = kids.map(k => ({ kind: 'prospect' as const, id: String(k.id), name: k.name, grade: null, schoolId: null, school: null, pool: k.pool, weak: true, why: `name only: ${k.pool === 'X' ? 'Middle School' : 'Off-Season'} Hub, class of ${k.classYear}`, ...placeOf(k, r.schoolId) }))
       r.reason = 'A hub kid with this name, but the class year doesn’t fit'
       continue
     }

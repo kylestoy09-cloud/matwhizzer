@@ -11,7 +11,8 @@
 //          last season's rosters at other schools, brand-new names stored); no new round
 //   POST { side, action: 'resolve', id, pick: { kind: 'prospect', id, pool } } → a hub kid: the line is linked to him and
 //          his class year set from Track's grade
-//   POST { side, action: 'confirm-prospects' }  → every line whose only suggestion is one hub kid (class year fits)
+//   POST { side, action: 'confirm-prospects' }  → every line whose only suggestion is one hub kid whose class year AND
+//          place fit (his club is in this town, or other kids from it wrestle here); the rest Kyle looks at
 import { logAdmin } from '@/lib/adminLog'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
@@ -275,9 +276,9 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ accepted: rows.length, ...(await state(db, side, season.id)) })
       }
       case 'confirm-prospects': {
-        // the lines whose only suggestion is one hub kid with a fitting class year
+        // the lines whose only suggestion is one hub kid with a fitting class year and place
         const rows = (await fetchAllRows<Row>((f, t) => db.from(table).select('*').eq('season_id', season.id).eq('status', 'review').order('id').range(f, t))).data
-          .filter(r => r.suggestions.length === 1 && r.suggestions[0].kind === 'prospect' && !r.suggestions[0].weak)
+          .filter(r => r.suggestions.length === 1 && r.suggestions[0].kind === 'prospect' && !r.suggestions[0].weak && r.suggestions[0].place === 'fits')
         let done = 0
         for (let i = 0; i < rows.length; i += 20) {
           const errs = (await Promise.all(rows.slice(i, i + 20).map(async r => {

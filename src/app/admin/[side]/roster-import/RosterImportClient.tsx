@@ -56,7 +56,7 @@ export function RosterImportClient({ side }: { side: Side }) {
       return { grade: gr, count: [...m.values()].reduce((n, x) => n + x.length, 0), schools: [...m] }
     }).filter(x => x.count)
   }, [review])
-  const singleHub = review.filter(r => r.suggestions.length === 1 && r.suggestions[0].kind === 'prospect' && !r.suggestions[0].weak).length
+  const singleHub = review.filter(r => r.suggestions.length === 1 && r.suggestions[0].kind === 'prospect' && !r.suggestions[0].weak && r.suggestions[0].place === 'fits').length
   const plainNew = review.filter(r => r.match === 'new' && !r.suggestions.length && r.track_gender === (side === 'boys' ? 'M' : 'F'))
   const schools = data?.schools ?? []
 
@@ -91,7 +91,7 @@ export function RosterImportClient({ side }: { side: Side }) {
           <div className="flex flex-wrap items-center gap-3 border-l-4 border-sky-500 bg-sky-50 px-3 py-2 text-xs text-sky-950">
             <span>Order: exact matches (our wrestlers and last season’s roster players at the school) are automatic; then moves (transfers, last season’s roster at another school); then the Middle School and Off-Season Hub kids; a name with nothing anywhere is stored as brand new. What’s left is here, by grade.</span>
             <button disabled={!!busy} onClick={() => post({ action: 'recheck' }, 'recheck')} className="ml-auto border border-sky-700 px-3 py-1 font-semibold text-sky-900 disabled:opacity-50">{busy === 'recheck' ? 'Checking…' : 'Check again with these rules'}</button>
-            {singleHub > 0 && <button disabled={!!busy} onClick={() => post({ action: 'confirm-prospects' }, 'hub')} className="bg-sky-700 px-3 py-1 font-semibold text-white disabled:opacity-50">{busy === 'hub' ? 'Linking…' : `Confirm all ${singleHub} single hub matches`}</button>}
+            {singleHub > 0 && <button disabled={!!busy} onClick={() => post({ action: 'confirm-prospects' }, 'hub')} className="bg-sky-700 px-3 py-1 font-semibold text-white disabled:opacity-50">{busy === 'hub' ? 'Linking…' : `Confirm all ${singleHub} single hub matches whose club fits the school`}</button>}
           </div>
           {plainNew.length > 0 && (
             <div className="flex items-center gap-3 border-l-4 border-slate-400 bg-slate-50 px-3 py-2 text-xs text-slate-800">
@@ -164,6 +164,7 @@ function ReviewLine({ r, busy, post }: { r: ReviewRow; busy: boolean; post: (b: 
         {r.suggestions.map(s => (
           <button key={`${s.kind}-${s.id}`} disabled={busy} onClick={() => post({ action: 'resolve', id: r.id, pick: { kind: s.kind, id: s.id, pool: s.pool }, grade }, 'resolve')} className={`border px-2 py-0.5 hover:bg-sky-50 ${s.weak ? 'border-dashed border-slate-400 text-slate-600' : 'border-sky-600 text-sky-900'}`}>
             {s.kind === 'prospect' ? `The hub kid ${s.name}` : `This is ${s.name}`}{s.grade ? ` (${s.grade})` : ''}{s.school ? ` · ${s.school}` : ''} <span className="text-sky-600">— {s.why}{s.kind === 'wrestler' && s.schoolId != null && s.schoolId !== r.school_id ? ', logs the transfer' : s.kind === 'pool' && s.schoolId !== r.school_id ? ', moves him here' : ''}</span>
+            {s.place && <span className={`ml-1 px-1 text-[10px] ${s.place === 'fits' ? 'bg-emerald-100 text-emerald-800' : s.place === 'other' ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-600'}`} title={s.placeWhy}>{s.place === 'fits' ? '✓ ' : s.place === 'other' ? '✗ ' : ''}{s.placeWhy}</span>}
           </button>
         ))}
         <button disabled={busy} onClick={() => post({ action: 'resolve', id: r.id, pick: 'new' }, 'resolve')} className="border border-slate-300 px-2 py-0.5 text-slate-700 hover:bg-slate-50">New: store {r.name.split(' ')[0]}</button>

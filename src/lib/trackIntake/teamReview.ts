@@ -48,7 +48,7 @@ export type ReviewRow = {
 }
 
 export type OurData = {
-  schools: Map<number, { id: number; name: string; county: string | null }>
+  schools: Map<number, { id: number; name: string; county: string | null; town: string | null }>
   programs: Set<number>             // this side's programs
   inactive: Set<number>             // programs marked inactive this season
   mergedInto: Map<number, number>   // inactive this season because of a co-op: school → the co-op's primary school
@@ -66,7 +66,7 @@ const keyOf = (t: { seasonName: string; globalName: string }) => `${t.seasonName
 export async function loadOurData(db: Db, side: Side, seasonId: number): Promise<OurData> {
   const g = side === 'boys' ? 'M' : 'F'
   const [schools, programs, inactive, districts, regions, confs, names, aliases, lastD, lastR] = await Promise.all([
-    fetchAllRows<{ id: number; display_name: string; county: string | null; is_nj: boolean }>((f, t) => db.from('schools').select('id, display_name, county, is_nj').eq('is_nj', true).order('id').range(f, t)),
+    fetchAllRows<{ id: number; display_name: string; county: string | null; town: string | null; is_nj: boolean }>((f, t) => db.from('schools').select('id, display_name, county, town, is_nj').eq('is_nj', true).order('id').range(f, t)),
     fetchAllRows<{ school_id: number }>((f, t) => db.from(`${side}_schools`).select('school_id').order('school_id').range(f, t)),
     fetchAllRows<{ school_id: number; merged_into_school_id: number | null }>((f, t) => db.from('inactive_school_seasons').select('school_id, merged_into_school_id').eq('season_id', seasonId).eq('gender', g).order('school_id').range(f, t)),
     fetchAllRows<{ school_id: number; district_id: number }>((f, t) => db.from(`${side}_school_districts`).select('school_id, district_id').eq('season_id', seasonId).order('school_id').range(f, t)),
@@ -79,7 +79,7 @@ export async function loadOurData(db: Db, side: Side, seasonId: number): Promise
   ])
   for (const r of [schools, programs, inactive, districts, regions, confs, names, aliases, lastD, lastR]) if (r.error) throw new Error(r.error.message)
   const out: OurData = {
-    schools: new Map((schools.data ?? []).map(s => [s.id, { id: s.id, name: s.display_name, county: s.county }])),
+    schools: new Map((schools.data ?? []).map(s => [s.id, { id: s.id, name: s.display_name, county: s.county, town: s.town }])),
     programs: new Set((programs.data ?? []).map(p => p.school_id)),
     inactive: new Set((inactive.data ?? []).map(p => p.school_id)),
     mergedInto: new Map((inactive.data ?? []).filter(p => p.merged_into_school_id != null).map(p => [p.school_id, p.merged_into_school_id as number])),

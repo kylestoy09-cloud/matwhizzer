@@ -9965,3 +9965,22 @@ Site snapshot unchanged before the deploy.
 
 **Reversible?** Columns: drop (see the migration). Class years: logged (`season_roster_link_prospect_*`).
 **Verified?** Re-check dry run on the loaded boys rosters (9,636 lines, 35 s, nothing written). Review would drop from 1,416 to 467: 243 freshmen matching a hub kid (175 MS, 15 Off-Season, 53 both) and 224 upperclassmen. 2,954 brand-new names stored; 4,145 / 2,070 exact matches.
+
+---
+
+## 2026-11-28 — Roster Import: a hub kid's club checked against the high school
+
+**Tables affected:** none (the check reads `{pool}_prospects.club_listed` / `club_id`, `wrestling_clubs.town`, `schools.town`, `{side}_school_profiles.section`).
+
+**What changed:**
+- Kyle: "for freshman matches to middle school profiles that we need to confirm, is there anyway to use the location of their middle school club and high school to help verify it?" Each hub-kid suggestion now has a place mark. Rule: `placeChecker` in `src/lib/trackIntake/rosterReview.ts`.
+- **Fits** when:
+  - other kids from the same club already wrestle for this school (hub kids linked to our wrestlers: about 920 with a club); or
+  - the club's name or town is this school's own town or name. The longest name wins, so "South Plainfield" isn't Plainfield. Nicknames and common words don't count.
+- **Another town** when:
+  - the club is another school's town; or
+  - 2+ of its kids went to one other school and none here.
+- **No verdict** when the club is unknown or "Unattached"; a regional club (kids at 3+ schools); or the high school is non-public (draws from many towns).
+- "Confirm all single hub matches" now takes only single matches whose class year and place fit. The rest are shown with a ✓ / ✗ / grey note for Kyle.
+
+**Verified?** Dry run on the loaded boys rosters (nothing written). Single hub matches: 98 fit, 87 no verdict, 26 another town. Several matches: 53 / 56 / 4. A spot check of the "another town" ones: High Pace WC (South Plainfield) kids at Cranford and Watchung Hills, Marlton club at Shawnee, Upper Township club at Vineland.
