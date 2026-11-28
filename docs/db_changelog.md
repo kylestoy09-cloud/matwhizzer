@@ -9917,3 +9917,25 @@ Site snapshot unchanged before the deploy.
 - **Now:** the data is loaded once, rows are confirmed 20 at a time by their own key, and there's one log entry for the run (`maxDuration` 300). On all three intake pages, a request the server cuts off now shows "The server didn't finish… reload" instead of silently resetting.
 
 **Verified?** Timing on the real data, without writing: load 0.3 s, review of 281 rows 0.02 s, 20 parallel updates 0.15 s.
+
+---
+
+## 2026-11-28 — Roster Import: writes in batches
+
+**Tables affected:** none by this change.
+
+**What changed:**
+- Kyle: "will the roster import be too much too?" Kyle's first boys load (260 schools, 9,636 wrestlers) finished in about 2.5 minutes, 19:56–19:59. It stored 2,005 new freshmen; 1,416 lines are in review.
+- Before this change, every write was one request:
+  - each stored player;
+  - each grade fill;
+  - each line read again, about 9,600 on a second-round reload, well past the 5-minute limit;
+  - "Store all as new", about 1,260 names, at the limit.
+- Now all of these go in batches:
+  - stored players: 500 per insert, each line keeping its player's id;
+  - grade fills: per grade, 300 wrestlers per update, only where the grade is empty;
+  - lines read again: upserted 500 at a time by id. New lines are inserted on their own, because a batch mixing the two would send a null id;
+  - load rows: in bulk.
+- "Store all as new" is batched the same way, with one log entry.
+
+**Verified?** Type check and lint. A real reload wasn't run on purpose: it would record a second round for all 260 schools.

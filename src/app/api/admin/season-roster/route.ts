@@ -114,34 +114,62 @@ export async function POST(req: NextRequest) {
         for (const r of have) { const k = personKey(r.name); loadedElsewhere.set(k, [...(loadedElsewhere.get(k) ?? []), { schoolId: r.school_id, name: r.name }]) }
         const plan = await planRosters(db, side, season, prev.label, rosters, our, loadedElsewhere)
         const { data: priorLoads } = await db.from(`${side}_roster_loads`).select('school_id, round').eq('season_id', season.id).limit(50000)
+        // every write in batches (Kyle 2026-11-28: "will the roster import be too much too?" — the first load, 260 schools,
+        // took 2.5 minutes one write at a time, and a second round would re-save ~9,600 lines one by one)
         let inserted = 0, updated = 0
+        const writes: Record<string, unknown>[] = []                   // the season roster lines (new or read again)
+        const players: { line: Record<string, unknown>; row: Record<string, unknown> }[] = []   // new names to store
+        const grades = new Map<string, string[]>()                      // grade → our wrestlers to fill (where empty)
+        const loadRows: Record<string, unknown>[] = []
         for (const sp of plan.schools) {
           const round = Math.max(0, ...(priorLoads ?? []).filter(l => l.school_id === sp.schoolId).map(l => l.round)) + 1
           const mine = new Map(have.filter(r => r.school_id === sp.schoolId).map(r => [r.name, r]))
-          const fresh: Record<string, unknown>[] = []
           for (const p of sp.rows) {
             const old = mine.get(p.row.name)
-            const fields = rowFields(p)
             if (old?.status === 'confirmed') {
               // settled before: Track's current weight / grade / record; the match stays
-              const { error } = await db.from(table).update({ weight: p.row.weight, grade: p.row.grade, record: p.row.record, eligible: p.row.eligible, last_seen: now }).eq('id', old.id)
-              if (error) return fail(error.message)
+              writes.push({ ...old, weight: p.row.weight, grade: p.row.grade, record: p.row.record || null, eligible: p.row.eligible || null, last_seen: now })
               updated++; continue
             }
-            if (p.status === 'confirmed' && p.match === 'new') fields.pool_id = await storePlayer({ name: p.row.name, weight: p.row.weight, grade: p.row.grade, school_id: sp.schoolId }, sp.team, round)
-            if (p.status === 'confirmed' && p.wrestlerId) await fillGrade(p.wrestlerId, p.row.grade)
-            if (old) {
-              const { error } = await db.from(table).update({ ...fields, last_seen: now }).eq('id', old.id)
-              if (error) return fail(error.message)
-              updated++
-            } else fresh.push({ ...fields, season_id: season.id, school_id: sp.schoolId, name: p.row.name, round, first_seen: now, last_seen: now })
+            const line: Record<string, unknown> = old
+              ? { ...old, ...rowFields(p), last_seen: now }
+              : { ...rowFields(p), season_id: season.id, school_id: sp.schoolId, name: p.row.name, round, first_seen: now, last_seen: now }
+            if (old) updated++; else inserted++
+            if (p.status === 'confirmed' && p.match === 'new' && p.row.grade && !line.pool_id) {
+              const { first, last } = split(p.row.name)
+              players.push({ line, row: { school_name_raw: sp.team, first_name_raw: first, last_name_raw: last, weight_class: p.row.weight, grade: p.row.grade, school_id: sp.schoolId, status: 'no_match', import_batch: `${now.slice(0, 10)}_track_roster_r${round}`, season_id: season.id, gender: g } })
+            }
+            if (p.status === 'confirmed' && p.wrestlerId && p.row.grade) grades.set(p.row.grade, [...(grades.get(p.row.grade) ?? []), p.wrestlerId])
+            writes.push(line)
           }
-          for (let i = 0; i < fresh.length; i += 300) {
-            const { error } = await db.from(table).insert(fresh.slice(i, i + 300))
-            if (error) return fail(error.message)
-          }
-          inserted += fresh.length
-          const { error } = await db.from(`${side}_roster_loads`).insert({ season_id: season.id, school_id: sp.schoolId, track_team: sp.team, round, listed: sp.rows.length, missing: sp.missing, loaded_by: who })
+          loadRows.push({ season_id: season.id, school_id: sp.schoolId, track_team: sp.team, round, listed: sp.rows.length, missing: sp.missing, loaded_by: who })
+        }
+        // new names → stored Track roster players; each line keeps its player's id (matched by school + name)
+        for (let i = 0; i < players.length; i += 500) {
+          const chunk = players.slice(i, i + 500)
+          const { data, error } = await db.from('roster_grade_import').insert(chunk.map(c => c.row)).select('id, school_id, first_name_raw, last_name_raw')
+          if (error) return fail(`roster_grade_import: ${error.message}`)
+          const idOf = new Map((data ?? []).map((d: { id: string; school_id: number; first_name_raw: string; last_name_raw: string }) => [`${d.school_id}|${d.first_name_raw}|${d.last_name_raw}`, d.id]))
+          for (const c of chunk) c.line.pool_id = idOf.get(`${c.row.school_id}|${c.row.first_name_raw}|${c.row.last_name_raw}`) ?? null
+        }
+        // Track's grade fills our wrestlers' empty grades (never over one we have)
+        for (const [grade, ids] of grades) for (let i = 0; i < ids.length; i += 300) {
+          const { error } = await db.from('wrestlers').update({ grade, grade_confirmed_at: now, grade_confirmed_source: 'roster_upload' }).in('id', ids.slice(i, i + 300)).is('grade', null)
+          if (error) return fail(`wrestlers: ${error.message}`)
+        }
+        // lines read again (they have an id: every column sent) apart from new lines (no id): a batch mixing the two
+        // would send a null id for the new ones
+        const again = writes.filter(w => w.id), fresh = writes.filter(w => !w.id)
+        for (let i = 0; i < again.length; i += 500) {
+          const { error } = await db.from(table).upsert(again.slice(i, i + 500), { onConflict: 'id' })
+          if (error) return fail(error.message)
+        }
+        for (let i = 0; i < fresh.length; i += 500) {
+          const { error } = await db.from(table).insert(fresh.slice(i, i + 500))
+          if (error) return fail(error.message)
+        }
+        for (let i = 0; i < loadRows.length; i += 500) {
+          const { error } = await db.from(`${side}_roster_loads`).insert(loadRows.slice(i, i + 500))
           if (error) return fail(error.message)
         }
         await logAdmin(db, { admin_email: who, action: `season_roster_load_${side}`, details: { schools: plan.schools.length, inserted, updated, unmatched: plan.unmatchedTeams.map(u => u.team) } })
@@ -185,11 +213,23 @@ export async function POST(req: NextRequest) {
       case 'accept-new': {
         const rows = (await fetchAllRows<Row>((f, t) => db.from(table).select('*').eq('season_id', season.id).eq('status', 'review').order('id').range(f, t))).data
           .filter(r => r.match === 'new' && !r.suggestions.length && (body.schoolId == null || r.school_id === Number(body.schoolId)) && r.track_gender === g)
-        for (const r of rows) {
-          const pool = r.pool_id ?? await storePlayer(r, String(r.school_id), r.round)
-          const { error } = await db.from(table).update({ status: 'confirmed', review_reason: null, pool_id: pool, reviewed_at: now, reviewed_by: who }).eq('id', r.id)
+        // in batches (about 1,260 new names in the first boys load): the stored players, then the lines
+        const { data: names } = await db.from(`${side}_roster_loads`).select('school_id, track_team').eq('season_id', season.id).limit(50000)
+        const teamOf = new Map((names ?? []).map((n: { school_id: number; track_team: string }) => [n.school_id, n.track_team]))
+        const need = rows.filter(r => !r.pool_id && r.grade)
+        const poolOf = new Map<string, string>()
+        for (let i = 0; i < need.length; i += 500) {
+          const chunk = need.slice(i, i + 500)
+          const { data, error } = await db.from('roster_grade_import').insert(chunk.map(r => { const { first, last } = split(r.name); return { school_name_raw: teamOf.get(r.school_id) ?? '', first_name_raw: first, last_name_raw: last, weight_class: r.weight, grade: r.grade, school_id: r.school_id, status: 'no_match', import_batch: `${now.slice(0, 10)}_track_roster_r${r.round}`, season_id: season.id, gender: g } })).select('id, school_id, first_name_raw, last_name_raw')
+          if (error) return fail(`roster_grade_import: ${error.message}`)
+          for (const d of data ?? []) poolOf.set(`${d.school_id}|${d.first_name_raw}|${d.last_name_raw}`, d.id)
+        }
+        const lines = rows.map(r => { const { first, last } = split(r.name); return { ...r, status: 'confirmed', review_reason: null, pool_id: r.pool_id ?? poolOf.get(`${r.school_id}|${first}|${last}`) ?? null, reviewed_at: now, reviewed_by: who } })
+        for (let i = 0; i < lines.length; i += 500) {
+          const { error } = await db.from(table).upsert(lines.slice(i, i + 500), { onConflict: 'id' })
           if (error) return fail(error.message)
         }
+        await logAdmin(db, { admin_email: who, action: `season_roster_accept_new_${side}`, details: { accepted: rows.length, stored: poolOf.size } })
         return NextResponse.json({ accepted: rows.length, ...(await state(db, side, season.id)) })
       }
       case 'dismiss': {
