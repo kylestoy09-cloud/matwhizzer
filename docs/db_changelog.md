@@ -9902,3 +9902,18 @@ Site snapshot unchanged before the deploy.
 
 **Reversible?** The restored log entries are marked as restored.
 **Verified?** Log write read back. Review on the saved rows: "North Warren Reg" → North Warren [merged into Belvidere].
+
+---
+
+## 2026-11-28 — School Data Review: "Confirm all" fixed
+
+**Tables affected:** none by this fix. Earlier failed runs saved some `school_aliases` (Track names and abbreviations, all for the right school) but marked no rows confirmed.
+
+**What changed:**
+- Kyle: "when you click confirm all 281, it greys out and says confirming, works for a bit and then goes back".
+- **Two bugs:**
+  1. Each of the 281 confirms reloaded every school, name and alias (about 2 s each), so the request ran past the server's time limit.
+  2. Inside the bulk run, each row was found by the single-confirm key, which is empty in a bulk run, instead of its own key. So no row was marked: the updates matched nothing. Checked: no wrong rows were marked.
+- **Now:** the data is loaded once, rows are confirmed 20 at a time by their own key, and there's one log entry for the run (`maxDuration` 300). On all three intake pages, a request the server cuts off now shows "The server didn't finish… reload" instead of silently resetting.
+
+**Verified?** Timing on the real data, without writing: load 0.3 s, review of 281 rows 0.02 s, 20 parallel updates 0.15 s.

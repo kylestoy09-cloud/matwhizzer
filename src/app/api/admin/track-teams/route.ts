@@ -26,6 +26,7 @@ import { loadOurData, reviewTeam, summarize, type Side, type StoredTeam, type Re
 import { makeCoop, reactivate } from '@/lib/coops'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 300
 
 const sideOf = (v: unknown): Side | null => (v === 'boys' || v === 'girls' ? v : null)
 const teamOf = (r: StoredTeam): TrackTeam => {
@@ -82,8 +83,9 @@ export async function POST(req: NextRequest) {
     return r.summary?.rows.find(x => x.key === body.key) ?? null
   }
   // links a team to a school: aliases, then (if chosen) Track's district / region, then the row
-  const confirm = async (row: ReviewRow, schoolId: number, opts: { district?: number | null; region?: number | null; status?: StoredTeam['status'] }) => {
-    const our = await loadOurData(db, side, season.id)
+  // one team → its school. `ours` is passed in by the bulk confirm (loaded once); the row is found by ITS OWN key
+  const confirm = async (row: ReviewRow, schoolId: number, opts: { district?: number | null; region?: number | null; status?: StoredTeam['status'] }, ours?: Awaited<ReturnType<typeof loadOurData>>) => {
+    const our = ours ?? await loadOurData(db, side, season.id)
     const again = reviewTeam(row.team, { season_id: season.id, season_name: row.team.seasonName, global_name: row.team.globalName, state: row.team.state, abbr: row.team.abbr, gov_body: row.team.govBody, leagues: row.team.leagues, school_id: schoolId, status: 'pending', note: null, reviewed_at: null, reviewed_by: null, first_seen: now }, our)
     for (const alias of again.newAliases) {
       const { error } = await db.from('school_aliases').insert({ school_id: schoolId, alias, alias_type: alias === row.team.abbr ? 'abbreviation' : 'track_name', notes: `Track Teams page ${season.label}`, confirmed_at: now })
@@ -98,9 +100,9 @@ export async function POST(req: NextRequest) {
       if (error) return error.message
     }
     const note = [opts.district ? `district set to ${opts.district}` : '', opts.region ? `region set to ${opts.region}` : ''].filter(Boolean).join('; ') || null
-    const { error } = await db.from(table).update({ school_id: schoolId, status: opts.status ?? 'confirmed', note, reviewed_at: now, reviewed_by: who, updated_at: now }).match(keyMatch)
+    const { error } = await db.from(table).update({ school_id: schoolId, status: opts.status ?? 'confirmed', note, reviewed_at: now, reviewed_by: who, updated_at: now }).match({ season_id: season.id, season_name: row.team.seasonName, global_name: row.team.globalName })
     if (error) return error.message
-    await logAdmin(db, { admin_email: who, action: `track_teams_confirm_${side}`, details: { key: row.key, schoolId, aliases: again.newAliases, ...opts } })
+    if (!ours) await logAdmin(db, { admin_email: who, action: `track_teams_confirm_${side}`, details: { key: row.key, schoolId, aliases: again.newAliases, ...opts } })
     return null
   }
 
@@ -136,7 +138,13 @@ export async function POST(req: NextRequest) {
     case 'confirm-clean': {
       const r = await review(db, side, season.id)
       const clean = (r.summary?.rows ?? []).filter(x => x.status === 'pending' && x.how === 'name' && x.schoolId && !x.noProgram && !x.skipHint && !x.diffs.length && !x.coop && !x.aliasClash.length)
-      for (const row of clean) { const err = await confirm(row, row.schoolId!, {}); if (err) return fail(`${row.team.seasonName}: ${err}`) }
+      // our data loaded once; 20 at a time (Kyle 2026-11-28: confirming 281 one by one ran past the time limit)
+      const our = await loadOurData(db, side, season.id)
+      for (let i = 0; i < clean.length; i += 20) {
+        const errs = (await Promise.all(clean.slice(i, i + 20).map(row => confirm(row, row.schoolId!, {}, our).then(e => (e ? `${row.team.seasonName}: ${e}` : null))))).filter(Boolean)
+        if (errs.length) return fail(errs.join('; '))
+      }
+      await logAdmin(db, { admin_email: who, action: `track_teams_confirm_clean_${side}`, details: { count: clean.length, keys: clean.map(r => r.key) } })
       return NextResponse.json({ confirmed: clean.length, ...(await review(db, side, season.id)) })
     }
     case 'add-program': {

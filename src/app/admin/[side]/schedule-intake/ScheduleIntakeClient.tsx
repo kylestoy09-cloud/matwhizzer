@@ -31,7 +31,7 @@ export function ScheduleIntakeClient({ side }: { side: Side }) {
     setBusy(label); setMsg(null)
     try {
       const r = await fetch('/api/admin/schedule-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ side, ...body }) })
-      const d = await r.json()
+      const d = await r.json().catch(() => ({ error: `The server didn’t finish (${r.status}). Reload the page to see what was saved.` }))
       if (d.error) { setMsg(d.error); return null }
       setData(prev => ({ ...prev, ...d }))
       return d
