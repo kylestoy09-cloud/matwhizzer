@@ -1,0 +1,295 @@
+// Schedule Import (preseason step 4, Kyle 2026-11-28): every school's Track schedule → the season's events.
+//   Duals: both schools list it, same date, same home team → ready. A different date, each saying it's at the other's
+//     gym, or only one school listing it → review (Kyle holds it or pushes it; later rounds try again).
+//   Tris / quads: one event however the schedules write it ("Quad@Schalick w/Holy Spirit, Haddon Twp & Vineland",
+//     "Schalick Quad #1", "Bloomfield, North Bergen, Morristown, Clifton Quad"): on one date, listings whose schools
+//     name each other (or the same host) are the same event. Named "<Host> Quad" / "<Host> Tri" (+ the date when a host
+//     has more than one). Host unknown, or more teams than a quad → review.
+//   Tournaments / dual tournaments: grouped by name; matched to the season's tournaments (Tournament Hub slate).
+//   JV → hidden (kept). A blank level is varsity when another school lists the event as Varsity; else review.
+// Server only. Boys and girls separate.
+import { looseName } from './teams'
+import type { OurData } from './teamReview'
+import { kindOf, stateOf, tournamentKey, type TrackListing, type TrackSchedule, type ListingKind } from './schedules'
+
+export type Listing = TrackListing & { schoolId: number; kind: ListingKind; state: string | null; text: string; schools: number[]; others: string[]; host: number | null }
+export type PlannedEvent = {
+  key: string; kind: 'dual' | 'tri' | 'quad' | 'tournament' | 'dual_tournament' | 'jamboree' | 'jv'
+  name: string; dateStart: string; dateEnd: string | null; time: string | null
+  hostId: number | null; homeId: number | null; awayId: number | null
+  teams: number[]; otherTeams: string[]; outOfState: boolean; tournamentId: string | null
+  aliases: string[]; status: 'ready' | 'review' | 'hidden'; reason: string | null
+  listings: Listing[]
+}
+export type SlateTournament = { id: string; name: string; season: string; start: string | null }
+
+// ── school names inside event text ───────────────────────────────────────────
+const STOP = new Set(['quad', 'tri', 'meet', 'match', 'triangular', 'double', 'dual', 'w', 'with', 'and', 'vs', 'v', 'at', 'the', 'tbd', 'tba', 'nj'])
+
+export function makeResolver(our: OurData) {
+  const exact = new Map<string, Set<number>>(), loose = new Map<string, Set<number>>()
+  const put = (m: Map<string, Set<number>>, k: string, id: number) => { if (!k) return; if (!m.has(k)) m.set(k, new Set()); m.get(k)!.add(id) }
+  for (const [id, ns] of our.namesBySchool) for (const n of ns) { put(exact, n, id); put(loose, looseName(n), id) }
+  for (const [lower, a] of our.aliasByLower) if (a.type === 'abbreviation' && our.schools.has(a.schoolId)) put(exact, lower, a.schoolId)
+  const one = (s: Set<number> | undefined) => {
+    if (!s) return null
+    if (s.size === 1) return [...s][0]
+    const p = [...s].filter(i => our.programs.has(i))
+    return p.length === 1 ? p[0] : null
+  }
+  /** one phrase → one school (exact name, alias or abbreviation; else the same loose name), or null */
+  const resolve = (phrase: string): number | null => {
+    const p = phrase.trim().replace(/^[@\s]+|[,.\s]+$/g, '')
+    if (!p || STOP.has(p.toLowerCase())) return null
+    return one(exact.get(p.toLowerCase())) ?? (looseName(p).length > 2 ? one(loose.get(looseName(p))) : null)
+  }
+  /** every school named in a piece of text: the longest run of words that names one school, then the next */
+  const scan = (text: string): { schools: number[]; others: string[] } => {
+    const words = text.replace(/\b(tri|quad|match|meet)-/gi, '$1 ').replace(/\//g, ' / ').replace(/[(),&]/g, ' , ').replace(/@/g, ' @ ').split(/\s+/).filter(Boolean)
+    const schools: number[] = [], others: string[] = []
+    let i = 0, leftover: string[] = []
+    const flush = () => { const t = leftover.join(' ').replace(/^[/,\s]+|[/,\s]+$/g, ''); if (t && !t.split(/\s+/).every(w => STOP.has(w.toLowerCase()) || /^[#\d/,.-]+$/.test(w))) others.push(t); leftover = [] }
+    while (i < words.length) {
+      if ([',', '/', '@'].includes(words[i]) || STOP.has(words[i].toLowerCase().replace(/[.:]/g, ''))) { flush(); i++; continue }
+      let hit: { id: number; j: number } | null = null
+      for (let j = Math.min(words.length, i + 7); j > i; j--) {
+        const phrase = words.slice(i, j).join(' ').replace(/ \/ /g, '/')
+        if (words.slice(i, j).some(w => w === ',' || w === '@')) continue
+        const id = resolve(phrase)
+        if (id != null) { hit = { id, j }; break }
+      }
+      if (hit) { flush(); if (!schools.includes(hit.id)) schools.push(hit.id); i = hit.j } else { leftover.push(words[i]); i++ }
+    }
+    flush()
+    // a leftover that's part of a found school's name ("Arthur L." of "Arthur L. Johnson") isn't another team
+    const wordsOf = (id: number) => new Set([...(our.namesBySchool.get(id) ?? [])].flatMap(n => looseName(n).split(' ')))
+    const found = schools.flatMap(id => [...wordsOf(id)])
+    const partOf = (o: string) => { const ws = looseName(o).split(' ').filter(w => w.length > 1); return ws.length > 0 && ws.every(w => found.includes(w)) }
+    return { schools, others: others.filter(o => !partOf(o)) }
+  }
+  return { resolve, scan }
+}
+
+/** the host a tri/quad name gives: "Quad@X", "Quad at X", "Tri @ X", "X Quad", "@X, vs …" */
+function hostPhrase(text: string): string | null {
+  const t = text.replace(/#\s?\d+|\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/g, ' ').replace(/\s+/g, ' ').trim()
+  let m = /\b(?:quad|tri(?:-meet)?)\s*(?:@|\bat\b)\s*([^,&]+?)(?:\s+w\/|\s+with\b|\s*,|\s*&|$)/i.exec(t)
+  if (m) return m[1]
+  m = /^@\s*([^,]+)/.exec(t)
+  if (m) return m[1]
+  m = /^([^,]+?)\s+(?:quad|tri(?:-meet)?|tri-match)\b/i.exec(t)
+  if (m && !/^(quad|tri)$/i.test(m[1])) return m[1]
+  return null
+}
+
+// ── the plan ─────────────────────────────────────────────────────────────────
+export function planSchedules(schedules: { schoolId: number; schedule: TrackSchedule }[], our: OurData, slate: SlateTournament[], seasonLabel: string, loadedSchools: Set<number>): { events: PlannedEvent[]; listings: Listing[] } {
+  const { resolve, scan } = makeResolver(our)
+  const nameOf = (id: number | null) => (id == null ? '?' : our.schools.get(id)?.name ?? `school ${id}`)
+  const listings: Listing[] = []
+  const TOURNEY_WORDS = /tournament|tourney|classic|invitational|\binv\b|memorial|holiday|championship|conference|county|brawl|beast|battle|\bcup\b|\bopen\b|iron ?man|pride|cell block|scuffle|kick-?off|duals?\b|jamboree/i
+  for (const { schoolId, schedule } of schedules) for (const l of schedule.listings) {
+    const { text, state } = stateOf(l.name)
+    let kind = kindOf(l)
+    // "A vs B": a dual, home not given
+    const vs = /^(.+?)\s+vs\.?\s+(.+)$/i.exec(text)
+    if (kind === 'tournament' && vs && !/,/.test(vs[2])) {
+      const a = resolve(stateOf(vs[1]).text), b = resolve(stateOf(vs[2]).text)
+      if (a != null && b != null) { listings.push({ ...l, schoolId, kind: 'dual', state, text, schools: [a, b], others: [], host: null }); continue }
+    }
+    // no tournament words: a bare opponent ("Waldwick/Midland Park") is a dual, a list of teams is a tri / quad
+    if (kind === 'tournament' && !TOURNEY_WORDS.test(text) && !(state && state !== 'NJ')) {
+      const sc = scan(text)
+      const opp = sc.schools.filter(x => x !== schoolId)
+      if (opp.length === 1 && !sc.others.length && !/,/.test(text)) { listings.push({ ...l, schoolId, kind: 'dual', state, text, schools: [schoolId, opp[0]], others: [], host: /^@/.test(text) ? opp[0] : null }); continue }
+      if (opp.length + sc.others.length >= 2) kind = 'multi'
+    }
+    const base: Listing = { ...l, schoolId, kind, state, text, schools: [], others: [], host: null }
+    if (kind === 'dual') {
+      const [away, home] = text.split(' @ ').map(s => stateOf(s).text)
+      const a = resolve(away), h = resolve(home)
+      base.schools = [a, h].filter((x): x is number => x != null)
+      base.others = [a == null ? away : null, h == null ? home : null].filter((x): x is string => !!x)
+      base.host = h
+      // the listing school is one side: whichever side didn't resolve to it is the opponent
+      if (a == null && h === schoolId) base.schools = [h]
+      if (h == null && a === schoolId) base.schools = [a]
+    } else if (kind === 'multi') {
+      const s = scan(text)
+      base.schools = [...new Set([schoolId, ...s.schools])]
+      base.others = s.others.filter(o => !/^(quad|tri)/i.test(o))
+      const hp = hostPhrase(text)
+      base.host = hp ? resolve(hp) ?? scan(hp).schools[0] ?? null : null
+    }
+    listings.push(base)
+  }
+  const events: PlannedEvent[] = []
+  const blankOnly = (ls: Listing[]) => ls.every(l => !l.level)
+
+  // duals: by pair of schools
+  const duals = listings.filter(l => l.kind === 'dual')
+  const pairKey = (l: Listing) => {
+    const opp = l.schools.find(s => s !== l.schoolId) ?? null
+    return opp == null ? null : [Math.min(l.schoolId, opp), Math.max(l.schoolId, opp)].join('|')
+  }
+  const byPair = new Map<string, Listing[]>()
+  for (const l of duals) {
+    const k = pairKey(l)
+    if (k == null) {
+      // the opponent isn't one of our schools (out of state, a name we don't know)
+      events.push(dualEvent([l], `Only ${nameOf(l.schoolId)} lists it; the opponent “${l.others.join(', ')}” isn’t one of our schools`))
+      continue
+    }
+    byPair.set(k, [...(byPair.get(k) ?? []), l])
+  }
+  function dualEvent(ls: Listing[], reason: string | null): PlannedEvent {
+    const l = ls[0]
+    const ids = [...new Set(ls.flatMap(x => x.schools))]
+    const home = ls.find(x => x.host != null)?.host ?? null
+    const away = ids.find(i => i !== home) ?? null
+    const date = ls.map(x => x.dateStart).sort()[0]
+    const [lo, hi] = [Math.min(...ids, Infinity), Math.max(...ids, -Infinity)]
+    return {
+      key: ids.length === 2 ? `dual|${date}|${lo}|${hi}` : `dual|${date}|${l.schoolId}|${l.text}`, kind: 'dual',
+      name: home != null && away != null ? `${nameOf(away)} @ ${nameOf(home)}` : l.text, dateStart: date, dateEnd: null, time: ls.find(x => x.time)?.time ?? null,
+      hostId: home, homeId: home, awayId: away, teams: ids, otherTeams: [...new Set(ls.flatMap(x => x.others))], outOfState: false, tournamentId: null,
+      aliases: [...new Set(ls.map(x => x.text))], status: reason ? 'review' : blankOnly(ls) ? 'review' : 'ready',
+      reason: reason ?? (blankOnly(ls) ? 'Neither school lists it as Varsity (greyed out on Track)' : null), listings: ls,
+    }
+  }
+  for (const [k, ls] of byPair) {
+    const [lo, hi] = k.split('|').map(Number)
+    const fromLo = ls.filter(l => l.schoolId === lo), fromHi = ls.filter(l => l.schoolId === hi)
+    const usedHi = new Set<Listing>()
+    for (const a of fromLo) {
+      const same = fromHi.find(b => !usedHi.has(b) && b.dateStart === a.dateStart)
+      if (same) {
+        usedHi.add(same)
+        events.push(dualEvent([a, same], a.host !== same.host ? `Home team: ${nameOf(a.schoolId)} says ${a.host != null ? `at ${nameOf(a.host)}` : '?'}, ${nameOf(same.schoolId)} says ${same.host != null ? `at ${nameOf(same.host)}` : '?'}` : null))
+        continue
+      }
+      // the other school has it on a nearby date
+      const near = fromHi.filter(b => !usedHi.has(b) && Math.abs(Date.parse(b.dateStart) - Date.parse(a.dateStart)) <= 10 * 864e5)
+      if (near.length === 1) {
+        usedHi.add(near[0])
+        events.push(dualEvent([a, near[0]], `Date: ${nameOf(a.schoolId)} has ${a.dateStart}, ${nameOf(near[0].schoolId)} has ${near[0].dateStart}`))
+        continue
+      }
+      const other = hi
+      events.push(dualEvent([a], loadedSchools.has(other) ? `Only ${nameOf(a.schoolId)} lists it: not on ${nameOf(other)}’s schedule` : `Only ${nameOf(a.schoolId)} lists it: ${nameOf(other)}’s schedule isn’t in yet`))
+    }
+    for (const b of fromHi) if (!usedHi.has(b)) events.push(dualEvent([b], loadedSchools.has(lo) ? `Only ${nameOf(b.schoolId)} lists it: not on ${nameOf(lo)}’s schedule` : `Only ${nameOf(b.schoolId)} lists it: ${nameOf(lo)}’s schedule isn’t in yet`))
+  }
+
+  // tris / quads: same date, the listings that name each other or the same host
+  const multis = listings.filter(l => l.kind === 'multi')
+  const parent = multis.map((_, i) => i)
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])))
+  for (let i = 0; i < multis.length; i++) for (let j = i + 1; j < multis.length; j++) {
+    const a = multis[i], b = multis[j]
+    if (a.dateStart !== b.dateStart) continue
+    if (a.schools.includes(b.schoolId) || b.schools.includes(a.schoolId) || (a.host != null && a.host === b.host)) parent[find(i)] = find(j)
+  }
+  const groups = new Map<number, Listing[]>()
+  multis.forEach((l, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), l]))
+  const multiEvents: PlannedEvent[] = []
+  for (const ls of groups.values()) {
+    const teams = [...new Set(ls.flatMap(l => l.schools))]
+    const others = [...new Set(ls.flatMap(l => l.others))]
+    const tbd = ls.some(l => /\bTBD\b|\bTBA\b/i.test(l.text))
+    const hosts = new Map<number, number>()
+    for (const l of ls) if (l.host != null) hosts.set(l.host, (hosts.get(l.host) ?? 0) + 1)
+    const hostRank = [...hosts].sort((x, y) => y[1] - x[1])
+    const host = hostRank.length && (hostRank.length === 1 || hostRank[0][1] > hostRank[1][1]) ? hostRank[0][0] : null
+    const said = ls.map(l => l.text.toLowerCase())
+    const quadWord = said.some(s => /\bquad/.test(s)), triWord = said.some(s => /\btri|double dual/.test(s))
+    const size = teams.length + others.length + (tbd ? 1 : 0)
+    const kind: 'tri' | 'quad' = quadWord && !triWord ? 'quad' : triWord && !quadWord ? 'tri' : size >= 4 ? 'quad' : 'tri'
+    const reasons: string[] = []
+    if (host == null) reasons.push(hostRank.length > 1 ? `Host: the schedules disagree (${hostRank.map(h => nameOf(h[0])).join(' / ')})` : 'Host unknown: the schedules don’t say whose gym')
+    if (quadWord && triWord) reasons.push('Some schedules call it a tri, some a quad')
+    if (size > (kind === 'quad' ? 4 : 3)) reasons.push(`${size} teams named for a ${kind}`)
+    if (others.length) reasons.push(`Not one of our schools: ${others.join(', ')}`)
+    else if (teams.length + (tbd ? 1 : 0) < (kind === 'quad' ? 4 : 3)) reasons.push(`Only ${teams.length} of the ${kind === 'quad' ? 4 : 3} teams known so far`)
+    if (blankOnly(ls)) reasons.push('No school lists it as Varsity (greyed out on Track)')
+    multiEvents.push({
+      key: `multi|${ls[0].dateStart}|${host ?? Math.min(...teams)}`, kind, name: host != null ? `${shortName(nameOf(host))} ${kind === 'quad' ? 'Quad' : 'Tri'}` : ls[0].text,
+      dateStart: ls[0].dateStart, dateEnd: null, time: ls.find(l => l.time)?.time ?? null, hostId: host, homeId: host, awayId: null,
+      teams, otherTeams: others, outOfState: false, tournamentId: null, aliases: [...new Set(ls.map(l => l.text))],
+      status: reasons.length ? 'review' : 'ready', reason: reasons.join(' · ') || null, listings: ls,
+    })
+  }
+  // a host with several in the season: the date goes on the name ("Schalick Quad (1/9)")
+  const byName = new Map<string, PlannedEvent[]>()
+  for (const e of multiEvents) if (e.hostId != null) byName.set(e.name, [...(byName.get(e.name) ?? []), e])
+  for (const es of byName.values()) if (es.length > 1) for (const e of es) { const [, m, d] = e.dateStart.split('-'); e.name = `${e.name} (${Number(m)}/${Number(d)})` }
+  events.push(...multiEvents)
+
+  // tournaments, dual tournaments, jamborees, JV: grouped by name
+  const slateByKey = new Map<string, SlateTournament[]>()
+  for (const t of slate) { const k = tournamentKey(t.name); slateByKey.set(k, [...(slateByKey.get(k) ?? []), t]) }
+  const named = listings.filter(l => ['tournament', 'dual_tournament', 'jamboree', 'jv'].includes(l.kind))
+  const byT = new Map<string, Listing[]>()
+  for (const l of named) { const k = `${l.kind === 'jv' ? 'jv' : 'tournament'}|${tournamentKey(l.text)}`; byT.set(k, [...(byT.get(k) ?? []), l]) }
+  for (const [k, ls] of byT) {
+    const tk = k.split('|')[1]
+    const kind = ls.some(l => l.kind === 'jv') ? 'jv' : ls.some(l => l.kind === 'dual_tournament') ? 'dual_tournament' : ls.some(l => l.kind === 'jamboree') ? 'jamboree' : 'tournament'
+    const dates = [...new Set(ls.map(l => l.dateStart))].sort()
+    const oos = ls.some(l => l.state && l.state !== 'NJ')
+    // JV events aren't on the slate (a JV tournament isn't its varsity namesake)
+    let candidates = kind === 'jv' ? [] : slateByKey.get(tk) ?? []
+    let fuzzy = false
+    if (!candidates.length && kind !== 'jv') { candidates = closeTournaments(tk, dates[0], slate); fuzzy = candidates.length > 0 }
+    const thisSeason = candidates.filter(t => t.season === seasonLabel)
+    const lastSeason = candidates.filter(t => t.season !== seasonLabel)
+    const reasons: string[] = []
+    if (thisSeason.length > 1) reasons.push(`Could be ${thisSeason.map(t => t.name).join(' or ')}`)
+    if (kind !== 'jv') {
+      if (thisSeason.length === 1 && fuzzy) reasons.push(`Matched to ${thisSeason[0].name}`)
+      if (!thisSeason.length) reasons.push(lastSeason.length ? `On last season’s list (${lastSeason[0].name}), not set up for ${seasonLabel} in the Tournament Hub` : 'Not in our tournaments: new?')
+      if (dates.length > 1) reasons.push(`Schools list different dates: ${dates.join(', ')}`)
+      if (blankOnly(ls)) reasons.push('No school lists it as Varsity (greyed out on Track)')
+      if (kind === 'jamboree') reasons.push('A jamboree (jamborees have their own list)')
+    }
+    const counts = new Map<string, number>(); for (const l of ls) counts.set(l.text, (counts.get(l.text) ?? 0) + 1)
+    const display = thisSeason[0]?.name ?? [...counts].sort((a, b) => b[1] - a[1])[0][0]
+    if (thisSeason.length > 1) thisSeason.length = 0
+    events.push({
+      key: `${kind === 'jv' ? 'jv' : 'tournament'}|${tk}|${dates[0].slice(0, 4)}`, kind, name: display, dateStart: dates[0], dateEnd: ls.find(l => l.dateEnd)?.dateEnd ?? null,
+      time: ls.find(l => l.time)?.time ?? null, hostId: null, homeId: null, awayId: null, teams: [...new Set(ls.map(l => l.schoolId))], otherTeams: [],
+      outOfState: oos, tournamentId: thisSeason[0]?.id ?? null, aliases: [...counts.keys()],
+      status: kind === 'jv' ? 'hidden' : reasons.filter(r => !r.startsWith('Matched to')).length ? 'review' : 'ready', reason: kind === 'jv' ? 'JV: not needed (kept)' : reasons.join(' · ') || null, listings: ls,
+    })
+  }
+  // keys are unique per season (two clusters on one date with the same host, a pair listed twice on one day)
+  const seenKey = new Map<string, number>()
+  for (const e of events) { const n = (seenKey.get(e.key) ?? 0) + 1; seenKey.set(e.key, n); if (n > 1) e.key = `${e.key}#${n}` }
+  return { events, listings }
+}
+
+// the words that tell tournaments apart ("Sam Cali" of "Sam Cali Battle for The Belt")
+const GENERIC = new Set(['tournament', 'classic', 'invitational', 'holiday', 'memorial', 'wrestling', 'boys', 'girls', 'open', 'the', 'and', 'of', 'for', 'annual', 'hs', 'high', 'school', 'varsity'])
+const distinct = (k: string) => new Set(k.split(' ').filter(w => w && !GENERIC.has(w)))
+/** this name's tournament on the slate when its distinctive words sit inside the other's (either way) and the dates are
+ *  within 3 days (when the slate has a date): "Sam Cali Tournament" → Sam Cali Battle for The Belt */
+function closeTournaments(key: string, date: string, slate: SlateTournament[]): SlateTournament[] {
+  const a = distinct(key)
+  const joined = [...a].join('')
+  if (!a.size) return []
+  return slate.filter(t => {
+    const b = distinct(tournamentKey(t.name))
+    if (!b.size) return false
+    const sub = [...a].every(w => b.has(w)) || [...b].every(w => a.has(w)) || [...b].join('') === joined
+    const strong = [...a].filter(w => b.has(w)).some(w => w.length >= 4) || [...b].join('') === joined
+    if (!sub || !strong) return false
+    if (!t.start) return true
+    const shift = (Date.parse(t.start) - Date.parse(date)) / 864e5
+    // last season's edition: the same weekend a year earlier
+    return Math.abs(shift) <= 3 || Math.abs(shift + 364) <= 7 || Math.abs(shift + 371) <= 7
+  })
+}
+
+/** the name a quad goes by: our name without "High School", "Regional" etc. ("Schalick", "Point Beach") */
+export function shortName(n: string): string {
+  return n.replace(/\s+(High School|HS|H\.S\.|Regional High School)$/i, '').trim()
+}

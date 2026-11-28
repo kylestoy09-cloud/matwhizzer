@@ -9755,3 +9755,33 @@ No real athletes affected. `matches` and `precomputed_team_scores` for these sch
 - 904 to show on school pages.
 
 Site snapshot unchanged before the deploy.
+
+---
+
+## 2026-11-28 — Schedule Import (`{side}_schedule_events`, `{side}_schedule_listings`, `{side}_schedule_loads`)
+
+**Tables affected:** new tables (migration). Also `school_aliases`, when Kyle names a school in the import ("Pt. Beach" → our school; `alias_type` `track_name`).
+
+**What changed:**
+- Migration `docs/migrations/20261128_schedule_intake.sql`:
+  - **Listings:** every line of every school's Track schedule, kept across rounds.
+  - **Events:** what the listings make. This is the master schedule: `status = 'pushed'`.
+  - **Loads:** each school's rounds.
+  - Scheduled events are kept out of `dual_meets` on purpose. Every row there is a wrestled dual, and records, power points and W-L read it.
+- New page `/admin/{side}/schedule-intake`. It replaces the "coming soon" stub on the Import Schedules tasks (rounds 1–4). Rules are in `src/lib/trackIntake/scheduleReview.ts`:
+  - **Duals:** checked from both sides (same date and same home team means ready).
+  - **Tris and quads:** listings on the same date that name each other's schools, or the same host, are one event, named "<Host> Quad" or "<Host> Tri".
+  - **Tournaments:** matched to the season's tournaments, by name or by a close name on nearby dates.
+  - **JV:** hidden.
+  - **Blank level:** varsity only if another school lists the event as Varsity.
+- Every load sorts every stored line again. An event already pushed that a later round changes goes back to review. Nothing pushed is deleted.
+- The old CSV Bulk Schedule Import page (`/admin/{side}/schedule/bulk-import`) is untouched.
+
+**Migration status:** PENDING — Kyle runs `20261128_schedule_intake.sql` in the Supabase SQL editor.
+
+**Reversible?** Tables: drop (see the migration). Name aliases: notes `Track schedules 2026-27`. Every decision and push is in `admin_activity_log` (`schedule_*`).
+**Verified?** Dry run on Kyle's boys file (75 schools, 752 lines; nothing written):
+- 75 duals ready, 378 in review (about 330 of them only because the other school's schedule wasn't in the file).
+- 25 tris/quads ready, 111 in review.
+- 31 tournaments ready, 29 in review.
+- 10 JV events hidden.

@@ -1,0 +1,225 @@
+'use client'
+// Schedule Import (preseason step 4 and the in-season rounds). Rules: src/lib/trackIntake/scheduleReview.ts.
+import { useEffect, useMemo, useState } from 'react'
+import { rtfToText } from '@/lib/hubFiles'
+import { readTrackSchedules } from '@/lib/trackIntake/schedules'
+import type { Side } from '@/lib/trackIntake/teamReview'
+
+type Ev = {
+  id: string; kind: string; name: string; date_start: string; date_end: string | null; meet_time: string | null
+  host_school_id: number | null; home_school_id: number | null; teams: number[]; teamNames: (string | null)[]; other_teams: string[]
+  homeName: string | null; hostName: string | null; out_of_state: boolean; tournament_id: string | null; aliases: string[]
+  status: 'ready' | 'review' | 'held' | 'pushed' | 'hidden'; reason: string | null; changed_round: number | null
+  listings: { school: string | null; raw: string; level: string | null }[]
+}
+type Tracker = { schoolId: number; name: string; schedule: { round: number; lines: number; at: string } | null; roster: { round: number; listed: number } | null; events: number }
+type Data = { season?: { label: string }; events?: Ev[]; unknown?: { name: string; count: number }[]; tracker?: Tracker[]; schools?: { id: number; name: string }[]; migrationPending?: boolean; error?: string }
+type Tab = 'review' | 'names' | 'ready' | 'pushed' | 'held' | 'hidden' | 'tournaments' | 'schools'
+
+const fmt = (d: string) => { const [y, m, dd] = d.split('-'); return `${Number(m)}/${Number(dd)}/${y.slice(2)}` }
+const KIND: Record<string, string> = { dual: 'Dual', tri: 'Tri', quad: 'Quad', tournament: 'Tournament', dual_tournament: 'Dual tournament', jamboree: 'Jamboree', jv: 'JV' }
+
+export function ScheduleIntakeClient({ side }: { side: Side }) {
+  const [data, setData] = useState<Data | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [tab, setTab] = useState<Tab>('review')
+  const [kindFilter, setKindFilter] = useState<'all' | 'dual' | 'multi' | 'tournament'>('all')
+
+  useEffect(() => { fetch(`/api/admin/schedule-intake?side=${side}`).then(r => r.json()).then(setData) }, [side])
+  const post = async (body: Record<string, unknown>, label: string) => {
+    setBusy(label); setMsg(null)
+    try {
+      const r = await fetch('/api/admin/schedule-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ side, ...body }) })
+      const d = await r.json()
+      if (d.error) { setMsg(d.error); return null }
+      setData(prev => ({ ...prev, ...d }))
+      return d
+    } finally { setBusy(null) }
+  }
+  const read = async (text: string) => {
+    const schedules = readTrackSchedules(rtfToText(text))
+    if (!schedules.length) { setMsg('No schedules found. Save Track’s team schedule pages (each starting “<School> Schedule”) as RTF, or copy them.'); return }
+    setMsg(`Sorting ${schedules.length} schedules (${schedules.reduce((n, s) => n + s.listings.length, 0)} lines)…`)
+    const d = await post({ action: 'load', schedules }, 'load')
+    if (d) setMsg(`Loaded ${schedules.length - d.unmatched.length} schedules: ${d.added} new lines, ${d.seen} already here.${d.unmatched.length ? ` Not loaded (match them in the School Data Review first): ${d.unmatched.map((u: { team: string }) => u.team).join(', ')}.` : ''}`)
+  }
+
+  const events = useMemo(() => data?.events ?? [], [data])
+  const by = (s: Ev['status']) => events.filter(e => e.status === s)
+  const kindOk = (e: Ev) => kindFilter === 'all' || (kindFilter === 'dual' ? e.kind === 'dual' : kindFilter === 'multi' ? e.kind === 'tri' || e.kind === 'quad' : ['tournament', 'dual_tournament', 'jamboree'].includes(e.kind))
+  const tournaments = events.filter(e => ['tournament', 'dual_tournament', 'jamboree'].includes(e.kind))
+
+  if (!data) return <p className="text-sm text-slate-500">Loading…</p>
+  if (data.migrationPending) return <div className="border-l-4 border-amber-500 bg-amber-50 p-3 text-sm text-amber-900">Run <code>docs/migrations/20261128_schedule_intake.sql</code> in the Supabase SQL editor first.</div>
+  const tabs: [Tab, string][] = [
+    ['review', `To review · ${by('review').length}`], ['names', `Names · ${data.unknown?.length ?? 0}`], ['ready', `Ready · ${by('ready').length}`],
+    ['pushed', `Master schedule · ${by('pushed').length}`], ['held', `Held · ${by('held').length}`], ['hidden', `Not needed · ${by('hidden').length}`],
+    ['tournaments', `Tournaments · ${tournaments.length}`], ['schools', `Schools · ${data.tracker?.length ?? 0}`],
+  ]
+  const list = (s: Ev['status']) => by(s).filter(kindOk)
+
+  return (
+    <div className="space-y-4 text-sm">
+      <div className="border border-slate-300 bg-white p-3">
+        <h2 className="mb-1 font-semibold text-slate-900">Track’s {data.season?.label} schedules</h2>
+        <p className="mb-2 text-xs text-slate-500">Every school’s schedule page, one after another. Each round adds what’s new and sorts everything again: a dual waiting on the other school’s schedule, or a quad missing teams, fills in when those schedules come in. Nothing pushed is ever taken off; a change to it comes back here.</p>
+        <label className={`inline-block cursor-pointer border border-slate-400 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+          {busy === 'load' ? 'Sorting…' : 'Choose the schedule file (.rtf or .txt)'}
+          <input type="file" accept=".rtf,.txt,text/plain,application/rtf" className="hidden" onChange={async e => { const f = e.target.files?.[0]; if (f) await read(await f.text()); e.target.value = '' }} />
+        </label>
+        {msg && <p className="mt-2 border-l-4 border-sky-500 bg-sky-50 px-2 py-1 text-xs text-sky-900">{msg}</p>}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1">
+        {tabs.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`border px-2 py-1 text-xs ${tab === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
+        {['review', 'ready', 'pushed', 'held', 'hidden'].includes(tab) && (
+          <select value={kindFilter} onChange={e => setKindFilter(e.target.value as typeof kindFilter)} className="ml-auto border border-slate-300 px-1 py-1 text-xs">
+            <option value="all">All kinds</option><option value="dual">Duals</option><option value="multi">Tris &amp; quads</option><option value="tournament">Tournaments</option>
+          </select>
+        )}
+      </div>
+
+      {tab === 'review' && (
+        <div className="space-y-2">
+          <p className="text-[11px] text-slate-500">Most duals here are waiting for the other school’s schedule: they settle when it’s loaded. Hold one to leave it for a later round; push it to put it on the master schedule as it is.</p>
+          {list('review').map(e => <EventCard key={e.id} e={e} busy={!!busy} post={post} />)}
+          {list('review').length === 0 && <p className="text-xs text-slate-500">Nothing to review.</p>}
+        </div>
+      )}
+      {tab === 'names' && <Names unknown={data.unknown ?? []} schools={data.schools ?? []} busy={!!busy} post={post} />}
+      {tab === 'ready' && (
+        <div className="space-y-2">
+          {by('ready').length > 0 && (
+            <div className="flex items-center gap-3 border-l-4 border-emerald-500 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+              <span><b>{by('ready').length}</b> events settled: both schools agree, or the tournament is on our list.</span>
+              <button disabled={!!busy} onClick={() => post({ action: 'push-ready' }, 'push')} className="ml-auto bg-emerald-700 px-3 py-1 font-semibold text-white disabled:opacity-50">{busy === 'push' ? 'Pushing…' : `Push all ${by('ready').length} to the master schedule`}</button>
+            </div>
+          )}
+          <EventTable rows={list('ready')} busy={!!busy} post={post} />
+        </div>
+      )}
+      {tab === 'pushed' && <EventTable rows={list('pushed')} busy={!!busy} post={post} />}
+      {tab === 'held' && <EventTable rows={list('held')} busy={!!busy} post={post} />}
+      {tab === 'hidden' && <EventTable rows={list('hidden')} busy={!!busy} post={post} />}
+      {tab === 'tournaments' && (
+        <table className="w-full border border-slate-200 bg-white text-xs">
+          <thead><tr className="bg-slate-50 text-left"><th className="px-3 py-1">Date</th><th className="px-3 py-1">Tournament</th><th className="px-3 py-1">Kind</th><th className="px-3 py-1">In our tournaments</th><th className="px-3 py-1 text-right">Teams</th><th className="px-3 py-1">Status</th></tr></thead>
+          <tbody>{tournaments.map(e => (
+            <tr key={e.id} className="border-t border-slate-100 align-top">
+              <td className="px-3 py-1 whitespace-nowrap">{fmt(e.date_start)}{e.date_end ? `–${fmt(e.date_end)}` : ''}</td>
+              <td className="px-3 py-1">{e.name}{e.out_of_state && <span className="ml-1 text-slate-400">(out of state)</span>}{e.aliases.length > 1 && <div className="text-[10px] text-slate-400">also: {e.aliases.filter(a => a !== e.name).join(' · ')}</div>}</td>
+              <td className="px-3 py-1">{KIND[e.kind]}</td>
+              <td className="px-3 py-1">{e.tournament_id ? <span className="text-emerald-700">yes</span> : <span className="text-red-700">{/last season/.test(e.reason ?? '') ? 'last season’s: not set up' : 'no'}</span>}</td>
+              <td className="px-3 py-1 text-right" title={e.teamNames.join(', ')}>{e.teams.length}</td>
+              <td className="px-3 py-1">{e.status}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+      {tab === 'schools' && <Schools rows={data.tracker ?? []} />}
+    </div>
+  )
+}
+
+function Actions({ e, busy, post }: { e: Ev; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown> }) {
+  const go = (status: string, extra: Record<string, unknown> = {}) => post({ action: 'decide', id: e.id, status, ...extra }, 'decide')
+  return (
+    <span className="flex flex-wrap gap-1">
+      {e.status !== 'pushed' && <button disabled={busy} onClick={() => go('pushed')} className="bg-slate-900 px-2 py-0.5 font-semibold text-white disabled:opacity-50">Push</button>}
+      {e.status !== 'held' && <button disabled={busy} onClick={() => go('held')} className="border border-slate-400 px-2 py-0.5 hover:bg-slate-50">Hold</button>}
+      {e.status !== 'hidden' && <button disabled={busy} onClick={() => go('hidden')} className="border border-slate-300 px-2 py-0.5 text-slate-500 hover:bg-slate-50">Not needed</button>}
+      {e.status !== 'review' && <button disabled={busy} onClick={() => go('review')} className="px-1 text-slate-400 underline">back to review</button>}
+    </span>
+  )
+}
+
+function EventCard({ e, busy, post }: { e: Ev; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown> }) {
+  const [name, setName] = useState(e.name)
+  const dates = [...new Set((e.reason?.match(/\d{4}-\d\d-\d\d/g) ?? []))]
+  const multi = e.kind === 'tri' || e.kind === 'quad'
+  return (
+    <div className="border border-slate-300 bg-white p-3 text-xs">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <span className="text-slate-500">{fmt(e.date_start)}{e.meet_time ? ` · ${e.meet_time}` : ''}</span>
+        <b className="text-slate-900">{e.name}</b>
+        <span className="border border-slate-300 px-1 text-[10px] text-slate-600">{KIND[e.kind]}</span>
+        {e.changed_round && <span className="text-amber-700">changed in round {e.changed_round}</span>}
+      </div>
+      <p className="mt-1 text-red-700">{e.reason}</p>
+      <p className="mt-1 text-slate-600">Teams: {e.teamNames.join(', ') || '—'}{e.other_teams.length ? <span className="text-amber-800"> + {e.other_teams.join(', ')}</span> : ''}{e.homeName && <span className="text-slate-400"> · home {e.homeName}</span>}</p>
+      <ul className="mt-1 text-[11px] text-slate-500">{e.listings.map((l, i) => <li key={i}>{l.school}: “{l.raw}”{l.level ? '' : <span className="text-amber-700"> (no level)</span>}</li>)}</ul>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {e.kind === 'dual' && dates.length > 1 && dates.map(d => <button key={d} disabled={busy} onClick={() => post({ action: 'decide', id: e.id, status: 'ready', date: d }, 'decide')} className="border border-sky-600 px-2 py-0.5 text-sky-900 hover:bg-sky-50">It’s on {fmt(d)}</button>)}
+        {e.kind === 'dual' && /Home team|home/i.test(e.reason ?? '') && e.teams.map((t, i) => <button key={t} disabled={busy} onClick={() => post({ action: 'decide', id: e.id, status: 'ready', homeId: t }, 'decide')} className="border border-sky-600 px-2 py-0.5 text-sky-900 hover:bg-sky-50">At {e.teamNames[i]}</button>)}
+        {multi && e.teams.length > 0 && (
+          <select defaultValue="" disabled={busy} onChange={ev => { const id = Number(ev.target.value); const host = e.teamNames[e.teams.indexOf(id)] ?? ''; if (id) post({ action: 'decide', id: e.id, status: 'ready', hostId: id, name: `${host.replace(/\s+(High School|HS)$/i, '')} ${e.kind === 'quad' ? 'Quad' : 'Tri'}` }, 'decide') }} className="border border-sky-600 px-1 py-0.5 text-sky-900">
+            <option value="">Host is…</option>{e.teams.map((t, i) => <option key={t} value={t}>{e.teamNames[i]}</option>)}
+          </select>
+        )}
+        {multi && <span className="flex items-center gap-1"><input value={name} onChange={ev => setName(ev.target.value)} className="w-48 border border-slate-300 px-1 py-0.5" />{name !== e.name && <button disabled={busy} onClick={() => post({ action: 'decide', id: e.id, status: 'review', name }, 'decide')} className="underline">rename</button>}</span>}
+        <span className="ml-auto"><Actions e={e} busy={busy} post={post} /></span>
+      </div>
+    </div>
+  )
+}
+
+function EventTable({ rows, busy, post }: { rows: Ev[]; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown> }) {
+  if (!rows.length) return <p className="text-xs text-slate-500">None.</p>
+  return (
+    <table className="w-full border border-slate-200 bg-white text-xs">
+      <thead><tr className="bg-slate-50 text-left"><th className="px-3 py-1">Date</th><th className="px-3 py-1">Event</th><th className="px-3 py-1">Kind</th><th className="px-3 py-1">Teams</th><th className="px-3 py-1"></th></tr></thead>
+      <tbody>{rows.map(e => (
+        <tr key={e.id} className="border-t border-slate-100 align-top">
+          <td className="px-3 py-1 whitespace-nowrap">{fmt(e.date_start)}</td>
+          <td className="px-3 py-1">{e.name}{e.reason && <div className="text-[10px] text-slate-400">{e.reason}</div>}</td>
+          <td className="px-3 py-1">{KIND[e.kind]}</td>
+          <td className="px-3 py-1 text-slate-600" title={e.teamNames.join(', ')}>{e.kind === 'dual' || e.kind === 'tri' || e.kind === 'quad' ? e.teamNames.join(', ') : `${e.teams.length} teams`}</td>
+          <td className="px-3 py-1 text-right"><Actions e={e} busy={busy} post={post} /></td>
+        </tr>
+      ))}</tbody>
+    </table>
+  )
+}
+
+function Names({ unknown, schools, busy, post }: { unknown: { name: string; count: number }[]; schools: { id: number; name: string }[]; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown> }) {
+  const [q, setQ] = useState<Record<string, string>>({})
+  if (!unknown.length) return <p className="text-xs text-slate-500">Every school name in the schedules is placed.</p>
+  return (
+    <div className="space-y-1 text-xs">
+      <p className="text-[11px] text-slate-500">Names the schedules use that aren’t one of our schools by any name we know (nicknames like “Pt. Beach”, “AC”, misspellings, out-of-state teams). Pick the school once: it’s saved as that school’s name and every event using it is sorted again. Leave out-of-state teams as they are.</p>
+      {unknown.map(u => {
+        const term = (q[u.name] ?? '').toLowerCase()
+        const hits = term.length >= 2 ? schools.filter(s => s.name.toLowerCase().includes(term)).slice(0, 6) : []
+        return (
+          <div key={u.name} className="flex flex-wrap items-center gap-2 border border-slate-200 bg-white px-2 py-1">
+            <b className="w-56">{u.name}</b><span className="w-16 text-slate-400">{u.count} event{u.count === 1 ? '' : 's'}</span>
+            <input value={q[u.name] ?? ''} onChange={e => setQ(s => ({ ...s, [u.name]: e.target.value }))} placeholder="which school?" className="w-44 border border-slate-300 px-1 py-0.5" />
+            {hits.map(h => <button key={h.id} disabled={busy} onClick={() => post({ action: 'name', name: u.name, schoolId: h.id }, 'name')} className="border border-sky-600 px-1.5 py-0.5 text-sky-900 hover:bg-sky-50">{h.name}</button>)}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function Schools({ rows }: { rows: Tracker[] }) {
+  const [only, setOnly] = useState(false)
+  const shown = only ? rows.filter(r => !r.schedule || r.events < 15 || !r.roster) : rows
+  return (
+    <div className="space-y-1">
+      <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={only} onChange={e => setOnly(e.target.checked)} /> only schools to follow up (no schedule, no roster, or fewer than 15 events)</label>
+      <table className="w-full border border-slate-200 bg-white text-xs">
+        <thead><tr className="bg-slate-50 text-left"><th className="px-3 py-1">School</th><th className="px-3 py-1">Roster</th><th className="px-3 py-1">Schedule</th><th className="px-3 py-1 text-right">Events</th></tr></thead>
+        <tbody>{shown.map(r => (
+          <tr key={r.schoolId} className="border-t border-slate-100">
+            <td className="px-3 py-1">{r.name}</td>
+            <td className={`px-3 py-1 ${r.roster ? '' : 'text-red-700'}`}>{r.roster ? `round ${r.roster.round} · ${r.roster.listed}` : 'none yet'}</td>
+            <td className={`px-3 py-1 ${r.schedule ? '' : 'text-red-700'}`}>{r.schedule ? `round ${r.schedule.round} · ${r.schedule.lines} lines` : 'none yet'}</td>
+            <td className={`px-3 py-1 text-right ${r.events < 15 ? 'font-semibold text-red-700' : ''}`}>{r.events}{r.events < 15 && r.schedule ? ' · follow up' : ''}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  )
+}
