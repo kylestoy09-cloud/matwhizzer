@@ -9868,3 +9868,21 @@ Site snapshot unchanged before the deploy.
 
 **Reversible?** Yes (backup).
 **Verified?** Order read back. Review dry run on all 322 teams: 296 confirmable in one click, 2 new co-ops (Belvidere/North Warren, Chatham/Mendham), no alignment gaps. Ours not on Track's list: College Achieve Paterson (Track: "College Achieve Paterson Charter", suggested on its card) and Donovan Catholic.
+
+---
+
+## 2026-11-28 — District schools data check (task + trackers)
+
+**Tables affected:** `admin_tasks` (one new preseason task per side; later tasks move down one). Backup: `docs/migrations/backups/20261128_preseason_tasks_before_district_check.json`.
+
+**What changed:**
+- Kyle: "after we load schedules and rosters we need to make sure all district school have data".
+- New preseason task, right after Schedules Round 1 (boys and girls): "District Schools: Every One Has a Roster and Schedule". It opens the Schedule Import.
+- Schedule Import → Schools:
+  - each school's district (NJSIAA list);
+  - a banner, "N of M district schools have both a roster and a schedule";
+  - a "District schools missing data" view, which opens by default while any are missing.
+- Roster Import → Schools: the district schools with no roster yet.
+
+**Reversible?** Yes (backup).
+**Verified?** Task order read back.

@@ -12,7 +12,7 @@ type Ev = {
   status: 'ready' | 'review' | 'held' | 'pushed' | 'hidden'; reason: string | null; changed_round: number | null
   listings: { school: string | null; raw: string; level: string | null }[]
 }
-type Tracker = { schoolId: number; name: string; schedule: { round: number; lines: number; at: string } | null; roster: { round: number; listed: number } | null; events: number }
+type Tracker = { schoolId: number; name: string; district: number | null; schedule: { round: number; lines: number; at: string } | null; roster: { round: number; listed: number } | null; events: number }
 type Data = { season?: { label: string }; events?: Ev[]; unknown?: { name: string; count: number }[]; tracker?: Tracker[]; schools?: { id: number; name: string }[]; migrationPending?: boolean; error?: string }
 type Tab = 'review' | 'names' | 'ready' | 'pushed' | 'held' | 'hidden' | 'tournaments' | 'schools'
 
@@ -204,16 +204,27 @@ function Names({ unknown, schools, busy, post }: { unknown: { name: string; coun
 }
 
 function Schools({ rows }: { rows: Tracker[] }) {
-  const [only, setOnly] = useState(false)
-  const shown = only ? rows.filter(r => !r.schedule || r.events < 15 || !r.roster) : rows
+  // every school on the NJSIAA district list must end up with a roster and a schedule (Kyle 2026-11-28)
+  const district = rows.filter(r => r.district != null)
+  const gaps = district.filter(r => !r.roster || !r.schedule)
+  const [view, setView] = useState<'district' | 'follow' | 'all'>(gaps.length ? 'district' : 'all')
+  const shown = view === 'district' ? gaps : view === 'follow' ? rows.filter(r => !r.schedule || r.events < 15 || !r.roster) : rows
   return (
-    <div className="space-y-1">
-      <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={only} onChange={e => setOnly(e.target.checked)} /> only schools to follow up (no schedule, no roster, or fewer than 15 events)</label>
+    <div className="space-y-2">
+      <p className={`border-l-4 px-3 py-1.5 text-xs ${gaps.length ? 'border-red-500 bg-red-50 text-red-900' : 'border-emerald-500 bg-emerald-50 text-emerald-900'}`}>
+        <b>{district.length - gaps.length} of {district.length}</b> district schools have both a roster and a schedule.{gaps.length ? ` ${gaps.filter(r => !r.roster).length} without a roster, ${gaps.filter(r => !r.schedule).length} without a schedule.` : ' Every district school is in.'}
+      </p>
+      <div className="flex gap-1 text-xs">
+        {([['district', `District schools missing data · ${gaps.length}`], ['follow', 'To follow up (no schedule, no roster, or fewer than 15 events)'], ['all', `All · ${rows.length}`]] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setView(k)} className={`border px-2 py-0.5 ${view === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white'}`}>{l}</button>
+        ))}
+      </div>
       <table className="w-full border border-slate-200 bg-white text-xs">
-        <thead><tr className="bg-slate-50 text-left"><th className="px-3 py-1">School</th><th className="px-3 py-1">Roster</th><th className="px-3 py-1">Schedule</th><th className="px-3 py-1 text-right">Events</th></tr></thead>
+        <thead><tr className="bg-slate-50 text-left"><th className="px-3 py-1">School</th><th className="px-3 py-1">District</th><th className="px-3 py-1">Roster</th><th className="px-3 py-1">Schedule</th><th className="px-3 py-1 text-right">Events</th></tr></thead>
         <tbody>{shown.map(r => (
           <tr key={r.schoolId} className="border-t border-slate-100">
             <td className="px-3 py-1">{r.name}</td>
+            <td className="px-3 py-1 text-slate-500">{r.district ?? '—'}</td>
             <td className={`px-3 py-1 ${r.roster ? '' : 'text-red-700'}`}>{r.roster ? `round ${r.roster.round} · ${r.roster.listed}` : 'none yet'}</td>
             <td className={`px-3 py-1 ${r.schedule ? '' : 'text-red-700'}`}>{r.schedule ? `round ${r.schedule.round} · ${r.schedule.lines} lines` : 'none yet'}</td>
             <td className={`px-3 py-1 text-right ${r.events < 15 ? 'font-semibold text-red-700' : ''}`}>{r.events}{r.events < 15 && r.schedule ? ' · follow up' : ''}</td>

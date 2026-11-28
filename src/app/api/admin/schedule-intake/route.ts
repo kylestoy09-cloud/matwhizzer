@@ -137,7 +137,8 @@ async function state(db: Db, side: Side, season: { id: number; label: string }) 
   // names in the schedules we couldn't place, with how often
   const unknown = new Map<string, number>()
   for (const e of ev.data) if (e.status !== 'hidden') for (const o of e.other_teams) if (!/^(tbd|tba)$/i.test(o)) unknown.set(o, (unknown.get(o) ?? 0) + 1)
-  // the tracker: every program — roster in? schedule in? varsity events (fewer than 15: follow up next round)
+  // the tracker: every program — its district (NJSIAA list; Kyle 2026-11-28: every district school must end up with a
+  // roster and a schedule), roster in? schedule in? varsity events (fewer than 15: follow up next round)
   const lastLoad = new Map<number, { round: number; lines: number; at: string }>()
   for (const l of loads.data) lastLoad.set(l.school_id, { round: l.round, lines: l.lines, at: l.loaded_at })
   const roster = new Map<number, { round: number; listed: number }>()
@@ -145,7 +146,7 @@ async function state(db: Db, side: Side, season: { id: number; label: string }) 
   const count = new Map<number, number>()
   for (const e of ev.data) if (e.status !== 'hidden') for (const t of e.teams) count.set(t, (count.get(t) ?? 0) + 1)
   const tracker = [...new Set([...programs, ...lastLoad.keys()])].map(id => ({
-    schoolId: id, name: name(id) ?? `school ${id}`, schedule: lastLoad.get(id) ?? null, roster: roster.get(id) ?? null, events: count.get(id) ?? 0,
+    schoolId: id, name: name(id) ?? `school ${id}`, district: our.district.get(id) ?? null, schedule: lastLoad.get(id) ?? null, roster: roster.get(id) ?? null, events: count.get(id) ?? 0,
   })).sort((a, b) => a.name.localeCompare(b.name))
   return { events, unknown: [...unknown].sort((a, b) => b[1] - a[1]).map(([n, c]) => ({ name: n, count: c })), tracker, schools: [...our.schools.values()].map(s => ({ id: s.id, name: s.name })).sort((a, b) => a.name.localeCompare(b.name)) }
 }

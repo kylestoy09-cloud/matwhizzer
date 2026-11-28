@@ -65,7 +65,9 @@ async function state(db: any, side: Side, seasonId: number) {
     }
   }).sort((a, b) => a.name.localeCompare(b.name))
   const review = rows.data.filter(r => r.status === 'review').map(r => ({ ...r, schoolName: our.schools.get(r.school_id)?.name ?? '' })).sort((a, b) => a.schoolName.localeCompare(b.schoolName) || a.name.localeCompare(b.name))
-  return { schools, review, total: rows.data.length }
+  // every school on the NJSIAA district list must have a roster (Kyle 2026-11-28): the district schools with none yet
+  const noRoster = [...our.district.keys()].filter(id => our.programs.has(id) && !our.inactive.has(id) && !latest.has(id)).map(id => ({ id, name: our.schools.get(id)?.name ?? `school ${id}`, district: our.district.get(id)! })).sort((a, b) => a.name.localeCompare(b.name))
+  return { schools, review, total: rows.data.length, noRoster, districtSchools: [...our.district.keys()].filter(id => our.programs.has(id) && !our.inactive.has(id)).length }
 }
 
 export async function POST(req: NextRequest) {

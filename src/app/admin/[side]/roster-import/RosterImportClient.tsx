@@ -13,7 +13,7 @@ type ReviewRow = {
   suggestions: Suggestion[]; round: number
 }
 type SchoolRow = { schoolId: number; name: string; team: string; round: number; loadedAt: string; listed: number; confirmed: number; review: number; shown: number; dropped: number; missing: { id: string; name: string; grade: string | null; kind: string }[] }
-type Data = { season?: { id: number; label: string }; schools?: SchoolRow[]; review?: ReviewRow[]; total?: number; migrationPending?: boolean; error?: string }
+type Data = { season?: { id: number; label: string }; schools?: SchoolRow[]; review?: ReviewRow[]; total?: number; noRoster?: { id: number; name: string; district: number }[]; districtSchools?: number; migrationPending?: boolean; error?: string }
 
 export function RosterImportClient({ side }: { side: Side }) {
   const [data, setData] = useState<Data | null>(null)
@@ -99,6 +99,14 @@ export function RosterImportClient({ side }: { side: Side }) {
         </>
       )}
 
+      {tab === 'schools' && (data.noRoster?.length ?? 0) > 0 && (
+        <div className="border-l-4 border-red-500 bg-red-50 px-3 py-1.5 text-xs text-red-900">
+          <b>{(data.districtSchools ?? 0) - (data.noRoster?.length ?? 0)} of {data.districtSchools}</b> district schools have a roster. Still none: {data.noRoster!.map(n => `${n.name} (D${n.district})`).join(', ')}
+        </div>
+      )}
+      {tab === 'schools' && (data.noRoster?.length ?? 0) === 0 && (data.districtSchools ?? 0) > 0 && (
+        <p className="border-l-4 border-emerald-500 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-900">Every district school ({data.districtSchools}) has a roster.</p>
+      )}
       {tab === 'schools' && (
         <table className="w-full border border-slate-200 bg-white text-xs">
           <thead><tr className="bg-slate-50 text-left"><th className="px-3 py-1">School</th><th className="px-3 py-1">Round</th><th className="px-3 py-1 text-right">On Track</th><th className="px-3 py-1 text-right">Confirmed</th><th className="px-3 py-1 text-right">To review</th><th className="px-3 py-1 text-right">On site</th><th className="px-3 py-1 text-right">Missing</th></tr></thead>
