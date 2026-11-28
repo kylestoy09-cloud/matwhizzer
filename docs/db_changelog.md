@@ -9961,7 +9961,7 @@ Site snapshot unchanged before the deploy.
   - "Confirm all single hub matches": links each kid and sets his class year from Track's grade (Fr in 2026-27 = class of 2030). Each link is logged with the old class year.
 - Picking last season's roster player from another school moves that player to the new school.
 
-**Migration status:** PENDING — Kyle runs `20261128_season_rosters_prospect.sql` (needed only to link hub kids; the re-check works without it).
+**APPLIED** — run in Supabase SQL editor 2026-11-28 (check: prospect_id and prospect_pool on both tables)
 
 **Reversible?** Columns: drop (see the migration). Class years: logged (`season_roster_link_prospect_*`).
 **Verified?** Re-check dry run on the loaded boys rosters (9,636 lines, 35 s, nothing written). Review would drop from 1,416 to 467: 243 freshmen matching a hub kid (175 MS, 15 Off-Season, 53 both) and 224 upperclassmen. 2,954 brand-new names stored; 4,145 / 2,070 exact matches.
