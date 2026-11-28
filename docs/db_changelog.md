@@ -9844,3 +9844,27 @@ Site snapshot unchanged before the deploy.
 
 **Reversible?** Yes, from the backup; or Reactivate Sparta in the review, which also puts Jefferson's name back.
 **Verified?** Rows read back after the write. Integrity check before: the usual 3 known items. Review dry run on Kyle's full Track list (322 teams): 292 confirmable in bulk; new co-ops Belvidere/North Warren and Chatham/Mendham; no 2026-27 alignment for Bergen Charter, North Warren, Ranney, Weehawken; inactive Jackson Liberty, Saddle Brook, Sparta (→ Jefferson).
+
+---
+
+## 2026-11-28 — Preseason order (second pass); School Data Review: the NJSIAA list is the master
+
+**Tables affected:** `admin_tasks` (order only). Backup: `docs/migrations/backups/20261128_preseason_task_order_b.json`.
+
+**What changed:**
+- Kyle: "school data review - roster import and then schedule tournament coaches". New preseason order:
+  1. School Data Review
+  2. Roster Import
+  3. Import Schedules Round 1
+  4. Import Schedules Round 2
+  5. Enter Tournament Schedule
+  6. Coaches
+  7. Complete Transfers (last: the Roster Import logs transfers now; the task covers the rest)
+- Kyle: "if a new school doesn't have a district and no district on the master list has that school, it means that school doesn't go to districts and that would be a match". A program with no 2026-27 district is no longer flagged. Its card notes "Not on the NJSIAA alignment this season". Bergen Charter, Ranney and Weehawken aren't on the file. North Warren is, as "Belvidere co-op w/ North Warren".
+- Matching:
+  - "Jr/Sr" is dropped from names: Track's "Kittatinny Regional Jr/Sr" now matches our Kittatinny (Kyle: "Kittatinny is listed, please double check").
+  - Names that differ only in punctuation now match: "St Joseph (Montvale) HS" and our "St. Joseph (Montvale) HS".
+- Checked: Track's Teams-page districts equal our 2025-26 districts for 307 of 308 matched teams, and our 2026-27 districts for 83. Donovan Catholic is on neither Track's list nor the NJSIAA file.
+
+**Reversible?** Yes (backup).
+**Verified?** Order read back. Review dry run on all 322 teams: 296 confirmable in one click, 2 new co-ops (Belvidere/North Warren, Chatham/Mendham), no alignment gaps. Ours not on Track's list: College Achieve Paterson (Track: "College Achieve Paterson Charter", suggested on its card) and Donovan Catholic.

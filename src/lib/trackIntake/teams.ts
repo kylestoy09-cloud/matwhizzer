@@ -57,13 +57,14 @@ export function readTrackTeams(text: string): TrackTeamsFile {
 /** a team Track keeps for testing, not a school */
 export const isTestTeam = (t: TrackTeam) => /\btest\b/i.test(t.seasonName) || /\btest\b/i.test(t.globalName)
 
-/** loose form of a school name for matching: case, punctuation, "High School"/"H.S."/"Regional"/"Township" dropped */
+/** loose form of a school name for matching: case, punctuation, "High School"/"H.S."/"Regional"/"Township"/"Jr/Sr" dropped */
 export function looseName(s: string): string {
   return s.toLowerCase()
     .replace(/\(.*?\)/g, ' ')
     .replace(/\bh\.?\s?s\.?(?=\s|$)/g, ' ').replace(/\bhigh school\b/g, ' ')
     .replace(/\bregional\b|\breg\.?(?=\s|$)/g, ' ').replace(/\btownship\b|\btwp\.?(?=\s|$)/g, ' ')
     .replace(/\bprep(aratory)?\b|\bschool\b/g, ' ')
+    .replace(/\bjr\.?\s*[\/-]?\s*sr\.?(?=\s|$)/g, ' ')   // "Kittatinny Regional Jr/Sr"
     .replace(/\bsaint\b/g, 'st').replace(/&/g, ' and ')
     .replace(/[^a-z0-9]+/g, ' ').trim()
 }

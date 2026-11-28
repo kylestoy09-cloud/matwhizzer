@@ -117,6 +117,14 @@ export function reviewTeam(team: TrackTeam, stored: StoredTeam | null, our: OurD
   // the season name first: a co-op's global name is one member ("Chatham/Mendham", global "Chatham"; our program is Mendham)
   if (id == null) { id = one(byName(team.seasonName)); if (id != null) row.how = 'name' }
   if (id == null && !team.seasonName.includes('/')) { id = one(byName(team.globalName)); if (id != null) row.how = 'name' }
+  // the same name but for punctuation ("St Joseph (Montvale) HS" / "St. Joseph (Montvale) HS"), parentheses kept
+  if (id == null) {
+    const tight = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '')
+    const want = new Set([tight(team.seasonName), ...(team.seasonName.includes('/') ? [] : [tight(team.globalName)])])
+    const ids = new Set<number>()
+    for (const [sid, ns] of our.namesBySchool) for (const n of ns) if (want.has(tight(n))) ids.add(sid)
+    id = one(ids); if (id != null) row.how = 'name'
+  }
   if (id == null && team.abbr) { const a = our.aliasByLower.get(team.abbr.toLowerCase()); if (a && a.type === 'abbreviation' && our.schools.has(a.schoolId)) { id = a.schoolId; row.how = 'abbreviation' } }
   if (id == null) {
     const want = new Set(team.seasonName.includes('/') ? [looseName(team.seasonName)] : [looseName(team.seasonName), looseName(team.globalName)])
@@ -143,10 +151,9 @@ export function reviewTeam(team: TrackTeam, stored: StoredTeam | null, our: OurD
   row.noProgram = !our.programs.has(id)
   // this season's alignment (ours, from the NJSIAA file): a gap only when a program has none
   row.alignment = { district: our.district.get(id) ?? null, region: our.region.get(id) ?? null }
-  if (!row.noProgram && !our.inactive.has(id)) {
-    if (row.alignment.district == null) row.diffs.push({ field: 'district', ours: null, track: team.districts, last: our.lastDistrict.get(id) ?? null, stale: false })
-    if (row.alignment.region == null) row.diffs.push({ field: 'region', ours: null, track: team.regions, last: our.lastRegion.get(id) ?? null, stale: false })
-  }
+  // the NJSIAA list is the master (Kyle 2026-11-28): a school it doesn't place doesn't wrestle districts — that's a
+  // match, not a gap (Bergen Charter, Ranney, Weehawken in 2026-27). Nothing to settle; noted on the card
+  if (!row.noProgram && !our.inactive.has(id) && row.alignment.district == null && row.alignment.region == null) row.info.push('Not on the NJSIAA alignment this season: no district or region (doesn’t wrestle districts)')
   // co-ops: a split (inactive this season, Track lists it alone) or a new one (Track's season team joins 2+ of our schools)
   if (our.inactive.has(id) && !team.seasonName.includes('/')) {
     const into = our.mergedInto.get(id) ?? null

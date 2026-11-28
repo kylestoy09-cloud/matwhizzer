@@ -87,7 +87,7 @@ export function TrackTeamsReview({ side }: { side: Side }) {
               <button disabled={!!busy} onClick={() => post({ action: 'confirm-clean' }, 'clean')} className="ml-auto bg-emerald-700 px-3 py-1 font-semibold text-white disabled:opacity-50">{busy === 'clean' ? 'Confirming…' : `Confirm all ${cleanCount}`}</button>
             </div>
           )}
-          <p className="text-[11px] text-slate-500">Districts and regions are this season’s NJSIAA alignment (ours), not Track’s: Track still lists last season’s, so they aren’t compared. Only a program with no {data.season?.label} district or region asks for one.</p>
+          <p className="text-[11px] text-slate-500">Districts and regions are this season’s NJSIAA alignment (ours), not Track’s: Track still lists last season’s, so they aren’t compared. A school the NJSIAA list doesn’t place doesn’t wrestle districts: that’s a match, noted on its card.</p>
           {groups.review.filter(r => !clean(r)).map(r => <TeamCard key={r.key} row={r} schools={data.schools ?? []} busy={!!busy} post={post} />)}
           {groups.review.length > 0 && groups.review.every(clean) && <p className="text-xs text-slate-500">Nothing else to settle.</p>}
           {groups.review.length === 0 && <p className="text-xs text-slate-500">{rows.length ? 'Every team read so far is reviewed.' : 'Load Track’s Teams page to start.'}</p>}
@@ -171,7 +171,7 @@ function TeamCard({ row, schools, busy, post }: { row: ReviewRow; schools: Schoo
       </div>
 
       {row.schoolId === pick && !row.noProgram && (
-        <p className="mt-1 text-[11px] text-slate-600">This season: District {row.alignment.district ?? '—'} · Region {row.alignment.region ?? '—'} <span className="text-slate-400">(NJSIAA alignment)</span></p>
+        row.alignment.district != null && <p className="mt-1 text-[11px] text-slate-600">This season: District {row.alignment.district} · Region {row.alignment.region ?? '—'} <span className="text-slate-400">(NJSIAA alignment)</span></p>
       )}
       {row.schoolId === pick && settle.map(d => (
         <div key={d.field} className="mt-2 flex flex-wrap items-center gap-3 border-l-4 border-red-500 bg-red-50 px-2 py-1 text-xs text-red-900">
