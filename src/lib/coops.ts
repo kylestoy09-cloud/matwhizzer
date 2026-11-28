@@ -5,6 +5,7 @@
 // (inactive_school_seasons.merged_into_school_id). Past seasons are untouched: no season-name row = the school's own name.
 // A split reverses it for the season: the partner is active again; the primary loses the co-op name when no partner is
 // left. Every change is logged (admin_activity_log) with the rows it replaced.
+import { logAdmin } from '@/lib/adminLog'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -32,7 +33,7 @@ export async function makeCoop(db: Db, side: Side, seasonId: number, primaryId: 
       : await db.from('inactive_school_seasons').insert({ school_id: p, season_id: seasonId, gender: G, merged_into_school_id: primaryId })
     if (r.error) return `inactive_school_seasons: ${r.error.message}`
   }
-  await db.from('admin_activity_log').insert({ admin_email: by, action: `coop_make_${side}`, details: { seasonId, primaryId, partnerIds, name: n, before } })
+  await logAdmin(db, { admin_email: by, action: `coop_make_${side}`, details: { seasonId, primaryId, partnerIds, name: n, before } })
   return null
 }
 
@@ -56,6 +57,6 @@ export async function reactivate(db: Db, side: Side, seasonId: number, schoolId:
       if (own) await db.from(`${side}_schools`).update({ display_name: own.display_name, is_combined: false }).eq('school_id', primary)
     }
   }
-  await db.from('admin_activity_log').insert({ admin_email: by, action: `coop_reactivate_${side}`, details: { seasonId, schoolId, inactiveRow: row, undone } })
+  await logAdmin(db, { admin_email: by, action: `coop_reactivate_${side}`, details: { seasonId, schoolId, inactiveRow: row, undone } })
   return null
 }

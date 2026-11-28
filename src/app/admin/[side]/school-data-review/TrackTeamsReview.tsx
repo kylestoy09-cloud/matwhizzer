@@ -199,6 +199,12 @@ function TeamCard({ row, schools, busy, post }: { row: ReviewRow; schools: Schoo
           </div>
         </div>
       )}
+      {row.coop?.kind === 'merged' && (
+        <div className="mt-2 border-l-4 border-emerald-500 bg-emerald-50 px-2 py-2 text-xs text-emerald-950">
+          <b>Part of the {row.coop.mergedInto.name} co-op.</b> {row.coop.name} is inactive this season (merged into {row.coop.mergedInto.name}); Track still keeps its old team, which is why it’s listed. Nothing to change.
+          <button disabled={busy} onClick={() => post({ action: 'confirm', key: row.key, schoolId: row.schoolId }, 'confirm')} className="ml-2 bg-emerald-700 px-3 py-0.5 font-semibold text-white disabled:opacity-50">Confirm as part of the co-op</button>
+        </div>
+      )}
       {row.coop?.kind === 'split' && (
         <div className="mt-2 border-l-4 border-sky-500 bg-sky-50 px-2 py-2 text-xs text-sky-950">
           <b>Co-op split?</b> {row.coop.name} is inactive this season{row.coop.mergedInto ? ` (in the co-op with ${row.coop.mergedInto.name})` : ''}, but Track lists it as its own team.
@@ -210,7 +216,7 @@ function TeamCard({ row, schools, busy, post }: { row: ReviewRow; schools: Schoo
       {row.schoolId === pick && row.newAliases.length > 0 && <p className="mt-1 text-[11px] text-slate-500">Saves {row.newAliases.map(a => `“${a}”`).join(', ')} as {row.newAliases.length === 1 ? 'a name' : 'names'} for {picked?.name}, so the roster and schedule imports find it.</p>}
 
       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-        {picked && picked.program && row.coop?.kind !== 'new' && <button disabled={busy || (row.schoolId === pick && need)} onClick={() => post({ action: 'confirm', key: row.key, schoolId: pick, ...flags }, 'confirm')} className="bg-slate-900 px-3 py-1 font-semibold text-white disabled:opacity-50">Confirm {picked.name}</button>}
+        {picked && picked.program && row.coop?.kind !== 'new' && row.coop?.kind !== 'merged' && <button disabled={busy || (row.schoolId === pick && need)} onClick={() => post({ action: 'confirm', key: row.key, schoolId: pick, ...flags }, 'confirm')} className="bg-slate-900 px-3 py-1 font-semibold text-white disabled:opacity-50">Confirm {picked.name}</button>}
         {picked && !picked.program && <button disabled={busy} onClick={() => post({ action: 'add-program', key: row.key, schoolId: pick, ...flags }, 'program')} className="bg-sky-700 px-3 py-1 font-semibold text-white disabled:opacity-50">Add {picked.name} as a program</button>}
         {!picked && (
           <span className="flex items-center gap-1">

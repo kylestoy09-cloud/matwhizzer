@@ -9,6 +9,7 @@
 //          status: ready | held | hidden | review | pushed. Kyle's date / home / host / name stay through later rounds.
 //   POST { side, action: 'push-ready' }                    → every ready event onto the master schedule
 // An event already pushed that a later round changes (date, home, teams) or no longer lists goes back to review.
+import { logAdmin } from '@/lib/adminLog'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -115,7 +116,7 @@ async function replan(db: Db, side: Side, season: { id: number; label: string },
   const byEvent = new Map<string, string[]>()
   for (const l of li.data) { const ev = listingEvent.get(`${l.school_id}|${l.date_start}|${l.raw_name}`); if (ev && ev !== l.event_id) byEvent.set(ev, [...(byEvent.get(ev) ?? []), l.id]) }
   for (const [ev, ids] of byEvent) for (let i = 0; i < ids.length; i += 300) await db.from(liT).update({ event_id: ev }).in('id', ids.slice(i, i + 300))
-  await db.from('admin_activity_log').insert({ admin_email: who, action: `schedule_replan_${side}`, details: { events: plan.events.length, listings: li.data.length, round } })
+  await logAdmin(db, { admin_email: who, action: `schedule_replan_${side}`, details: { events: plan.events.length, listings: li.data.length, round } })
 }
 
 const prevLabel = (label: string) => { const [a] = label.split('-').map(Number); return `${a - 1}-${String(a).slice(2)}` }
@@ -233,13 +234,13 @@ export async function POST(req: NextRequest) {
         if (body.name) patch.name = String(body.name)
         const { error } = await db.from(evT).update(patch).eq('id', body.id)
         if (error) return fail(error.message)
-        await db.from('admin_activity_log').insert({ admin_email: who, action: `schedule_decide_${side}`, details: { id: body.id, ...patch } })
+        await logAdmin(db, { admin_email: who, action: `schedule_decide_${side}`, details: { id: body.id, ...patch } })
         return NextResponse.json(await state(db, side, season))
       }
       case 'push-ready': {
         const { data, error } = await db.from(evT).update({ status: 'pushed', pushed_at: now, updated_at: now }).eq('season_id', season.id).eq('status', 'ready').select('id')
         if (error) return fail(error.message)
-        await db.from('admin_activity_log').insert({ admin_email: who, action: `schedule_push_${side}`, details: { pushed: data?.length ?? 0 } })
+        await logAdmin(db, { admin_email: who, action: `schedule_push_${side}`, details: { pushed: data?.length ?? 0 } })
         return NextResponse.json({ pushed: data?.length ?? 0, ...(await state(db, side, season)) })
       }
     }

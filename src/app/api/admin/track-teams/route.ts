@@ -15,6 +15,7 @@
 //   POST { side, action: 'reactivate', schoolId }   → active again this season (a co-op split, or an inactive mark undone)
 // district / region on 'confirm' / 'add-program' / 'new-school': numbers Kyle picked for a program with none this season
 // (Track's are last season's: never compared, never copied on their own)
+import { logAdmin } from '@/lib/adminLog'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -99,7 +100,7 @@ export async function POST(req: NextRequest) {
     const note = [opts.district ? `district set to ${opts.district}` : '', opts.region ? `region set to ${opts.region}` : ''].filter(Boolean).join('; ') || null
     const { error } = await db.from(table).update({ school_id: schoolId, status: opts.status ?? 'confirmed', note, reviewed_at: now, reviewed_by: who, updated_at: now }).match(keyMatch)
     if (error) return error.message
-    await db.from('admin_activity_log').insert({ admin_email: who, action: `track_teams_confirm_${side}`, details: { key: row.key, schoolId, aliases: again.newAliases, ...opts } })
+    await logAdmin(db, { admin_email: who, action: `track_teams_confirm_${side}`, details: { key: row.key, schoolId, aliases: again.newAliases, ...opts } })
     return null
   }
 
@@ -121,7 +122,7 @@ export async function POST(req: NextRequest) {
         const { error: e } = await db.from(table).update({ abbr: t.abbr || null, gov_body: t.govBody || null, leagues: t.leagues, state: t.state, updated_at: now }).match({ season_id: season.id, season_name: t.seasonName, global_name: t.globalName })
         if (e) return fail(e.message)
       }
-      await db.from('admin_activity_log').insert({ admin_email: who, action: `track_teams_load_${side}`, details: { total: body.total ?? null, read: teams.length, added: fresh.length } })
+      await logAdmin(db, { admin_email: who, action: `track_teams_load_${side}`, details: { total: body.total ?? null, read: teams.length, added: fresh.length } })
       return NextResponse.json({ added: fresh.length, again: seen.length, ...(await review(db, side, season.id)) })
     }
     case 'confirm': {

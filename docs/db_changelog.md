@@ -9886,3 +9886,19 @@ Site snapshot unchanged before the deploy.
 
 **Reversible?** Yes (backup).
 **Verified?** Task order read back.
+
+---
+
+## 2026-11-28 — Intake tools' activity log fixed (entries had been dropped); co-op partners Track still lists
+
+**Tables affected:** `admin_activity_log` (two restored entries)
+
+**What changed:**
+- **Bug:** the server key can't insert into `admin_activity_log` directly ("permission denied"). Every log write from today's intake tools (School Data Review, co-ops, Roster Import, Schedule Import) was silently dropped. New `src/lib/adminLog.ts` writes through `log_admin_activity` (as the Transfers tool does), and all 10 calls use it. The School Data Review read Track's team count back from the log, so its "ours, not on Track's list" tab never showed.
+- **Restored entries:**
+  - The Teams-page load: total 322.
+  - Kyle's Belvidere/North Warren co-op (made in the review at 19:28: Belvidere 110 carries "Belvidere/North Warren", North Warren 25 inactive and merged into it). Its "before" state was rebuilt from the rows: no season name, Belvidere not combined, North Warren active.
+- **North Warren (Kyle: "it's inactive but i don't know how to square up that review"):** Track keeps the old "North Warren Reg" team beside "Belvidere/North Warren". A co-op partner Track still lists now gets "Part of the Belvidere co-op" with "Confirm as part of the co-op", not "Co-op split? Reactivate". It's treated as a split only when Track doesn't list the co-op at all.
+
+**Reversible?** The restored log entries are marked as restored.
+**Verified?** Log write read back. Review on the saved rows: "North Warren Reg" → North Warren [merged into Belvidere].

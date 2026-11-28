@@ -25,7 +25,8 @@ export type Diff = { field: 'district' | 'region'; ours: number | null; track: n
 // to mark one inactive and make the other one a co-op… same with co-ops that split"
 export type CoopCase =
   | { kind: 'new'; name: string; members: { id: number; name: string; program: boolean; inactive: boolean }[] }   // Track's season team joins 2+ of our schools we don't hold as a co-op this season
-  | { kind: 'split'; schoolId: number; name: string; mergedInto: { id: number; name: string } | null }             // inactive this season, yet Track lists it as its own team
+  | { kind: 'split'; schoolId: number; name: string; mergedInto: { id: number; name: string } | null }             // inactive this season, Track lists it as its own team and not the co-op
+  | { kind: 'merged'; schoolId: number; name: string; mergedInto: { id: number; name: string } }                   // in a co-op this season; Track still keeps its old team too (North Warren Reg beside Belvidere/North Warren)
 export type ReviewRow = {
   key: string                       // season_name|global_name
   team: TrackTeam
@@ -156,8 +157,11 @@ export function reviewTeam(team: TrackTeam, stored: StoredTeam | null, our: OurD
   if (!row.noProgram && !our.inactive.has(id) && row.alignment.district == null && row.alignment.region == null) row.info.push('Not on the NJSIAA alignment this season: no district or region (doesn’t wrestle districts)')
   // co-ops: a split (inactive this season, Track lists it alone) or a new one (Track's season team joins 2+ of our schools)
   if (our.inactive.has(id) && !team.seasonName.includes('/')) {
+    // in a co-op: Track's old team, unless Track doesn't list the co-op at all (then it may have split: summarize)
     const into = our.mergedInto.get(id) ?? null
-    row.coop = { kind: 'split', schoolId: id, name: row.ourName, mergedInto: into != null ? { id: into, name: our.schools.get(into)?.name ?? `school ${into}` } : null }
+    row.coop = into != null
+      ? { kind: 'merged', schoolId: id, name: row.ourName, mergedInto: { id: into, name: our.schools.get(into)?.name ?? `school ${into}` } }
+      : { kind: 'split', schoolId: id, name: row.ourName, mergedInto: null }
   } else {
     const whole = [...our.namesBySchool].some(([, ns]) => ns.has(team.seasonName.toLowerCase()))   // a combined school we hold as one ("Clayton/Glassboro")
     const parts = team.seasonName.split(/\s*\/\s*|\s+co-op w\/\s+/i).map(x => x.trim()).filter(Boolean)
@@ -195,6 +199,9 @@ export type ReviewSummary = {
 }
 
 export function summarize(rows: ReviewRow[], our: OurData, total: number | null): ReviewSummary {
+  // a co-op partner whose co-op Track doesn't list (no team matched to the co-op's school): it may have split
+  const listed = new Set(rows.map(r => r.schoolId).filter((x): x is number => x != null))
+  for (const r of rows) if (r.coop?.kind === 'merged' && !listed.has(r.coop.mergedInto.id)) r.coop = { kind: 'split', schoolId: r.coop.schoolId, name: r.coop.name, mergedInto: r.coop.mergedInto }
   const seen = new Set(rows.map(r => r.schoolId).filter((x): x is number => x != null))
   const ourMissing = [...our.programs].filter(id => !seen.has(id) && !our.inactive.has(id) && our.schools.has(id)).map(id => ({ id, name: our.schools.get(id)!.name })).sort((a, b) => a.name.localeCompare(b.name))
   // inactive this season (a co-op partner, or closed): each can be made active again

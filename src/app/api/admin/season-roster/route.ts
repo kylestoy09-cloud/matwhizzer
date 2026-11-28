@@ -7,6 +7,7 @@
 //          → a picked wrestler at another school is logged as a transfer (src/lib/logTransfer.ts)
 //   POST { side, action: 'accept-new', schoolId? }  → every new name with nothing suggested, stored as new
 //   POST { side, action: 'dismiss', id }   → drops one row of the import (not a wrestler: Track's line only)
+import { logAdmin } from '@/lib/adminLog'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -143,7 +144,7 @@ export async function POST(req: NextRequest) {
           const { error } = await db.from(`${side}_roster_loads`).insert({ season_id: season.id, school_id: sp.schoolId, track_team: sp.team, round, listed: sp.rows.length, missing: sp.missing, loaded_by: who })
           if (error) return fail(error.message)
         }
-        await db.from('admin_activity_log').insert({ admin_email: who, action: `season_roster_load_${side}`, details: { schools: plan.schools.length, inserted, updated, unmatched: plan.unmatchedTeams.map(u => u.team) } })
+        await logAdmin(db, { admin_email: who, action: `season_roster_load_${side}`, details: { schools: plan.schools.length, inserted, updated, unmatched: plan.unmatchedTeams.map(u => u.team) } })
         return NextResponse.json({ inserted, updated, unmatchedTeams: plan.unmatchedTeams, ...(await state(db, side, season.id)) })
       }
       case 'resolve': {
@@ -178,7 +179,7 @@ export async function POST(req: NextRequest) {
         } else return fail('Pick who this is', 400)
         const { error: uErr } = await db.from(table).update(patch).eq('id', row.id)
         if (uErr) return fail(uErr.message)
-        await db.from('admin_activity_log').insert({ admin_email: who, action: `season_roster_resolve_${side}`, details: { id: row.id, name: row.name, pick: body.pick, grade: body.grade ?? null, note } })
+        await logAdmin(db, { admin_email: who, action: `season_roster_resolve_${side}`, details: { id: row.id, name: row.name, pick: body.pick, grade: body.grade ?? null, note } })
         return NextResponse.json({ note, ...(await state(db, side, season.id)) })
       }
       case 'accept-new': {
@@ -194,7 +195,7 @@ export async function POST(req: NextRequest) {
       case 'dismiss': {
         const { data: r } = await db.from(table).select('*').eq('id', body.id).maybeSingle()
         if (!r) return fail('No such row', 404)
-        await db.from('admin_activity_log').insert({ admin_email: who, action: `season_roster_dismiss_${side}`, details: r })
+        await logAdmin(db, { admin_email: who, action: `season_roster_dismiss_${side}`, details: r })
         const { error } = await db.from(table).delete().eq('id', body.id)
         return error ? fail(error.message) : NextResponse.json(await state(db, side, season.id))
       }
