@@ -3,7 +3,10 @@
 // confident ones, the rest may honor someone living (Kyle scans). Never over a row Kyle has set (guessed = false).
 //   node --env-file=.env.local scripts/seed_memorial_guesses_20261128.mts [--apply]
 import { createClient } from '@supabase/supabase-js'
+import { readFileSync } from 'fs'
 import { rootsOf, memorialTable } from '../src/lib/tournamentMemorials'
+// the research drafts (data/memorials/research_2026-11-28.json): story + sources per honoree
+const research = JSON.parse(readFileSync('data/memorials/research_2026-11-28.json', 'utf8')) as Record<'M' | 'F', Record<string, { story: string; sources: string }>>
 const APPLY = process.argv.includes('--apply')
 const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
 const GUESS: Record<'M' | 'F', [RegExp, string | null][]> = {
@@ -26,10 +29,11 @@ for (const g of ['M', 'F'] as const) {
   const { data: have, error: hErr } = await db.from(memorialTable(g)).select('root_id, guessed')
   if (hErr) throw hErr
   const kyle = new Set((have ?? []).filter(h => !h.guessed).map(h => h.root_id))
-  const rows = new Map<string, { root_id: string; is_memorial: boolean; guessed: boolean; honoree: string | null; sources: string }>()
+  const rows = new Map<string, { root_id: string; is_memorial: boolean; guessed: boolean; honoree: string | null; story: string | null; sources: string }>()
   for (const e of eds ?? []) for (const [re, honoree] of GUESS[g]) if (re.test(e.name)) {
     const root = roots.get(e.id) ?? e.id
-    if (!kyle.has(root)) rows.set(root, { root_id: root, is_memorial: true, guessed: true, honoree, sources: /memorial/i.test(e.name) ? 'name says Memorial' : 'named for a person (a guess)' })
+    const r = honoree ? research[g][honoree] : undefined
+    if (!kyle.has(root)) rows.set(root, { root_id: root, is_memorial: true, guessed: true, honoree, story: r?.story ?? null, sources: [/memorial/i.test(e.name) ? 'name says Memorial' : 'named for a person (a guess)', r?.sources].filter(Boolean).join(' · ') })
   }
   console.log(g, rows.size, [...rows.values()].map(r => r.honoree ?? '(no name)').join(', '))
   if (APPLY && rows.size) { const { error: e } = await db.from(memorialTable(g)).upsert([...rows.values()], { onConflict: 'root_id' }); if (e) throw e }
