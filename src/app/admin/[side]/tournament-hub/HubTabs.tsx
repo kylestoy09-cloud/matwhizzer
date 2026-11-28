@@ -22,12 +22,15 @@ export function HubTabs({ side, tab, history }: { side: string; tab: HubTab; his
             className={`px-4 py-2 text-sm font-semibold border-b-2 -mb-px ${t.id === tab ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{t.label}</Link>
         ))}
       </div>
+      <div className="flex items-center gap-3">
+      {tab === 'inseason' && <Link href={`/admin/${side}/memorials`} className="text-xs font-semibold text-sky-700 underline">Memorials</Link>}
       {cur.history && (
         <div className="flex border border-slate-300 text-xs font-semibold">
           <Link href={href(tab, false)} className={`px-3 py-1 ${!history ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>This season</Link>
           <Link href={href(tab, true)} className={`px-3 py-1 ${history ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>History</Link>
         </div>
       )}
+      </div>
     </div>
   )
 }

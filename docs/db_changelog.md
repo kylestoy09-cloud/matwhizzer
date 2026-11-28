@@ -9807,3 +9807,19 @@ Site snapshot unchanged before the deploy.
 
 **Reversible?** Drop the tables (see the migration); the seed only writes `guessed = true` rows.
 **Verified?** Build; the seed's dry run needs the tables.
+
+---
+
+## 2026-11-28 — Memorial editor + `memorial-photos` storage bucket
+
+**Tables affected:** `boys_tournament_memorials` / `girls_tournament_memorials` (edited by Kyle on the new page); new storage bucket `memorial-photos` (migration)
+
+**What changed:**
+- New page `/admin/{side}/memorials`, linked from the Tournament Hub's in-season tab ("Memorials"). One card per tournament (all seasons): the mark, who it honors, the write-up, and a photo upload, replace or remove. My guesses show amber until checked, and each card says whether it shows on the tournament page (the mark plus a write-up or photo).
+- APIs: `/api/admin/memorials` (GET, PATCH) and `/api/admin/memorials/photo` (POST, JPG/PNG/WebP up to 5 MB). Admin only.
+- Migration `docs/migrations/20261128_memorial_photos_bucket.sql`: a public bucket for the photos. Paths are `<side>/<first edition id>-<random>.<ext>`.
+
+**Migration status:** PENDING — Kyle runs `20261128_memorial_photos_bucket.sql` in the Supabase SQL editor (until then a photo upload says to run it; write-ups save without it).
+
+**Reversible?** Rows: edits are logged by `updated_by` / `updated_at`. Bucket: delete it once it's empty (see the migration).
+**Verified?** Build.
