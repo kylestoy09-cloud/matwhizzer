@@ -107,15 +107,16 @@ async function replan(db: Db, side: Side, season: { id: number; label: string },
     for (const c of chunk) for (const l of c.p.listings) listingEvent.set(`${l.schoolId}|${l.dateStart}|${l.name}`, idOf.get(c.p.key) as string)
   }
   // events no schedule makes any more: off the list, unless pushed (then back to review)
-  for (const e of have.data as Ev[]) {
-    if (claimed.has(e.id) || plan.events.some(p => p.key === e.key)) continue
-    if (e.status === 'pushed') await db.from(evT).update({ status: 'review', reason: `No schedule lists it any more (round ${round})`, changed_round: round, updated_at: now }).eq('id', e.id)
-    else await db.from(evT).delete().eq('id', e.id)
-  }
+  const plannedKeys = new Set(plan.events.map(p => p.key))
+  const gone = (have.data as Ev[]).filter(e => !claimed.has(e.id) && !plannedKeys.has(e.key))
+  const gonePushed = gone.filter(e => e.status === 'pushed').map(e => e.id), goneOther = gone.filter(e => e.status !== 'pushed').map(e => e.id)
+  for (let i = 0; i < gonePushed.length; i += 300) await db.from(evT).update({ status: 'review', reason: `No schedule lists it any more (round ${round})`, changed_round: round, updated_at: now }).in('id', gonePushed.slice(i, i + 300))
+  // the lines of an event about to go are let go first (their event_id is set again below)
+  for (let i = 0; i < goneOther.length; i += 300) { await db.from(liT).update({ event_id: null }).in('event_id', goneOther.slice(i, i + 300)); await db.from(evT).delete().in('id', goneOther.slice(i, i + 300)) }
   // each line → its event
-  const byEvent = new Map<string, string[]>()
-  for (const l of li.data) { const ev = listingEvent.get(`${l.school_id}|${l.date_start}|${l.raw_name}`); if (ev && ev !== l.event_id) byEvent.set(ev, [...(byEvent.get(ev) ?? []), l.id]) }
-  for (const [ev, ids] of byEvent) for (let i = 0; i < ids.length; i += 300) await db.from(liT).update({ event_id: ev }).in('id', ids.slice(i, i + 300))
+  // in batches: every line whose event changed, sent whole (id: an upsert updates it)
+  const moved = li.data.flatMap(l => { const ev = listingEvent.get(`${l.school_id}|${l.date_start}|${l.raw_name}`) ?? null; return ev !== l.event_id ? [{ ...l, event_id: ev }] : [] })
+  for (let i = 0; i < moved.length; i += 500) { const { error } = await db.from(liT).upsert(moved.slice(i, i + 500), { onConflict: 'id' }); if (error) throw new Error(error.message) }
   await logAdmin(db, { admin_email: who, action: `schedule_replan_${side}`, details: { events: plan.events.length, listings: li.data.length, round } })
 }
 
@@ -184,25 +185,29 @@ export async function POST(req: NextRequest) {
         const our = await loadOurData(db, side, season.id)
         const unmatched: { team: string; count: number }[] = []
         const { data: prior } = await db.from(`${side}_schedule_loads`).select('school_id, round').eq('season_id', season.id).limit(50000)
+        // every write in batches (a full round is ~3,000 lines; one request each ran past the time limit)
         let added = 0, seen = 0
+        const { data: haveAll } = await db.from(`${side}_schedule_listings`).select('*').eq('season_id', season.id).limit(100000)
+        const old = new Map((haveAll ?? []).map((h: Record<string, unknown>) => [`${h.school_id}|${h.date_start}|${h.raw_name}`, h]))
+        const again: Record<string, unknown>[] = [], fresh: Record<string, unknown>[] = [], loadRows: Record<string, unknown>[] = []
         for (const s of schedules) {
           const schoolId = schoolOfTeam(s.team, our)
           if (schoolId == null) { unmatched.push({ team: s.team, count: s.listings.length }); continue }
           const round = Math.max(0, ...(prior ?? []).filter((p: { school_id: number }) => p.school_id === schoolId).map((p: { round: number }) => p.round)) + 1
-          const { data: have } = await db.from(`${side}_schedule_listings`).select('id, date_start, raw_name').eq('season_id', season.id).eq('school_id', schoolId).limit(5000)
-          const old = new Map((have ?? []).map((h: { id: string; date_start: string; raw_name: string }) => [`${h.date_start}|${h.raw_name}`, h.id]))
-          const fresh: Record<string, unknown>[] = []
           const uniq = new Map(s.listings.map(l => [`${l.dateStart}|${l.name}`, l]))
           for (const [k, l] of uniq) {
-            const id = old.get(k)
-            if (id) { await db.from(`${side}_schedule_listings`).update({ meet_time: l.time || null, level: l.level || null, stream: l.stream || null, date_end: l.dateEnd, last_seen: now }).eq('id', id); seen++ }
+            const o = old.get(`${schoolId}|${k}`)
+            if (o) { again.push({ ...o, meet_time: l.time || null, level: l.level || null, stream: l.stream || null, date_end: l.dateEnd, last_seen: now }); seen++ }
             else fresh.push({ season_id: season.id, school_id: schoolId, date_start: l.dateStart, date_end: l.dateEnd, raw_name: l.name, meet_time: l.time || null, level: l.level || null, stream: l.stream || null, first_round: round })
           }
-          if (fresh.length) { const { error } = await db.from(`${side}_schedule_listings`).insert(fresh); if (error) return fail(error.message) }
-          added += fresh.length
+          added += [...uniq.keys()].filter(k => !old.has(`${schoolId}|${k}`)).length
           const varsity = s.listings.filter(l => !/junior varsity/i.test(l.level) && !/\bJV\b/i.test(l.name)).length
-          await db.from(`${side}_schedule_loads`).insert({ season_id: season.id, school_id: schoolId, track_team: s.team, round, lines: s.listings.length, varsity, loaded_by: who })
+          loadRows.push({ season_id: season.id, school_id: schoolId, track_team: s.team, round, lines: s.listings.length, varsity, loaded_by: who })
         }
+        // lines seen before (id: every column sent) apart from new ones (no id)
+        for (let i = 0; i < again.length; i += 500) { const { error } = await db.from(`${side}_schedule_listings`).upsert(again.slice(i, i + 500), { onConflict: 'id' }); if (error) return fail(error.message) }
+        for (let i = 0; i < fresh.length; i += 500) { const { error } = await db.from(`${side}_schedule_listings`).insert(fresh.slice(i, i + 500)); if (error) return fail(error.message) }
+        for (let i = 0; i < loadRows.length; i += 500) { const { error } = await db.from(`${side}_schedule_loads`).insert(loadRows.slice(i, i + 500)); if (error) return fail(error.message) }
         await replan(db, side, season, who)
         return NextResponse.json({ added, seen, unmatched, ...(await state(db, side, season)) })
       }

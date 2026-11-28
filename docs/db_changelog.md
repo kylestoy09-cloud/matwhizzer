@@ -9939,3 +9939,6 @@ Site snapshot unchanged before the deploy.
 - "Store all as new" is batched the same way, with one log entry.
 
 **Verified?** Type check and lint. A real reload wasn't run on purpose: it would record a second round for all 260 schools.
+- Same day, same fix for the **Schedule Import**:
+  - A load now reads the season's lines once and batches everything: lines seen before (upsert by id), new lines, and load rows. Before, each line seen before was a separate update, about 3,000 on a full second round.
+  - The re-sort after a load batches too: lines whose event changed (upsert by id; before, one request per event, about 1,500 on a full first load), leftover events (deleted, or sent back to review if pushed, 300 at a time).
