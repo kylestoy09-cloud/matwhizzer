@@ -8,6 +8,7 @@ import { WrestlerProfileCore } from '@/app/(site)/wrestler/_shared/WrestlerProfi
 import { buildOffseasonBoard } from '@/lib/offseasonPublic'
 import { CollegeListCore, CollegePageCore } from '@/components/site/CollegePages'
 import { loadTournamentBrackets } from '@/lib/tournamentBrackets'
+import { TournamentPageCore } from '@/app/(site)/tournaments/_shared/TournamentPageCore'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,11 +17,12 @@ export const dynamic = 'force-dynamic'
 // College (Kyle 2026-11-17, mock first): Rutgers (91) and Anthony Ashnault
 // Brackets (Kyle 2026-11-21): Powerade 2025-26, a full out-of-state bracket with NJ wrestlers in it
 const BRACKET_DEFAULT = '930fc38c-966e-43b7-928b-66328ae2513b'
-const DEFAULTS = { ms: '309', fs: '22', mw: '11fb1877-6b12-46aa-b29f-d00438963678', fw: '99dc17e8-69d2-412a-bff5-0ae302f9e085', cc: '91', cw: '0ccd2ecb-2e9b-4493-b09a-6c0d8b24e219' }
+// Memorial section (2026-11-28): the John Goles Tournament 2025-26 and the girls' Ron Mazzola Memorial 2025-26
+const DEFAULTS = { mt: '19c3f4d7-8380-4bf3-973c-409ed8169754', ft: '0997cea8-7358-4add-99f9-8f2d92cfb4dc', ms: '309', fs: '22', mw: '11fb1877-6b12-46aa-b29f-d00438963678', fw: '99dc17e8-69d2-412a-bff5-0ae302f9e085', cc: '91', cw: '0ccd2ecb-2e9b-4493-b09a-6c0d8b24e219' }
 
 export default async function AestheticToolPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams
-  const pick = { ms: sp.ms || DEFAULTS.ms, fs: sp.fs || DEFAULTS.fs, mw: sp.mw || DEFAULTS.mw, fw: sp.fw || DEFAULTS.fw, cc: sp.cc || DEFAULTS.cc, cw: sp.cw || DEFAULTS.cw }
+  const pick = { mt: sp.mt || DEFAULTS.mt, ft: sp.ft || DEFAULTS.ft, ms: sp.ms || DEFAULTS.ms, fs: sp.fs || DEFAULTS.fs, mw: sp.mw || DEFAULTS.mw, fw: sp.fw || DEFAULTS.fw, cc: sp.cc || DEFAULTS.cc, cw: sp.cw || DEFAULTS.cw }
   // the mock's About shows the coming season: the newest season's NJSIAA calendar
   const next = (await getSeasons())[0]
   const [{ data }, boysBoard, girlsBoard] = await Promise.all([
@@ -40,6 +42,7 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
     </form>
   )
   const previews = {
+    tournament: { M: <TournamentPageCore id={pick.mt} preview={{ memorial: true }} />, F: <TournamentPageCore id={pick.ft} preview={{ memorial: true }} /> },
     offseason: { M: boysBoard, F: girlsBoard },
     school: {
       M: <SchoolProfileCore schoolParam={pick.ms} gender="boys" activeTab="trophy" preview={{ trophyCase: true, localTabs: true }} />,
@@ -67,6 +70,8 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
       <label className="flex flex-col">Girls wrestler id<input name="fw" defaultValue={pick.fw} className={input} /></label>
       <label className="flex flex-col">College id<input name="cc" defaultValue={pick.cc} className={`${input} w-20`} /></label>
       <label className="flex flex-col">College wrestler id<input name="cw" defaultValue={pick.cw} className={input} /></label>
+      <label className="flex flex-col">Boys tournament id<input name="mt" defaultValue={pick.mt} className={input} /></label>
+      <label className="flex flex-col">Girls tournament id<input name="ft" defaultValue={pick.ft} className={input} /></label>
       <button className="px-3 py-1 bg-black text-white">Show</button>
       <span className="text-slate-400">The ids are in each page&apos;s address on the site (/boys/schools/309, /boys/wrestler/…).</span>
     </form>

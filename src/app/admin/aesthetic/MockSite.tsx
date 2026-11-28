@@ -32,7 +32,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'main' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler'
+type Page = 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -245,6 +245,9 @@ export type MockPreviews = {
   wrestler: { M: ReactNode; F: ReactNode }
   // College (Kyle 2026-11-17), not live: the college list (both sides, a tab per level), one college's page and a wrestler with college years (boys)
   college?: { list: ReactNode; girlsList: ReactNode; page: ReactNode; wrestler: ReactNode }
+  // Tournament page with the memorial section (Kyle 2026-11-28, mock first): shown only when the tournament is marked a
+  // memorial and has a write-up or photo; otherwise the page is the standard one
+  tournament?: { M: ReactNode; F: ReactNode }
 }
 
 export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; aboutRows?: CalendarRow[]; previews?: MockPreviews }) {
@@ -419,6 +422,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     colleges: previews?.college ? <div className="-my-10">{girls ? previews.college.girlsList : previews.college.list}</div> : null,
     college: previews?.college && !girls ? <div className="-my-10">{previews.college.page}</div> : null,
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
+    tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
   }
 
   const proposed = look.headerLayout === 'proposed'
@@ -502,6 +506,14 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           <button onClick={() => setPage('school')} className="underline hover:text-black">School profile · stats board</button>
           <button onClick={() => setPage('wrestler')} className="underline hover:text-black">Wrestler profile · Super 32 / Fargo badges</button>
           {['colleges', 'college', 'college-wrestler'].includes(page) && <span className="text-slate-500">Pick another college or wrestler above the mock (College id / College wrestler id). Links inside are off.</span>}
+        </div>
+      )}
+      {previews?.tournament && (
+        // not live: waiting for Kyle's OK
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
+          <span className="font-semibold text-amber-800">New, not live (2026-11-28):</span>
+          <button onClick={() => setPage('tournament')} className="underline hover:text-black">Tournament page · memorial section</button>
+          {page === 'tournament' && <span className="text-slate-500">The real page; the section shows only for a memorial with a write-up or photo. Pick another tournament above the mock (Boys / Girls tournament id).</span>}
         </div>
       )}
       <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>
