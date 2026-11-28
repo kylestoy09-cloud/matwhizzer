@@ -9823,3 +9823,24 @@ Site snapshot unchanged before the deploy.
 
 **Reversible?** Rows: edits are logged by `updated_by` / `updated_at`. Bucket: delete it once it's empty (see the migration).
 **Verified?** Build.
+
+---
+
+## 2026-11-28 — Jefferson-Sparta boys co-op (2026-27); School Data Review: no Track district comparison, co-op cases
+
+**Tables affected:** `boys_schools` (Jefferson 4 → "Jefferson-Sparta", combined), `school_season_names` (4 / 2027 / M "Jefferson-Sparta"), `inactive_school_seasons` (Sparta 26 / 2027 / M, merged into 4), `boys_school_districts` / `boys_school_regions` (4 / 2027: District 3, Region 1)
+
+**What changed:**
+- Kyle: "this is a new co-op, the girls already had it, but the boys are now merged too. make sparta inactive and make jefferson a combo… jefferson is school 4." The NJSIAA 2026-27 file listed the co-op as school id 372, which doesn't exist, so it was the one row of 309 never loaded. `scripts/jefferson_sparta_boys_coop_20261128.mts`, through `src/lib/coops.ts`. Backup: `docs/migrations/backups/20261128_jefferson_sparta_boys_before.json`. Past boys seasons keep "Jefferson" and "Sparta" (they have no season-name row). Mirrors the girls set-up.
+- New `src/lib/coops.ts`:
+  - **makeCoop:** gives the primary school the co-op's season name and marks it combined; marks each partner inactive for the season, merged into the primary.
+  - **reactivate:** undoes a partner's inactive mark. Once no partner is left in the co-op, the primary goes back to its own name.
+  - Both are logged with the rows they replaced (`coop_*` in `admin_activity_log`).
+- School Data Review (Kyle: "why was the review comparing the district and regions to last year when we had the new ones already?"):
+  - District and region are no longer compared with Track, whose Teams page still has last season's alignment. Each school shows this season's NJSIAA alignment. Only a program with none is flagged, and Kyle types in the number.
+  - New co-op cases: Track's season team joining 2+ of our schools gets "Make the co-op" (pick the school that carries it). A school inactive this season that Track lists on its own gets "Co-op split?" with Reactivate.
+  - New tab "Inactive this season", with a Reactivate button for each program.
+- Roster Import: a co-op partner's wrestlers are expected on the co-op's roster (Sparta's on Jefferson-Sparta's), not offered as transfers.
+
+**Reversible?** Yes, from the backup; or Reactivate Sparta in the review, which also puts Jefferson's name back.
+**Verified?** Rows read back after the write. Integrity check before: the usual 3 known items. Review dry run on Kyle's full Track list (322 teams): 292 confirmable in bulk; new co-ops Belvidere/North Warren and Chatham/Mendham; no 2026-27 alignment for Bergen Charter, North Warren, Ranney, Weehawken; inactive Jackson Liberty, Saddle Brook, Sparta (→ Jefferson).

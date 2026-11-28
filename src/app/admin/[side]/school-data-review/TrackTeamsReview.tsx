@@ -8,14 +8,14 @@ import type { ReviewRow, ReviewSummary, Side } from '@/lib/trackIntake/teamRevie
 type School = { id: number; name: string; program: boolean }
 type Data = { season?: { id: number; label: string }; summary?: ReviewSummary; schools?: School[]; migrationPending?: boolean; error?: string }
 
-const clean = (r: ReviewRow) => r.status === 'pending' && r.how === 'name' && !!r.schoolId && !r.noProgram && !r.skipHint && r.diffs.every(d => d.stale) && !r.aliasClash.length
+const clean = (r: ReviewRow) => r.status === 'pending' && r.how === 'name' && !!r.schoolId && !r.noProgram && !r.skipHint && !r.diffs.length && !r.coop && !r.aliasClash.length
 
 export function TrackTeamsReview({ side }: { side: Side }) {
   const [data, setData] = useState<Data | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [paste, setPaste] = useState('')
-  const [show, setShow] = useState<'review' | 'confirmed' | 'skipped' | 'missing'>('review')
+  const [show, setShow] = useState<'review' | 'confirmed' | 'skipped' | 'missing' | 'inactive'>('review')
 
   const load = () => fetch(`/api/admin/track-teams?side=${side}`).then(r => r.json()).then(setData)
   useEffect(() => { load() }, [side]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -73,7 +73,7 @@ export function TrackTeamsReview({ side }: { side: Side }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {([['review', `To review · ${groups.review.length}`], ['confirmed', `Confirmed · ${groups.confirmed.length}`], ['skipped', `Skipped · ${groups.skipped.length}`], ['missing', `Ours, not on Track’s list${readAll ? ` · ${data.summary?.ourMissing.length ?? 0}` : ''}`]] as const).map(([k, l]) => (
+        {([['review', `To review · ${groups.review.length}`], ['confirmed', `Confirmed · ${groups.confirmed.length}`], ['skipped', `Skipped · ${groups.skipped.length}`], ['missing', `Ours, not on Track’s list${readAll ? ` · ${data.summary?.ourMissing.length ?? 0}` : ''}`], ['inactive', `Inactive this season · ${data.summary?.inactive.length ?? 0}`]] as const).map(([k, l]) => (
           <button key={k} onClick={() => setShow(k)} className={`border px-2 py-1 text-xs ${show === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>
         ))}
         <span className="ml-auto text-xs text-slate-500">{rows.length} read{data.summary?.total ? ` of ${data.summary.total} on Track` : ''}</span>
@@ -87,7 +87,7 @@ export function TrackTeamsReview({ side }: { side: Side }) {
               <button disabled={!!busy} onClick={() => post({ action: 'confirm-clean' }, 'clean')} className="ml-auto bg-emerald-700 px-3 py-1 font-semibold text-white disabled:opacity-50">{busy === 'clean' ? 'Confirming…' : `Confirm all ${cleanCount}`}</button>
             </div>
           )}
-          <p className="text-[11px] text-slate-500">Track hasn’t loaded the {data.season?.label} alignment yet: its districts are last season’s. Those show grey and are left as ours; only a Track value that’s neither ours nor last season’s is red.</p>
+          <p className="text-[11px] text-slate-500">Districts and regions are this season’s NJSIAA alignment (ours), not Track’s: Track still lists last season’s, so they aren’t compared. Only a program with no {data.season?.label} district or region asks for one.</p>
           {groups.review.filter(r => !clean(r)).map(r => <TeamCard key={r.key} row={r} schools={data.schools ?? []} busy={!!busy} post={post} />)}
           {groups.review.length > 0 && groups.review.every(clean) && <p className="text-xs text-slate-500">Nothing else to settle.</p>}
           {groups.review.length === 0 && <p className="text-xs text-slate-500">{rows.length ? 'Every team read so far is reviewed.' : 'Load Track’s Teams page to start.'}</p>}
@@ -95,6 +95,17 @@ export function TrackTeamsReview({ side }: { side: Side }) {
       )}
       {show === 'confirmed' && <SimpleList rows={groups.confirmed} busy={!!busy} post={post} />}
       {show === 'skipped' && <SimpleList rows={groups.skipped} busy={!!busy} post={post} />}
+      {show === 'inactive' && (
+        <div className="space-y-1 text-xs">
+          <p className="text-[11px] text-slate-500">Programs marked inactive for {data.season?.label}: co-op partners (merged into another school) and programs not wrestling. Reactivate one when a co-op splits or it’s back: it gets its own name and list place again, and the co-op it was in loses the joint name once no partner is left.</p>
+          {(data.summary?.inactive ?? []).map(i => (
+            <div key={i.id} className="flex items-center gap-3 border border-slate-200 bg-white px-2 py-1">
+              <b className="w-56">{i.name}</b><span className="text-slate-500">{i.mergedInto ? `in the co-op with ${i.mergedInto.name}` : 'inactive'}</span>
+              <button disabled={!!busy} onClick={() => { if (confirm(`Make ${i.name} active again for ${data.season?.label}?`)) post({ action: 'reactivate', schoolId: i.id }, 'reactivate') }} className="ml-auto border border-sky-600 px-2 py-0.5 text-sky-900 hover:bg-sky-50">Reactivate</button>
+            </div>
+          ))}
+        </div>
+      )}
       {show === 'missing' && (
         readAll
           ? <ul className="columns-3 text-xs">{(data.summary?.ourMissing ?? []).map(s => <li key={s.id}>{s.name}</li>)}</ul>
@@ -124,13 +135,17 @@ function SimpleList({ rows, busy, post }: { rows: ReviewRow[]; busy: boolean; po
 function TeamCard({ row, schools, busy, post }: { row: ReviewRow; schools: School[]; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown> }) {
   const [pick, setPick] = useState<number | null>(row.schoolId)
   const [q, setQ] = useState('')
-  const [choice, setChoice] = useState<Record<string, 'ours' | 'track'>>(() => Object.fromEntries(row.diffs.filter(d => !d.stale).map(d => [d.field, d.ours == null ? 'track' : 'ours'])))
+  // a program with no district / region this season: Kyle picks the number (Track's are last season's)
+  const [setTo, setSetTo] = useState<Record<string, number | ''>>({})
+  const [primary, setPrimary] = useState<number | null>(row.coop?.kind === 'new' ? (row.coop.members.find(m => m.program && !m.inactive)?.id ?? row.coop.members[0].id) : null)
+  const [coopName, setCoopName] = useState(row.coop?.kind === 'new' ? row.coop.name : '')
   const [newName, setNewName] = useState(row.team.seasonName)
   const t = row.team
   const picked = schools.find(s => s.id === pick)
   const hits = q.trim().length >= 2 ? schools.filter(s => s.name.toLowerCase().includes(q.toLowerCase())).slice(0, 8) : []
-  const settle = row.diffs.filter(d => !d.stale)
-  const flags = { district: choice.district === 'track' ? 'track' : undefined, region: choice.region === 'track' ? 'track' : undefined }
+  const settle = row.diffs
+  const flags = { district: setTo.district || undefined, region: setTo.region || undefined }
+  const need = settle.some(d => !setTo[d.field])
   const howText: Record<string, string> = { name: 'same name', abbreviation: 'by Track’s abbreviation', 'close name': 'by a close spelling', 'co-op part': 'by one school of the co-op', reviewed: 'reviewed before' }
 
   return (
@@ -155,28 +170,54 @@ function TeamCard({ row, schools, busy, post }: { row: ReviewRow; schools: Schoo
         ))}
       </div>
 
+      {row.schoolId === pick && !row.noProgram && (
+        <p className="mt-1 text-[11px] text-slate-600">This season: District {row.alignment.district ?? '—'} · Region {row.alignment.region ?? '—'} <span className="text-slate-400">(NJSIAA alignment)</span></p>
+      )}
       {row.schoolId === pick && settle.map(d => (
         <div key={d.field} className="mt-2 flex flex-wrap items-center gap-3 border-l-4 border-red-500 bg-red-50 px-2 py-1 text-xs text-red-900">
-          <span className="capitalize">{d.field}:</span>
-          <span>ours {d.ours ?? 'not set'} · Track {d.track.length ? d.track.join(' and ') : 'none listed'}{d.last != null && <span className="text-red-700"> · last season {d.last}</span>}</span>
-          {d.ours != null && <label className="flex items-center gap-1"><input type="radio" checked={choice[d.field] === 'ours'} onChange={() => setChoice(c => ({ ...c, [d.field]: 'ours' }))} /> keep ours</label>}
-          {d.track.length === 1 && <label className="flex items-center gap-1"><input type="radio" checked={choice[d.field] === 'track'} onChange={() => setChoice(c => ({ ...c, [d.field]: 'track' }))} /> use Track’s ({d.track[0]})</label>}
+          <span>No {d.field} for this season.</span>
+          <span className="text-red-700">{d.last != null ? `Last season: ${d.last}. ` : ''}{d.track.length ? `Track (last season’s list): ${d.track.join(' and ')}.` : ''}</span>
+          <label className="flex items-center gap-1">Set to <input type="number" min={1} max={d.field === 'district' ? 32 : 8} value={setTo[d.field] ?? ''} onChange={e => setSetTo(c => ({ ...c, [d.field]: e.target.value ? Number(e.target.value) : '' }))} className="w-14 border border-red-300 px-1 py-0.5" /></label>
         </div>
       ))}
-      {row.schoolId === pick && row.diffs.filter(d => d.stale).map(d => (
-        <p key={d.field} className="mt-1 text-[11px] text-slate-400"><span className="capitalize">{d.field}</span>: ours {d.ours}; Track still has last season’s ({d.last})</p>
-      ))}
+      {row.coop?.kind === 'new' && (
+        <div className="mt-2 border-l-4 border-sky-500 bg-sky-50 px-2 py-2 text-xs text-sky-950">
+          <b>New co-op?</b> Track’s team “{row.coop.name}” joins {row.coop.members.map(m => m.name).join(' and ')}, which aren’t a co-op for us this season.
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            <span>The co-op is carried by:</span>
+            {row.coop.members.map(m => (
+              <label key={m.id} className="flex items-center gap-1"><input type="radio" checked={primary === m.id} onChange={() => setPrimary(m.id)} /> {m.name}{!m.program && <span className="text-slate-500"> (no program)</span>}</label>
+            ))}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <span>Name this season:</span><input value={coopName} onChange={e => setCoopName(e.target.value)} className="w-56 border border-sky-300 px-1 py-0.5" />
+            <button disabled={busy || !primary || !coopName.trim() || !schools.find(x => x.id === primary)?.program} onClick={() => {
+              const others = row.coop!.kind === 'new' ? row.coop!.members.filter(m => m.id !== primary) : []
+              if (confirm(`${schools.find(x => x.id === primary)?.name} becomes “${coopName.trim()}” this season; ${others.map(o => o.name).join(', ')} inactive (merged into it). Past seasons keep their own names.`)) post({ action: 'make-coop', key: row.key, primaryId: primary, partnerIds: others.map(o => o.id), name: coopName.trim() }, 'coop')
+            }} className="bg-sky-700 px-3 py-1 font-semibold text-white disabled:opacity-50">Make the co-op</button>
+            {primary && !schools.find(x => x.id === primary)?.program && <span className="text-amber-800">Pick a school with a program (or add it as a program first).</span>}
+          </div>
+        </div>
+      )}
+      {row.coop?.kind === 'split' && (
+        <div className="mt-2 border-l-4 border-sky-500 bg-sky-50 px-2 py-2 text-xs text-sky-950">
+          <b>Co-op split?</b> {row.coop.name} is inactive this season{row.coop.mergedInto ? ` (in the co-op with ${row.coop.mergedInto.name})` : ''}, but Track lists it as its own team.
+          <button disabled={busy} onClick={() => { if (row.coop?.kind === 'split' && confirm(`Make ${row.coop.name} active again this season?`)) post({ action: 'reactivate', schoolId: row.coop.schoolId }, 'reactivate') }} className="ml-2 bg-sky-700 px-3 py-0.5 font-semibold text-white disabled:opacity-50">Reactivate {row.coop.name}</button>
+        </div>
+      )}
       {row.info.map(i => <p key={i} className="mt-1 text-[11px] text-slate-500">{i}</p>)}
       {row.aliasClash.map(i => <p key={i} className="mt-1 text-[11px] text-amber-800">{i}: not saved as a name for this school</p>)}
       {row.schoolId === pick && row.newAliases.length > 0 && <p className="mt-1 text-[11px] text-slate-500">Saves {row.newAliases.map(a => `“${a}”`).join(', ')} as {row.newAliases.length === 1 ? 'a name' : 'names'} for {picked?.name}, so the roster and schedule imports find it.</p>}
 
       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-        {picked && picked.program && <button disabled={busy} onClick={() => post({ action: 'confirm', key: row.key, schoolId: pick, ...flags }, 'confirm')} className="bg-slate-900 px-3 py-1 font-semibold text-white disabled:opacity-50">Confirm {picked.name}</button>}
+        {picked && picked.program && row.coop?.kind !== 'new' && <button disabled={busy || (row.schoolId === pick && need)} onClick={() => post({ action: 'confirm', key: row.key, schoolId: pick, ...flags }, 'confirm')} className="bg-slate-900 px-3 py-1 font-semibold text-white disabled:opacity-50">Confirm {picked.name}</button>}
         {picked && !picked.program && <button disabled={busy} onClick={() => post({ action: 'add-program', key: row.key, schoolId: pick, ...flags }, 'program')} className="bg-sky-700 px-3 py-1 font-semibold text-white disabled:opacity-50">Add {picked.name} as a program</button>}
         {!picked && (
           <span className="flex items-center gap-1">
             <input value={newName} onChange={e => setNewName(e.target.value)} className="w-52 border border-slate-300 px-1 py-0.5" />
-            <button disabled={busy || !newName.trim()} onClick={() => { if (confirm(`Add “${newName.trim()}” as a new school${t.districts.length === 1 ? ` in District ${t.districts[0]}` : ''}${t.regions.length === 1 ? `, Region ${t.regions[0]}` : ''}?`)) post({ action: 'new-school', key: row.key, name: newName.trim(), district: 'track', region: 'track' }, 'new') }} className="bg-sky-700 px-3 py-1 font-semibold text-white disabled:opacity-50">Add as a new school</button>
+            <span>District</span><input type="number" min={1} max={32} value={setTo.district ?? ''} onChange={e => setSetTo(c => ({ ...c, district: e.target.value ? Number(e.target.value) : '' }))} className="w-12 border border-slate-300 px-1 py-0.5" />
+            <span>Region</span><input type="number" min={1} max={8} value={setTo.region ?? ''} onChange={e => setSetTo(c => ({ ...c, region: e.target.value ? Number(e.target.value) : '' }))} className="w-12 border border-slate-300 px-1 py-0.5" />
+            <button disabled={busy || !newName.trim()} onClick={() => { if (confirm(`Add “${newName.trim()}” as a new school${setTo.district ? ` in District ${setTo.district}` : ''}${setTo.region ? `, Region ${setTo.region}` : ''}?`)) post({ action: 'new-school', key: row.key, name: newName.trim(), ...flags }, 'new') }} className="bg-sky-700 px-3 py-1 font-semibold text-white disabled:opacity-50">Add as a new school</button>
           </span>
         )}
         <button disabled={busy} onClick={() => post({ action: 'skip', key: row.key, note: row.skipHint ?? '' }, 'skip')} className="ml-auto border border-slate-300 px-2 py-1 text-slate-600 hover:bg-slate-50">Skip (not one of ours)</button>

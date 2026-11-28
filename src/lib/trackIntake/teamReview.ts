@@ -17,9 +17,15 @@ export type StoredTeam = {
   reviewed_at: string | null; reviewed_by: string | null; first_seen: string
 }
 
-// stale: Track's value is what we had last season (Track hadn't loaded the 2026-27 alignment on 2026-11-28: its
-// districts matched our 2025-26 ones for all 47 matched schools, our 2026-27 ones for 14) — shown, not to settle
+// Districts and regions are NOT checked against Track (Kyle 2026-11-28): Track's Teams page still had last season's
+// alignment, and this season's came from the NJSIAA file (Alignment Import). The review shows ours; a Diff is only a
+// program with no district / region for the season — a real gap to fill.
 export type Diff = { field: 'district' | 'region'; ours: number | null; track: number[]; last: number | null; stale: boolean }
+// Co-ops (Kyle 2026-11-28): "if there are new combos, you need to provide me with the two existing schools and we need
+// to mark one inactive and make the other one a co-op… same with co-ops that split"
+export type CoopCase =
+  | { kind: 'new'; name: string; members: { id: number; name: string; program: boolean; inactive: boolean }[] }   // Track's season team joins 2+ of our schools we don't hold as a co-op this season
+  | { kind: 'split'; schoolId: number; name: string; mergedInto: { id: number; name: string } | null }             // inactive this season, yet Track lists it as its own team
 export type ReviewRow = {
   key: string                       // season_name|global_name
   team: TrackTeam
@@ -34,6 +40,8 @@ export type ReviewRow = {
   newAliases: string[]              // Track names / abbreviation we'd save for this school
   aliasClash: string[]              // a Track name we can't save: it already names another school
   suggestions: { id: number; name: string }[]
+  alignment: { district: number | null; region: number | null }   // ours for the season (NJSIAA alignment)
+  coop: CoopCase | null
   firstSeen: string | null          // when this Track team first appeared (a round-2 addition shows a later date)
   skipHint: string | null           // why it looks like something to skip
 }
@@ -42,6 +50,7 @@ export type OurData = {
   schools: Map<number, { id: number; name: string; county: string | null }>
   programs: Set<number>             // this side's programs
   inactive: Set<number>             // programs marked inactive this season
+  mergedInto: Map<number, number>   // inactive this season because of a co-op: school → the co-op's primary school
   district: Map<number, number>
   region: Map<number, number>
   lastDistrict: Map<number, number>          // the season before (to tell a stale Track value from a real difference)
@@ -58,7 +67,7 @@ export async function loadOurData(db: Db, side: Side, seasonId: number): Promise
   const [schools, programs, inactive, districts, regions, confs, names, aliases, lastD, lastR] = await Promise.all([
     fetchAllRows<{ id: number; display_name: string; county: string | null; is_nj: boolean }>((f, t) => db.from('schools').select('id, display_name, county, is_nj').eq('is_nj', true).order('id').range(f, t)),
     fetchAllRows<{ school_id: number }>((f, t) => db.from(`${side}_schools`).select('school_id').order('school_id').range(f, t)),
-    fetchAllRows<{ school_id: number }>((f, t) => db.from('inactive_school_seasons').select('school_id').eq('season_id', seasonId).eq('gender', g).order('school_id').range(f, t)),
+    fetchAllRows<{ school_id: number; merged_into_school_id: number | null }>((f, t) => db.from('inactive_school_seasons').select('school_id, merged_into_school_id').eq('season_id', seasonId).eq('gender', g).order('school_id').range(f, t)),
     fetchAllRows<{ school_id: number; district_id: number }>((f, t) => db.from(`${side}_school_districts`).select('school_id, district_id').eq('season_id', seasonId).order('school_id').range(f, t)),
     fetchAllRows<{ school_id: number; region_id: number }>((f, t) => db.from(`${side}_school_regions`).select('school_id, region_id').eq('season_id', seasonId).order('school_id').range(f, t)),
     fetchAllRows<{ school_id: number; conference: string }>((f, t) => db.from(`${side}_school_conferences`).select('school_id, conference').eq('season_id', seasonId).order('school_id').range(f, t)),
@@ -72,6 +81,7 @@ export async function loadOurData(db: Db, side: Side, seasonId: number): Promise
     schools: new Map((schools.data ?? []).map(s => [s.id, { id: s.id, name: s.display_name, county: s.county }])),
     programs: new Set((programs.data ?? []).map(p => p.school_id)),
     inactive: new Set((inactive.data ?? []).map(p => p.school_id)),
+    mergedInto: new Map((inactive.data ?? []).filter(p => p.merged_into_school_id != null).map(p => [p.school_id, p.merged_into_school_id as number])),
     district: new Map((districts.data ?? []).map(r => [r.school_id, r.district_id])),
     region: new Map((regions.data ?? []).map(r => [r.school_id, r.region_id])),
     conference: new Map((confs.data ?? []).map(r => [r.school_id, r.conference])),
@@ -94,7 +104,7 @@ export async function loadOurData(db: Db, side: Side, seasonId: number): Promise
 export function reviewTeam(team: TrackTeam, stored: StoredTeam | null, our: OurData): ReviewRow {
   const row: ReviewRow = {
     key: keyOf(team), team, status: stored?.status ?? 'pending', note: stored?.note ?? null, schoolId: null, how: null, ourName: null, noProgram: false,
-    diffs: [], info: [], newAliases: [], aliasClash: [], suggestions: [], firstSeen: stored?.first_seen ?? null,
+    diffs: [], info: [], newAliases: [], aliasClash: [], suggestions: [], alignment: { district: null, region: null }, coop: null, firstSeen: stored?.first_seen ?? null,
     skipHint: isTestTeam(team) ? 'A Track test team' : team.state && team.state !== 'NJ' ? `Out of state (${team.state})` : team.govBody && team.govBody !== 'NJSIAA' ? `Governed by ${team.govBody}, not the NJSIAA` : null,
   }
   // the school: one we settled before, else one school known by exactly this name, else by the abbreviation, else by
@@ -131,14 +141,27 @@ export function reviewTeam(team: TrackTeam, stored: StoredTeam | null, our: OurD
   row.schoolId = id
   row.ourName = s?.name ?? `school ${id}`
   row.noProgram = !our.programs.has(id)
-  if (our.inactive.has(id)) row.info.push(`${row.ourName} is marked inactive for this season`)
-  const cmp = (field: Diff['field'], ours: number | null, track: number[], last: number | null) => {
-    if (track.length === 0 && ours == null) return
-    if (track.length === 1 && ours === track[0]) return
-    row.diffs.push({ field, ours, track, last, stale: ours != null && track.length === 1 && last === track[0] })
+  // this season's alignment (ours, from the NJSIAA file): a gap only when a program has none
+  row.alignment = { district: our.district.get(id) ?? null, region: our.region.get(id) ?? null }
+  if (!row.noProgram && !our.inactive.has(id)) {
+    if (row.alignment.district == null) row.diffs.push({ field: 'district', ours: null, track: team.districts, last: our.lastDistrict.get(id) ?? null, stale: false })
+    if (row.alignment.region == null) row.diffs.push({ field: 'region', ours: null, track: team.regions, last: our.lastRegion.get(id) ?? null, stale: false })
   }
-  cmp('district', our.district.get(id) ?? null, team.districts, our.lastDistrict.get(id) ?? null)
-  cmp('region', our.region.get(id) ?? null, team.regions, our.lastRegion.get(id) ?? null)
+  // co-ops: a split (inactive this season, Track lists it alone) or a new one (Track's season team joins 2+ of our schools)
+  if (our.inactive.has(id) && !team.seasonName.includes('/')) {
+    const into = our.mergedInto.get(id) ?? null
+    row.coop = { kind: 'split', schoolId: id, name: row.ourName, mergedInto: into != null ? { id: into, name: our.schools.get(into)?.name ?? `school ${into}` } : null }
+  } else {
+    const whole = [...our.namesBySchool].some(([, ns]) => ns.has(team.seasonName.toLowerCase()))   // a combined school we hold as one ("Clayton/Glassboro")
+    const parts = team.seasonName.split(/\s*\/\s*|\s+co-op w\/\s+/i).map(x => x.trim()).filter(Boolean)
+    if (!whole && parts.length >= 2) {
+      const ids = parts.map(p => { const e = [...byName(p)]; if (e.length === 1) return e[0]; const pr = e.filter(i => our.programs.has(i)); if (pr.length === 1) return pr[0]; const l = [...our.namesBySchool].filter(([, ns]) => [...ns].some(n => looseName(n) === looseName(p))).map(([i]) => i); return l.length === 1 ? l[0] : null })
+      const members = [...new Set(ids.filter((x): x is number => x != null))]
+      // already a co-op this season: every other member is inactive, merged into one of them
+      const held = members.some(p => members.filter(o => o !== p).every(o => our.mergedInto.get(o) === p))
+      if (members.length >= 2 && !held) row.coop = { kind: 'new', name: team.seasonName, members: members.map(m => ({ id: m, name: our.schools.get(m)?.name ?? `school ${m}`, program: our.programs.has(m), inactive: our.inactive.has(m) })) }
+    }
+  }
   const conf = our.conference.get(id) ?? null
   const leagues = team.others.filter(l => !/county$/i.test(l))
   if (leagues.length && !leagues.some(l => conf && looseName(conf).includes(looseName(l).replace(/ conference$/, '')))) row.info.push(`Track lists ${leagues.join(', ')}; our conference is ${conf ?? 'not set'}`)
@@ -161,10 +184,13 @@ export type ReviewSummary = {
   rows: ReviewRow[]
   ourMissing: { id: number; name: string }[]   // our programs Track doesn't list (only meaningful once every page is in)
   total: number | null                          // Track's count ("of 322")
+  inactive: { id: number; name: string; mergedInto: { id: number; name: string } | null }[]
 }
 
 export function summarize(rows: ReviewRow[], our: OurData, total: number | null): ReviewSummary {
   const seen = new Set(rows.map(r => r.schoolId).filter((x): x is number => x != null))
   const ourMissing = [...our.programs].filter(id => !seen.has(id) && !our.inactive.has(id) && our.schools.has(id)).map(id => ({ id, name: our.schools.get(id)!.name })).sort((a, b) => a.name.localeCompare(b.name))
-  return { rows, ourMissing, total }
+  // inactive this season (a co-op partner, or closed): each can be made active again
+  const inactive = [...our.inactive].filter(id => our.programs.has(id) && our.schools.has(id)).map(id => ({ id, name: our.schools.get(id)!.name, mergedInto: our.mergedInto.has(id) ? { id: our.mergedInto.get(id)!, name: our.schools.get(our.mergedInto.get(id)!)?.name ?? '' } : null })).sort((a, b) => a.name.localeCompare(b.name))
+  return { rows, ourMissing, total, inactive }
 }

@@ -2,7 +2,7 @@
 //   GET  ?side=boys|girls                       → the season's review (every Track team read so far)
 //   POST { side, action: 'load', teams, total }  → saves the teams read from a file (new ones added; a team already
 //                                                  reviewed keeps its status) and returns the review
-//   POST { side, action: 'confirm', key, schoolId, district?: 'track', region?: 'track' }
+//   POST { side, action: 'confirm', key, schoolId, district?: number, region?: number }
 //                                                → links the team to the school, saves Track's names + abbreviation as
 //                                                  the school's aliases, and (when chosen) writes Track's district /
 //                                                  region for the season
@@ -11,6 +11,10 @@
 //   POST { side, action: 'add-program', key, schoolId, district?, region? } → the school becomes a program on this side
 //   POST { side, action: 'new-school', key, name, district?, region? }      → a new school; Track's district / region when chosen
 //   POST { side, action: 'skip', key, note } | { action: 'reopen', key }
+//   POST { side, action: 'make-coop', key?, primaryId, partnerIds, name }  → a new co-op this season (src/lib/coops.ts)
+//   POST { side, action: 'reactivate', schoolId }   → active again this season (a co-op split, or an inactive mark undone)
+// district / region on 'confirm' / 'add-program' / 'new-school': numbers Kyle picked for a program with none this season
+// (Track's are last season's: never compared, never copied on their own)
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -18,6 +22,7 @@ import { getWorkingSeason } from '@/lib/season-context'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 import type { TrackTeam } from '@/lib/trackIntake/teams'
 import { loadOurData, reviewTeam, summarize, type Side, type StoredTeam, type ReviewRow } from '@/lib/trackIntake/teamReview'
+import { makeCoop, reactivate } from '@/lib/coops'
 
 export const dynamic = 'force-dynamic'
 
@@ -76,22 +81,22 @@ export async function POST(req: NextRequest) {
     return r.summary?.rows.find(x => x.key === body.key) ?? null
   }
   // links a team to a school: aliases, then (if chosen) Track's district / region, then the row
-  const confirm = async (row: ReviewRow, schoolId: number, opts: { district?: boolean; region?: boolean; status?: StoredTeam['status'] }) => {
+  const confirm = async (row: ReviewRow, schoolId: number, opts: { district?: number | null; region?: number | null; status?: StoredTeam['status'] }) => {
     const our = await loadOurData(db, side, season.id)
     const again = reviewTeam(row.team, { season_id: season.id, season_name: row.team.seasonName, global_name: row.team.globalName, state: row.team.state, abbr: row.team.abbr, gov_body: row.team.govBody, leagues: row.team.leagues, school_id: schoolId, status: 'pending', note: null, reviewed_at: null, reviewed_by: null, first_seen: now }, our)
     for (const alias of again.newAliases) {
       const { error } = await db.from('school_aliases').insert({ school_id: schoolId, alias, alias_type: alias === row.team.abbr ? 'abbreviation' : 'track_name', notes: `Track Teams page ${season.label}`, confirmed_at: now })
       if (error && !/duplicate|unique/i.test(error.message)) return error.message
     }
-    if (opts.district && row.team.districts.length === 1) {
-      const { error } = await db.from(`${side}_school_districts`).upsert({ school_id: schoolId, season_id: season.id, district_id: row.team.districts[0] }, { onConflict: 'school_id,season_id' })
+    if (opts.district) {
+      const { error } = await db.from(`${side}_school_districts`).upsert({ school_id: schoolId, season_id: season.id, district_id: opts.district }, { onConflict: 'school_id,season_id' })
       if (error) return error.message
     }
-    if (opts.region && row.team.regions.length === 1) {
-      const { error } = await db.from(`${side}_school_regions`).upsert({ school_id: schoolId, season_id: season.id, region_id: row.team.regions[0] }, { onConflict: 'school_id,season_id' })
+    if (opts.region) {
+      const { error } = await db.from(`${side}_school_regions`).upsert({ school_id: schoolId, season_id: season.id, region_id: opts.region }, { onConflict: 'school_id,season_id' })
       if (error) return error.message
     }
-    const note = [opts.district ? `district → Track's ${row.team.districts[0]}` : '', opts.region ? `region → Track's ${row.team.regions[0]}` : ''].filter(Boolean).join('; ') || null
+    const note = [opts.district ? `district set to ${opts.district}` : '', opts.region ? `region set to ${opts.region}` : ''].filter(Boolean).join('; ') || null
     const { error } = await db.from(table).update({ school_id: schoolId, status: opts.status ?? 'confirmed', note, reviewed_at: now, reviewed_by: who, updated_at: now }).match(keyMatch)
     if (error) return error.message
     await db.from('admin_activity_log').insert({ admin_email: who, action: `track_teams_confirm_${side}`, details: { key: row.key, schoolId, aliases: again.newAliases, ...opts } })
@@ -124,12 +129,12 @@ export async function POST(req: NextRequest) {
       if (!row) return fail('No such team', 404)
       const schoolId = Number(body.schoolId ?? row.schoolId)
       if (!schoolId) return fail('Pick the school', 400)
-      const err = await confirm(row, schoolId, { district: body.district === 'track', region: body.region === 'track' })
+      const err = await confirm(row, schoolId, { district: Number(body.district) || null, region: Number(body.region) || null })
       return err ? fail(err) : NextResponse.json(await review(db, side, season.id))
     }
     case 'confirm-clean': {
       const r = await review(db, side, season.id)
-      const clean = (r.summary?.rows ?? []).filter(x => x.status === 'pending' && x.how === 'name' && x.schoolId && !x.noProgram && !x.skipHint && x.diffs.every(d => d.stale) && !x.aliasClash.length)
+      const clean = (r.summary?.rows ?? []).filter(x => x.status === 'pending' && x.how === 'name' && x.schoolId && !x.noProgram && !x.skipHint && !x.diffs.length && !x.coop && !x.aliasClash.length)
       for (const row of clean) { const err = await confirm(row, row.schoolId!, {}); if (err) return fail(`${row.team.seasonName}: ${err}`) }
       return NextResponse.json({ confirmed: clean.length, ...(await review(db, side, season.id)) })
     }
@@ -142,7 +147,7 @@ export async function POST(req: NextRequest) {
       if (!name) return fail('No such school', 400)
       const { error } = await db.from(`${side}_schools`).insert({ school_id: schoolId, display_name: name, is_combined: false })
       if (error && !/duplicate|unique/i.test(error.message)) return fail(`${side}_schools: ${error.message}`)
-      const err = await confirm(row, schoolId, { district: body.district === 'track', region: body.region === 'track', status: 'added' })
+      const err = await confirm(row, schoolId, { district: Number(body.district) || null, region: Number(body.region) || null, status: 'added' })
       return err ? fail(err) : NextResponse.json(await review(db, side, season.id))
     }
     case 'new-school': {
@@ -156,8 +161,21 @@ export async function POST(req: NextRequest) {
       if (error) return fail(error.message)
       const { error: pe } = await db.from(`${side}_schools`).insert({ school_id: made.id, display_name: name, is_combined: false })
       if (pe) return fail(`${side}_schools: ${pe.message}`)
-      const err = await confirm(row, made.id, { district: body.district === 'track', region: body.region === 'track', status: 'added' })
+      const err = await confirm(row, made.id, { district: Number(body.district) || null, region: Number(body.region) || null, status: 'added' })
       return err ? fail(err) : NextResponse.json({ schoolId: made.id, ...(await review(db, side, season.id)) })
+    }
+    case 'make-coop': {
+      const primary = Number(body.primaryId), partners = ((body.partnerIds ?? []) as number[]).map(Number).filter(p => p && p !== primary)
+      if (!primary || !partners.length) return fail('Pick the co-op school and its partner', 400)
+      const err = await makeCoop(db, side, season.id, primary, partners, String(body.name ?? ''), who)
+      if (err) return fail(err)
+      // the Track team is this co-op: confirmed against the primary school
+      if (body.key) { const row = await current(); if (row) { const e = await confirm(row, primary, {}); if (e) return fail(e) } }
+      return NextResponse.json(await review(db, side, season.id))
+    }
+    case 'reactivate': {
+      const err = await reactivate(db, side, season.id, Number(body.schoolId), who)
+      return err ? fail(err, 400) : NextResponse.json(await review(db, side, season.id))
     }
     case 'skip':
     case 'reopen': {

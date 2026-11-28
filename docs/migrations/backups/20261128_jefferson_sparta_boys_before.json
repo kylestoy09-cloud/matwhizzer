@@ -1,0 +1,77 @@
+{
+ "boys_schools": [
+  {
+   "school_id": 4,
+   "display_name": "Jefferson",
+   "is_combined": false
+  },
+  {
+   "school_id": 26,
+   "display_name": "Sparta",
+   "is_combined": false
+  }
+ ],
+ "season_names": [
+  {
+   "school_id": 4,
+   "season_id": 2026,
+   "gender": "F",
+   "display_name": "Jefferson-Sparta",
+   "created_at": "2026-11-04T00:14:22.264863+00:00"
+  }
+ ],
+ "inactive": [
+  {
+   "school_id": 26,
+   "season_id": 2026,
+   "created_at": "2026-08-26T20:05:05.949603+00:00",
+   "gender": "F",
+   "merged_into_school_id": null,
+   "record_school_prev_name": null
+  }
+ ],
+ "districts": [
+  {
+   "school_id": 4,
+   "season_id": 2025,
+   "district_id": 1
+  },
+  {
+   "school_id": 26,
+   "season_id": 2025,
+   "district_id": 3
+  },
+  {
+   "school_id": 4,
+   "season_id": 2026,
+   "district_id": 2
+  },
+  {
+   "school_id": 26,
+   "season_id": 2026,
+   "district_id": 2
+  }
+ ],
+ "regions": [
+  {
+   "school_id": 4,
+   "season_id": 2025,
+   "region_id": 1
+  },
+  {
+   "school_id": 26,
+   "season_id": 2025,
+   "region_id": 1
+  },
+  {
+   "school_id": 4,
+   "season_id": 2026,
+   "region_id": 1
+  },
+  {
+   "school_id": 26,
+   "season_id": 2026,
+   "region_id": 1
+  }
+ ]
+}

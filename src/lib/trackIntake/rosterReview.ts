@@ -92,10 +92,14 @@ export async function varsityIn(db: Db, side: Side, seasonId: number, seasonLabe
 }
 
 /** last season's people at these schools, where they belong now, and the stored roster players at them */
-async function expectedAt(db: Db, side: Side, seasonId: number, prevLabel: string, schoolIds: number[]) {
+async function expectedAt(db: Db, side: Side, seasonId: number, prevLabel: string, loadedIds: number[]) {
   const g = side === 'boys' ? 'M' : 'F'
   const prev = seasonId - 1
   const cand = new Set<string>()
+  // a co-op this season (src/lib/coops.ts): its partners' wrestlers are expected on the co-op's roster
+  const { data: merged } = await db.from('inactive_school_seasons').select('school_id, merged_into_school_id').eq('season_id', seasonId).eq('gender', g).in('merged_into_school_id', loadedIds)
+  const into = new Map<number, number>((merged ?? []).map((m: { school_id: number; merged_into_school_id: number }) => [m.school_id, m.merged_into_school_id]))
+  const schoolIds = [...new Set([...loadedIds, ...into.keys()])]
   // last season's Track rosters (tied to our wrestlers), last season's bouts and postseason entries for these schools
   for (const r of await inChunks<{ wrestler_id: string | null }>(schoolIds, c => db.from('roster_grade_import').select('wrestler_id').eq('gender', g).eq('season_id', prev).in('school_id', c).not('wrestler_id', 'is', null).limit(50000))) if (r.wrestler_id) cand.add(r.wrestler_id)
   const meetT = side === 'boys' ? 'dual_meets' : 'dual_meets_girls', boutT = side === 'boys' ? 'dual_meet_matches' : 'dual_meet_matches_girls'
@@ -123,10 +127,11 @@ async function expectedAt(db: Db, side: Side, seasonId: number, prevLabel: strin
   const people = await inChunks<{ id: string; first_name: string | null; last_name: string | null; suffix: string | null; grade: string | null; gender: string; is_active: boolean | null; is_oos: boolean | null }>(ids, c => db.from('wrestlers').select('id, first_name, last_name, suffix, grade, gender, is_active, is_oos').in('id', c))
   const live = people.filter(p => p.gender === g && p.is_active !== false && !p.is_oos && p.first_name !== 'Unknown')
   const school = await schoolIdsOfWrestlers(db, live.map(p => p.id))
-  const wrestlers: Person[] = live.map(p => { const name = [p.first_name, p.last_name].filter(Boolean).join(' '); return { id: p.id, name, key: personKey(name), grade: p.grade, schoolId: school.get(p.id) ?? null, kind: 'wrestler' as const } })
+  const at = (id: number | null) => (id != null && into.has(id) ? into.get(id)! : id)
+  const wrestlers: Person[] = live.map(p => { const name = [p.first_name, p.last_name].filter(Boolean).join(' '); return { id: p.id, name, key: personKey(name), grade: p.grade, schoolId: at(school.get(p.id) ?? null), kind: 'wrestler' as const } })
   const pool = await inChunks<{ id: string; first_name_raw: string | null; last_name_raw: string | null; grade: string | null; school_id: number | null }>(schoolIds, c => db.from('roster_grade_import').select('id, first_name_raw, last_name_raw, grade, school_id').eq('gender', g).eq('season_id', seasonId).in('status', OPEN).is('wrestler_id', null).in('school_id', c).limit(50000))
-  const pooled: Person[] = pool.map(p => { const name = [p.first_name_raw, p.last_name_raw].filter(Boolean).join(' '); return { id: p.id, name, key: personKey(name), grade: p.grade, schoolId: p.school_id, kind: 'pool' as const } })
-  return { wrestlers: wrestlers.filter(w => w.schoolId != null && schoolIds.includes(w.schoolId)), pool: pooled }
+  const pooled: Person[] = pool.map(p => { const name = [p.first_name_raw, p.last_name_raw].filter(Boolean).join(' '); return { id: p.id, name, key: personKey(name), grade: p.grade, schoolId: at(p.school_id), kind: 'pool' as const } })
+  return { wrestlers: wrestlers.filter(w => w.schoolId != null && loadedIds.includes(w.schoolId)), pool: pooled }
 }
 
 /** the plan for a file: every row matched (nothing written) */
