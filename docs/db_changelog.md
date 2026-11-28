@@ -9785,3 +9785,25 @@ Site snapshot unchanged before the deploy.
 - 25 tris/quads ready, 111 in review.
 - 31 tournaments ready, 29 in review.
 - 10 JV events hidden.
+
+---
+
+## 2026-11-28 — Memorial tournaments (`boys_tournament_memorials`, `girls_tournament_memorials`)
+
+**Tables affected:** new tables (migration); data: the first guesses (`scripts/seed_memorial_guesses_20261128.mts`)
+
+**What changed:**
+- Migration `docs/migrations/20261128_tournament_memorials.sql`: one row per tournament, keyed by its first edition (the `prior_id` chain). The mark, the honoree, the write-up and the photo carry to every season. `guessed` = Claude's first guess, not looked at yet.
+- Tournament Hub list (`/admin/{side}/tournament-hub`): new Memorial column.
+  - The checkbox sets the mark.
+  - A guess shows "guess · ok". "ok" keeps it as it is.
+  - PATCH action `memorial` on `/api/admin/tournament-hub`, which also now passes the admin user along for `updated_by`.
+- Seed (after the migration): every tournament named for a person.
+  - Boys, 25: those with "Memorial" in the name, plus 19 named for a person, which may honor someone living.
+  - Girls, 4.
+  - It never overwrites a row Kyle has set.
+
+**Migration status:** PENDING — Kyle runs `20261128_tournament_memorials.sql` in the Supabase SQL editor; then the seed runs with `--apply`.
+
+**Reversible?** Drop the tables (see the migration); the seed only writes `guessed = true` rows.
+**Verified?** Build; the seed's dry run needs the tables.

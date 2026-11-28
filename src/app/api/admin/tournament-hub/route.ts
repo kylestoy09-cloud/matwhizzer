@@ -4,6 +4,7 @@ import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 import { applySlate, previousSeasonLabel, rolloverStatus, seasonTournaments, tournamentTable } from '@/lib/tournamentSlate'
+import { memorialTable, memorialsByRoot, rootsOf } from '@/lib/tournamentMemorials'
 
 export const dynamic = 'force-dynamic'
 
@@ -120,10 +121,14 @@ export async function GET(req: NextRequest) {
     ((strengthRes.data ?? []) as StrengthRow[]).map(r => [r.tournament_id, r])
   )
 
+  // the memorial mark, kept against each tournament's first edition (src/lib/tournamentMemorials.ts)
+  const [roots, memorials] = await Promise.all([rootsOf(db, gender), memorialsByRoot(db, gender)])
   const rows = (registryRes.data ?? []).map(reg => {
     const s   = reg.in_season_tournament_id ? (strengthMap.get(reg.in_season_tournament_id) ?? null) : null
     const tid = reg.in_season_tournament_id ?? null
+    const m   = tid ? memorials.get(roots.get(tid) ?? tid) ?? null : null
     return {
+      memorial:                m ? { on: m.is_memorial, guessed: m.guessed, honoree: m.honoree } : null,
       registry_id:             reg.id,
       slate:                   tid ? (priorOf.get(tid) ? 'active' : 'new') : null,
       name:                    reg.name,
@@ -154,10 +159,22 @@ export async function GET(req: NextRequest) {
 
 // PATCH /api/admin/tournament-hub — update point_value and/or imported flag, or create a tournament record
 export async function PATCH(req: NextRequest) {
-  if (!await requireAdmin()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const user = await requireAdmin()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const body = await req.json()
   const { registry_id, in_season_tournament_id, point_value, imported, action } = body
+
+  // Memorial mark (Kyle 2026-11-28): on / off, or the guess confirmed as it is. Saved against the first edition.
+  if (action === 'memorial') {
+    const g = body.gender === 'F' ? 'F' : 'M'
+    if (!in_season_tournament_id) return NextResponse.json({ error: 'Missing in_season_tournament_id' }, { status: 400 })
+    const db = createSupabaseAdmin()
+    const root = (await rootsOf(db, g)).get(in_season_tournament_id) ?? in_season_tournament_id
+    const { error } = await db.from(memorialTable(g)).upsert({ root_id: root, is_memorial: !!body.on, guessed: false, updated_at: new Date().toISOString(), updated_by: user.email ?? null }, { onConflict: 'root_id' })
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ ok: true })
+  }
 
   // Mark last season's tournament as not coming back this season (or undo): counts toward the Tournament Rollover %
   if (action === 'not_returning') {

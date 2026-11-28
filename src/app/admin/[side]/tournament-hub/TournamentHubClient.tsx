@@ -32,6 +32,7 @@ export type HubRow = {
   bout_count:              number | null
   placement_count:         number | null
   team_score_count:        number | null
+  memorial:                { on: boolean; guessed: boolean; honoree: string | null } | null
 }
 
 type FilterType   = 'all' | 'tournament' | 'jamboree'
@@ -243,6 +244,27 @@ function PointDropdown({ row, onSaved }: { row: HubRow; onSaved: (id: string, va
       {saveState === 'saved'  && <span className="text-[9px] text-emerald-600">✓</span>}
       {saveState === 'error'  && <span className="text-[9px] text-red-600">!</span>}
     </div>
+  )
+}
+
+// Memorial (Kyle 2026-11-28): checked = a memorial tournament. "guess" = Claude's first guess, not looked at yet:
+// OK keeps it as it is; clicking the box changes it. Saved for every season of the tournament.
+function MemorialMark({ row, gender, onSaved }: { row: HubRow; gender: 'M' | 'F'; onSaved: (m: HubRow['memorial']) => void }) {
+  const [busy, setBusy] = useState(false)
+  if (!row.in_season_tournament_id) return <span className="text-slate-300 text-[11px]">—</span>
+  const m = row.memorial
+  const save = async (on: boolean) => {
+    setBusy(true)
+    try {
+      const res = await fetch('/api/admin/tournament-hub', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'memorial', in_season_tournament_id: row.in_season_tournament_id, gender, on }) })
+      if (res.ok) onSaved({ on, guessed: false, honoree: m?.honoree ?? null })
+    } finally { setBusy(false) }
+  }
+  return (
+    <span className="flex items-center gap-1 whitespace-nowrap" title={m?.honoree ?? undefined}>
+      <input type="checkbox" disabled={busy} checked={!!m?.on} onChange={e => save(e.target.checked)} />
+      {m?.guessed && <><span className="text-[10px] text-amber-700">guess</span><button disabled={busy} onClick={() => save(m.on)} className="text-[10px] text-slate-500 underline">ok</button></>}
+    </span>
   )
 }
 
@@ -1052,6 +1074,7 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
                 <ColHd col="name"               label="Name" />
                 <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap">{season}</th>
                 {gender === 'F' && <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap">Type</th>}
+                <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap" title="A memorial tournament: its honoree goes on the About page">Memorial</th>
                 <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap">Points</th>
                 <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap">Status</th>
                 <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap">Bracket</th>
@@ -1084,6 +1107,7 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
                       </td>
                       <td className="px-3 py-2"><SlateBadge slate={r.slate} onNew={r.in_season_tournament_id ? () => setMerging(r) : undefined} /></td>
                       {gender === 'F' && <td className="px-3 py-2"><TypeBadge type={r.event_type} /></td>}
+                      <td className="px-3 py-2"><MemorialMark row={r} gender={gender} onSaved={m => setRows(rs => rs.map(x => (x.registry_id === r.registry_id ? { ...x, memorial: m } : x)))} /></td>
                       <td className="px-3 py-2"><PointDropdown row={r} onSaved={handleSaved} /></td>
                       <td className="px-3 py-2">
                         <StatusBadge imported={r.imported} linked={!!r.in_season_tournament_id} />
