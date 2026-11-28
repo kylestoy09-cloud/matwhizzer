@@ -9803,7 +9803,7 @@ Site snapshot unchanged before the deploy.
   - Girls, 4.
   - It never overwrites a row Kyle has set.
 
-**Migration status:** PENDING — Kyle runs `20261128_tournament_memorials.sql` in the Supabase SQL editor; then the seed runs with `--apply`.
+**APPLIED** — run in Supabase SQL editor 2026-11-28 (check: 0 rows each). Seed applied the same day: boys 25 guesses (15 with a research draft), girls 4 (2 with a draft), from `data/memorials/research_2026-11-28.json`.
 
 **Reversible?** Drop the tables (see the migration); the seed only writes `guessed = true` rows.
 **Verified?** Build; the seed's dry run needs the tables.
