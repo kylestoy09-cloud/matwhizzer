@@ -9942,3 +9942,26 @@ Site snapshot unchanged before the deploy.
 - Same day, same fix for the **Schedule Import**:
   - A load now reads the season's lines once and batches everything: lines seen before (upsert by id), new lines, and load rows. Before, each line seen before was a separate update, about 3,000 on a full second round.
   - The re-sort after a load batches too: lines whose event changed (upsert by id; before, one request per event, about 1,500 on a full first load), leftover events (deleted, or sent back to review if pushed, 300 at a time).
+
+---
+
+## 2026-11-28 — Roster Import: hub kids, last season's rosters at other schools, brand-new names stored, review by grade
+
+**Tables affected:** new columns `prospect_id`, `prospect_pool` on `boys_season_rosters` / `girls_season_rosters` (migration). Through the import: `roster_grade_import` (a stored player moved to the school he's on now), `{pool}_prospects.class_year` (from Track's grade when Kyle links a kid).
+
+**What changed (Kyle: "are we checking the freshman against … middle school tournaments or high school off season tournaments?" and "any that look completely new and have no alternatives … just store the name"):**
+- **Order:**
+  1. Exact matches: our wrestlers and last season's roster players at the school.
+  2. Moves: transfers, and (new) a name on another school's roster last season.
+  3. (New) The Middle School pool and the side's Off-Season Hub list: NJ or no state, exact name, class year within one of Track's grade. A hub kid already linked to our wrestler suggests that wrestler. A name-only hint (class year 2+ off) is never confirmed without Kyle.
+  4. Nothing anywhere: brand new. Now stored automatically at any grade; it no longer goes to review.
+- Players stored by this season's import (`import_batch` "…_track_roster_rN") don't count as last season's list. Otherwise a stored freshman matched his own copy.
+- **Review by grade:** Seniors, Juniors, Sophomores, then Freshmen; within a grade, by school. New buttons:
+  - "Check again with these rules": the `recheck` action sorts every line Kyle hasn't settled again, with no new round. A name already stored keeps its stored player.
+  - "Confirm all single hub matches": links each kid and sets his class year from Track's grade (Fr in 2026-27 = class of 2030). Each link is logged with the old class year.
+- Picking last season's roster player from another school moves that player to the new school.
+
+**Migration status:** PENDING — Kyle runs `20261128_season_rosters_prospect.sql` (needed only to link hub kids; the re-check works without it).
+
+**Reversible?** Columns: drop (see the migration). Class years: logged (`season_roster_link_prospect_*`).
+**Verified?** Re-check dry run on the loaded boys rosters (9,636 lines, 35 s, nothing written). Review would drop from 1,416 to 467: 243 freshmen matching a hub kid (175 MS, 15 Off-Season, 53 both) and 224 upperclassmen. 2,954 brand-new names stored; 4,145 / 2,070 exact matches.

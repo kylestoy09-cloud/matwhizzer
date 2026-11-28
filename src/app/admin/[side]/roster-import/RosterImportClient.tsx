@@ -47,11 +47,16 @@ export function RosterImportClient({ side }: { side: Side }) {
   }
 
   const review = useMemo(() => data?.review ?? [], [data])
-  const bySchool = useMemo(() => {
-    const m = new Map<string, ReviewRow[]>()
-    for (const r of review) m.set(r.schoolName, [...(m.get(r.schoolName) ?? []), r])
-    return [...m]
+  // the review by grade (Kyle 2026-11-28): upperclassmen first, then the freshmen; within a grade, by school
+  const byGrade = useMemo(() => {
+    const order = ['Sr', 'Jr', 'So', 'Fr', '']
+    return order.map(gr => {
+      const m = new Map<string, ReviewRow[]>()
+      for (const r of review.filter(x => (x.grade ?? '') === gr)) m.set(r.schoolName, [...(m.get(r.schoolName) ?? []), r])
+      return { grade: gr, count: [...m.values()].reduce((n, x) => n + x.length, 0), schools: [...m] }
+    }).filter(x => x.count)
   }, [review])
+  const singleHub = review.filter(r => r.suggestions.length === 1 && r.suggestions[0].kind === 'prospect' && !r.suggestions[0].weak).length
   const plainNew = review.filter(r => r.match === 'new' && !r.suggestions.length && r.track_gender === (side === 'boys' ? 'M' : 'F'))
   const schools = data?.schools ?? []
 
@@ -83,17 +88,27 @@ export function RosterImportClient({ side }: { side: Side }) {
 
       {tab === 'review' && (
         <>
+          <div className="flex flex-wrap items-center gap-3 border-l-4 border-sky-500 bg-sky-50 px-3 py-2 text-xs text-sky-950">
+            <span>Order: exact matches (our wrestlers and last season’s roster players at the school) are automatic; then moves (transfers, last season’s roster at another school); then the Middle School and Off-Season Hub kids; a name with nothing anywhere is stored as brand new. What’s left is here, by grade.</span>
+            <button disabled={!!busy} onClick={() => post({ action: 'recheck' }, 'recheck')} className="ml-auto border border-sky-700 px-3 py-1 font-semibold text-sky-900 disabled:opacity-50">{busy === 'recheck' ? 'Checking…' : 'Check again with these rules'}</button>
+            {singleHub > 0 && <button disabled={!!busy} onClick={() => post({ action: 'confirm-prospects' }, 'hub')} className="bg-sky-700 px-3 py-1 font-semibold text-white disabled:opacity-50">{busy === 'hub' ? 'Linking…' : `Confirm all ${singleHub} single hub matches`}</button>}
+          </div>
           {plainNew.length > 0 && (
             <div className="flex items-center gap-3 border-l-4 border-slate-400 bg-slate-50 px-3 py-2 text-xs text-slate-800">
               <span><b>{plainNew.length}</b> new names (not freshmen) that match nobody we have, here or anywhere. Kids start late, so most are simply new. Look them over, then store them all.</span>
               <button disabled={!!busy} onClick={() => post({ action: 'accept-new' }, 'accept')} className="ml-auto bg-slate-800 px-3 py-1 font-semibold text-white disabled:opacity-50">Store all {plainNew.length} as new</button>
             </div>
           )}
-          {bySchool.map(([school, rows]) => (
-            <div key={school} className="border border-slate-300 bg-white">
-              <div className="flex items-center border-b border-slate-200 bg-slate-50 px-3 py-1.5"><b className="text-slate-900">{school}</b><span className="ml-2 text-xs text-slate-500">{rows.length} to review</span></div>
-              {rows.map(r => <ReviewLine key={r.id} r={r} busy={!!busy} post={post} />)}
-            </div>
+          {byGrade.map(g => (
+            <details key={g.grade} open={g.grade !== 'Fr' || byGrade.length === 1} className="space-y-2">
+              <summary className="cursor-pointer text-sm font-semibold text-slate-900">{({ Sr: 'Seniors', Jr: 'Juniors', So: 'Sophomores', Fr: 'Freshmen', '': 'No grade on Track' } as Record<string, string>)[g.grade]} · {g.count}</summary>
+              {g.schools.map(([school, rows]) => (
+                <div key={school} className="border border-slate-300 bg-white">
+                  <div className="flex items-center border-b border-slate-200 bg-slate-50 px-3 py-1.5"><b className="text-slate-900">{school}</b><span className="ml-2 text-xs text-slate-500">{rows.length} to review</span></div>
+                  {rows.map(r => <ReviewLine key={r.id} r={r} busy={!!busy} post={post} />)}
+                </div>
+              ))}
+            </details>
           ))}
           {review.length === 0 && <p className="text-xs text-slate-500">{schools.length ? 'Nothing to review.' : 'Load the roster file to start.'}</p>}
         </>
@@ -147,8 +162,8 @@ function ReviewLine({ r, busy, post }: { r: ReviewRow; busy: boolean; post: (b: 
       <div className="mt-1 flex flex-wrap items-center gap-2">
         {own && <button disabled={busy} onClick={() => post({ action: 'resolve', id: r.id, pick: { kind: own.kind, id: own.id }, grade }, 'resolve')} className="border border-slate-700 px-2 py-0.5 font-semibold hover:bg-slate-50">Confirm {own.kind === 'wrestler' ? 'our wrestler' : 'the stored roster player'}{own.grade ? ` (${own.grade})` : ''}</button>}
         {r.suggestions.map(s => (
-          <button key={s.id} disabled={busy} onClick={() => post({ action: 'resolve', id: r.id, pick: { kind: s.kind, id: s.id }, grade }, 'resolve')} className="border border-sky-600 px-2 py-0.5 text-sky-900 hover:bg-sky-50">
-            This is {s.name}{s.grade ? ` (${s.grade})` : ''}{s.school ? ` · ${s.school}` : ''} <span className="text-sky-600">— {s.why}{s.why.startsWith('transfer') || (s.schoolId != null && s.schoolId !== r.school_id) ? ', logs the transfer' : ''}</span>
+          <button key={`${s.kind}-${s.id}`} disabled={busy} onClick={() => post({ action: 'resolve', id: r.id, pick: { kind: s.kind, id: s.id, pool: s.pool }, grade }, 'resolve')} className={`border px-2 py-0.5 hover:bg-sky-50 ${s.weak ? 'border-dashed border-slate-400 text-slate-600' : 'border-sky-600 text-sky-900'}`}>
+            {s.kind === 'prospect' ? `The hub kid ${s.name}` : `This is ${s.name}`}{s.grade ? ` (${s.grade})` : ''}{s.school ? ` · ${s.school}` : ''} <span className="text-sky-600">— {s.why}{s.kind === 'wrestler' && s.schoolId != null && s.schoolId !== r.school_id ? ', logs the transfer' : s.kind === 'pool' && s.schoolId !== r.school_id ? ', moves him here' : ''}</span>
           </button>
         ))}
         <button disabled={busy} onClick={() => post({ action: 'resolve', id: r.id, pick: 'new' }, 'resolve')} className="border border-slate-300 px-2 py-0.5 text-slate-700 hover:bg-slate-50">New: store {r.name.split(' ')[0]}</button>

@@ -7,6 +7,11 @@
 //          → a picked wrestler at another school is logged as a transfer (src/lib/logTransfer.ts)
 //   POST { side, action: 'accept-new', schoolId? }  → every new name with nothing suggested, stored as new
 //   POST { side, action: 'dismiss', id }   → drops one row of the import (not a wrestler: Track's line only)
+//   POST { side, action: 'recheck' }       → every line not settled by Kyle sorted again with today's rules (the hub kids,
+//          last season's rosters at other schools, brand-new names stored); no new round
+//   POST { side, action: 'resolve', id, pick: { kind: 'prospect', id, pool } } → a hub kid: the line is linked to him and
+//          his class year set from Track's grade
+//   POST { side, action: 'confirm-prospects' }  → every line whose only suggestion is one hub kid (class year fits)
 import { logAdmin } from '@/lib/adminLog'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
@@ -18,6 +23,7 @@ import { logTransfer } from '@/lib/logTransfer'
 import { personKey, type TrackRoster } from '@/lib/trackIntake/rosters'
 import { loadOurData, type Side } from '@/lib/trackIntake/teamReview'
 import { planRosters, varsityIn, type PlannedRow, type Suggestion } from '@/lib/trackIntake/rosterReview'
+import { hubTables, type HubGender } from '@/lib/hub'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -26,7 +32,8 @@ type Row = {
   id: string; season_id: number; school_id: number; name: string; weight: number | null; grade: string | null; track_gender: string | null
   eligible: string | null; record: string | null; wrestler_id: string | null; pool_id: string | null; match: 'wrestler' | 'pool' | 'new'
   expected_grade: string | null; varsity_last: boolean; last_weight: number | null; status: 'confirmed' | 'review'; review_reason: string | null
-  suggestions: Suggestion[]; round: number; first_seen: string; last_seen: string
+  suggestions: Suggestion[]; round: number; first_seen: string; last_seen: string; reviewed_by: string | null
+  prospect_id?: number | null; prospect_pool?: string | null
 }
 const sideOf = (v: unknown): Side | null => (v === 'boys' || v === 'girls' ? v : null)
 const split = (name: string) => { const p = name.trim().split(/\s+/); return { first: p[0] ?? '', last: p.slice(1).join(' ') } }
@@ -97,6 +104,22 @@ export async function POST(req: NextRequest) {
     if (error) throw new Error(`roster_grade_import: ${error.message}`)
     return data.id as string
   }
+  // a hub kid: his class year from Track's grade (Fr in 2026-27 = class of 2030), logged with the old one
+  const linkProspect = async (row: Row, prospectId: number, pool: string): Promise<string | null> => {
+    if (!['M', 'F', 'X'].includes(pool)) return 'Bad hub list'
+    if (pool !== 'X' && pool !== g) return 'That hub list is the other side'
+    const T = hubTables(pool as HubGender)
+    const { data: k, error } = await db.from(T.prospects).select('id, class_year').eq('id', prospectId).maybeSingle()
+    if (error) return error.message
+    if (!k) return 'No such hub kid'
+    const n = ({ Fr: 9, So: 10, Jr: 11, Sr: 12 } as Record<string, number>)[row.grade ?? '']
+    if (n) {
+      const cy = season.id + (12 - n)
+      if (k.class_year !== cy) { const { error: e } = await db.from(T.prospects).update({ class_year: cy }).eq('id', prospectId); if (e) return e.message }
+      await logAdmin(db, { admin_email: who, action: `season_roster_link_prospect_${side}`, details: { line: row.id, name: row.name, prospectId, pool, classYearWas: k.class_year, classYear: cy } })
+    }
+    return null
+  }
   // an exact match whose grade we didn't have: Track's fills it (never over a grade we have)
   const fillGrade = async (wrestlerId: string, grade: string | null) => {
     if (!grade) return
@@ -105,11 +128,21 @@ export async function POST(req: NextRequest) {
 
   try {
     switch (body.action) {
+      case 'recheck':
       case 'load': {
-        const rosters = (body.rosters ?? []) as TrackRoster[]
+        const recheck = body.action === 'recheck'
+        const have = (await fetchAllRows<Row>((f, t) => db.from(table).select('*').eq('season_id', season.id).order('id').range(f, t))).data
+        let rosters = (body.rosters ?? []) as TrackRoster[]
+        if (recheck) {
+          // the rosters as loaded: each school's lines (its Track team name from its newest load)
+          const { data: lds } = await db.from(`${side}_roster_loads`).select('school_id, track_team, loaded_at').eq('season_id', season.id).order('loaded_at').limit(50000)
+          const teamOf = new Map((lds ?? []).map((l: { school_id: number; track_team: string }) => [l.school_id, l.track_team]))
+          const by = new Map<number, TrackRoster>()
+          for (const r of have) { const t = by.get(r.school_id) ?? { team: teamOf.get(r.school_id) ?? '', rows: [] }; t.rows.push({ name: r.name, eligible: r.eligible ?? '', weight: r.weight, gender: r.track_gender ?? g, grade: r.grade, record: r.record ?? '' }); by.set(r.school_id, t) }
+          rosters = [...by.values()].filter(r => r.team)
+        }
         if (!rosters.length) return fail('No rosters in the file', 400)
         const our = await loadOurData(db, side, season.id)
-        const have = (await fetchAllRows<Row>((f, t) => db.from(table).select('*').eq('season_id', season.id).order('id').range(f, t))).data
         const loadedElsewhere = new Map<string, { schoolId: number; name: string }[]>()
         for (const r of have) { const k = personKey(r.name); loadedElsewhere.set(k, [...(loadedElsewhere.get(k) ?? []), { schoolId: r.school_id, name: r.name }]) }
         const plan = await planRosters(db, side, season, prev.label, rosters, our, loadedElsewhere)
@@ -126,13 +159,15 @@ export async function POST(req: NextRequest) {
           const mine = new Map(have.filter(r => r.school_id === sp.schoolId).map(r => [r.name, r]))
           for (const p of sp.rows) {
             const old = mine.get(p.row.name)
-            if (old?.status === 'confirmed') {
+            // settled by Kyle: kept (an automatic match is sorted again)
+            if (old?.status === 'confirmed' && old.reviewed_by) {
               // settled before: Track's current weight / grade / record; the match stays
               writes.push({ ...old, weight: p.row.weight, grade: p.row.grade, record: p.row.record || null, eligible: p.row.eligible || null, last_seen: now })
               updated++; continue
             }
             const line: Record<string, unknown> = old
-              ? { ...old, ...rowFields(p), last_seen: now }
+              // a name stored before keeps its stored player (no second copy)
+              ? { ...old, ...rowFields(p), ...(old.pool_id && p.match === 'new' ? { pool_id: old.pool_id } : {}), last_seen: recheck ? old.last_seen : now }
               : { ...rowFields(p), season_id: season.id, school_id: sp.schoolId, name: p.row.name, round, first_seen: now, last_seen: now }
             if (old) updated++; else inserted++
             if (p.status === 'confirmed' && p.match === 'new' && p.row.grade && !line.pool_id) {
@@ -142,7 +177,7 @@ export async function POST(req: NextRequest) {
             if (p.status === 'confirmed' && p.wrestlerId && p.row.grade) grades.set(p.row.grade, [...(grades.get(p.row.grade) ?? []), p.wrestlerId])
             writes.push(line)
           }
-          loadRows.push({ season_id: season.id, school_id: sp.schoolId, track_team: sp.team, round, listed: sp.rows.length, missing: sp.missing, loaded_by: who })
+          if (!recheck) loadRows.push({ season_id: season.id, school_id: sp.schoolId, track_team: sp.team, round, listed: sp.rows.length, missing: sp.missing, loaded_by: who })
         }
         // new names → stored Track roster players; each line keeps its player's id (matched by school + name)
         for (let i = 0; i < players.length; i += 500) {
@@ -200,10 +235,17 @@ export async function POST(req: NextRequest) {
           else await fillGrade(wid, row.grade)
         } else if (body.pick?.kind === 'pool') {
           const pid = String(body.pick.id)
-          const { data: p } = await db.from('roster_grade_import').select('id, grade').eq('id', pid).maybeSingle()
+          const { data: p } = await db.from('roster_grade_import').select('id, grade, school_id').eq('id', pid).maybeSingle()
           if (!p) return fail('No such roster player', 400)
+          // last season's roster player at another school: he's on this school's roster now
+          if (p.school_id !== row.school_id) { await db.from('roster_grade_import').update({ school_id: row.school_id }).eq('id', pid); note = `moved from school ${p.school_id}` }
           Object.assign(patch, { match: 'pool', pool_id: pid, wrestler_id: null, expected_grade: p.grade, varsity_last: false, last_weight: null })
           if (body.grade === 'track' && row.grade) await db.from('roster_grade_import').update({ grade: row.grade }).eq('id', pid)
+        } else if (body.pick?.kind === 'prospect') {
+          const err = await linkProspect(row, Number(body.pick.id), body.pick.pool)
+          if (err) return fail(err, 400)
+          Object.assign(patch, { match: 'new', wrestler_id: null, expected_grade: null, varsity_last: false, last_weight: null, prospect_id: Number(body.pick.id), prospect_pool: body.pick.pool, pool_id: row.pool_id ?? await storePlayer(row, String(row.school_id), row.round) })
+          note = 'linked to the hub kid'
         } else return fail('Pick who this is', 400)
         const { error: uErr } = await db.from(table).update(patch).eq('id', row.id)
         if (uErr) return fail(uErr.message)
@@ -231,6 +273,25 @@ export async function POST(req: NextRequest) {
         }
         await logAdmin(db, { admin_email: who, action: `season_roster_accept_new_${side}`, details: { accepted: rows.length, stored: poolOf.size } })
         return NextResponse.json({ accepted: rows.length, ...(await state(db, side, season.id)) })
+      }
+      case 'confirm-prospects': {
+        // the lines whose only suggestion is one hub kid with a fitting class year
+        const rows = (await fetchAllRows<Row>((f, t) => db.from(table).select('*').eq('season_id', season.id).eq('status', 'review').order('id').range(f, t))).data
+          .filter(r => r.suggestions.length === 1 && r.suggestions[0].kind === 'prospect' && !r.suggestions[0].weak)
+        let done = 0
+        for (let i = 0; i < rows.length; i += 20) {
+          const errs = (await Promise.all(rows.slice(i, i + 20).map(async r => {
+            const s0 = r.suggestions[0]
+            const e = await linkProspect(r, Number(s0.id), s0.pool ?? 'X')
+            if (e) return `${r.name}: ${e}`
+            const { error } = await db.from(table).update({ status: 'confirmed', review_reason: null, prospect_id: Number(s0.id), prospect_pool: s0.pool ?? 'X', pool_id: r.pool_id ?? await storePlayer(r, String(r.school_id), r.round), reviewed_at: now, reviewed_by: who }).eq('id', r.id)
+            if (error) return `${r.name}: ${error.message}`
+            done++; return null
+          }))).filter(Boolean)
+          if (errs.length) return fail(errs.join('; '))
+        }
+        await logAdmin(db, { admin_email: who, action: `season_roster_confirm_prospects_${side}`, details: { linked: done } })
+        return NextResponse.json({ linked: done, ...(await state(db, side, season.id)) })
       }
       case 'dismiss': {
         const { data: r } = await db.from(table).select('*').eq('id', body.id).maybeSingle()
