@@ -9777,7 +9777,7 @@ Site snapshot unchanged before the deploy.
 - Every load sorts every stored line again. An event already pushed that a later round changes goes back to review. Nothing pushed is deleted.
 - The old CSV Bulk Schedule Import page (`/admin/{side}/schedule/bulk-import`) is untouched.
 
-**Migration status:** PENDING — Kyle runs `20261128_schedule_intake.sql` in the Supabase SQL editor.
+**APPLIED** — run in Supabase SQL editor 2026-11-28 (check: all six tables 0 rows; service role reads them)
 
 **Reversible?** Tables: drop (see the migration). Name aliases: notes `Track schedules 2026-27`. Every decision and push is in `admin_activity_log` (`schedule_*`).
 **Verified?** Dry run on Kyle's boys file (75 schools, 752 lines; nothing written):
