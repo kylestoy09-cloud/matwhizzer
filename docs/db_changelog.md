@@ -9984,3 +9984,9 @@ Site snapshot unchanged before the deploy.
 - "Confirm all single hub matches" now takes only single matches whose class year and place fit. The rest are shown with a ✓ / ✗ / grey note for Kyle.
 
 **Verified?** Dry run on the loaded boys rosters (nothing written). Single hub matches: 98 fit, 87 no verdict, 26 another town. Several matches: 53 / 56 / 4. A spot check of the "another town" ones: High Pace WC (South Plainfield) kids at Cranford and Watchung Hills, Marlton club at Shawnee, Upper Township club at Vineland.
+- **Same day, by distance** (Kyle: "i just wanted to make sure a kid from a high point club didn't wrestle for lower cape may… if its within 30-45 minutes, that makes sense"). The town-name rules are replaced by straight-line miles.
+  - New `src/lib/njGeo.ts` + `src/lib/njTowns.json`: every NJ municipality and census place, from the US Census Gazetteer 2024 (raw files in `data/geo/`). Names are kept with and without "Township"/"Borough"/etc. A shared name is told apart by county.
+  - **Where the club is:** a school or town named in the club (longest; one-word school names must be real names, not "Shore"); else its town on our club list; else the nearest school its kids already wrestle at.
+  - **Where the school is:** its town (and county).
+  - **Verdict:** fits within 30 mi (about a 45-minute drive) or when other kids from the club already wrestle here; too far past 40 mi (45 for non-public schools and regional academies); in between, no verdict.
+  - **Dry run:** single hub matches 153 fit / 52 no verdict / 6 too far (e.g. a Wrecking Crew kid 75 mi away at Shawnee, a Bridgewater club kid 42 mi away at Rancocas Valley).

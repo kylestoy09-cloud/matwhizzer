@@ -23,6 +23,7 @@ import { closeName, personKey, type TrackRoster, type TrackRosterRow } from './r
 import { looseName } from './teams'
 import type { OurData, Side } from './teamReview'
 import { hubTables, placeLabel, hubSeasonLabel, type HubGender, type HubKey } from '@/lib/hub'
+import { miles, norm, townAt, townIn } from '@/lib/njGeo'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any, any, any>
@@ -97,50 +98,63 @@ export async function varsityIn(db: Db, side: Side, seasonId: number, seasonLabe
   return new Map([...tally].map(([w, m]) => [w, [...m].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? null]))
 }
 
-/** does a hub kid's club fit this high school? (Kyle 2026-11-28) Three signs, strongest first:
- *  feeder: other kids from the same club already wrestle for this school (hub kids linked to our wrestlers);
- *  town: the club's name or town is this school's town or name ("Kinnelon" → Kinnelon);
- *  another town: the club's name is another school's town / name and not this one ("Montville" on Kinnelon's roster). */
+const GENERIC_WORDS = new Set(['shore', 'central', 'regional', 'valley', 'county', 'memorial', 'catholic', 'academy', 'christian', 'technical', 'vocational'])
+
+/** does a hub kid's club fit this high school? (Kyle 2026-11-28: "a kid from a high point club didn't wrestle for lower
+ *  cape may… if its within 30-45 minutes, that makes sense")
+ *  fits:   other kids from his club already wrestle here (hub kids linked to our wrestlers), or the club is within 30
+ *          straight-line miles of the school (about 45 minutes' drive)
+ *  other:  more than 40 miles (45 for a non-public school or a regional academy: their kids travel farther)
+ *  unknown: in between, or no place for the club or the school
+ *  The club is placed by a school or town in its name ("High Point", "Kinnelon"), else its town on our club list, else
+ *  where its kids already wrestle (the middle of their schools). The school by its town (its county when the name is shared). */
 async function placeChecker(db: Db, g: 'M' | 'F', our: OurData) {
   const clubKey = (c: string | null) => (c ? looseName(c).replace(/\b(wrestling|wc|club|academy|trained|youth|jr|junior|rec|recreation|program|team)\b/g, ' ').replace(/\s+/g, ' ').trim() : '')
-  // feeders: club → school counts, from hub kids already linked to our wrestlers (both lists on the side + the MS pool)
   const feeders = new Map<string, Map<number, number>>()
   for (const pool of [g, 'X'] as HubGender[]) {
     const linked = (await fetchAllRows<{ id: number; wrestler_id: string; club_listed: string | null }>((f, t) => db.from(hubTables(pool).prospects).select('id, wrestler_id, club_listed').not('wrestler_id', 'is', null).not('club_listed', 'is', null).order('id').range(f, t))).data
     const sch = linked.length ? await schoolIdsOfWrestlers(db, linked.map(l => l.wrestler_id)) : new Map<string, number>()
     for (const l of linked) { const k = clubKey(l.club_listed), s = sch.get(l.wrestler_id); if (!k || s == null) continue; const m = feeders.get(k) ?? new Map<number, number>(); m.set(s, (m.get(s) ?? 0) + 1); feeders.set(k, m) }
   }
-  // each school's town and names, loose
-  // a town word is never a common word on its own ("High Pace Wrestling Club" is not a school's town)
-  const COMMON = new Set(['high', 'north', 'south', 'east', 'west', 'central', 'regional', 'valley', 'hills', 'park', 'city', 'lake', 'lakes', 'county', 'tech', 'catholic', 'christian', 'academy', 'prep', 'st', 'saint', 'the', 'new', 'old', 'upper', 'lower', 'river', 'shore', 'point', 'beach', 'mount', 'heights', 'vocational', 'school', 'wrestling'])
-  // the school's town and its own name only: nicknames and abbreviations ("Rams" for Ramsey) aren't towns
-  const words = (id: number) => { const s = our.schools.get(id); return [s?.town, s?.name].filter((x): x is string => !!x).map(x => looseName(x)).filter(x => x.length > 3 && !COMMON.has(x)) }
-  // non-public schools draw from many towns: a club elsewhere says nothing about them
   const nonPublic = new Set(((await db.from(`${g === 'M' ? 'boys' : 'girls'}_school_profiles`).select('school_id, section').eq('section', 'Non-Public').limit(5000)).data ?? []).map((r: { school_id: number }) => r.school_id))
-  const townOf = new Map<string, number[]>()
-  for (const id of our.programs) for (const w of words(id)) townOf.set(w, [...(townOf.get(w) ?? []), id])
-  const has = (hay: string, needle: string) => (` ${hay} `).includes(` ${needle} `)
-  return (k: { club: string | null; clubTown: string | null }, schoolId: number): { place: 'fits' | 'other' | 'unknown'; placeWhy: string } => {
-    const key = /^unattached$|^ua$|^none$/i.test((k.club ?? '').trim()) ? '' : clubKey(k.club), town = k.clubTown ? looseName(k.clubTown) : ''
-    if (!key && !town) return { place: 'unknown', placeWhy: k.club ? `${k.club}: no club` : 'no club listed' }
-    const label = k.club ?? k.clubTown!
-    const fed = feeders.get(key) ?? new Map<number, number>()
-    const n = fed.get(schoolId) ?? 0
-    if (n) return { place: 'fits', placeWhy: `${label}: ${n} other kid${n === 1 ? '' : 's'} from this club wrestle${n === 1 ? 's' : ''} here` }
-    // the longest school town / name inside the club's name or town ("South Plainfield" is South Plainfield's, not Plainfield's)
-    const found = [...townOf.keys()].filter(w => has(key, w) || (town && town === w)).sort((a, b) => b.length - a.length)[0]
-    if (found) {
-      const ids = townOf.get(found)!
-      if (ids.includes(schoolId)) return { place: 'fits', placeWhy: `${label}: this school’s town` }
-      if (nonPublic.has(schoolId)) return { place: 'unknown', placeWhy: `${label}: ${our.schools.get(ids[0])?.name ?? 'another school'}’s town (a non-public school draws from many towns)` }
-      return { place: 'other', placeWhy: `${label}: ${our.schools.get(ids[0])?.name ?? 'another school'}’s town` }
+  const schoolAt = new Map<number, [number, number]>()
+  for (const s of our.schools.values()) { const at = townAt(s.town, s.county); if (at) schoolAt.set(s.id, at) }
+  // a school named in the club ("High Point" → High Point Regional's town): our schools' own names, loose
+  const schoolNamed = (text: string): [number, number] | null => {
+    const t = ` ${norm(text)} `
+    let best: { n: string; at: [number, number] } | null = null
+    for (const s of our.schools.values()) {
+      const n = norm(looseName(s.name)); const at = schoolAt.get(s.id)
+      // a one-word name must be a real name, not a word ("Shore" for Shore Regional would catch "Shore Thing")
+      if (!at || n.length < 5 || n.split(' ').every(w => w.length < 4) || (!n.includes(' ') && (n.length < 6 || GENERIC_WORDS.has(n)))) continue
+      if (t.includes(` ${n} `) && (!best || n.length > best.n.length)) best = { n, at }
     }
-    // a club whose kids went to one or two other schools (a regional club, 3+ schools, says nothing)
-    if (fed.size >= 3) return { place: 'unknown', placeWhy: `${label}: a regional club (kids at ${fed.size} schools)` }
-    const top = [...fed].sort((a, b) => b[1] - a[1])[0]
-    // one kid elsewhere is too little to go on; and a non-public school draws from anywhere
-    if (top && top[1] >= 2 && !nonPublic.has(schoolId)) return { place: 'other', placeWhy: `${label}: its kids go to ${our.schools.get(top[0])?.name ?? 'another school'} (${top[1]}), none here` }
-    return { place: 'unknown', placeWhy: `${label}: no town or feeder to go on` }
+    return best?.at ?? null
+  }
+  return (k: { club: string | null; clubTown: string | null }, schoolId: number): { place: 'fits' | 'other' | 'unknown'; placeWhy: string } => {
+    const club = /^\s*(unattached|ua|none|n\/a)\s*$/i.test(k.club ?? '') ? null : k.club
+    if (!club && !k.clubTown) return { place: 'unknown', placeWhy: k.club ? `${k.club}: no club` : 'no club listed' }
+    const label = club ?? k.clubTown!
+    const fed = feeders.get(clubKey(club))
+    const n = fed?.get(schoolId) ?? 0
+    if (n) return { place: 'fits', placeWhy: `${label}: ${n} other kid${n === 1 ? '' : 's'} from this club wrestle${n === 1 ? 's' : ''} here` }
+    const at = schoolAt.get(schoolId)
+    if (!at) return { place: 'unknown', placeWhy: `${label}: the school's town isn't placed` }
+    // where the club is
+    let where: [number, number] | null = club ? schoolNamed(club) ?? townIn(club)?.at ?? null : null
+    let how = 'by its name'
+    if (!where && k.clubTown) { where = townAt(k.clubTown); how = `in ${k.clubTown}` }
+    // else by where its kids already wrestle: the nearest of those schools (a regional academy's middle means nothing)
+    if (!where && fed?.size) {
+      const pts = [...fed.keys()].map(id => schoolAt.get(id)).filter((x): x is [number, number] => !!x).sort((a, b) => miles(a, at) - miles(b, at))
+      if (pts.length) { where = pts[0]; how = fed.size === 1 ? `its kids wrestle at ${our.schools.get([...fed.keys()][0])?.name}` : 'nearest school its kids wrestle at' }
+    }
+    if (!where) return { place: 'unknown', placeWhy: `${label}: not placed` }
+    const d = Math.round(miles(where, at))
+    const far = nonPublic.has(schoolId) || (fed?.size ?? 0) >= 3 ? 45 : 40
+    if (d <= 30) return { place: 'fits', placeWhy: `${label}: ${d} mi away (${how})` }
+    if (d > far) return { place: 'other', placeWhy: `${label}: ${d} mi away (${how})` }
+    return { place: 'unknown', placeWhy: `${label}: ${d} mi away (${how}), a long drive` }
   }
 }
 
