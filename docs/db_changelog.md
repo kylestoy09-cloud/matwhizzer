@@ -9990,3 +9990,8 @@ Site snapshot unchanged before the deploy.
   - **Where the school is:** its town (and county).
   - **Verdict:** fits within 30 mi (about a 45-minute drive) or when other kids from the club already wrestle here; too far past 40 mi (45 for non-public schools and regional academies); in between, no verdict.
   - **Dry run:** single hub matches 153 fit / 52 no verdict / 6 too far (e.g. a Wrecking Crew kid 75 mi away at Shawnee, a Bridgewater club kid 42 mi away at Rancocas Valley).
+- **Same day, both hub records** (Kyle: "if wrestlers have an off-season match and a middle school match, i need to be able to mark both as being a match"):
+  - Migration `docs/migrations/20261128_season_rosters_prospect_links.sql` adds `prospect_links` jsonb to `{side}_season_rosters`, so a line can hold every hub record that's the same kid. `prospect_id` / `prospect_pool` keep the first.
+  - A line with both a Middle School and an Off-Season match gets "Both are him", which links both and sets each one's class year.
+  - The bulk confirm also takes lines with exactly one MS and one Off-Season record when both fit.
+  - **Migration status:** PENDING — Kyle runs it; until then linking (one or both) fails with the column error.

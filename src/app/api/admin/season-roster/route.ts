@@ -242,11 +242,13 @@ export async function POST(req: NextRequest) {
           if (p.school_id !== row.school_id) { await db.from('roster_grade_import').update({ school_id: row.school_id }).eq('id', pid); note = `moved from school ${p.school_id}` }
           Object.assign(patch, { match: 'pool', pool_id: pid, wrestler_id: null, expected_grade: p.grade, varsity_last: false, last_weight: null })
           if (body.grade === 'track' && row.grade) await db.from('roster_grade_import').update({ grade: row.grade }).eq('id', pid)
-        } else if (body.pick?.kind === 'prospect') {
-          const err = await linkProspect(row, Number(body.pick.id), body.pick.pool)
-          if (err) return fail(err, 400)
-          Object.assign(patch, { match: 'new', wrestler_id: null, expected_grade: null, varsity_last: false, last_weight: null, prospect_id: Number(body.pick.id), prospect_pool: body.pick.pool, pool_id: row.pool_id ?? await storePlayer(row, String(row.school_id), row.round) })
-          note = 'linked to the hub kid'
+        } else if (body.pick?.kind === 'prospect' || body.pick?.kind === 'prospects') {
+          // one hub record, or several that are the same kid (a Middle School one and an Off-Season one)
+          const links = (body.pick.kind === 'prospects' ? body.pick.links : [{ id: body.pick.id, pool: body.pick.pool }]) as { id: string | number; pool: string }[]
+          if (!links?.length) return fail('Pick the hub kid', 400)
+          for (const l of links) { const err = await linkProspect(row, Number(l.id), l.pool); if (err) return fail(err, 400) }
+          Object.assign(patch, { match: 'new', wrestler_id: null, expected_grade: null, varsity_last: false, last_weight: null, prospect_id: Number(links[0].id), prospect_pool: links[0].pool, prospect_links: links.map(l => ({ id: Number(l.id), pool: l.pool })), pool_id: row.pool_id ?? await storePlayer(row, String(row.school_id), row.round) })
+          note = links.length > 1 ? `linked to ${links.length} hub records` : 'linked to the hub kid'
         } else return fail('Pick who this is', 400)
         const { error: uErr } = await db.from(table).update(patch).eq('id', row.id)
         if (uErr) return fail(uErr.message)
@@ -278,14 +280,13 @@ export async function POST(req: NextRequest) {
       case 'confirm-prospects': {
         // the lines whose only suggestion is one hub kid with a fitting class year and place
         const rows = (await fetchAllRows<Row>((f, t) => db.from(table).select('*').eq('season_id', season.id).eq('status', 'review').order('id').range(f, t))).data
-          .filter(r => r.suggestions.length === 1 && r.suggestions[0].kind === 'prospect' && !r.suggestions[0].weak && r.suggestions[0].place === 'fits')
+          .filter(r => hubBulk(r.suggestions) != null)
         let done = 0
         for (let i = 0; i < rows.length; i += 20) {
           const errs = (await Promise.all(rows.slice(i, i + 20).map(async r => {
-            const s0 = r.suggestions[0]
-            const e = await linkProspect(r, Number(s0.id), s0.pool ?? 'X')
-            if (e) return `${r.name}: ${e}`
-            const { error } = await db.from(table).update({ status: 'confirmed', review_reason: null, prospect_id: Number(s0.id), prospect_pool: s0.pool ?? 'X', pool_id: r.pool_id ?? await storePlayer(r, String(r.school_id), r.round), reviewed_at: now, reviewed_by: who }).eq('id', r.id)
+            const links = hubBulk(r.suggestions)!
+            for (const l of links) { const e = await linkProspect(r, Number(l.id), l.pool); if (e) return `${r.name}: ${e}` }
+            const { error } = await db.from(table).update({ status: 'confirmed', review_reason: null, prospect_id: Number(links[0].id), prospect_pool: links[0].pool, prospect_links: links.map(l => ({ id: Number(l.id), pool: l.pool })), pool_id: r.pool_id ?? await storePlayer(r, String(r.school_id), r.round), reviewed_at: now, reviewed_by: who }).eq('id', r.id)
             if (error) return `${r.name}: ${error.message}`
             done++; return null
           }))).filter(Boolean)
@@ -306,6 +307,15 @@ export async function POST(req: NextRequest) {
     return fail(e instanceof Error ? e.message : String(e))
   }
   return fail('Unknown action', 400)
+}
+
+/** the hub links the bulk confirm may make on its own: one hub kid, or exactly one Middle School and one Off-Season
+ *  record (the same kid in both hubs) — each with a fitting class year and place */
+function hubBulk(sug: Suggestion[]): { id: string; pool: string }[] | null {
+  if (!sug.length || sug.some(s => s.kind !== 'prospect' || s.weak || s.place !== 'fits')) return null
+  if (sug.length === 1) return [{ id: sug[0].id, pool: sug[0].pool ?? 'X' }]
+  if (sug.length === 2 && sug.filter(s => s.pool === 'X').length === 1) return sug.map(s => ({ id: s.id, pool: s.pool ?? 'X' }))
+  return null
 }
 
 function rowFields(p: PlannedRow): Record<string, unknown> {
