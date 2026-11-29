@@ -10035,3 +10035,19 @@ Site snapshot unchanged before the deploy.
 
 **Reversible?** Yes (backup).
 **Verified?** Rows read back: one open Colson pool row left, at Bergenfield.
+
+---
+
+## 2026-11-28 — Nico Larkin; 229 stored roster players tied to their wrestlers
+
+**Tables affected:** `roster_grade_import` (229 rows → status 'confirmed' with `wrestler_id`), `boys_season_rosters` (Nico's line), `wrestler_name_aliases` (+ "Nicholas Larkin" @ Freehold Borough). Backup: `docs/migrations/backups/20261128_tie_pool_to_wrestlers.json`.
+
+**What changed:**
+- Kyle: "nico larkin has two profiles that need to be merged". One profile (Freehold Borough, Jr, 841657b5). The second was a stored Track roster player "Nico Larkin" from last season's rosters (2026-09-15), never tied to it. This season Track lists "Nicholas Larkin", so the review offered both as close spellings.
+  - His line is matched to his profile.
+  - "Nicholas Larkin" is saved as his name link at Freehold Borough.
+  - The line shows on the school page if he wrestled varsity last season (set from his bouts).
+- **Same class, fixed together** (`scripts/tie_pool_to_wrestlers_20261128.mts`): stored players with exactly the name of ONE active wrestler at the same school, grades at most a year apart, are tied to that wrestler (as the match-upload import does when it uses a roster grade). 213 boys, 16 girls; all from last season's load.
+
+**Reversible?** Yes (backup: the rows before).
+**Verified?** Integrity check before and after: the same 3 known items. Nico's line read back (wrestler, confirmed); his name links: "Nico Larkin" and "Nicholas Larkin" @ 199.
