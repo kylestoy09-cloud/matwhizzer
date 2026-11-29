@@ -10013,3 +10013,8 @@ Site snapshot unchanged before the deploy.
   - "He's a boy (Track's mistake)": the new `gender` action sets the line's gender to the side's and re-sorts that school's roster (the `recheck` action, now taking an optional `schoolId`). Logged with the old value.
   - "She's a girl: drop from the boys roster": dismisses the line; she comes in with the girls rosters.
   - The same works the other way round on the girls side.
+- **Same day, graduated hub kids** (Kyle: "what about angel lopez, theres a link through the off season hub to a roselle park wrestler… does roselle park have an angel lopez on their roster"):
+  - New Brunswick's Angel Lopez (Sr, class of 2027) was offered Roselle Park's Angel Lopez. That one is class of 2026, inactive (graduated), linked to his Off-Season record; Roselle Park's roster (loaded, 30 names) doesn't list him. The ±1 class-year tolerance let it through.
+  - Now: hub kids whose class has graduated (class year before this season's), and kids linked to an inactive wrestler, are never suggested.
+  - A linked-wrestler suggestion shows his grade and whether his school's new roster lists him ("also on … / not on … / … isn't in the file").
+  - Dry run: Angel Lopez → brand new, stored; no "linked through the hubs" lines left.

@@ -158,7 +158,7 @@ async function placeChecker(db: Db, g: 'M' | 'F', our: OurData) {
   }
 }
 
-type Kid = { id: number; pool: HubGender; name: string; classYear: number | null; wrestlerId: string | null; wrestlerSchool: number | null; best: string | null; club: string | null; clubTown: string | null }
+type Kid = { id: number; pool: HubGender; name: string; classYear: number | null; wrestlerId: string | null; wrestlerSchool: number | null; wrestlerGrade: string | null; wrestlerActive: boolean; best: string | null; club: string | null; clubTown: string | null }
 /** hub kids by name key (only the names asked for): the Middle School pool and the side's Off-Season list, NJ or no
  *  state; each with its best finish */
 async function prospectsNamed(db: Db, g: 'M' | 'F', keys: Set<string>): Promise<Map<string, Kid[]>> {
@@ -183,10 +183,14 @@ async function prospectsNamed(db: Db, g: 'M' | 'F', keys: Set<string>): Promise<
       best.set(p.prospect_id, `${placeLabel(p.place, p.place_to)} at ${t?.name ?? 'a tournament'}${e && t ? ` (${hubSeasonLabel(t.hub, e.season)})` : ''}, ${p.weight}`)
     }
     const clubs = new Map(((await db.from('wrestling_clubs').select('id, name, town').limit(5000)).data ?? []).map((c: { id: number; name: string; town: string | null }) => [c.id, c]))
-    for (const h of hit) { const c = h.club_id != null ? clubs.get(h.club_id) : undefined; kids.push({ id: h.id, pool, name: `${h.first_name} ${h.last_name}`, classYear: h.class_year, wrestlerId: h.wrestler_id, wrestlerSchool: null, best: best.get(h.id) ?? null, club: h.club_listed ?? c?.name ?? null, clubTown: c?.town ?? null }) }
+    for (const h of hit) { const c = h.club_id != null ? clubs.get(h.club_id) : undefined; kids.push({ id: h.id, pool, name: `${h.first_name} ${h.last_name}`, classYear: h.class_year, wrestlerId: h.wrestler_id, wrestlerSchool: null, wrestlerGrade: null, wrestlerActive: true, best: best.get(h.id) ?? null, club: h.club_listed ?? c?.name ?? null, clubTown: c?.town ?? null }) }
   }
   const linked = kids.filter(k => k.wrestlerId)
-  if (linked.length) { const sch = await schoolIdsOfWrestlers(db, linked.map(k => k.wrestlerId!)); for (const k of linked) k.wrestlerSchool = sch.get(k.wrestlerId!) ?? null }
+  if (linked.length) {
+    const sch = await schoolIdsOfWrestlers(db, linked.map(k => k.wrestlerId!))
+    const ws = new Map((await inChunks<{ id: string; grade: string | null; is_active: boolean | null }>(linked.map(k => k.wrestlerId!), c => db.from('wrestlers').select('id, grade, is_active').in('id', c))).map(w => [w.id, w]))
+    for (const k of linked) { k.wrestlerSchool = sch.get(k.wrestlerId!) ?? null; k.wrestlerGrade = ws.get(k.wrestlerId!)?.grade ?? null; k.wrestlerActive = ws.get(k.wrestlerId!)?.is_active !== false }
+  }
   for (const k of kids) { const key = personKey(k.name); out.set(key, [...(out.get(key) ?? []), k]) }
   return out
 }
@@ -335,6 +339,14 @@ export async function planRosters(db: Db, side: Side, season: { id: number; labe
   // the Middle School pool and the side's Off-Season Hub list (src/lib/hub.ts), NJ (or no state) kids
   const prospects = await prospectsNamed(db, g, new Set(keys))
   const placeOf = await placeChecker(db, g, our)
+  // whether the other school's new roster lists the name (it's in this file, or loaded before)
+  const rosterNote = (schoolId: number | null, key: string) => {
+    if (schoolId == null || schoolId === undefined) return ''
+    const inFile = bySchool.get(schoolId)
+    const listed = inFile ? inFile.rows.some(x => personKey(x.name) === key) : (loadedElsewhere.get(key) ?? []).some(l => l.schoolId === schoolId)
+    const loaded = !!inFile || [...loadedElsewhere.values()].some(ls => ls.some(l => l.schoolId === schoolId))
+    return !loaded ? `; ${name(schoolId)}’s roster isn’t in the file` : listed ? `; also on ${name(schoolId)}’s new roster` : `; not on ${name(schoolId)}’s new roster`
+  }
   const classOf = (grade: string | null) => (grade && NEXT[grade] ? season.id + (12 - NEXT[grade]) : null)   // Fr in 2026-27 → class of 2030
   for (const r of stillNew) {
     const key = personKey(r.row.name)
@@ -374,11 +386,13 @@ export async function planRosters(db: Db, side: Side, season: { id: number; labe
     }
     // a Middle School / Off-Season Hub kid (Kyle 2026-11-28): the class year must fit Track's grade (±1)
     const want = classOf(r.row.grade)
-    const kids = prospects.get(key) ?? []
+    // never a kid whose class has graduated, or one linked to a graduated / inactive wrestler (Kyle 2026-11-28: Angel
+    // Lopez, New Brunswick Sr, was offered Roselle Park's Angel Lopez, class of 2026)
+    const kids = (prospects.get(key) ?? []).filter(k => (k.classYear == null || k.classYear >= season.id) && (!k.wrestlerId || k.wrestlerActive))
     const fit = kids.filter(k => k.classYear == null || want == null || Math.abs(k.classYear - want) <= 1)
     if (fit.length) {
       r.suggestions = fit.map(k => k.wrestlerId
-        ? { kind: 'wrestler' as const, id: k.wrestlerId, name: k.name, grade: null, schoolId: k.wrestlerSchool, school: name(k.wrestlerSchool), why: `our wrestler (linked through the ${k.pool === 'X' ? 'Middle School' : 'Off-Season'} Hub)` }
+        ? { kind: 'wrestler' as const, id: k.wrestlerId, name: k.name, grade: k.wrestlerGrade, schoolId: k.wrestlerSchool, school: name(k.wrestlerSchool), why: `our wrestler (linked through the ${k.pool === 'X' ? 'Middle School' : 'Off-Season'} Hub)${rosterNote(k.wrestlerSchool, key)}` }
         : { kind: 'prospect' as const, id: String(k.id), name: k.name, grade: null, schoolId: null, school: null, pool: k.pool, why: `${k.pool === 'X' ? 'Middle School' : 'Off-Season'} Hub${k.best ? `: ${k.best}` : ''}${k.classYear ? ` · class of ${k.classYear}` : ''}`, ...placeOf(k, r.schoolId) })
       r.reason = fit.some(k => k.wrestlerId) ? 'Linked to one of our wrestlers through the hubs' : `In the ${[...new Set(fit.map(k => (k.pool === 'X' ? 'Middle School' : 'Off-Season')))].join(' and ')} Hub: the same kid?`
       continue
