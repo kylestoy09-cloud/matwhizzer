@@ -9994,4 +9994,4 @@ Site snapshot unchanged before the deploy.
   - Migration `docs/migrations/20261128_season_rosters_prospect_links.sql` adds `prospect_links` jsonb to `{side}_season_rosters`, so a line can hold every hub record that's the same kid. `prospect_id` / `prospect_pool` keep the first.
   - A line with both a Middle School and an Off-Season match gets "Both are him", which links both and sets each one's class year.
   - The bulk confirm also takes lines with exactly one MS and one Off-Season record when both fit.
-  - **Migration status:** PENDING — Kyle runs it; until then linking (one or both) fails with the column error.
+  - **APPLIED** — run in Supabase SQL editor 2026-11-28 (check: prospect_links on both tables).
