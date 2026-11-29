@@ -10018,3 +10018,20 @@ Site snapshot unchanged before the deploy.
   - Now: hub kids whose class has graduated (class year before this season's), and kids linked to an inactive wrestler, are never suggested.
   - A linked-wrestler suggestion shows his grade and whether his school's new roster lists him ("also on … / not on … / … isn't in the file").
   - Dry run: Angel Lopez → brand new, stored; no "linked through the hubs" lines left.
+
+---
+
+## 2026-11-28 — Terrence Colson: one stored roster player (three copies)
+
+**Tables affected:** `roster_grade_import` (2 rows → status 'skipped'; 4 rows' names split again), `boys_season_rosters` (1 line confirmed). Backup: `docs/migrations/backups/20261128_colson_pool_merge.json`.
+
+**What changed:**
+- Kyle: "terrence colson has two profiles that need to be merged". He has no wrestler profile (no varsity bout). The copies were stored Track roster players from last season's rosters (2026-09-15 load), all juniors:
+  - "Terrence / Colson", Bergenfield, 157 (kept);
+  - "Terrence Colson / Jr.", Bergenfield, 120 (the suffix read as the last name);
+  - "Terrence Colson / Jr", Waldwick, 157 (Waldwick's new roster, 34 names, has no Colson).
+- The two extra copies are 'skipped', out of the matching pool. This season's line, Bergenfield "Terrence Colson Jr.", is matched to the kept one and confirmed.
+- The same bad split ("A B" / "Jr") on this season's other pool rows was split again ("A" / "B Jr"): Vernon Douglas Jr, Jamil Quinones Jr, Juan Rodriguez JR. Last season's 17 confirmed rows (tied to wrestlers) were left as they are. The `scripts/colson_pool_merge_20261128.mts` script.
+
+**Reversible?** Yes (backup).
+**Verified?** Rows read back: one open Colson pool row left, at Bergenfield.
