@@ -10009,3 +10009,7 @@ Site snapshot unchanged before the deploy.
   - Our wrestler at the same school from an earlier season is matched as him: automatic with the same grade, else review.
   - Dry run: 11 more lines matched to our wrestlers (4,156); same-name lines 25, all with a school.
 - **Last season's roster player at another school** (never wrestled varsity, no profile): picking him no longer moves the old row. The old name is marked 'skipped' (out of the matching pool), and the line is stored at the new school as a new name. No transfer is logged.
+- **Same day, wrong gender on Track** (Kyle: "i need to be able to resolve females listed on the boys roster. some are boys listed as f accidentally"). A line flagged "Track lists a girl on this boys roster" gets two buttons:
+  - "He's a boy (Track's mistake)": the new `gender` action sets the line's gender to the side's and re-sorts that school's roster (the `recheck` action, now taking an optional `schoolId`). Logged with the old value.
+  - "She's a girl: drop from the boys roster": dismisses the line; she comes in with the girls rosters.
+  - The same works the other way round on the girls side.

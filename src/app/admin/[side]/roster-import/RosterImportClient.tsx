@@ -107,7 +107,7 @@ export function RosterImportClient({ side }: { side: Side }) {
               {g.schools.map(([school, rows]) => (
                 <div key={school} className="border border-slate-300 bg-white">
                   <div className="flex items-center border-b border-slate-200 bg-slate-50 px-3 py-1.5"><b className="text-slate-900">{school}</b><span className="ml-2 text-xs text-slate-500">{rows.length} to review</span></div>
-                  {rows.map(r => <ReviewLine key={r.id} r={r} busy={!!busy} post={post} />)}
+                  {rows.map(r => <ReviewLine key={r.id} r={r} busy={!!busy} post={post} sideGender={side === 'boys' ? 'M' : 'F'} />)}
                 </div>
               ))}
             </details>
@@ -151,7 +151,7 @@ export function RosterImportClient({ side }: { side: Side }) {
   )
 }
 
-function ReviewLine({ r, busy, post }: { r: ReviewRow; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown> }) {
+function ReviewLine({ r, busy, post, sideGender }: { r: ReviewRow; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown>; sideGender: 'M' | 'F' }) {
   const [grade, setGrade] = useState<'track' | 'ours'>('track')
   const own = r.match !== 'new' && (r.wrestler_id || r.pool_id) ? { kind: r.match as 'wrestler' | 'pool', id: (r.wrestler_id ?? r.pool_id)!, name: r.name, grade: r.expected_grade } : null
   const gradeDiff = (g: string | null) => !!(g && r.grade && g !== r.grade)
@@ -178,7 +178,15 @@ function ReviewLine({ r, busy, post }: { r: ReviewRow; busy: boolean; post: (b: 
           ) : null
         })()}
         <button disabled={busy} onClick={() => post({ action: 'resolve', id: r.id, pick: 'new' }, 'resolve')} className="border border-slate-300 px-2 py-0.5 text-slate-700 hover:bg-slate-50">New: store {r.name.split(' ')[0]}</button>
-        <button disabled={busy} onClick={() => { if (confirm(`Drop Track’s line for ${r.name} from this import?`)) post({ action: 'dismiss', id: r.id }, 'dismiss') }} className="ml-auto text-slate-400 underline">drop this line</button>
+        {/listed? ?(a girl|a boy) on this/i.test(r.review_reason ?? '') || /lists (a girl|a boy) on this/i.test(r.review_reason ?? '') ? (
+          // Track's gender column is sometimes wrong (Kyle 2026-11-28: "some are boys listed as f accidentally")
+          <span className="ml-auto flex gap-2">
+            <button disabled={busy} onClick={() => post({ action: 'gender', id: r.id, gender: sideGender }, 'gender')} className="border border-sky-700 bg-sky-50 px-2 py-0.5 font-semibold text-sky-900 hover:bg-sky-100">{sideGender === 'M' ? 'He’s a boy (Track’s mistake)' : 'She’s a girl (Track’s mistake)'}</button>
+            <button disabled={busy} onClick={() => { if (confirm(`${r.name}: drop from the ${sideGender === 'M' ? 'boys' : 'girls'} roster? (${sideGender === 'M' ? 'She' : 'He'} comes in with the ${sideGender === 'M' ? 'girls' : 'boys'} rosters.)`)) post({ action: 'dismiss', id: r.id }, 'dismiss') }} className="border border-slate-400 px-2 py-0.5 text-slate-700 hover:bg-slate-50">{sideGender === 'M' ? 'She’s a girl: drop from the boys roster' : 'He’s a boy: drop from the girls roster'}</button>
+          </span>
+        ) : (
+          <button disabled={busy} onClick={() => { if (confirm(`Drop Track’s line for ${r.name} from this import?`)) post({ action: 'dismiss', id: r.id }, 'dismiss') }} className="ml-auto text-slate-400 underline">drop this line</button>
+        )}
       </div>
       {(gradeDiff(own?.grade ?? null) || r.suggestions.some(s => gradeDiff(s.grade))) && (
         <div className="mt-1 flex items-center gap-3 text-[11px] text-slate-600">

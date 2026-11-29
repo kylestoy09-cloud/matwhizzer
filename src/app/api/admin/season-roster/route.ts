@@ -11,6 +11,8 @@
 //          last season's rosters at other schools, brand-new names stored); no new round
 //   POST { side, action: 'resolve', id, pick: { kind: 'prospect', id, pool } } → a hub kid: the line is linked to him and
 //          his class year set from Track's grade
+//   POST { side, action: 'gender', id, gender }  → Track had the wrong gender on the line (a boy listed F): the line takes
+//          the side's gender and is sorted again with its school (Kyle 2026-11-28)
 //   POST { side, action: 'confirm-prospects' }  → every line whose only suggestion is one hub kid whose class year AND
 //          place fit (his club is in this town, or other kids from it wrestle here); the rest Kyle looks at
 import { logAdmin } from '@/lib/adminLog'
@@ -141,6 +143,8 @@ export async function POST(req: NextRequest) {
           const by = new Map<number, TrackRoster>()
           for (const r of have) { const t = by.get(r.school_id) ?? { team: teamOf.get(r.school_id) ?? '', rows: [] }; t.rows.push({ name: r.name, eligible: r.eligible ?? '', weight: r.weight, gender: r.track_gender ?? g, grade: r.grade, record: r.record ?? '' }); by.set(r.school_id, t) }
           rosters = [...by.values()].filter(r => r.team)
+          // one school only (a line fixed by hand, e.g. its gender): its roster, sorted again
+          if (body.schoolId != null) { const one = by.get(Number(body.schoolId)); rosters = one && one.team ? [one] : [] }
         }
         if (!rosters.length) return fail('No rosters in the file', 400)
         const our = await loadOurData(db, side, season.id)
@@ -284,6 +288,17 @@ export async function POST(req: NextRequest) {
         }
         await logAdmin(db, { admin_email: who, action: `season_roster_accept_new_${side}`, details: { accepted: rows.length, stored: poolOf.size } })
         return NextResponse.json({ accepted: rows.length, ...(await state(db, side, season.id)) })
+      }
+      case 'gender': {
+        const want = String(body.gender)
+        if (want !== g) return fail(`Only this side's gender (${g}) can be set here; a line of the other side is dropped`, 400)
+        const { data: r } = await db.from(table).select('id, school_id, name, track_gender').eq('id', body.id).maybeSingle()
+        if (!r) return fail('No such row', 404)
+        const { error } = await db.from(table).update({ track_gender: want }).eq('id', r.id)
+        if (error) return fail(error.message)
+        await logAdmin(db, { admin_email: who, action: `season_roster_gender_${side}`, details: { id: r.id, name: r.name, was: r.track_gender, now: want } })
+        // sorted again with its school (the recheck path, one school)
+        return POST(new NextRequest(req.url, { method: 'POST', headers: req.headers, body: JSON.stringify({ side, action: 'recheck', schoolId: r.school_id }) }))
       }
       case 'confirm-prospects': {
         // the lines whose only suggestion is one hub kid with a fitting class year and place
