@@ -238,10 +238,18 @@ export async function POST(req: NextRequest) {
           const pid = String(body.pick.id)
           const { data: p } = await db.from('roster_grade_import').select('id, grade, school_id').eq('id', pid).maybeSingle()
           if (!p) return fail('No such roster player', 400)
-          // last season's roster player at another school: he's on this school's roster now
-          if (p.school_id !== row.school_id) { await db.from('roster_grade_import').update({ school_id: row.school_id }).eq('id', pid); note = `moved from school ${p.school_id}` }
-          Object.assign(patch, { match: 'pool', pool_id: pid, wrestler_id: null, expected_grade: p.grade, varsity_last: false, last_weight: null })
-          if (body.grade === 'track' && row.grade) await db.from('roster_grade_import').update({ grade: row.grade }).eq('id', pid)
+          if (p.school_id !== row.school_id) {
+            // last season's roster player at another school, who never wrestled varsity (no profile on the site): no
+            // transfer to log (Kyle 2026-11-28) — he's stored as a new name at the new school, and the old name leaves the
+            // pool we match against (status 'skipped')
+            const { error: e } = await db.from('roster_grade_import').update({ status: 'skipped' }).eq('id', pid)
+            if (e) return fail(`roster_grade_import: ${e.message}`)
+            Object.assign(patch, { match: 'new', pool_id: row.match === 'new' && row.pool_id ? row.pool_id : await storePlayer(row, String(row.school_id), row.round), wrestler_id: null, expected_grade: null, varsity_last: false, last_weight: null })
+            note = `same kid as last season's ${p.school_id} roster name (retired); stored at the new school`
+          } else {
+            Object.assign(patch, { match: 'pool', pool_id: pid, wrestler_id: null, expected_grade: p.grade, varsity_last: false, last_weight: null })
+            if (body.grade === 'track' && row.grade) await db.from('roster_grade_import').update({ grade: row.grade }).eq('id', pid)
+          }
         } else if (body.pick?.kind === 'prospect' || body.pick?.kind === 'prospects') {
           // one hub record, or several that are the same kid (a Middle School one and an Off-Season one)
           const links = (body.pick.kind === 'prospects' ? body.pick.links : [{ id: body.pick.id, pool: body.pick.pool }]) as { id: string | number; pool: string }[]

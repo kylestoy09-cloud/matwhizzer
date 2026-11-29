@@ -9995,3 +9995,17 @@ Site snapshot unchanged before the deploy.
   - A line with both a Middle School and an Off-Season match gets "Both are him", which links both and sets each one's class year.
   - The bulk confirm also takes lines with exactly one MS and one Off-Season record when both fit.
   - **APPLIED** — run in Supabase SQL editor 2026-11-28 (check: prospect_links on both tables).
+
+---
+
+## 2026-11-28 — Roster Import: wrestlers with no school on record; JV movers stored fresh
+
+**Tables affected:** through the import: `roster_grade_import.status` ('skipped' for a retired name), new stored players.
+
+**What changed (Kyle: "same name at another school: a transfer? … what's the other school? … there is no school listed"; "when we match a transfer with no varsity bouts … just create a new profile at the new school … mark that name inactive"):**
+- **"Same name at another school"** = the name and grade match one of our wrestlers (a site profile) whose school is another school. Every one of these had an other school that sent no roster in the file, so it can't be told whether he's still there. The card now says so.
+- **Bug:** 12 of the 41 showed no school. Those wrestlers' only record is a postseason entry (e.g. Dylan and Justin Tighe, District 3 2024-25 for Kittatinny), and `schoolIdsOfWrestlers` doesn't read entries.
+  - A wrestler's school now falls back to where he was found last season (roster, dual, tournament or postseason row), and for the same-name check to his newest postseason entry.
+  - Our wrestler at the same school from an earlier season is matched as him: automatic with the same grade, else review.
+  - Dry run: 11 more lines matched to our wrestlers (4,156); same-name lines 25, all with a school.
+- **Last season's roster player at another school** (never wrestled varsity, no profile): picking him no longer moves the old row. The old name is marked 'skipped' (out of the matching pool), and the line is stored at the new school as a new name. No transfer is logged.

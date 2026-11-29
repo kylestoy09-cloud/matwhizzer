@@ -196,29 +196,33 @@ async function expectedAt(db: Db, side: Side, seasonId: number, prevLabel: strin
   const g = side === 'boys' ? 'M' : 'F'
   const prev = seasonId - 1
   const cand = new Set<string>()
+  // where each was found last season (roster, dual, tournament, postseason): his school when nothing newer says one
+  // (Kyle 2026-11-28: a wrestler whose only record is a postseason entry came out with no school)
+  const foundAt = new Map<string, number>()
+  const found = (w: string | null | undefined, s: number | null | undefined) => { if (!w) return; cand.add(w); if (s != null && !foundAt.has(w)) foundAt.set(w, s) }
   // a co-op this season (src/lib/coops.ts): its partners' wrestlers are expected on the co-op's roster
   const { data: merged } = await db.from('inactive_school_seasons').select('school_id, merged_into_school_id').eq('season_id', seasonId).eq('gender', g).in('merged_into_school_id', loadedIds)
   const into = new Map<number, number>((merged ?? []).map((m: { school_id: number; merged_into_school_id: number }) => [m.school_id, m.merged_into_school_id]))
   const schoolIds = [...new Set([...loadedIds, ...into.keys()])]
   // last season's Track rosters (tied to our wrestlers), last season's bouts and postseason entries for these schools
-  for (const r of await inChunks<{ wrestler_id: string | null }>(schoolIds, c => db.from('roster_grade_import').select('wrestler_id').eq('gender', g).eq('season_id', prev).in('school_id', c).not('wrestler_id', 'is', null).limit(50000))) if (r.wrestler_id) cand.add(r.wrestler_id)
+  for (const r of await inChunks<{ wrestler_id: string | null; school_id: number | null }>(schoolIds, c => db.from('roster_grade_import').select('wrestler_id, school_id').eq('gender', g).eq('season_id', prev).in('school_id', c).not('wrestler_id', 'is', null).limit(50000))) found(r.wrestler_id, r.school_id)
   const meetT = side === 'boys' ? 'dual_meets' : 'dual_meets_girls', boutT = side === 'boys' ? 'dual_meet_matches' : 'dual_meet_matches_girls'
   let mq = db.from(meetT).select('id').eq('season_id', prev)
   if (side === 'boys') mq = mq.eq('gender', 'M')
   const meetIds = (await fetchAllRows<{ id: string }>((f, t) => mq.order('id').range(f, t))).data.map(m => m.id)
   const meetSet = new Set(meetIds)
   for (const [w, s] of [['wrestler_a_id', 'school_a_id'], ['wrestler_b_id', 'school_b_id']]) {
-    const rows = await inChunks<Record<string, string | number | null>>(schoolIds, c => db.from(boutT).select(`dual_meet_id, ${w}`).in(s, c).limit(50000) as unknown as PromiseLike<{ data: Record<string, string | number | null>[] | null; error: { message: string } | null }>, 25)
-    for (const r of rows) if (meetSet.has(r.dual_meet_id as string) && r[w]) cand.add(r[w] as string)
+    const rows = await inChunks<Record<string, string | number | null>>(schoolIds, c => db.from(boutT).select(`dual_meet_id, ${w}, ${s}`).in(s, c).limit(50000) as unknown as PromiseLike<{ data: Record<string, string | number | null>[] | null; error: { message: string } | null }>, 25)
+    for (const r of rows) if (meetSet.has(r.dual_meet_id as string)) found(r[w] as string | null, r[s] as number | null)
   }
   const tourT = side === 'boys' ? 'in_season_tournaments' : 'in_season_tournaments_girls', tbT = side === 'boys' ? 'tournament_bouts' : 'tournament_bouts_girls'
   const tours = new Set((await fetchAllRows<{ id: string }>((f, t) => db.from(tourT).select('id').eq('season', prevLabel).order('id').range(f, t))).data.map(m => m.id))
   for (const [w, s] of [['wrestler1_id', 'wrestler1_school_id'], ['wrestler2_id', 'wrestler2_school_id']]) {
-    const rows = await inChunks<Record<string, string | number | null>>(schoolIds, c => db.from(tbT).select(`in_season_tournament_id, ${w}`).in(s, c).limit(50000) as unknown as PromiseLike<{ data: Record<string, string | number | null>[] | null; error: { message: string } | null }>, 25)
-    for (const r of rows) if (tours.has(r.in_season_tournament_id as string) && r[w]) cand.add(r[w] as string)
+    const rows = await inChunks<Record<string, string | number | null>>(schoolIds, c => db.from(tbT).select(`in_season_tournament_id, ${w}, ${s}`).in(s, c).limit(50000) as unknown as PromiseLike<{ data: Record<string, string | number | null>[] | null; error: { message: string } | null }>, 25)
+    for (const r of rows) if (tours.has(r.in_season_tournament_id as string)) found(r[w] as string | null, r[s] as number | null)
   }
   const posts = (await fetchAllRows<{ id: number }>((f, t) => db.from('tournaments').select('id').eq('season_id', prev).eq('gender', g).order('id').range(f, t))).data.map(m => m.id)
-  for (const r of await inChunks<{ wrestler_id: string | null }>(schoolIds, c => db.from('tournament_entries').select('wrestler_id').in('tournament_id', posts).in('school_id', c).limit(50000))) if (r.wrestler_id) cand.add(r.wrestler_id)
+  for (const r of await inChunks<{ wrestler_id: string | null; school_id: number | null }>(schoolIds, c => db.from('tournament_entries').select('wrestler_id, school_id').in('tournament_id', posts).in('school_id', c).limit(50000))) found(r.wrestler_id, r.school_id)
   // transfers into these schools this season
   const tIn = await inChunks<{ wrestler_id: string }>(schoolIds, c => db.from(transferTable(g)).select('wrestler_id').eq('season_id', seasonId).in('to_school_id', c))
   for (const t of tIn) cand.add(t.wrestler_id)
@@ -228,7 +232,7 @@ async function expectedAt(db: Db, side: Side, seasonId: number, prevLabel: strin
   const live = people.filter(p => p.gender === g && p.is_active !== false && !p.is_oos && p.first_name !== 'Unknown')
   const school = await schoolIdsOfWrestlers(db, live.map(p => p.id))
   const at = (id: number | null) => (id != null && into.has(id) ? into.get(id)! : id)
-  const wrestlers: Person[] = live.map(p => { const name = [p.first_name, p.last_name].filter(Boolean).join(' '); return { id: p.id, name, key: personKey(name), grade: p.grade, schoolId: at(school.get(p.id) ?? null), kind: 'wrestler' as const } })
+  const wrestlers: Person[] = live.map(p => { const name = [p.first_name, p.last_name].filter(Boolean).join(' '); return { id: p.id, name, key: personKey(name), grade: p.grade, schoolId: at(school.get(p.id) ?? foundAt.get(p.id) ?? null), kind: 'wrestler' as const } })
   const pool = await inChunks<{ id: string; first_name_raw: string | null; last_name_raw: string | null; grade: string | null; school_id: number | null }>(schoolIds, c => db.from('roster_grade_import').select('id, first_name_raw, last_name_raw, grade, school_id').eq('gender', g).eq('season_id', seasonId).in('status', OPEN).is('wrestler_id', null).not('import_batch', 'like', '%_track_roster_r%').in('school_id', c).limit(50000))
   const pooled: Person[] = pool.map(p => { const name = [p.first_name_raw, p.last_name_raw].filter(Boolean).join(' '); return { id: p.id, name, key: personKey(name), grade: p.grade, schoolId: at(p.school_id), kind: 'pool' as const } })
   return { wrestlers: wrestlers.filter(w => w.schoolId != null && loadedIds.includes(w.schoolId)), pool: pooled }
@@ -310,6 +314,14 @@ export async function planRosters(db: Db, side: Side, season: { id: number; labe
     const want = new Set(keys)
     const hits = all.filter(w => want.has(personKey([w.first_name, w.last_name].filter(Boolean).join(' '))))
     const sch = await schoolIdsOfWrestlers(db, hits.map(h => h.id))
+    // no school from the usual places: his newest postseason entry's school
+    const noSchool = hits.filter(h => !sch.has(h.id)).map(h => h.id)
+    if (noSchool.length) {
+      const ent = await inChunks<{ wrestler_id: string; school_id: number | null; tournament_id: number }>(noSchool, c => db.from('tournament_entries').select('wrestler_id, school_id, tournament_id').in('wrestler_id', c).not('school_id', 'is', null).limit(50000))
+      const tIds = [...new Set(ent.map(e => e.tournament_id))]
+      const tSeason = new Map((tIds.length ? await inChunks<{ id: number; season_id: number }>(tIds, c => db.from('tournaments').select('id, season_id').in('id', c)) : []).map(t => [t.id, t.season_id]))
+      for (const e of ent.sort((a, b) => (tSeason.get(b.tournament_id) ?? 0) - (tSeason.get(a.tournament_id) ?? 0))) if (!sch.has(e.wrestler_id) && e.school_id != null) sch.set(e.wrestler_id, e.school_id)
+    }
     for (const h of hits) { const n = [h.first_name, h.last_name].filter(Boolean).join(' '), k = personKey(n); anywhere.set(k, [...(anywhere.get(k) ?? []), { id: h.id, name: n, key: k, grade: h.grade, schoolId: sch.get(h.id) ?? null, kind: 'wrestler' }]) }
   }
   const gradeFits = (a: string | null, b: string | null) => !a || !b || Math.abs((NEXT[a] ?? 0) - (NEXT[b] ?? 0)) <= 1
@@ -332,12 +344,23 @@ export async function planRosters(db: Db, side: Side, season: { id: number; labe
       r.reason = gone.length === 1 ? `Transfer from ${name(gone[0].from)}?` : 'A transfer? Several schools are missing this name'
       continue
     }
+    // our wrestler at THIS school from an earlier season (no record last season: Dylan Tighe, Kittatinny, wrestled
+    // districts in 2024-25): it's him — automatic with the same grade, else Kyle settles the grade
+    const here = (anywhere.get(key) ?? []).filter(x => x.schoolId === r.schoolId && gradeFits(x.grade, r.row.grade))
+    if (here.length === 1) {
+      const x = here[0]
+      Object.assign(r, { match: 'wrestler', wrestlerId: x.id, poolId: null, expectedGrade: x.grade })
+      if (r.row.gender !== g) r.reason = `Track lists ${r.row.gender === 'F' ? 'a girl' : 'a boy'} on this ${side} roster`
+      else if (r.row.grade && x.grade && r.row.grade !== x.grade) r.reason = `Grade: Track ${r.row.grade}, ours ${x.grade} (our wrestler here, not on last season’s records)`
+      else r.status = 'confirmed'
+      continue
+    }
     // the same name elsewhere is common (Jordan Brown, Anthony Morales): only with the same grade
     const elsewhere = (anywhere.get(key) ?? []).filter(x => x.schoolId !== r.schoolId && (!x.grade || !r.row.grade || x.grade === r.row.grade))
     const notLoaded = elsewhere.filter(x => x.schoolId == null || !bySchool.has(x.schoolId))
     const loadedBefore = elsewhere.filter(x => x.schoolId != null && (loadedElsewhere.get(key) ?? []).some(l => l.schoolId === x.schoolId))
     if (notLoaded.length) {
-      r.suggestions = notLoaded.map(x => ({ kind: 'wrestler', id: x.id, name: x.name, grade: x.grade, schoolId: x.schoolId, school: name(x.schoolId), why: x.schoolId == null ? 'same name' : `same name at ${name(x.schoolId)} (its roster isn’t in yet)` }))
+      r.suggestions = notLoaded.map(x => ({ kind: 'wrestler', id: x.id, name: x.name, grade: x.grade, schoolId: x.schoolId, school: name(x.schoolId), why: x.schoolId == null ? 'same name, our wrestler with no school on record' : `our wrestler at ${name(x.schoolId)}; ${name(x.schoolId)}’s roster isn’t in the file, so we can’t tell if he’s still there` }))
       r.reason = 'Same name at another school: a transfer?'
       continue
     }
