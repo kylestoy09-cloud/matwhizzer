@@ -14,7 +14,6 @@ import { StatsTable } from '@/components/StatsTable'
 import { conferenceToSlug } from '@/lib/conferences'
 import { sectionToSlug, groupToSlug } from '@/lib/sections'
 import { getSeasons, getHistorySeasons } from '@/lib/seasons-server'
-import { canSeeHiddenHistory } from '@/lib/get-season'
 import { preRecordFinishes } from '@/lib/preRecordFinishes'
 import { NjwhLink } from '@/components/site/NjwhLink'
 import { collegeCareer } from '@/lib/ncaa/stats'
@@ -223,7 +222,7 @@ function classInSeason(graduationYear: number | null | undefined, seasonId: numb
 // offseason = the offseason table for a wrestler on the Insight Off-Season board; order = tournaments listed final
 // first, first round last, and a graduated wrestler's history oldest first (Kyle 2026-11-13; live 2026-11-14 — the site
 // routes pass both); fresh = build the board now rather than from the 5-minute cache (the Aesthetic Tool)
-export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId: string; preview?: { offseason?: boolean; order?: boolean; fresh?: boolean; career?: boolean } }) {
+export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId: string; preview?: { offseason?: boolean; order?: boolean; fresh?: boolean; career?: boolean; seeHidden?: boolean } }) {
   const [allSeasons, calendarRes] = await Promise.all([
     getSeasons(),
     supabase
@@ -286,7 +285,10 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
   // Playoff History seasons (2013 on): shown only once switched on (history_public); until then their entries are left
   // out entirely (2026-11-14: a hidden 2023-24 showed on a live girls profile) — except for an admin, who sees them to
   // check before switching them on (Kyle 2026-11-14). The seasons shown get their labels.
-  const [historySeasons, seeHidden] = await Promise.all([getHistorySeasons(wrestler.gender === 'F' ? 'F' : 'M'), canSeeHiddenHistory()])
+  // Hidden history seasons show only in the admin mock (preview.seeHidden). The public page reads no login: checking
+  // one (canSeeHiddenHistory) made every profile visit a fresh build, never cached (season-readiness review 2026-11-30:
+  // 24,484 profile visits in a week, 0 cache hits).
+  const [historySeasons, seeHidden] = await Promise.all([getHistorySeasons(wrestler.gender === 'F' ? 'F' : 'M'), Promise.resolve(!!preview?.seeHidden)])
   const hiddenSeasons = new Set(seeHidden ? [] : historySeasons.filter(h => !h.public).map(h => h.id))
   const labelSeasons: SeasonInfo[] = [...allSeasons, ...historySeasons.filter(h => !hiddenSeasons.has(h.id)).map(h => ({ id: h.id, label: h.label, start_year: h.end_year - 1, end_year: h.end_year, public_genders: [], live_genders: [], stages: {} }))]
   const shown = <T,>(rows: T[] | null) => (rows ?? []).filter(r => { const t = (r as { tournament?: { season_id?: number } | { season_id?: number }[] | null }).tournament; const sid = Array.isArray(t) ? t[0]?.season_id : t?.season_id; return sid == null || !hiddenSeasons.has(sid) })

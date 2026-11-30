@@ -50,15 +50,15 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
       F: <SchoolProfileCore schoolParam={pick.fs} gender="girls" activeTab="trophy" preview={{ trophyCase: true, localTabs: true }} />,
     },
     wrestler: {
-      M: <WrestlerProfileCore wrestlerId={pick.mw} preview={{ offseason: true, order: true, fresh: true, career: true }} />,
-      F: <WrestlerProfileCore wrestlerId={pick.fw} preview={{ offseason: true, order: true, fresh: true, career: true }} />,
+      M: <WrestlerProfileCore wrestlerId={pick.mw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true }} />,
+      F: <WrestlerProfileCore wrestlerId={pick.fw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true }} />,
     },
     college: {
       // as Insight · Collegiate shows it (Kyle 2026-11-18)
       list: <CollegeListCore live={false} embedded />,
       girlsList: <CollegeListCore live={false} g="F" embedded />,
       page: <CollegePageCore cid={Number(pick.cc) || 91} live={false} />,
-      wrestler: <WrestlerProfileCore wrestlerId={pick.cw} preview={{ offseason: true, order: true, fresh: true, career: true }} />,
+      wrestler: <WrestlerProfileCore wrestlerId={pick.cw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true }} />,
     },
   }
   const input = 'border border-slate-300 px-2 py-1 text-xs w-72'
