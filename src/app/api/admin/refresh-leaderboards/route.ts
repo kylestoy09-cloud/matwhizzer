@@ -7,6 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { cronSkipBeforeSeason } from '@/lib/cronGuard'
 import { loggedJob } from '@/lib/jobLog'
+import { refreshTerminators } from '@/lib/terminators'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { getWorkingSeason, parseGender } from '@/lib/season-context'
@@ -40,6 +41,10 @@ async function refresh(req: NextRequest) {
     if (error) return NextResponse.json({ ...out, error: `${fn}: ${error.message}` }, { status: 500 })
     out[fn] = Array.isArray(data) ? data[0] : data
   }
+  // the season's Terminator awards, stored for the wrestler profiles (src/lib/terminators.ts); a failure is reported,
+  // never fails the leaderboards
+  try { out.terminators = await refreshTerminators(db, gender, [season]) }
+  catch (e) { out.terminators = { error: (e as Error).message } }
   return NextResponse.json({ ...out, duration_ms: Date.now() - started })
 }
 

@@ -1194,8 +1194,17 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
     return calls
   })
 
-  const awardResults = await Promise.all(awardPromises.map(a => a.promise))
-  for (let i = 0; i < awardPromises.length; i++) {
+  // Stored winners (src/lib/terminators.ts, Kyle 2026-11-30: "have everything link once"): one lookup of this wrestler's
+  // rows instead of working out every district / region / state he entered. Until that table is filled (its migration
+  // not run, or empty), the old way below.
+  const { data: storedTerm, error: termErr } = await supabase.from('postseason_terminators').select('season_id, level, num').eq('wrestler_id', id)
+  const { count: termRows } = termErr ? { count: 0 } : await supabase.from('postseason_terminators').select('season_id', { count: 'exact', head: true }).limit(1)
+  if (!termErr && (termRows ?? 0) > 0) {
+    for (const t of (storedTerm ?? []) as { season_id: number; level: string; num: number }[])
+      awards.push({ type: 'terminator', label: t.level === 'district' ? `D${t.num}` : t.level === 'region' ? `R${t.num}` : 'State', seasonId: t.season_id })
+  }
+  const awardResults = !termErr && (termRows ?? 0) > 0 ? [] : await Promise.all(awardPromises.map(a => a.promise))
+  for (let i = 0; i < awardResults.length; i++) {
     const { check, kind } = awardPromises[i]
     const rows = (awardResults[i].data ?? []) as { wrestler_id: string }[]
     if (rows.length > 0 && rows[0].wrestler_id === wrestler.id) {

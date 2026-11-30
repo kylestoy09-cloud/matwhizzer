@@ -10097,3 +10097,17 @@ Site snapshot unchanged before the deploy.
 
 **Reversible?** Yes (drop the index).
 **Verified?** The migration's last query returns the new index.
+
+---
+
+## 2026-11-30 — Terminator awards stored (postseason_terminators)
+
+**Tables affected:** new `postseason_terminators` (one row per district / region / state event per season: its fastest-mat-time winner). Migration: `docs/migrations/20261130_postseason_terminators.sql`. **PENDING** (Kyle runs it); then `scripts/backfill_terminators_20261130.mts` fills every season.
+
+**What changed:** Kyle: "is there any way to do this nightly and have everything link once so that it doesn't need to calculate so often?"
+- Wrestler profiles ran the full mat-time function for every postseason event the wrestler entered (230,842 district runs in the health check).
+- Each event's winner is now stored once. The nightly leaderboard job refreshes the season in progress (`src/lib/terminators.ts`).
+- Profiles read their own rows. Until the table has rows, they use the old way.
+
+**Reversible?** Yes (drop the table; profiles fall back).
+**Verified?** After the backfill: the stored awards compared with the old per-profile check on a sample of wrestlers.
