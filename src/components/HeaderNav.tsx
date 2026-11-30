@@ -2,6 +2,7 @@
 
 import { INSIGHT_TABS } from '@/components/insight/InsightShell'
 import { schoolIlikeOr } from '@/lib/saintNames'
+import { hitLine, type WrestlerHit } from '@/lib/wrestlerHit'
 import { useState, useRef, useEffect } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -11,12 +12,6 @@ import type { User } from '@supabase/supabase-js'
 
 // Boys / Girls always goes to that side's home page, even from the side you're on (Kyle, 2026-11-07)
 const genderHome = (target: 'boys' | 'girls') => `/${target}`
-
-type WrestlerResult = {
-  id: string
-  first_name: string
-  last_name: string
-}
 
 type SchoolResult = {
   id: number
@@ -41,7 +36,8 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
 
   // ── Search state ─────────────────────────────────────────────────────────
   const [searchQuery, setSearchQuery] = useState('')
-  const [wrestlers,   setWrestlers]   = useState<WrestlerResult[]>([])
+  const [wrestlers,   setWrestlers]   = useState<WrestlerHit[]>([])
+  const [wrestlerTotal, setWrestlerTotal] = useState(0)
   const [schools,     setSchools]     = useState<SchoolResult[]>([])
   const [searchOpen,  setSearchOpen]  = useState(false)
 
@@ -179,21 +175,9 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
       const supabase = createSupabaseBrowser()
       const parts = q.split(/\s+/)
 
-      let wrestlerQuery = supabase
-        .from('wrestlers')
-        .select('id, first_name, last_name')
-        .eq('gender', isBoys ? 'M' : 'F')
-        .eq('is_oos', false)
-        .limit(5)
-
-      if (parts.length >= 2) {
-        wrestlerQuery = wrestlerQuery
-          .ilike('first_name', `%${parts[0]}%`)
-          .ilike('last_name', `%${parts[parts.length - 1]}%`)
-      } else {
-        wrestlerQuery = wrestlerQuery
-          .or(`first_name.ilike.%${q}%,last_name.ilike.%${q}%`)
-      }
+      // wrestlers: nicknames, close spellings, every wrestler with the last name (src/lib/wrestlerSearch.ts)
+      const wrestlerQuery = fetch(`/api/search/wrestlers?q=${encodeURIComponent(q)}&gender=${isBoys ? 'M' : 'F'}&limit=6`)
+        .then(r => r.json() as Promise<{ total: number; rows: WrestlerHit[] }>).catch(() => ({ total: 0, rows: [] as WrestlerHit[] }))
 
       const schoolQuery = supabase
         .from('schools')
@@ -204,7 +188,8 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
 
       const [wrestlerRes, schoolRes] = await Promise.all([wrestlerQuery, schoolQuery])
 
-setWrestlers((wrestlerRes.data ?? []) as WrestlerResult[])
+setWrestlers(wrestlerRes.rows ?? [])
+      setWrestlerTotal(wrestlerRes.total ?? 0)
       setSchools((schoolRes.data ?? []) as SchoolResult[])
       setSearchOpen(true)
     }, 300)
@@ -419,6 +404,8 @@ setWrestlers((wrestlerRes.data ?? []) as WrestlerResult[])
               onChange={e => setSearchQuery(e.target.value)}
               onKeyDown={e => {
                 if (e.key === 'Escape') { setSearchOpen(false); setSearchQuery('') }
+                // Enter: every match on the search page, to sort and narrow (Kyle 2026-11-29)
+                if (e.key === 'Enter' && searchQuery.trim().length >= 2) { router.push(`/${isBoys ? 'boys' : 'girls'}/search?q=${encodeURIComponent(searchQuery.trim())}`); setSearchOpen(false) }
               }}
               placeholder="Search wrestlers or schools…"
               autoComplete="off"
@@ -445,9 +432,19 @@ setWrestlers((wrestlerRes.data ?? []) as WrestlerResult[])
                             onClick={handleResultClick}
                             className={`block px-4 py-2.5 text-sm text-white ${dropdownHov} transition-colors`}
                           >
-                            <span className="font-medium">{w.first_name} {w.last_name}</span>
+                            <span className="font-medium">{w.name}</span>
+                            {hitLine(w) && <span className="block text-xs text-white/50">{hitLine(w)}</span>}
                           </Link>
                         ))}
+                        {wrestlerTotal > wrestlers.length && (
+                          <Link
+                            href={`/${genderParam}/search?q=${encodeURIComponent(searchQuery.trim())}`}
+                            onClick={handleResultClick}
+                            className={`block px-4 py-2 text-xs font-semibold text-white/70 ${dropdownHov} transition-colors`}
+                          >
+                            See all {wrestlerTotal} wrestlers →
+                          </Link>
+                        )}
                       </div>
                     )}
 

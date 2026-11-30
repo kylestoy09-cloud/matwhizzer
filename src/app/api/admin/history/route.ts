@@ -5,6 +5,7 @@ import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { schoolMatcher, historyFinishSchools, historySchoolNames } from '@/lib/historySchools'
 import { sameLastName } from '@/lib/trophyRows'
+import { profileNames } from '@/lib/historyNames'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
   const db = createSupabaseAdmin()
   const finishes: { level: string; year: number; region: number | null; weight: string; place: number; name: string; school: string | null; school_listed?: string | null }[] = []
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from('history_finishes').select('level, year, region, region_name, weight, place, tie, name, school, note').eq('gender', gender).order('id').range(from, from + 999)
+    const { data, error } = await db.from('history_finishes').select('level, year, region, region_name, weight, place, tie, name, school, note, wrestler_id').eq('gender', gender).order('id').range(from, from + 999)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     finishes.push(...(data ?? []))
     if ((data ?? []).length < 1000) break
@@ -40,6 +41,9 @@ export async function GET(req: NextRequest) {
     f.school = s?.display_name ?? spell(f.school)
     if (s?.section) sections[f.school] = s.section
   })
+  // a finish tied to a profile shows the profile's name (src/lib/historyNames.ts)
+  const shownName = await profileNames(db, finishes.map(f => (f as { wrestler_id?: string | null }).wrestler_id))
+  for (const f of finishes as { name: string; wrestler_id?: string | null }[]) { if (f.wrestler_id && shownName.has(f.wrestler_id)) f.name = shownName.get(f.wrestler_id)!; delete f.wrestler_id }
   // team titles the same way
   for (const t of titles as { champion: string; runner_up: string | null }[]) {
     const name = (n: string) => { const id = m.idOf(n); return id != null ? m.school.get(id)!.display_name : spell(n) }

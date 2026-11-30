@@ -4,7 +4,7 @@
 // season picker, summary, tabs), tabs, buttons and tables (Kyle, 2026-11-06). Sample content only.
 // The schedule keeps its own page (calendars work differently).
 
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { SitePageHeader } from '@/components/site/SitePageHeader'
 import { SiteTabs } from '@/components/site/SiteTabs'
 import { NumberTileGrid, type NumberTile } from '@/components/site/NumberTileGrid'
@@ -252,6 +252,11 @@ export type MockPreviews = {
 
 export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; aboutRows?: CalendarRow[]; previews?: MockPreviews }) {
   const [page, setPage] = useState<Page>('ps-individual')
+  // ?page=wrestler (etc.) opens the mock on that page (Kyle 2026-11-29: couldn't find the career board)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('page')
+    if (q && previews && ['wrestler', 'school', 'tournament'].includes(q)) setPage(q as Page)
+  }, [previews])
   const [girls, setGirls] = useState(false)
   const [menu, setMenu] = useState<string | null>(null)
   const [standView, setStandView] = useState('group')
@@ -514,6 +519,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           <span className="font-semibold text-amber-800">New, not live (2026-11-28):</span>
           <button onClick={() => setPage('tournament')} className="underline hover:text-black">Tournament page · memorial section</button>
           {page === 'tournament' && <span className="text-slate-500">The real page; the section shows only for a memorial with a write-up or photo. Pick another tournament above the mock (Boys / Girls tournament id).</span>}
+          <button onClick={() => setPage('wrestler')} className="underline hover:text-black">Wrestler profile · career board and medal counts (live 2026-11-29)</button>
+          {page === 'wrestler' && <span className="text-slate-500">The real page with the career board on; pick another wrestler above the mock (Boys / Girls wrestler id).</span>}
         </div>
       )}
       <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>

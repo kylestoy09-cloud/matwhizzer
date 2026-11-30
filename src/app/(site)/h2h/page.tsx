@@ -2,11 +2,11 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import Link from 'next/link'
-import { createSupabaseBrowser } from '@/lib/supabase/client'
+import { hitLine, type WrestlerHit } from '@/lib/wrestlerHit'
 import { StdHeader } from '@/components/site/StdPage'
 import type { H2HResponse, DirectMatch, OpponentRecord, MatchDetail, PredictionResult } from '@/app/api/h2h/route'
 
-type WrestlerOption = { id: string; first_name: string; last_name: string }
+type WrestlerOption = { id: string; first_name: string; last_name: string; school?: string | null; active?: boolean; last_season?: number | null; class_year?: number | null }
 
 function WrestlerSearch({ label, value, onChange, align = 'left', gender }: {
   label: string
@@ -29,16 +29,9 @@ function WrestlerSearch({ label, value, onChange, align = 'left', gender }: {
     if (q.length < 2) { setResults([]); setOpen(false); return }
     if (value && `${value.first_name} ${value.last_name}` === q) return
     const t = setTimeout(async () => {
-      const sb = createSupabaseBrowser()
-      const parts = q.split(/\s+/)
-      let qb = sb.from('wrestlers').select('id, first_name, last_name').eq('gender', gender).eq('is_oos', false).limit(8)
-      if (parts.length >= 2) {
-        qb = qb.ilike('first_name', `%${parts[0]}%`).ilike('last_name', `%${parts[parts.length - 1]}%`)
-      } else {
-        qb = qb.or(`first_name.ilike.%${q}%,last_name.ilike.%${q}%`)
-      }
-      const { data } = await qb
-      setResults((data ?? []) as WrestlerOption[])
+      // nicknames, close spellings, every wrestler with the last name (src/lib/wrestlerSearch.ts)
+      const data = await fetch(`/api/search/wrestlers?q=${encodeURIComponent(q)}&gender=${gender}&limit=8`).then(r => r.json()).catch(() => ({ rows: [] }))
+      setResults((data.rows ?? []) as WrestlerOption[])
       setOpen(true)
     }, 250)
     return () => clearTimeout(t)
@@ -84,6 +77,7 @@ function WrestlerSearch({ label, value, onChange, align = 'left', gender }: {
           {results.map(w => (
             <button key={w.id} onClick={() => select(w)} className="block w-full text-left px-3 py-2 text-sm hover:bg-slate-100 transition-colors">
               {w.first_name} {w.last_name}
+              {hitLine(w as WrestlerHit) && <span className="block text-xs text-slate-400">{hitLine(w as WrestlerHit)}</span>}
             </button>
           ))}
         </div>

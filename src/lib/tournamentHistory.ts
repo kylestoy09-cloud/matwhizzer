@@ -4,6 +4,7 @@
 // the years: each year's class is set against the nearest of today's (mapWeights) and the pages mark where it differs
 // (History tab and weight pages only). Service role, cached an hour; the caller keeps to the seasons its viewer may see.
 import { unstable_cache } from 'next/cache'
+import { profileNames } from '@/lib/historyNames'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { getSchoolSeasonNames } from '@/lib/schoolSeasonNames'
 import { regionLabels } from '@/lib/postseasonSeason'
@@ -112,10 +113,11 @@ const load = unstable_cache(async (g: 'M' | 'F', level: HistLevel, num: number |
     const { data: first } = await db.from('tournaments').select('season_id').eq('gender', g).order('season_id').limit(1)
     const before = first?.[0]?.season_id ?? 9999
     const wt = (w: string) => /^h/i.test(w) ? 285 : Number(w)
+    const shownName = await profileNames(db, fin.map(f => f.wrestler_id))   // a typo'd name shows as its profile (src/lib/historyNames.ts)
     fin.forEach((f, i) => {
       if (f.level !== level || f.year >= before || (level === 'region' && f.region !== num) || !f.name) return
       const id = ids[i]
-      placers.push({ season: f.year, weight: wt(f.weight), place: f.place, wrestler_id: f.wrestler_id ?? null, name: f.name, school_id: id, school: id != null ? historySchoolLabel(f.school, base.get(id) ?? null) ?? f.school ?? '' : f.school ?? '', old: true, ...(/^h/i.test(f.weight) ? { weightLabel: 'Hwt' } : {}) })
+      placers.push({ season: f.year, weight: wt(f.weight), place: f.place, wrestler_id: f.wrestler_id ?? null, name: (f.wrestler_id && shownName.get(f.wrestler_id)) || f.name, school_id: id, school: id != null ? historySchoolLabel(f.school, base.get(id) ?? null) ?? f.school ?? '' : f.school ?? '', old: true, ...(/^h/i.test(f.weight) ? { weightLabel: 'Hwt' } : {}) })
       oldWeights[f.year] = [...new Set([...(oldWeights[f.year] ?? []), wt(f.weight)])].sort((a, b) => a - b)
     })
     for (const y of Object.keys(oldWeights).map(Number).sort((a, b) => a - b))
@@ -123,7 +125,7 @@ const load = unstable_cache(async (g: 'M' | 'F', level: HistLevel, num: number |
     years.sort((a, b) => a.season - b.season)
   }
   return { years, placers, teams, bouts, oldWeights }
-}, ['tournament-history-v8'], { revalidate: 3600 })
+}, ['tournament-history-v10'], { revalidate: 3600 })
 
 /** The tournament's history in the seasons given (the viewer's postseason seasons); a girls region by its name */
 export async function tournamentHistory(g: 'M' | 'F', level: HistLevel, num: number | null, visible: number[], regionName: string | null = null): Promise<TournamentHistoryData> {

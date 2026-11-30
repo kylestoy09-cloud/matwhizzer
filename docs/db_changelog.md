@@ -10051,3 +10051,33 @@ Site snapshot unchanged before the deploy.
 
 **Reversible?** Yes (backup: the rows before).
 **Verified?** Integrity check before and after: the same 3 known items. Nico's line read back (wrestler, confirmed); his name links: "Nico Larkin" and "Nicholas Larkin" @ 199.
+
+---
+
+## 2026-11-29 — Middle School Hub: age bands, estimated class years, boy/girl field
+
+**Tables affected:** `mixed_prospects` (+ `class_year_estimated boolean not null default false`, + `sex text` 'M'/'F'). Migration: `docs/migrations/20261129_ms_hub_class_estimate_sex.sql`. **APPLIED** 2026-11-29 (check: 7,052 prospects, 1,692 with a class year, 0 estimated, 0 sex set).
+
+**What changed:**
+- Kyle: the Middle School Hub "looks confusing as hell… we need to do an overhaul" → plan agreed ("yeah"): age bands, estimated class years, a boy/girl field, points only for middle school divisions, then a new screen (mock first).
+- Code (no schema): `src/lib/hubAgeBands.ts` reads every division label as the grades it covers (NJUSA 2023-24 flyer: Tot ≤K, Bantam 1–2, Novice 3–4, Junior 5–6, Intermediate 7–8; "14U" = 7th–8th; "Middle School", "6–8" = 6th–8th). Only 6th–8th divisions score on the Middle School Hub leaderboard (`src/lib/hubLeaderboard.ts`) and count for the freshman match's top-4 (`src/lib/trackIntake/rosterReview.ts`). Youth results stay stored and shown.
+- After the migration: class years estimated from divisions + seasons for kids with none, marked estimated; a real class year (file, hand, linked wrestler) replaces an estimate (`scripts/ms_hub_class_estimates_20261129.mts`).
+- **Correction, same day:** the first table set every NJUSA division a grade too young (Caleb Stanley: NJUSA Junior 3rd in 2024-25 as a 7th grader). The table is now measured from the kids with a known class year: Junior 5th–7th (mostly 6th, so it counts as middle school), Intermediate 7th–8th, Novice/Midget 3rd–5th, Bantam 1st–3rd, Tot K–1st, "N-U" grades N-7 to N-5. Estimates rewritten (1,577 changed): 57% exact, 95% within a year of the 1,663 known.
+- Also: club spellings that differ only by spaces/punctuation are one club in the roster review's distance check ("Este Built WC" = "Estebuilt WC"); a town listed twice in the Census list (township + CDP, e.g. Blairstown, Toms River, Lakewood) and "Gloucester City" now place (`src/lib/njGeo.ts`).
+
+**Reversible?** Yes (drop the two columns; estimates are only written where class_year was empty).
+**Verified?** Migration check read back (7,052 / 1,692 / 0 / 0); estimates validated against known class years; Caleb Stanley's two hub records both place his club 11–13 mi from Belvidere.
+
+
+---
+
+## 2026-11-29 — Jordan Burroughs's 2006 state title; history split review table
+
+**Tables affected:** `history_finishes` (row 3975 → wrestler e23930ca), `wrestlers` (c77d8f3e "Jordon Burroughs" deleted). Backup: `docs/migrations/backups/20261129_merge_jordan_burroughs.json`. New table `history_split_review`. Migration: `docs/migrations/20261129_history_split_review.sql`. **APPLIED** 2026-11-29 (check: 0 rows).
+
+**What changed:**
+- Kyle: Jordan Burroughs's profile gave him 0 state championships. NJ Wrestling History prints his 2006 title (135, Winslow) as "Jordon Burroughs". The 11/17 history profile import joined first names only when equal or known nicknames, so it made a second profile holding just that title. Kyle: "definitely merge burroughs" → `scripts/merge_jordan_burroughs_20261129.mts` moved the finish to his profile and deleted the Jordon one (it held only that finish; his NCAA results were already on the kept profile).
+- Same class: 94 pairs of history profiles at one school with names a letter apart. `src/lib/historySplits.ts` judges each from the two careers (Kyle: a career longer than four seasons, or two finishes in one year at different weights, is two kids; one kid's year right after the other's is a merge candidate). Region and state weights differed some years (1982–87 States = Regions + 4 lb), measured from the profiles holding both. Kyle decides each pair on the admin review page; decisions go in `history_split_review`.
+
+**Reversible?** Yes (backups / the review table's backup column).
+**Verified?** Integrity check before and after the Burroughs merge: the same 4 known items.

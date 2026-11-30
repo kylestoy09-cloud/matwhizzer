@@ -152,7 +152,7 @@ function buildGender(side: AdminSide): RailEntry[] {
   },
   {
     id: 'past-seasons', label: 'Past Seasons', icon: icons.pastSeasons,
-    groups: [{ items: [{ label: 'View Past Seasons', href: a('/past-seasons') }] }],
+    groups: [{ items: [{ label: 'View Past Seasons', href: a('/past-seasons') }, { label: 'Split History Careers', href: a('/history-splits') }] }],
   },
   {
     id: 'tools', label: 'Tools', icon: icons.tools,

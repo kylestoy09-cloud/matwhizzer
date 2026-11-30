@@ -13,11 +13,17 @@ const GENERIC = new Set(['upper', 'lower', 'north', 'south', 'east', 'west', 'oc
 /** a town by its name (whole), the one in `county` when several share it */
 export function townAt(name: string | null | undefined, county?: string | null): [number, number] | null {
   if (!name) return null
-  const pts = T[norm(name)]
+  // "Gloucester City" is listed as "Gloucester City city": try the name with its kind added
+  const n = norm(name)
+  const pts = T[n] ?? T[`${n} city`] ?? T[`${n} township`] ?? T[`${n} borough`]
   if (!pts?.length) return null
   if (pts.length === 1) return [pts[0][0], pts[0][1]]
   const inCounty = county ? pts.filter(p => p[2] && norm(p[2]) === norm(county.replace(/\s+county$/i, ''))) : []
-  return inCounty.length === 1 ? [inCounty[0][0], inCounty[0][1]] : null
+  if (inCounty.length === 1) return [inCounty[0][0], inCounty[0][1]]
+  // one place listed twice (Blairstown township + Blairstown CDP, Toms River township + CDP): all within 10 miles of
+  // each other is one town. Hamilton (Mercer) and Hamilton (Atlantic) stay unplaced without a county.
+  const near = pts.every(p => pts.every(q => miles([p[0], p[1]], [q[0], q[1]]) <= 10))
+  return near ? [pts[0][0], pts[0][1]] : null
 }
 
 /** the longest single-town name inside a piece of text ("Kinnelon Wrestling Club", "Upper Township Youth") */

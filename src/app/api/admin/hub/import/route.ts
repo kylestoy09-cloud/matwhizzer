@@ -298,16 +298,19 @@ async function save(
 
   const prospectOf = new Map<string, number>()
   let created = 0, linkedCount = 0
+  const mixed = T.prospects === 'mixed_prospects'
   for (const p of people) {
     const r = resolutions[p.key]
     const club_id = r.club_id ?? (p.club ? clubs.get(clubKey(p.club))?.id ?? null : null)
     const st = state(r.state)
     if (r.choice.type === 'prospect') {
-      const { data: cur } = await db.from(T.prospects).select('id, state, club_id, club_listed, class_year').eq('id', r.choice.id).maybeSingle()
+      const { data: cur } = await db.from(T.prospects).select(`id, state, club_id, club_listed, class_year${mixed ? ', class_year_estimated' : ''}`).eq('id', r.choice.id).maybeSingle() as { data: { id: number; state: string | null; club_id: number | null; club_listed: string | null; class_year: number | null; class_year_estimated?: boolean } | null }
       if (!cur) return bad(`Prospect ${r.choice.id} was not found`)
       const fill: Record<string, unknown> = {}
       if (!cur.state && st) fill.state = st
-      if (!cur.class_year && p.class_year) fill.class_year = p.class_year
+      // a class year from the file replaces an estimate (src/lib/hubAgeBands.ts)
+      if ((!cur.class_year || cur.class_year_estimated) && p.class_year && p.class_year !== cur.class_year) { fill.class_year = p.class_year; if (mixed) fill.class_year_estimated = false }
+      else if (mixed && cur.class_year_estimated && p.class_year && p.class_year === cur.class_year) fill.class_year_estimated = false
       if (!cur.club_id && club_id) fill.club_id = club_id
       if (!cur.club_listed && p.club) fill.club_listed = p.club
       if (Object.keys(fill).length) await db.from(T.prospects).update(fill).eq('id', cur.id)

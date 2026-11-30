@@ -25,20 +25,25 @@ export async function schoolIdsOfWrestlers(db: SupabaseClient, wrestlerIds: stri
   const chunks = (xs: string[]) => Array.from({ length: Math.ceil(xs.length / 300) }, (_, i) => xs.slice(i * 300, i * 300 + 300))
   const pick = new Map<string, number>()
   // 1. the newest roster import row with a school
+  //    Lines at two schools in that season (Track listed the name on both rosters, or a line tied to the wrong kid:
+  //    Anthony Rodriguez, Keansburg + Lakeland, 2026-11-28) settle nothing: his name links / latest bout decide below,
+  //    and the roster row is used only when they give nothing.
   const roster = new Map<string, { school_id: number; season: number }>()
+  const twoSchools = new Set<string>()
   for (const ids of chunks(wrestlerIds)) {
     const { data, error } = await db.from('roster_grade_import').select('wrestler_id, school_id, season_id').in('wrestler_id', ids).not('school_id', 'is', null)
     if (error) throw new Error(error.message)
     for (const r of data ?? []) {
       const cur = roster.get(r.wrestler_id)
-      if (!cur || r.season_id > cur.season) roster.set(r.wrestler_id, { school_id: r.school_id, season: r.season_id })
+      if (!cur || r.season_id > cur.season) { roster.set(r.wrestler_id, { school_id: r.school_id, season: r.season_id }); twoSchools.delete(r.wrestler_id) }
+      else if (r.season_id === cur.season && r.school_id !== cur.school_id) twoSchools.add(r.wrestler_id)
     }
   }
-  for (const [w, r] of roster) pick.set(w, r.school_id)
+  for (const [w, r] of roster) if (!twoSchools.has(w)) pick.set(w, r.school_id)
   // 0. a logged transfer (src/lib/transfers.ts) wins over a roster row from the same season or earlier
   for (const [w, t] of await latestTransfers(db, wrestlerIds)) {
     const r = roster.get(w)
-    if (!r || t.season_id >= r.season) pick.set(w, t.school_id)
+    if (!r || t.season_id >= r.season) { pick.set(w, t.school_id); twoSchools.delete(w) }
   }
   // 2. name links: one school = that school; several = the school of the latest bout
   const links = new Map<string, { schools: Set<number>; newest: { school_id: number; at: string } }>()
@@ -78,6 +83,7 @@ export async function schoolIdsOfWrestlers(db: SupabaseClient, wrestlerIds: stri
     }
   }
   for (const [w, l] of links) pick.set(w, l.schools.size === 1 ? [...l.schools][0] : latest.get(w)?.school_id ?? l.newest.school_id)
+  for (const w of twoSchools) if (!pick.has(w)) pick.set(w, roster.get(w)!.school_id)
   return pick
 }
 

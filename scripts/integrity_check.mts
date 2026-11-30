@@ -15,7 +15,7 @@ async function all(t: string, cols: string, f?: (q: any) => any, key = 'id') {
 }
 type Fail = { rule: string; count: number; examples: string[] }
 const results: Fail[] = []
-const rule = (name: string, items: string[]) => { results.push({ rule: name, count: items.length, examples: items.slice(0, 6) }) }
+const rule = (name: string, items: string[]) => { results.push({ rule: name, count: items.length, examples: process.argv.includes("--all") ? items : items.slice(0, 6) }) }
 
 const schools = await all('schools', 'id, display_name, is_nj')
 const sch = new Map(schools.map(s => [s.id, s]))
@@ -128,6 +128,16 @@ rule('wrestles for both NJ and non-NJ schools (* = non-NJ)', mixed)
     if (stray.length) off.push(`${W.get(w)?.gender} ${wn(w)}: alias at ${[...al].map(sn).join('/')}; records at ${stray.map(x => `${sn(x)} ${m.get(x)}`).join(', ')}`)
   }
   rule('records at a school where the wrestler has no alias (but has one elsewhere)', off)
+  // one profile, records at two schools in the same season: always an error — two kids in one profile, or an event
+  // listing the kid under the wrong school (Kyle 2026-11-28: "you literally can't play for two schools in one season";
+  // Najlah Orcel, Parsippany Hills tournaments + Lenape Valley-Hopatcong duals). Fix: split the profile or correct the school.
+  const two: string[] = []
+  for (const [w, ms] of recSeason) {
+    const by = new Map<number, number[]>()
+    for (const [s, ys] of ms) for (const y of ys) (by.get(y) ?? by.set(y, []).get(y)!).push(s)
+    for (const [y, ss] of [...by].sort((a, b) => b[0] - a[0])) if (ss.length > 1) two.push(`${W.get(w)?.gender} ${wn(w)} ${y - 1}-${String(y).slice(2)}: ${ss.map(sn).join(' / ')}`)
+  }
+  rule('records at two schools in one season (two kids in one profile, or a wrong school)', two)
   // An active NJ wrestler who wrestled for an NJ school in 2025-26 with no name link anywhere is
   // missing from every roster tool (grade %, Roster Grade Import, microcheck), which list a
   // school's wrestlers from links. Imports save a link for every bout (src/lib/nameLinks.ts).

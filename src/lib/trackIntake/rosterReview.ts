@@ -23,6 +23,7 @@ import { closeName, personKey, type TrackRoster, type TrackRosterRow } from './r
 import { looseName } from './teams'
 import type { OurData, Side } from './teamReview'
 import { hubTables, placeLabel, hubSeasonLabel, type HubGender, type HubKey } from '@/lib/hub'
+import { countsAsMiddleSchool } from '@/lib/hubAgeBands'
 import { miles, norm, townAt, townIn } from '@/lib/njGeo'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -109,7 +110,9 @@ const GENERIC_WORDS = new Set(['shore', 'central', 'regional', 'valley', 'county
  *  The club is placed by a school or town in its name ("High Point", "Kinnelon"), else its town on our club list, else
  *  where its kids already wrestle (the middle of their schools). The school by its town (its county when the name is shared). */
 async function placeChecker(db: Db, g: 'M' | 'F', our: OurData) {
-  const clubKey = (c: string | null) => (c ? looseName(c).replace(/\b(wrestling|wc|club|academy|trained|youth|jr|junior|rec|recreation|program|team)\b/g, ' ').replace(/\s+/g, ' ').trim() : '')
+  // one club however it's spelled: "Este Built WC" = "Estebuilt WC" = "EsteBuilt" (Kyle 2026-11-29: Caleb Stanley's club
+  // showed 13 and 31 miles away), "Red Nose" = "Rednose", "Stray Dawgs" = "Straydawgs": spaces and punctuation ignored
+  const clubKey = (c: string | null) => (c ? looseName(c).replace(/\b(wrestling|wc|club|academy|trained|youth|jr|junior|rec|recreation|program|team|the)\b/g, ' ').replace(/[^a-z0-9]/g, '') : '')
   const feeders = new Map<string, Map<number, number>>()
   for (const pool of [g, 'X'] as HubGender[]) {
     const linked = (await fetchAllRows<{ id: number; wrestler_id: string; club_listed: string | null }>((f, t) => db.from(hubTables(pool).prospects).select('id, wrestler_id, club_listed').not('wrestler_id', 'is', null).not('club_listed', 'is', null).order('id').range(f, t))).data
@@ -158,7 +161,7 @@ async function placeChecker(db: Db, g: 'M' | 'F', our: OurData) {
   }
 }
 
-type Kid = { id: number; pool: HubGender; name: string; classYear: number | null; wrestlerId: string | null; wrestlerSchool: number | null; wrestlerGrade: string | null; wrestlerActive: boolean; best: string | null; club: string | null; clubTown: string | null }
+type Kid = { id: number; pool: HubGender; name: string; classYear: number | null; wrestlerId: string | null; wrestlerSchool: number | null; wrestlerGrade: string | null; wrestlerActive: boolean; best: string | null; bestPlace: number | null; msTop4: boolean; club: string | null; clubTown: string | null }
 /** hub kids by name key (only the names asked for): the Middle School pool and the side's Off-Season list, NJ or no
  *  state; each with its best finish */
 async function prospectsNamed(db: Db, g: 'M' | 'F', keys: Set<string>): Promise<Map<string, Kid[]>> {
@@ -171,19 +174,22 @@ async function prospectsNamed(db: Db, g: 'M' | 'F', keys: Set<string>): Promise<
     const hit = rows.filter(p => (!p.state || p.state === 'NJ') && keys.has(personKey(`${p.first_name} ${p.last_name}`)))
     if (!hit.length) continue
     // best finish: the lowest place, newest season first on ties
-    const pl = await inChunks<{ prospect_id: number; event_id: number; weight: string; place: number; place_to: number | null }>(hit.map(h => h.id), c => db.from(T.placements).select('prospect_id, event_id, weight, place, place_to').in('prospect_id', c).limit(50000))
+    const pl = await inChunks<{ prospect_id: number; event_id: number; weight: string; place: number; place_to: number | null; division: string | null }>(hit.map(h => h.id), c => db.from(T.placements).select('prospect_id, event_id, weight, place, place_to, division').in('prospect_id', c).limit(50000))
     const evIds = [...new Set(pl.map(p => p.event_id))]
     const evs = evIds.length ? await inChunks<{ id: number; season: number; tournament_id: number }>(evIds, c => db.from(T.events).select('id, season, tournament_id').in('id', c)) : []
     const ts = evs.length ? await inChunks<{ id: number; name: string; hub: HubKey }>([...new Set(evs.map(e => e.tournament_id))], c => db.from(T.tournaments).select('id, name, hub').in('id', c)) : []
     const ev = new Map(evs.map(e => [e.id, e])), tn = new Map(ts.map(t => [t.id, t]))
-    const best = new Map<number, string>()
+    const best = new Map<number, string>(), bestPlace = new Map<number, number>()
+    // a top-4 in a middle school division (6th–8th: src/lib/hubAgeBands.ts), not a Tot or Bantam medal
+    const msTop4 = new Set(pl.filter(p => p.place <= 4 && countsAsMiddleSchool(p.division)).map(p => p.prospect_id))
     for (const p of [...pl].sort((a, b) => a.place - b.place || (ev.get(b.event_id)?.season ?? 0) - (ev.get(a.event_id)?.season ?? 0))) {
       if (best.has(p.prospect_id)) continue
+      bestPlace.set(p.prospect_id, p.place)
       const e = ev.get(p.event_id), t = e ? tn.get(e.tournament_id) : undefined
       best.set(p.prospect_id, `${placeLabel(p.place, p.place_to)} at ${t?.name ?? 'a tournament'}${e && t ? ` (${hubSeasonLabel(t.hub, e.season)})` : ''}, ${p.weight}`)
     }
     const clubs = new Map(((await db.from('wrestling_clubs').select('id, name, town').limit(5000)).data ?? []).map((c: { id: number; name: string; town: string | null }) => [c.id, c]))
-    for (const h of hit) { const c = h.club_id != null ? clubs.get(h.club_id) : undefined; kids.push({ id: h.id, pool, name: `${h.first_name} ${h.last_name}`, classYear: h.class_year, wrestlerId: h.wrestler_id, wrestlerSchool: null, wrestlerGrade: null, wrestlerActive: true, best: best.get(h.id) ?? null, club: h.club_listed ?? c?.name ?? null, clubTown: c?.town ?? null }) }
+    for (const h of hit) { const c = h.club_id != null ? clubs.get(h.club_id) : undefined; kids.push({ id: h.id, pool, name: `${h.first_name} ${h.last_name}`, classYear: h.class_year, wrestlerId: h.wrestler_id, wrestlerSchool: null, wrestlerGrade: null, wrestlerActive: true, best: best.get(h.id) ?? null, bestPlace: bestPlace.get(h.id) ?? null, msTop4: msTop4.has(h.id), club: h.club_listed ?? c?.name ?? null, clubTown: c?.town ?? null }) }
   }
   const linked = kids.filter(k => k.wrestlerId)
   if (linked.length) {
@@ -388,7 +394,10 @@ export async function planRosters(db: Db, side: Side, season: { id: number; labe
     const want = classOf(r.row.grade)
     // never a kid whose class has graduated, or one linked to a graduated / inactive wrestler (Kyle 2026-11-28: Angel
     // Lopez, New Brunswick Sr, was offered Roselle Park's Angel Lopez, class of 2026)
-    const kids = (prospects.get(key) ?? []).filter(k => (k.classYear == null || k.classYear >= season.id) && (!k.wrestlerId || k.wrestlerActive))
+    // a freshman is matched to a Middle School kid only with a top-4 finish in a 6th–8th grade division (Kyle 2026-11-28/29: the MS match is "just to see
+    // if we can rate some of these kids a little higher", and feeds the freshman article); Off-Season kids as before
+    const kids = (prospects.get(key) ?? []).filter(k => (k.classYear == null || k.classYear >= season.id) && (!k.wrestlerId || k.wrestlerActive)
+      && !(r.row.grade === 'Fr' && k.pool === 'X' && !k.msTop4))
     const fit = kids.filter(k => k.classYear == null || want == null || Math.abs(k.classYear - want) <= 1)
     if (fit.length) {
       r.suggestions = fit.map(k => k.wrestlerId

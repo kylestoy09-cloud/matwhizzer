@@ -6,6 +6,7 @@
 // 2026-11-13); on the Offseason Hub every tournament weight counts as the closest NJSIAA weight (122 → 120). Middle
 // school weights stay as wrestled. The Middle School Hub's mixed pool is split by side (src/lib/hubSex.ts).
 // Notable results: wins over a kid scoring 75+, and losses to one by 1-2 points or in overtime / tiebreakers.
+import { countsAsMiddleSchool } from '@/lib/hubAgeBands'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { hubTables, CLUBS_TABLE, ordinal, type HubKey, type HubGender } from '@/lib/hub'
 import { schoolsOfWrestlers, ratingsOfWrestlers, ratingSeasons } from '@/lib/hubSchools'
@@ -65,7 +66,9 @@ export async function hubLeaderboard(db: SupabaseClient, gender: HubGender, hub:
     g.wrestledAt.set(p.event_id, p.weight)
     // Podiums are the top 8; deeper (tied) places still show as finishes
     if (p.place <= 8 && !p.place_to) { g.podiums++; g.placeSum += p.place; if (p.place === 1) g.titles++ }
-    const sc = placementScore(championRating(tInfo.get(e.tournament_id) ?? { champion_rating: 0 }, p.division), p.place)
+    // Middle School Hub: only 6th–8th grade divisions score (Kyle 2026-11-29: a Tot title isn't an 8th grader's);
+    // younger divisions still show as finishes
+    const sc = hub === 'ms' && !countsAsMiddleSchool(p.division) ? 0 : placementScore(championRating(tInfo.get(e.tournament_id) ?? { champion_rating: 0 }, p.division), p.place)
     g.best = Math.min(g.best, p.place)
     if (sc > g.score) { g.score = sc; g.scoreFrom = `${tName.get(e.tournament_id) ?? ''} ${p.division ? `${p.division} ` : ''}${p.weight} · ${ordinal(p.place)}` }
     if (/\b(girls?|women)\b/i.test(p.division ?? '')) g.girlsDiv = true

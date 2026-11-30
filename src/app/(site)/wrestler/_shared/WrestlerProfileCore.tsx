@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase/public-cached'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { offseasonBadges, BADGE_LOOK } from '@/lib/offseasonBadges'
 import Link from 'next/link'
-import { Fragment } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { offseasonFor, offseasonMatches } from '@/lib/offseasonPublic'
 import { OffseasonProfileTable } from '@/components/site/OffseasonBoard'
 import { personLabel } from '@/lib/personName'
@@ -223,7 +223,7 @@ function classInSeason(graduationYear: number | null | undefined, seasonId: numb
 // offseason = the offseason table for a wrestler on the Insight Off-Season board; order = tournaments listed final
 // first, first round last, and a graduated wrestler's history oldest first (Kyle 2026-11-13; live 2026-11-14 — the site
 // routes pass both); fresh = build the board now rather than from the 5-minute cache (the Aesthetic Tool)
-export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId: string; preview?: { offseason?: boolean; order?: boolean; fresh?: boolean } }) {
+export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId: string; preview?: { offseason?: boolean; order?: boolean; fresh?: boolean; career?: boolean } }) {
   const [allSeasons, calendarRes] = await Promise.all([
     getSeasons(),
     supabase
@@ -1283,20 +1283,70 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
       <div className="max-w-3xl mx-auto px-4 py-6">
       <BackLink gender={wrestler.gender} />
       {historyNote && <p className="mb-3 text-sm text-slate-600">★ {historyNote}</p>}
-      {linked.length > 0 && !typedEntries.length && (
+      {/* where the finishes come from: above everything on the live page; under the Medal Bin in the mock (Kyle
+          2026-11-29: "any notes need to go under the table they are noting") */}
+      {linked.length > 0 && !typedEntries.length && !preview?.career && (
         <p className="mb-4 text-xs text-slate-500">Finishes from <NjwhLink />{recordsFrom != null && lookupSeasonLabel(labelSeasons, recordsFrom) ? <>; our bout-by-bout records begin in {lookupSeasonLabel(labelSeasons, recordsFrom)}</> : null}.</p>
       )}
 
       {/* the high school part gets its own header when a college part follows (Kyle 2026-11-17; mock only for now) */}
       {college.length > 0 && <h2 className="mb-2 text-lg font-bold text-slate-900">NJSIAA</h2>}
       {/* Stats board (Kyle 2026-11-16), like the school page's: the latest season on file */}
+      {/* Career board (Kyle 2026-11-29, mock: preview.career): "for grads, let's show the tournament career there. for these
+          tables we need to add medals and put total district region state medal count. for old wrestlers like jordan
+          burroughs with just the region state podium stuff." A wrestler done wrestling gets career totals; every board
+          gets a medal row (district, region, state; before our records only region titles and state places exist). */}
       {(() => {
         const s = seasonStats[0]
-        if (!s) return null
+        const liveId = liveSeasonId(allSeasons, wrestler.gender === 'F' ? 'F' : 'M') ?? 0
+        const lastSeen = Math.max(0, ...spanYears)
+        const done = !!preview?.career && (inMemory || (gradYear != null ? gradYear < liveId : lastSeen > 0 && lastSeen < liveId - 1) || (!s && linked.length > 0))
+        if (!s && !(preview?.career && placements.length)) return null
+        const medals = (lvl: number) => placements.filter(p => TOURNAMENT_TYPE_ORDER[p.tournamentType] === lvl)
+        const histOnly = !s
+        const medalChips: [string, number, number][] = histOnly
+          ? [['Region titles', medals(1).filter(p => p.place === 1).length, -1], ['State medals', medals(2).length, medals(2).filter(p => p.place === 1).length]]
+          : [['District medals', medals(0).length, medals(0).filter(p => p.place === 1).length], ['Region medals', medals(1).length, medals(1).filter(p => p.place === 1).length], ['State medals', medals(2).length, medals(2).filter(p => p.place === 1).length]]
+        const medalRow = preview?.career && (
+          <div className={`grid ${histOnly ? 'grid-cols-2' : 'grid-cols-3'} gap-px bg-slate-200 ${done ? (histOnly ? '' : 'border-t border-slate-200') : `border border-slate-200 overflow-hidden rounded-lg ${histOnly ? '' : 'mt-2'}`}`}>
+            {medalChips.map(([k, n, titles]) => (
+              <div key={k} className="bg-white px-2 py-3 text-center min-w-0">
+                <div className="text-lg font-bold tabular-nums text-slate-900 leading-tight">{n}</div>
+                <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mt-0.5 leading-tight">{k}</div>
+                {titles > 0 ? <div className="text-[10px] font-semibold text-amber-600 mt-0.5 leading-tight">{'\u{1F947}'} {titles} title{titles === 1 ? '' : 's'}</div> : <div className="h-3 mt-0.5" />}
+              </div>
+            ))}
+          </div>
+        )
+        // the header on a finished career (Kyle 2026-11-29: "add NJSIAA Post Season Career to the header")
+        // Kyle 2026-11-29: "i meant the header that every table has with the black bar": the board is a table, framed in
+        // black with the black header bar (as the Medal Bin's). "Post Season Career": the NJSIAA heading above it already
+        // tells high school from college (Kyle 2026-11-29)
+        const frame = (body: ReactNode) => done
+          ? <div className="border border-black overflow-hidden"><div className="bg-slate-900 text-white px-3 py-1 text-xs font-bold uppercase tracking-wide">Post Season Career</div>{body}</div>
+          : <>{body}</>
+        if (histOnly) {
+          const ys = linked.map(f => f.year)
+          return (
+            <div className="mb-6">
+              {frame(medalRow)}
+              <p className="mt-1 text-[11px] text-slate-400">Career {Math.min(...ys) - 1}–{Math.max(...ys)} · finishes from NJ Wrestling History</p>
+            </div>
+          )
+        }
         const label = lookupSeasonLabel(labelSeasons, s.seasonId) ?? ''
         // the WRR carries from season to season: the newest on file is the wrestler's rating now
         const wrr = [...ownHammerBySeason.entries()].sort((x, y) => y[0].localeCompare(x[0]))[0]?.[1]
-        const chips: [string, string, StatKey?][] = [
+        const t = careerTotals
+        const chips: [string, string, StatKey?][] = done ? [
+          ['Career record', `${t.wins}-${t.losses}`],
+          // the final rating only when there is one: ratings begin 2025-26 (Kyle 2026-11-29: back-filling comes later)
+          ...(wrr != null ? [[`Final ${RATING_NAME}`, wrr.toFixed(1)] as [string, string]] : []),
+          ['Seasons', String(seasonStats.length)],
+          ['Pins', String(t.pins)],
+          ['Tech Falls', String(t.tfs)],
+          ['Bonus %', `${t.bonusPct}%`],
+        ] : [
           ['Record', `${s.wins}-${s.losses}`],
           // the rating written out (Kyle 2026-11-19), and the Whiz Rank beside it
           [RATING_NAME, wrr != null ? wrr.toFixed(1) : '—', 'wrr'],
@@ -1305,21 +1355,30 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
           ['Tech Falls', String(s.tfs), 'techs'],
           ['Bonus %', `${s.bonusPct}%`, 'bonus'],
         ]
+        const first = seasonStats[seasonStats.length - 1]
+        const anyPostOnly = seasonStats.some(x => postseasonOnly(x.seasonId) || !allSeasons.some(y => y.id === x.seasonId))
         return (
           <div className="mb-6">
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-px bg-slate-200 border border-slate-200 overflow-hidden rounded-lg">
+            {frame(<>
+            <div className={`grid grid-cols-3 ${chips.length === 5 ? 'sm:grid-cols-5' : 'sm:grid-cols-6'} gap-px bg-slate-200 ${done ? '' : 'border border-slate-200 overflow-hidden rounded-lg'}`}>
               {chips.map(([k, v, rk]) => {
-                const r = rk ? statRanks[rk] : undefined
+                const r = rk && !done ? statRanks[rk] : undefined
                 return (
                   <div key={k} className="bg-white px-2 py-3 text-center min-w-0">
                     <div className={`${v.length > 8 ? 'text-sm py-0.5' : 'text-lg'} font-bold tabular-nums text-slate-900 leading-tight`}>{v}</div>
-                    <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mt-0.5 leading-tight" title={k === RATING_NAME ? RATING_SHORT : undefined}>{k}</div>
+                    <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mt-0.5 leading-tight" title={k.includes(RATING_NAME) ? RATING_SHORT : undefined}>{k}</div>
                     {r ? <div className="text-[10px] font-semibold text-emerald-600 mt-0.5 leading-tight">#{r.rank} {r.where}</div> : <div className="h-3 mt-0.5" />}
                   </div>
                 )
               })}
             </div>
-            <p className="mt-1 text-[11px] text-slate-400">{label}{postseasonOnly(s.seasonId) || !allSeasons.some(x => x.id === s.seasonId) ? ' · postseason only' : ''}</p>
+            {medalRow}
+            </>)}
+            <p className="mt-1 text-[11px] text-slate-400">
+              {done
+                ? <>Career{first && first.seasonId !== s.seasonId ? ` ${lookupSeasonLabel(labelSeasons, first.seasonId) ?? ''} to ${label}` : ` ${label}`}{anyPostOnly ? ' · some seasons postseason only' : ''}{preRecord.length ? ' · medals include finishes from NJ Wrestling History' : ''}</>
+                : <>{label}{postseasonOnly(s.seasonId) || !allSeasons.some(x => x.id === s.seasonId) ? ' · postseason only' : ''}{preview?.career ? ' · medals: career' : ''}</>}
+            </p>
           </div>
         )
       })()}
@@ -1399,6 +1458,9 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
                   </tbody>
                 </table>
                 </div>
+                {preview?.career && linked.length > 0 && !typedEntries.length && (
+                  <p className="mt-1 text-[11px] text-slate-400">Finishes from <NjwhLink />{recordsFrom != null && lookupSeasonLabel(labelSeasons, recordsFrom) ? <>; our bout-by-bout records begin in {lookupSeasonLabel(labelSeasons, recordsFrom)}</> : null}.</p>
+                )}
               </div>
             ) : null
 

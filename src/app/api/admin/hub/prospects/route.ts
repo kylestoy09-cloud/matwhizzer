@@ -105,7 +105,14 @@ export async function PATCH(req: NextRequest) {
       if (!w.is_oos && body.state === undefined) patch.state = 'NJ'
     } else patch.wrestler_id = null
   }
-  if (!Object.keys(patch).length) return bad('Nothing to change')
+  if (!Object.keys(patch).length && body.sex === undefined) return bad('Nothing to change')
+  // a class year set by hand or from the linked wrestler is real: it replaces an estimate (mixed pool only)
+  if (a.gender === 'X' && patch.class_year !== undefined) patch.class_year_estimated = false
+  if (a.gender === 'X' && body.sex !== undefined) {
+    const x = body.sex === 'M' || body.sex === 'F' ? body.sex : null
+    if (body.sex && !x) return bad('Sex is M or F')
+    patch.sex = x
+  }
   const { data, error } = await a.db.from(T.prospects).update(patch).eq('id', id).select('*').single()
   if (error) return bad(error.message, 500)
   return NextResponse.json({ prospect: data })

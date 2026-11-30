@@ -15,6 +15,7 @@ export const dynamic = 'force-dynamic'
 // The new pages in the mock (Kyle 2026-11-13) open on these until another is picked: Paulsboro and DePaul Catholic
 // (Trophy Case); Cameron Sontz and Elle Changaris (on the Off-Season board)
 // College (Kyle 2026-11-17, mock first): Rutgers (91) and Anthony Ashnault
+// Career board (Kyle 2026-11-29, mock first): graduates get career totals, every profile a district/region/state medal row
 // Brackets (Kyle 2026-11-21): Powerade 2025-26, a full out-of-state bracket with NJ wrestlers in it
 const BRACKET_DEFAULT = '930fc38c-966e-43b7-928b-66328ae2513b'
 // Memorial section (2026-11-28): the John Goles Tournament 2025-26 and the girls' Ron Mazzola Memorial 2025-26
@@ -49,15 +50,15 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
       F: <SchoolProfileCore schoolParam={pick.fs} gender="girls" activeTab="trophy" preview={{ trophyCase: true, localTabs: true }} />,
     },
     wrestler: {
-      M: <WrestlerProfileCore wrestlerId={pick.mw} preview={{ offseason: true, order: true, fresh: true }} />,
-      F: <WrestlerProfileCore wrestlerId={pick.fw} preview={{ offseason: true, order: true, fresh: true }} />,
+      M: <WrestlerProfileCore wrestlerId={pick.mw} preview={{ offseason: true, order: true, fresh: true, career: true }} />,
+      F: <WrestlerProfileCore wrestlerId={pick.fw} preview={{ offseason: true, order: true, fresh: true, career: true }} />,
     },
     college: {
       // as Insight · Collegiate shows it (Kyle 2026-11-18)
       list: <CollegeListCore live={false} embedded />,
       girlsList: <CollegeListCore live={false} g="F" embedded />,
       page: <CollegePageCore cid={Number(pick.cc) || 91} live={false} />,
-      wrestler: <WrestlerProfileCore wrestlerId={pick.cw} preview={{ offseason: true, order: true, fresh: true }} />,
+      wrestler: <WrestlerProfileCore wrestlerId={pick.cw} preview={{ offseason: true, order: true, fresh: true, career: true }} />,
     },
   }
   const input = 'border border-slate-300 px-2 py-1 text-xs w-72'

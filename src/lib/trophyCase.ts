@@ -4,6 +4,7 @@
 // history_team_titles: boys from njwrestlinghistory.info, credited where shown; girls from TrackWrestling and
 // MatWhizzer), each school name matched to one of our schools (src/lib/historySchools.ts). Service role, cached 5 min.
 import { unstable_cache } from 'next/cache'
+import { profileNames } from '@/lib/historyNames'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { schoolMatcher, historyFinishSchools, historySchoolLabel } from '@/lib/historySchools'
 import { sameLastName } from '@/lib/trophyRows'
@@ -66,6 +67,7 @@ export async function trophyIndex(gender: 'M' | 'F') {
       if ((data ?? []).length < 1000) break
     }
   }
+  const shownName = await profileNames(db, fin.map(f => f.wrestler_id as string | null))   // src/lib/historyNames.ts
   fin.forEach((f, i) => {
     const id = ids[i]
     if (id == null) return
@@ -73,7 +75,7 @@ export async function trophyIndex(gender: 'M' | 'F') {
     if (f.source === 'njwh' && ours.has(`${f.level}|${f.year}`)) return   // a year our brackets cover
     const t = of(id)
     const label = historySchoolLabel(f.school as string | null, m.school.get(id)?.display_name ?? null)
-    t.individual.push({ year: f.year as number, name: f.name as string, weight: f.weight as string, level: f.level as 'state' | 'region', place: f.place as number, tie: (f.tie as string | null) ?? null, region: (f.region_name as string | null) ?? (f.region != null ? `Region ${f.region}` : null), as: label && label !== m.school.get(id)?.display_name ? label : null, wid: (f.wrestler_id as string | null) ?? girlsWid.get(`${f.level}|${f.year}|${Number.parseInt(f.weight as string)}|${f.place}|${id}`) ?? null })
+    t.individual.push({ year: f.year as number, name: shownName.get(f.wrestler_id as string) ?? (f.name as string), weight: f.weight as string, level: f.level as 'state' | 'region', place: f.place as number, tie: (f.tie as string | null) ?? null, region: (f.region_name as string | null) ?? (f.region != null ? `Region ${f.region}` : null), as: label && label !== m.school.get(id)?.display_name ? label : null, wid: (f.wrestler_id as string | null) ?? girlsWid.get(`${f.level}|${f.year}|${Number.parseInt(f.weight as string)}|${f.place}|${id}`) ?? null })
     if (f.source === 'njwh') t.credit = true
   })
   // team titles: our team brackets, then NJ Wrestling History for the years before them
