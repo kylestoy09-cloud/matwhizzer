@@ -10081,3 +10081,19 @@ Site snapshot unchanged before the deploy.
 
 **Reversible?** Yes (backups / the review table's backup column).
 **Verified?** Integrity check before and after the Burroughs merge: the same 4 known items.
+
+---
+
+## 2026-11-30 — Season readiness: alias index, statistics reset
+
+**Tables affected:** `wrestler_name_aliases` (+ index `wrestler_name_aliases_wrestler_idx` on `wrestler_id`). Migration: `docs/migrations/20261130_alias_wrestler_index_stats_reset.sql`. **PENDING** (Kyle runs it).
+
+**What changed:**
+- Kyle: is the Micro database enough for the season? The health check (`docs/reviews/db_health_check_20261130.sql`) found:
+  - **Memory is fine:** 536 MB in total, 100% of table reads and 99.99% of index reads from memory, 32 of 60 connections open.
+  - **The cost is in repeated full-table reads.** Most come from wrestler profile builds (the district, region and state mat-time checks, hub bouts), which are now cached (built once per 5 minutes, not per visit).
+  - **One missing index:** `wrestler_name_aliases` is looked up by `wrestler_id` with no index.
+- Also: the query and table statistics are reset, so the next check measures only traffic since the caching changes.
+
+**Reversible?** Yes (drop the index).
+**Verified?** The migration's last query returns the new index.
