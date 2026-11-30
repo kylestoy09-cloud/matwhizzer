@@ -534,9 +534,10 @@ export async function POST(req: NextRequest) {
       // Safety net: skip match if an NJ wrestler has no resolved ID.
       // Under normal flow the UI gates on unresolvedWrestlers > 0, so this
       // only fires when the endpoint is called directly, bypassing the UI.
-      if (!match.isDoubleForfeit) {
-        if (winnerSchoolId && !winnerWrestlerId) continue
-        if (!match.isForfeitWin && loserSchoolId && !loserWrestlerId) continue
+      // (Season-readiness review 2026-11-30: this used to drop the bout without a word.)
+      if (!match.isDoubleForfeit && ((winnerSchoolId && !winnerWrestlerId) || (!match.isForfeitWin && loserSchoolId && !loserWrestlerId))) {
+        errors.push(`Meet ${i + 1} weight ${match.weightClass}: a wrestler wasn't matched, bout not saved`)
+        continue
       }
 
       // Assign team A (= team1) vs team B (= team2) slots.
@@ -599,10 +600,19 @@ export async function POST(req: NextRequest) {
         .from('dual_meet_matches')
         .insert(matchRows)
 
-      if (matchErr) {
-        errors.push(`Meet ${i + 1} matches: ${matchErr.message}`)
-      } else {
+      if (!matchErr) {
         matchesImported += matchRows.length
+      } else {
+        // One bad bout fails the whole batch (e.g. a weight listed twice: one bout per weight per meet), which used to
+        // leave the meet saved with no bouts, and a re-import then skips it as a duplicate (season-readiness review
+        // 2026-11-30). Save the bouts one at a time instead, as the girls import does, and report each one that fails.
+        for (const row of matchRows) {
+          const { error: rowErr } = await supabase.from('dual_meet_matches').insert(row)
+          if (!rowErr) { matchesImported++; continue }
+          errors.push(rowErr.code === '23505'
+            ? `Meet ${i + 1} weight ${row.weight_class}: listed twice, the second bout was not saved`
+            : `Meet ${i + 1} weight ${row.weight_class}: ${rowErr.message}`)
+        }
       }
     }
   }

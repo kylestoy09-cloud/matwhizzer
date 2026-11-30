@@ -564,9 +564,10 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      if (!match.isDoubleForfeit) {
-        if (winnerSchoolId && !winnerWrestlerId) continue
-        if (!match.isForfeitWin && loserSchoolId && !loserWrestlerId) continue
+      // (Season-readiness review 2026-11-30: this used to drop the bout without a word.)
+      if (!match.isDoubleForfeit && ((winnerSchoolId && !winnerWrestlerId) || (!match.isForfeitWin && loserSchoolId && !loserWrestlerId))) {
+        errors.push(`Meet ${i + 1} weight ${match.weightClass}: a wrestler wasn't matched, bout not saved`)
+        continue
       }
 
       const winnerIsTeam1 = team1SchoolId !== null && winnerSchoolId === team1SchoolId
