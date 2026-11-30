@@ -127,17 +127,25 @@ export async function GET(req: NextRequest) {
   const dualMeetsTable   = gender === 'F' ? 'dual_meets_girls'        : 'dual_meets'
   if (!idA || !idB) return NextResponse.json({ error: 'Missing wrestler ids' }, { status: 400 })
 
-  const seasons = await getSeasons()
+  // Load test 2026-11-30 (season readiness): one lookup was 27 database calls in ~12 rounds one after another, ~1 s alone
+  // and ~20 lookups/s at most. Everything that depends only on the two ids now starts at once; the season lists are
+  // read once (they were read three times).
+  const db = createSupabaseAdmin()
+  const [seasons, historySeasons, { data: names }] = await Promise.all([
+    getSeasons(), getHistorySeasons(gender === 'F' ? 'F' : 'M'),
+    db.from('wrestlers').select('id, first_name, last_name, is_oos').in('id', [idA, idB]),
+  ])
   const seasonById = new Map(seasons.map(x => [x.id, x]))
   const hammerSeasonLabel = seasonLabel(seasons, liveSeasonId(seasons, gender) ?? 0)
-
-  const db = createSupabaseAdmin()
-
-  // ── Wrestler names ────────────────────────────────────────────────────────
-  const { data: names } = await db
-    .from('wrestlers')
-    .select('id, first_name, last_name, is_oos')
-    .in('id', [idA, idB])
+  // Playoff History seasons count only once switched on (they're left out of getSeasons until then)
+  const shownSeasons = new Set([...seasonById.keys(), ...historySeasons.filter(h => h.public).map(h => h.id)])
+  // the projection's inputs, started now and used at the end
+  // (Promise.resolve runs a query now: the query builders wait until they're awaited)
+  const hammerP = Promise.resolve(db.from('wrestler_hammer_scores').select('wrestler_id, hammer_score').in('wrestler_id', [idA, idB]).eq('season', hammerSeasonLabel ?? ''))
+  const settingsP = activeProjectionSettings(db, gender)
+  const logP = hammerSeasonLabel ? Promise.resolve(db.from('wrestler_match_score_log').select('wrestler_id, outcome_rank')
+    .in('wrestler_id', [idA, idB]).eq('season', hammerSeasonLabel).gte('match_date', `${hammerSeasonLabel.slice(0, 4)}-08-01`)) : null
+  const strengthP = hammerSeasonLabel ? Promise.resolve(db.from('wrestler_strength').select('wrestler_id, strength').in('wrestler_id', [idA, idB]).eq('season', hammerSeasonLabel)) : null
 
   const nameMap = new Map((names ?? []).map(w => [w.id as string, w as { id: string; first_name: string; last_name: string; is_oos: boolean }]))
   const wrestlerA = nameMap.get(idA)
@@ -165,6 +173,8 @@ export async function GET(req: NextRequest) {
 
   const historyA: MatchEntry[] = []
   const historyB: MatchEntry[] = []
+  // duals, in-season tournaments and the postseason, all three at once
+  let dualsP!: Promise<MatchEntry[][]>, boutsP!: Promise<MatchEntry[][]>, postP!: Promise<MatchEntry[][]>
 
   // ── 1. Dual meet matches ──────────────────────────────────────────────────
   {
@@ -198,12 +208,10 @@ export async function GET(req: NextRequest) {
           }
         })
       }
-      return [...await asSide('a'), ...await asSide('b')]
+      return (await Promise.all([asSide('a'), asSide('b')])).flat()
     }
 
-    const [da, db2] = await Promise.all([fetchDuals(idA), fetchDuals(idB)])
-    historyA.push(...da)
-    historyB.push(...db2)
+    dualsP = Promise.all([fetchDuals(idA), fetchDuals(idB)])
   }
 
   // ── 2. In-season tournament bouts ─────────────────────────────────────────
@@ -238,12 +246,10 @@ export async function GET(req: NextRequest) {
           }
         })
       }
-      return [...await asSide(1), ...await asSide(2)]
+      return (await Promise.all([asSide(1), asSide(2)])).flat()
     }
 
-    const [ba, bb] = await Promise.all([fetchBouts(idA), fetchBouts(idB)])
-    historyA.push(...ba)
-    historyB.push(...bb)
+    boutsP = Promise.all([fetchBouts(idA), fetchBouts(idB)])
   }
 
   // ── 3. Postseason bracket matches ─────────────────────────────────────────
@@ -255,8 +261,6 @@ export async function GET(req: NextRequest) {
         .select('id, tournament_id, tournaments(tournament_type, season_id, district_id, region_id)')
         .eq('wrestler_id', wId)
 
-      // Playoff History seasons count only once switched on (they're left out of getSeasons until then)
-      const shownSeasons = new Set([...seasonById.keys(), ...(await getHistorySeasons(gender === 'F' ? 'F' : 'M')).filter(h => h.public).map(h => h.id)])
       entries = (entries ?? []).filter(e => { const t = e.tournaments as unknown as { season_id?: number } | null; return t?.season_id == null || shownSeasons.has(t.season_id) })
       if (!entries?.length) return []
 
@@ -268,16 +272,12 @@ export async function GET(req: NextRequest) {
 
       for (let i = 0; i < entryIds.length; i += CHUNK) {
         const chunk = entryIds.slice(i, i + CHUNK)
-        const { data: wMatches } = await db
-          .from('matches')
-          .select('id, winner_entry_id, loser_entry_id, round, win_type, winner_score, loser_score, fall_time_seconds')
-          .in('winner_entry_id', chunk)
-          .eq('validated', true)
-        const { data: lMatches } = await db
-          .from('matches')
-          .select('id, winner_entry_id, loser_entry_id, round, win_type, winner_score, loser_score, fall_time_seconds')
-          .in('loser_entry_id', chunk)
-          .eq('validated', true)
+        const [{ data: wMatches }, { data: lMatches }] = await Promise.all([
+          db.from('matches').select('id, winner_entry_id, loser_entry_id, round, win_type, winner_score, loser_score, fall_time_seconds')
+            .in('winner_entry_id', chunk).eq('validated', true),
+          db.from('matches').select('id, winner_entry_id, loser_entry_id, round, win_type, winner_score, loser_score, fall_time_seconds')
+            .in('loser_entry_id', chunk).eq('validated', true),
+        ])
 
         for (const m of [...(wMatches ?? []), ...(lMatches ?? [])]) {
           const won = entryIds.includes(m.winner_entry_id as string)
@@ -332,10 +332,9 @@ export async function GET(req: NextRequest) {
       return results
     }
 
-    const [pa, pb] = await Promise.all([fetchPostseason(idA), fetchPostseason(idB)])
-    historyA.push(...pa)
-    historyB.push(...pb)
+    postP = Promise.all([fetchPostseason(idA), fetchPostseason(idB)])
   }
+  for (const [a, b] of await Promise.all([dualsP, boutsP, postP])) { historyA.push(...a); historyB.push(...b) }
 
   // ── Direct matchups ───────────────────────────────────────────────────────
   const directMatches: DirectMatch[] = []
@@ -365,10 +364,10 @@ export async function GET(req: NextRequest) {
   for (let i = 0; i < commonIds.length; i += 100) {
     const chunk = commonIds.slice(i, i + 100)
     // Step 1: wrestler names
-    const { data: wData } = await db
-      .from('wrestlers')
-      .select('id, first_name, last_name')
-      .in('id', chunk)
+    const [{ data: wData }, { data: eData }] = await Promise.all([
+      db.from('wrestlers').select('id, first_name, last_name').in('id', chunk),
+      db.from('tournament_entries').select('wrestler_id, schools(display_name)').in('wrestler_id', chunk),
+    ])
     for (const w of (wData ?? [])) {
       oppNames.set(w.id as string, {
         id: w.id as string,
@@ -378,10 +377,6 @@ export async function GET(req: NextRequest) {
       })
     }
     // Step 2: school name via tournament_entries (use first match found per wrestler)
-    const { data: eData } = await db
-      .from('tournament_entries')
-      .select('wrestler_id, schools(display_name)')
-      .in('wrestler_id', chunk)
     for (const e of (eData ?? [])) {
       const wId = e.wrestler_id as string
       const existing = oppNames.get(wId)
@@ -418,11 +413,7 @@ export async function GET(req: NextRequest) {
   })
 
   // ── Prediction ────────────────────────────────────────────────────────────
-  const { data: hammerRows } = await db
-    .from('wrestler_hammer_scores')
-    .select('wrestler_id, hammer_score')
-    .in('wrestler_id', [idA, idB])
-    .eq('season', hammerSeasonLabel ?? '')
+  const { data: hammerRows } = await hammerP
 
   const hammerMap = new Map((hammerRows ?? []).map(h => [h.wrestler_id as string, h.hammer_score as number]))
   const hammerA = hammerMap.get(idA) ?? null
@@ -463,13 +454,12 @@ export async function GET(req: NextRequest) {
 
   // The blend, the ladder and the finish levers come from the active projection settings (src/lib/projection.ts,
   // Projection Accuracy) — the same function the tracker grades (match_projections)
-  const settings = await activeProjectionSettings(db, gender)
+  const settings = await settingsP
   const params = settings?.params ?? V1_PARAMS
   const levers = params.finishStyle.on || params.bonusCap.on || params.hardToPin.on || params.fromRecord.on || params.odds.on
   const finishes = new Map<string, Finishes>()
   if (levers && hammerSeasonLabel) {
-    const { data: logRows } = await db.from('wrestler_match_score_log').select('wrestler_id, outcome_rank')
-      .in('wrestler_id', [idA, idB]).eq('season', hammerSeasonLabel).gte('match_date', `${hammerSeasonLabel.slice(0, 4)}-08-01`)
+    const { data: logRows } = await logP!
     for (const r of logRows ?? []) {
       const f = finishes.get(r.wrestler_id) ?? { ...NO_FINISHES }
       const k = r.outcome_rank as number
@@ -481,7 +471,7 @@ export async function GET(req: NextRequest) {
   // strength ratings (src/lib/strengthRating.ts), when the active version blends them in
   const strengths = new Map<string, number>()
   if (params.strength.on && hammerSeasonLabel) {
-    const { data: sr } = await db.from('wrestler_strength').select('wrestler_id, strength').in('wrestler_id', [idA, idB]).eq('season', hammerSeasonLabel)
+    const { data: sr } = await strengthP!
     for (const r of sr ?? []) strengths.set(r.wrestler_id as string, Number(r.strength))
   }
   // a dead-even projection goes to someone (Kyle 2026-11-20): ?edge=a|b (the match card sends the home side), else at a
