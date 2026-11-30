@@ -39,6 +39,12 @@ export function liveSeasonId(seasons: SeasonInfo[], gender: Gender): number | un
   )?.id
 }
 
+/** Request header src/proxy.ts sets from the address's ?season= (src/lib/get-season.ts reads it) */
+export const SEASON_HEADER = 'x-mw-season'
+
+/** Pages whose season comes from the address; the proxy carries a session pick onto them (src/proxy.ts) */
+export const SEASON_PAGE = /^\/(?:(?:boys|girls)(?:\/(?:schools|leaderboards|standings|tournaments|districts|regions|state)(?:\/[^/]+)*)?|standings|conferences\/[^/]+|groups\/[^/]+|sections\/[^/]+(?:\/[^/]+)?|ghost-champions|postseason\/team(?:\/girls)?)\/?$/
+
 export function seasonPickCookie(gender: Gender) {
   return `season_pick_${gender}`
 }

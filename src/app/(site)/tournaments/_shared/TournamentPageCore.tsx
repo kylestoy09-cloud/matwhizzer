@@ -2,8 +2,6 @@
 // One tournament's page (moved here from /tournaments/[id]/page.tsx on 2026-11-28 so the Aesthetic Tool's mock can show
 // it with new parts switched on, as with the school and wrestler pages). The live page renders it with no preview.
 import { supabase } from '@/lib/supabase/public-cached'
-import { createSupabaseServer } from '@/lib/supabase/server'
-import { isAdminUser } from '@/lib/auth/isAdminUser'
 import Link from 'next/link'
 import { fullBracket } from '@/lib/boutBracket'
 import { notFound } from 'next/navigation'
@@ -45,10 +43,8 @@ function pickTextColor(bg: string, candidates: (string | null | undefined)[]): s
 export type TournamentPreview = { memorial?: boolean }
 
 export async function TournamentPageCore({ id, preview }: { id: string; preview?: TournamentPreview }) {
-  const authClient = await createSupabaseServer()
-  const { data: { user } } = await authClient.auth.getUser()
-  // edit links only for admins: fans have accounts too
-  const isAdmin = await isAdminUser(user?.id)
+  // edit links only for admins (fans have accounts too): worked out in the browser (src/components/useIsAdmin.ts), so the
+  // page itself is the same for everyone and Vercel's network can keep it (season-readiness review 2026-11-30)
 
   const BOUT_SELECT = `
     id, weight_class, round, winner,
@@ -207,7 +203,6 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
         teamScores={(teamScoresData ?? []) as any}
         bannerBg={bannerBg}
         bannerFg={bannerFg}
-        isAdmin={isAdmin}
         // the bracket is built from the bouts (src/lib/boutBracket.ts): only when they make full brackets — an event
         // loaded from NJ teams' results holds only our wrestlers' bouts (Kyle 2026-11-21)
         hasBracket={fullBracket(bouts as never, !!(tournData as { is_oos?: boolean | null } | null)?.is_oos || (tournData as { tournament_type?: string | null } | null)?.tournament_type === 'outside')}

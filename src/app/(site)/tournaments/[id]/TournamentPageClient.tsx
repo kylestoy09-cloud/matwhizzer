@@ -1,5 +1,6 @@
 'use client'
 
+import { useIsAdmin } from '@/components/useIsAdmin'
 import { TournamentStreamEdit } from '@/components/admin/TournamentStreamEdit'
 import { useState, useMemo } from 'react'
 import Link from 'next/link'
@@ -290,7 +291,6 @@ export function TournamentPageClient({
   teamScores,
   bannerBg,
   bannerFg,
-  isAdmin,
   hasBracket = false,
   streamUrl = null,
   tournamentGender = 'M',
@@ -301,11 +301,13 @@ export function TournamentPageClient({
   teamScores: TeamScore[]
   bannerBg: string
   bannerFg: string
-  isAdmin: boolean
   hasBracket?: boolean
   streamUrl?: string | null           // shown only once an admin has set one (Kyle 2026-11-18)
   tournamentGender?: 'M' | 'F'
 }) {
+  // admin edit controls: decided in the browser, so the page is the same for every visitor (src/components/useIsAdmin.ts)
+  const isAdmin = useIsAdmin()
+
   // ── State ────────────────────────────────────────────────────────────────
 
   const weights = useMemo(() => {

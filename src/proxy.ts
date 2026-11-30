@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { routeAdmin } from '@/lib/admin-routing'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
+import { SEASON_HEADER, SEASON_PAGE, seasonPickCookie } from '@/lib/seasons'
 
 // The gate in front of the admin panel: every /admin page and every /api/admin route.
 // Only admins (app_users.role = 'admin') get through; signing in is not enough, fans have
@@ -22,7 +23,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const isApi = pathname.startsWith('/api/admin')
-  if (!isApi && !pathname.startsWith('/admin')) return NextResponse.next()
+  if (!isApi && !pathname.startsWith('/admin')) return publicPage(request)
   if (pathname === '/admin/login') return NextResponse.redirect(new URL('/signin', request.url))
 
   if (isApi) {
@@ -46,6 +47,28 @@ export async function proxy(request: NextRequest) {
   }
 
   return isApi ? response : routeAdmin(request, response)
+}
+
+// Public pages (season-readiness review 2026-11-30, Kyle: "put the season in the url"): the season a page shows rides in
+// its address, so Vercel's network can keep each address for every visitor (next.config.ts). ?season= is handed to the
+// page as a header (src/lib/get-season.ts). A season picked this session (the picker's session cookie, set only for a
+// season that isn't the live one) is added to the address of the season pages, so the pick follows the visitor.
+function publicPage(request: NextRequest) {
+  const url = request.nextUrl
+  const headers = new Headers(request.headers)
+  headers.delete(SEASON_HEADER)   // only ever from the address
+  const raw = url.searchParams.get('season')
+  if (raw && /^\d{4}$/.test(raw)) headers.set(SEASON_HEADER, raw)
+  else if (!raw && SEASON_PAGE.test(url.pathname)) {
+    const girls = /^\/girls(\/|$)/.test(url.pathname) || url.pathname === '/postseason/team/girls' || (!/^\/boys(\/|$)/.test(url.pathname) && url.searchParams.get('gender') === 'girls')
+    const pick = request.cookies.get(seasonPickCookie(girls ? 'F' : 'M'))?.value
+    if (pick && /^\d{4}$/.test(pick)) {
+      const to = url.clone()
+      to.searchParams.set('season', pick)
+      return NextResponse.redirect(to)
+    }
+  }
+  return NextResponse.next({ request: { headers } })
 }
 
 function createSupabaseProxyClient(request: NextRequest) {
@@ -76,5 +99,7 @@ function createSupabaseProxyClient(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/', '/admin/:path*', '/api/admin/:path*'],
+  matcher: ['/', '/admin/:path*', '/api/admin/:path*',
+    // public pages: the season in the address (publicPage)
+    '/boys/:path*', '/girls/:path*', '/standings', '/conferences/:path*', '/groups/:path*', '/sections/:path*', '/ghost-champions', '/postseason/:path*'],
 }

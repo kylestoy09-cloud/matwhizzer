@@ -1,13 +1,21 @@
-import { cookies } from 'next/headers'
+import { headers } from 'next/headers'
 import { getSeasons, getHistorySeasons } from '@/lib/seasons-server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { liveSeasonId, seasonPickCookie, type Gender } from '@/lib/seasons'
+import { liveSeasonId, SEASON_HEADER, type Gender } from '@/lib/seasons'
 
-/** Visitor's pick for this session if it's public for the program, otherwise the program's live season. */
+// The season a page shows comes from its address (?season=2025), never a cookie (season-readiness review 2026-11-30:
+// Kyle "put the season in the url"). A page that read the visitor's cookie couldn't be kept by Vercel's network, so
+// every visit rebuilt it. src/proxy.ts copies ?season= into a request header the helpers below read (so no page needs
+// its own plumbing), and adds ?season= to the address for a visitor who picked an older season this session (the
+// picker's session cookie), so a pick still follows them from page to page. No ?season= = the live season.
+async function seasonInAddress(): Promise<number> {
+  return parseInt((await headers()).get(SEASON_HEADER) ?? '')
+}
+
+/** The season in the address if it's public for the program, otherwise the program's live season. */
 export async function getActiveSeason(gender: Gender): Promise<number> {
-  const [store, seasons] = await Promise.all([cookies(), getSeasons()])
-  const picked = parseInt(store.get(seasonPickCookie(gender))?.value ?? '')
+  const [picked, seasons] = await Promise.all([seasonInAddress(), getSeasons()])
   if (seasons.some(s => s.id === picked && s.public_genders.includes(gender))) return picked
   const live = liveSeasonId(seasons, gender)
   if (live === undefined) throw new Error('No seasons found')
@@ -18,8 +26,7 @@ export async function getActiveSeason(gender: Gender): Promise<number> {
  *  begun ("Competition May Begin" on its season_calendar), and until then the season before — a new season's directory
  *  is empty until it starts. */
 export async function getDirectorySeason(gender: Gender): Promise<number> {
-  const [store, seasons] = await Promise.all([cookies(), getSeasons()])
-  const picked = parseInt(store.get(seasonPickCookie(gender))?.value ?? '')
+  const [picked, seasons] = await Promise.all([seasonInAddress(), getSeasons()])
   if (seasons.some(s => s.id === picked && s.public_genders.includes(gender))) return picked
   const live = liveSeasonId(seasons, gender)
   if (live === undefined) throw new Error('No seasons found')
@@ -35,15 +42,17 @@ export async function getDirectorySeason(gender: Gender): Promise<number> {
 export type PostseasonOption = { id: number; label: string; hidden: boolean }
 
 // `fromUrl`: the Individual Post Season page (Kyle 2026-11-14) always opens on the live season; a year picked there rides
-// in the URL (?season=) instead of the session pick, so coming back to the page starts over
+// in its own ?season= and the session pick doesn't follow it there, so coming back to the page starts over
 export async function getPostseasonSeason(gender: Gender, fromUrl?: { season: string | undefined }): Promise<{ season: number; options: PostseasonOption[] }> {
-  const [store, seasons, history, admin] = await Promise.all([cookies(), getSeasons(), getHistorySeasons(gender), getAdminUser().catch(() => null)])
-  // A preview deployment made to review hidden seasons sets REVIEW_HIDDEN_SEASONS=1 (never on production)
+  // Hidden Playoff History seasons: only on a preview deployment made to review them (REVIEW_HIDDEN_SEASONS=1, never
+  // production). These pages are shared through Vercel's network, so they can't show an admin anything a fan can't
+  // see (2026-11-30); hidden seasons are reviewed in the admin Tournament Hub's History.
+  const [inAddress, seasons, history] = await Promise.all([seasonInAddress(), getSeasons(), getHistorySeasons(gender)])
   const options: PostseasonOption[] = [
     ...seasons.filter(s => s.public_genders.includes(gender)).map(s => ({ id: s.id, label: s.label, hidden: false })),
-    ...history.filter(h => h.public || admin || (process.env.VERCEL_ENV === 'preview' && process.env.REVIEW_HIDDEN_SEASONS === '1')).map(h => ({ id: h.id, label: h.label, hidden: !h.public })),
+    ...history.filter(h => h.public || (process.env.VERCEL_ENV === 'preview' && process.env.REVIEW_HIDDEN_SEASONS === '1')).map(h => ({ id: h.id, label: h.label, hidden: !h.public })),
   ].sort((a, b) => b.id - a.id)
-  const picked = parseInt((fromUrl ? fromUrl.season : store.get(seasonPickCookie(gender))?.value) ?? '')
+  const picked = fromUrl ? parseInt(fromUrl.season ?? '') : inAddress
   if (options.some(o => o.id === picked)) return { season: picked, options }
   const live = liveSeasonId(seasons, gender)
   if (live === undefined) throw new Error('No seasons found')

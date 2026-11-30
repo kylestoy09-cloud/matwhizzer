@@ -1,9 +1,9 @@
 'use client'
 
-import { useRouter, usePathname } from 'next/navigation'
+import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { useEffect } from 'react'
 import { useSeasons } from '@/components/SeasonsProvider'
-import { seasonPickCookie, type Gender } from '@/lib/seasons'
+import { liveSeasonId, seasonPickCookie, type Gender } from '@/lib/seasons'
 
 // Inline variant — blends into page subtitles (dark text on light background)
 // Pass `seasons` to restrict which season IDs are shown. If only one ID is
@@ -29,14 +29,27 @@ export function InlineSeasonPicker({
 }) {
   const router = useRouter()
   const path = usePathname()
-  useEffect(() => { if (urlParam) document.cookie = `${seasonPickCookie(gender)}=${activeSeason}; path=/; samesite=lax` }, [urlParam, gender, activeSeason])
+  const query = useSearchParams()
   const { seasons: all, label, sortIds } = useSeasons()
+  const live = liveSeasonId(all, gender)
+  // The session pick (season-readiness review 2026-11-30): set only for a season that isn't the live one, and read only
+  // by src/proxy.ts, which adds it to the address of the season pages so the pick follows the visitor. A session
+  // cookie: returning visitors always land on the live season.
+  const remember = (id: number) => {
+    document.cookie = id === live
+      ? `${seasonPickCookie(gender)}=; path=/; max-age=0; samesite=lax`
+      : `${seasonPickCookie(gender)}=${id}; path=/; samesite=lax`
+  }
+  useEffect(() => { if (urlParam) remember(activeSeason) }, [urlParam, gender, activeSeason])   // eslint-disable-line react-hooks/exhaustive-deps
 
   function pickSeason(id: number) {
-    // Session cookie: returning visitors always land on the live season.
-    document.cookie = `${seasonPickCookie(gender)}=${id}; path=/; samesite=lax`
-    if (urlParam) router.push(`${path}?season=${id}`)
-    else router.refresh()
+    remember(id)
+    // the season rides in the address (?season=), the live season with none: each address is one cached page
+    const q = new URLSearchParams(query.toString())
+    if (id === live && !urlParam) q.delete('season')
+    else q.set('season', String(id))
+    const qs = q.toString()
+    router.push(qs ? `${path}?${qs}` : path)
   }
 
   const ids = options ? options.map(o => o.id) : sortIds(seasons ?? all.filter(s => s.public_genders.includes(gender)).map(s => s.id))
