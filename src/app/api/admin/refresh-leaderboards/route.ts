@@ -6,11 +6,12 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { cronSkipBeforeSeason } from '@/lib/cronGuard'
+import { loggedJob } from '@/lib/jobLog'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { getWorkingSeason, parseGender } from '@/lib/season-context'
 
-export const maxDuration = 300
+export const maxDuration = 800
 
 async function authorize(req: NextRequest): Promise<boolean> {
   // Vercel cron sends Authorization: Bearer <CRON_SECRET>
@@ -42,5 +43,7 @@ async function refresh(req: NextRequest) {
   return NextResponse.json({ ...out, duration_ms: Date.now() - started })
 }
 
-export const GET = refresh
-export const POST = refresh
+// every run is logged (src/lib/jobLog.ts)
+const logged = (req: NextRequest) => loggedJob('leaderboards', req, () => refresh(req))
+export const GET = logged
+export const POST = logged

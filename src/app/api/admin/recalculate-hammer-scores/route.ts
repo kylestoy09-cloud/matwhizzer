@@ -18,6 +18,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { tableMissing, transferTable } from '@/lib/transfers'
 import { cronSkipBeforeSeason } from '@/lib/cronGuard'
+import { loggedJob } from '@/lib/jobLog'
 import { schoolIdsOfWrestlers } from '@/lib/hubSchools'
 import { getWorkingSeason, getPreviousSeason, parseGender } from '@/lib/season-context'
 import { recordProjections } from '@/lib/projectionTrack'
@@ -39,7 +40,8 @@ import {
 } from '@/lib/hammerScore'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 300
+// 800 s: Pro's ceiling on Fluid compute, room for a late-season night (the replay alone is ~100 s for a full boys season)
+export const maxDuration = 800
 
 const BOOTSTRAP_SLOTS      = 20
 
@@ -287,7 +289,12 @@ async function buildMainWeightMap(
   return mainWeight
 }
 
+// every run is logged (src/lib/jobLog.ts)
 export async function POST(req: NextRequest) {
+  return loggedJob('ratings', req, () => recalc(req))
+}
+
+async function recalc(req: NextRequest) {
   if (!(await authorize(req))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
@@ -1182,8 +1189,43 @@ export async function POST(req: NextRequest) {
       }
     })
 
+  // The stored log compared with this replay's (see the log write below): what stays, what's new, what's stale
+  async function storedLogDiff() {
+    type LogRow = (typeof logEntries)[number]
+    const n2 = (x: number | string) => Number(x).toFixed(2)
+    const logKey = (r: Pick<LogRow, 'wrestler_id' | 'match_date' | 'match_source' | 'source_id' | 'opponent_wrestler_id' | 'pre_match_hammer' | 'opponent_pre_match_hammer' | 'outcome_rank' | 'is_winner' | 'score_earned'>) =>
+      [r.wrestler_id, r.match_date, r.match_source, r.source_id, r.opponent_wrestler_id ?? '', n2(r.pre_match_hammer), n2(r.opponent_pre_match_hammer), r.outcome_rank, r.is_winner, n2(r.score_earned)].join('|')
+    const oldLogIds: string[] = []
+    const storedByKey = new Map<string, string[]>()   // row as stored → its ids
+    for (let last: string | null = null; ;) {
+      let q = db.from('wrestler_match_score_log')
+        .select('id, wrestler_id, match_date, match_source, source_id, opponent_wrestler_id, pre_match_hammer, opponent_pre_match_hammer, outcome_rank, is_winner, score_earned')
+        .eq('season', CURRENT_SEASON_STR).eq('gender', gender).order('id').limit(1000)
+      if (last) q = q.gt('id', last)
+      const { data, error } = await q
+      if (error) throw new Error(`READ wrestler_match_score_log failed: ${error.message}`)
+      for (const r of (data ?? []) as (LogRow & { id: string })[]) {
+        oldLogIds.push(String(r.id))
+        const k = logKey(r)
+        ;(storedByKey.get(k) ?? storedByKey.set(k, []).get(k)!).push(String(r.id))
+      }
+      if (!data || data.length < 1000) break
+      last = String(data[data.length - 1].id)
+    }
+    const toInsert: LogRow[] = []
+    for (const e of logEntries) {
+      const ids = storedByKey.get(logKey(e))
+      if (ids?.length) ids.pop()   // unchanged: the stored row stays
+      else toInsert.push(e)
+    }
+    const staleLogIds = [...storedByKey.values()].flat()   // stored rows the replay no longer produces
+    return { oldLogIds, toInsert, staleLogIds }
+  }
+
   if (dryRun) {
-    return NextResponse.json({ dry_run: true, season: CURRENT_SEASON_STR, gender, bouts_processed: logEntries.length, rows: scoreRows.map(r => ({
+    // { logDiff: true }: also how many log rows a real run would keep / insert / delete (a write-load check)
+    const logDiff = body?.logDiff === true ? await storedLogDiff().then(d => ({ kept: logEntries.length - d.toInsert.length, inserted: d.toInsert.length, deleted: d.staleLogIds.length })) : undefined
+    return NextResponse.json({ dry_run: true, season: CURRENT_SEASON_STR, gender, bouts_processed: logEntries.length, log_diff: logDiff, rows: scoreRows.map(r => ({
       wrestler_id: r.wrestler_id, postseason_base: r.postseason_base, postseason_adjusted: r.postseason_adjusted,
       tournament_score: r.tournament_score, match_score: r.match_score, hammer_score: r.hammer_score, match_count: r.match_count,
       carried: carriedScore(r.wrestler_id), ps_rule: psRule.get(r.wrestler_id) ?? null,
@@ -1199,17 +1241,12 @@ export async function POST(req: NextRequest) {
   // intact. Old and new rows are told apart by id, read through the primary
   // key: a full season's log (138k boys rows) times out any statement that
   // filters or deletes it by created_at (2026-11-01).
-  const oldLogIds: string[] = []
-  for (let last: string | null = null; ;) {
-    let q = db.from('wrestler_match_score_log').select('id')
-      .eq('season', CURRENT_SEASON_STR).eq('gender', gender).order('id').limit(1000)
-    if (last) q = q.gt('id', last)
-    const { data, error } = await q
-    if (error) throw new Error(`READ wrestler_match_score_log failed: ${error.message}`)
-    for (const r of data ?? []) oldLogIds.push(String(r.id))
-    if (!data || data.length < 1000) break
-    last = String(data[data.length - 1].id)
-  }
+  //
+  // Only what changed is written (2026-11-30 season-readiness load test): a full 2025-26 boys log is 139k rows, and
+  // rewriting all of it every night took ~1,100 database calls on top of a ~100 s replay, past the 300 s limit by
+  // February. A night's new bouts change only the rows after them, so the stored log is read once, each new row that
+  // matches a stored one exactly (as stored: numeric(6,2)) keeps it, and only the rest are inserted / deleted.
+  const { oldLogIds, toInsert, staleLogIds } = await storedLogDiff()
 
   // 200 ids per delete: the ids go in the request URL
   async function deleteLogIds(ids: string[]): Promise<string | null> {
@@ -1222,12 +1259,12 @@ export async function POST(req: NextRequest) {
 
   const BATCH = 500
   const newLogIds: string[] = []
-  for (let i = 0; i < logEntries.length; i += BATCH) {
+  for (let i = 0; i < toInsert.length; i += BATCH) {
     const batchStart = Date.now()
-    const { data, error } = await db.from('wrestler_match_score_log').insert(logEntries.slice(i, i + BATCH)).select('id')
+    const { data, error } = await db.from('wrestler_match_score_log').insert(toInsert.slice(i, i + BATCH)).select('id')
     if (error) {
       // a network failure only says "fetch failed": keep the cause and how long the batch ran
-      const why = `${error.message}${error.details ? ` — ${String(error.details).split('\n').slice(0, 3).join(' | ')}` : ''} (batch ran ${Math.round((Date.now() - batchStart) / 1000)}s, ${JSON.stringify(logEntries.slice(i, i + BATCH)).length} bytes)`
+      const why = `${error.message}${error.details ? ` — ${String(error.details).split('\n').slice(0, 3).join(' | ')}` : ''} (batch ran ${Math.round((Date.now() - batchStart) / 1000)}s, ${JSON.stringify(toInsert.slice(i, i + BATCH)).length} bytes)`
       // A batch can be written even though its reply failed (a timeout), so its ids
       // never reached newLogIds: re-read the season's ids and remove all that are new
       const old = new Set(oldLogIds)
@@ -1249,8 +1286,9 @@ export async function POST(req: NextRequest) {
     }
     for (const r of data ?? []) newLogIds.push(String(r.id))
   }
-  const delLogErr = await deleteLogIds(oldLogIds)
+  const delLogErr = await deleteLogIds(staleLogIds)
   if (delLogErr) throw new Error(`DELETE old wrestler_match_score_log failed: ${delLogErr}`)
+  const logWrites = { kept: logEntries.length - toInsert.length, inserted: toInsert.length, deleted: staleLogIds.length }
 
   // Projection tracking (src/lib/projectionTrack.ts): every new NJ-vs-NJ bout gets the active settings' projection,
   // frozen; bouts on file get a corrected result. A failure here is reported, never fails the rating run.
@@ -1331,7 +1369,7 @@ export async function POST(req: NextRequest) {
     p_details: { wrestlers_scored, bouts_processed, duration_ms, season: CURRENT_SEASON_STR, gender, log_only: logOnly, archive },
   })
 
-  return NextResponse.json({ wrestlers_scored, bouts_processed, duration_ms, season: CURRENT_SEASON_STR, gender, log_only: logOnly, archive, projections })
+  return NextResponse.json({ wrestlers_scored, bouts_processed, duration_ms, season: CURRENT_SEASON_STR, gender, log_only: logOnly, archive, projections, log_writes: logWrites })
 }
 
 // GET handler for Vercel cron job (crons fire GET, not POST)
