@@ -330,12 +330,16 @@ function isFormatA(chunk: string): boolean {
   // Using [^\S\n]+ instead of \s+ so we don't cross line boundaries —
   // \s matches \n, which would falsely match Format C where the weight class
   // and the next line's content are adjacent in the string.
-  const lineStartRe = new RegExp(`^[^\\S\\n]*(${WEIGHT_ALT})[^\\S\\n]+\\S`, 'm')
+  // The line must be a bout ("over" / "Double Forfeit" on it): a deduction labeled with a weight ("157 post match",
+  // its points on the next lines) is not, and used to send a one-field-per-line meet here, reading 0 bouts
+  // (season-readiness review 2026-11-30: 5 boys meets from 2025-26 were saved with no bouts this way).
+  const lineStartRe = new RegExp(`^[^\\S\\n]*(${WEIGHT_ALT})[^\\S\\n]+\\S[^\\n]*(?:\\sover\\s|Double\\s*Forfeit)`, 'mi')
   return lineStartRe.test(chunk)
 }
 
 function isFormatC(chunk: string): boolean {
-  // Format C has weight classes alone on their own lines (one field per line).
+  // Format C has weight classes alone on their own lines (one field per line). Only boys weights count here: a
+  // boys paste can hold girls bouts at 107 / 114 that must not be read as boys bouts (checked 2026-11-30).
   const re = new RegExp(`^(${WEIGHT_ALT})$`, 'm')
   return re.test(chunk)
 }

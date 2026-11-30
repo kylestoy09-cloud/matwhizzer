@@ -287,13 +287,18 @@ function parseMatchSummary(summary: string, t1Pts: number, t2Pts: number, weight
 // ── Format detection ───────────────────────────────────────────────────────────
 
 function isFormatA(chunk: string): boolean {
-  const lineStartRe = new RegExp(`^[^\\S\\n]*(${WEIGHT_ALT})[^\\S\\n]+\\S`, 'm')
+  // must be a bout line, not a deduction labeled with a weight (see src/lib/parseDualMeet.ts isFormatA)
+  const lineStartRe = new RegExp(`^[^\\S\\n]*(${WEIGHT_ALT})[^\\S\\n]+\\S[^\\n]*(?:\\sover\\s|Double\\s*Forfeit)`, 'mi')
   return lineStartRe.test(chunk)
 }
 
 function isFormatC(chunk: string): boolean {
-  const re = new RegExp(`^(${WEIGHT_ALT})$`, 'm')
-  return re.test(chunk)
+  // Format C has weight classes alone on their own lines (one field per line): one of ours, or another weight
+  // (a 128 / 135 meet) whose next line is a bout, as parseFormatC reads it (season-readiness review 2026-11-30:
+  // a girls meet listed only at 128 and 135 was saved with no bouts)
+  if (new RegExp(`^(${WEIGHT_ALT})$`, 'm').test(chunk)) return true
+  const lines = chunk.split('\n').map(l => l.trim())
+  return lines.some((l, i) => /^\d{3}$/.test(l) && isAnyWeight(parseInt(l)) && /\sover\s|Double\s*Forfeit/i.test(lines[i + 1] ?? ''))
 }
 
 // ── Format A parser ────────────────────────────────────────────────────────────
