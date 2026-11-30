@@ -10086,7 +10086,7 @@ Site snapshot unchanged before the deploy.
 
 ## 2026-11-30 — Season readiness: alias index, statistics reset
 
-**Tables affected:** `wrestler_name_aliases` (+ index `wrestler_name_aliases_wrestler_idx` on `wrestler_id`). Migration: `docs/migrations/20261130_alias_wrestler_index_stats_reset.sql`. **PENDING** (Kyle runs it).
+**Tables affected:** `wrestler_name_aliases` (+ index `wrestler_name_aliases_wrestler_idx` on `wrestler_id`). Migration: `docs/migrations/20261130_alias_wrestler_index_stats_reset.sql`. **APPLIED** 2026-11-30 (index read back; `pg_stat_reset` is not allowed on Supabase, so it was dropped from the file).
 
 **What changed:**
 - Kyle: is the Micro database enough for the season? The health check (`docs/reviews/db_health_check_20261130.sql`) found:
@@ -10102,7 +10102,7 @@ Site snapshot unchanged before the deploy.
 
 ## 2026-11-30 — Terminator awards stored (postseason_terminators)
 
-**Tables affected:** new `postseason_terminators` (one row per district / region / state event per season: its fastest-mat-time winner). Migration: `docs/migrations/20261130_postseason_terminators.sql`. **PENDING** (Kyle runs it); then `scripts/backfill_terminators_20261130.mts` fills every season.
+**Tables affected:** new `postseason_terminators` (one row per district / region / state event per season: its fastest-mat-time winner). Migration: `docs/migrations/20261130_postseason_terminators.sql`. **APPLIED** 2026-11-30; `scripts/backfill_terminators_20261130.mts` filled 536 boys (2013–2026) + 44 girls (2019–2026) winners.
 
 **What changed:** Kyle: "is there any way to do this nightly and have everything link once so that it doesn't need to calculate so often?"
 - Wrestler profiles ran the full mat-time function for every postseason event the wrestler entered (230,842 district runs in the health check).
@@ -10110,4 +10110,4 @@ Site snapshot unchanged before the deploy.
 - Profiles read their own rows. Until the table has rows, they use the old way.
 
 **Reversible?** Yes (drop the table; profiles fall back).
-**Verified?** After the backfill: the stored awards compared with the old per-profile check on a sample of wrestlers.
+**Verified?** 40 random stored winners recomputed with the live functions: 40/40 match; a 2025-26 state Terminator shows on his live profile.
