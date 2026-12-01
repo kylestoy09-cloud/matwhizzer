@@ -50,8 +50,8 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
     tournament: { M: <TournamentPageCore id={pick.mt} preview={{ memorial: true }} />, F: <TournamentPageCore id={pick.ft} preview={{ memorial: true }} /> },
     offseason: { M: boysBoard, F: girlsBoard },
     school: {
-      M: <SchoolProfileCore schoolParam={pick.ms} gender="boys" activeTab="trophy" preview={{ trophyCase: true, localTabs: true }} />,
-      F: <SchoolProfileCore schoolParam={pick.fs} gender="girls" activeTab="trophy" preview={{ trophyCase: true, localTabs: true }} />,
+      M: <SchoolProfileCore schoolParam={pick.ms} gender="boys" activeTab="trophy" preview={{ trophyCase: true, localTabs: true, grads: true }} />,
+      F: <SchoolProfileCore schoolParam={pick.fs} gender="girls" activeTab="trophy" preview={{ trophyCase: true, localTabs: true, grads: true }} />,
     },
     wrestler: {
       M: <WrestlerProfileCore wrestlerId={pick.mw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true }} />,

@@ -3,6 +3,7 @@
 // Tables: boys_world_* (src/lib/world/world.ts). Before the migration (or for girls) nothing shows.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { T } from '@/lib/world/world'
+import { highSchools } from '@/lib/ncaa/stats'
 
 export type WorldBout = { sort: number; round: string | null; opponent: string; country: string | null; won: boolean; score: string | null; type: string | null; source: string | null }
 export type WorldSpot = { entry_id: number; year: number; event: string; location: string | null; weight: string; finish: string | null; place: number | null; bouts: WorldBout[] }
@@ -84,9 +85,11 @@ export async function worldNjRoster(db: SupabaseClient): Promise<WorldRosterRow[
     const h = hs.get(f.wrestler_id)
     if (!h || f.year > h.year) hs.set(f.wrestler_id, { school: f.school ? { id: f.school.id, name: f.school.display_name } : h?.school ?? null, year: f.year })
   }
+  // his high school: the same rule the college pages use (newest NJSIAA postseason entry or history finish)
+  const hsOf = await highSchools(db, ids)
   return ids.map(id => {
     const w = (ws ?? []).find(x => x.id === id)
-    return { wrestler_id: id, name: w ? `${w.first_name} ${w.last_name}` : '', school: hs.get(id)?.school ?? null, hsYear: hs.get(id)?.year ?? null,
+    return { wrestler_id: id, name: w ? `${w.first_name} ${w.last_name}` : '', school: hsOf.get(id) ?? hs.get(id)?.school ?? null, hsYear: hs.get(id)?.year ?? null,
       spots: rows.filter(r => r.wrestler_id === id).map(r => spot(r, bouts)).sort((a, b) => a.year - b.year) }
   }).sort((a, b) => {
     const ta = worldTotals(a.spots), tb = worldTotals(b.spots)

@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase/public-cached'
+import { loadSchoolGrads } from '@/lib/schoolGrads'
 import { getSeasonLabel } from '@/lib/seasons-server'
 import Link from 'next/link'
 import { loadTrophyCase } from '@/lib/trophyCase'
@@ -105,7 +106,7 @@ export async function SchoolProfileCore({
   gender: 'boys' | 'girls'
   activeTab: string
   // the Trophy Case tab (Kyle 2026-11-13; live 2026-11-14: the site routes pass it); tabs that switch in place (the Aesthetic Tool)
-  preview?: { trophyCase?: boolean; localTabs?: boolean }
+  preview?: { trophyCase?: boolean; localTabs?: boolean; grads?: boolean }
 }) {
   const schoolId = parseInt(schoolParam, 10)
   if (!schoolId) notFound()
@@ -429,6 +430,7 @@ export async function SchoolProfileCore({
           tourneyLabel={TOURNEY_LABEL}
           activeSeason={season}
           trophy={preview?.trophyCase ? await loadTrophyCase(schoolId, genderCode) : null}
+          grads={preview?.grads ? await loadSchoolGrads(schoolId, genderCode === 'F' ? 'F' : 'M', true) : null}
           rankBoxes={{ power: powerBox, conference: confBox }}
           localTabs={preview?.localTabs}
         />

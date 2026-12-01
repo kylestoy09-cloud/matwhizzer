@@ -5,6 +5,7 @@ import { NjwhLink } from '@/components/site/NjwhLink'
 import { groupTrophyRows, cleanTrophyName } from '@/lib/trophyRows'
 import { useEffect, useMemo, useState } from 'react'
 import type { TrophyCaseData } from '@/lib/trophyCase'
+import type { SchoolGrads } from '@/lib/schoolGrads'
 import type { RankBox } from '@/lib/schoolRankBoxes'
 import Link from 'next/link'
 import { personLabel } from '@/lib/personName'
@@ -218,7 +219,7 @@ export function SchoolTabs({
   totalPts, totalWins, stateMedalists, tourneyLabel,
   activeSeason: activeSeason,
   basePath,
-  trophy, localTabs = false, rankBoxes,
+  trophy, grads = null, localTabs = false, rankBoxes,
 }: {
   school: string; gender: string; activeTab: string; primaryColor: string
   schoolData: SchoolData
@@ -233,6 +234,7 @@ export function SchoolTabs({
   // preview (Aesthetic mock only until Kyle approves, 2026-11-13): the Trophy Case tab, and tabs that switch in
   // place (the mock can't follow the site's tab links)
   trophy?: TrophyCaseData | null
+  grads?: SchoolGrads | null
   localTabs?: boolean
   rankBoxes?: { power: RankBox | null; conference: RankBox | null }   // place in the section/group and conference division lists
 }) {
@@ -240,7 +242,11 @@ export function SchoolTabs({
   const router = useRouter()
   const [localTab, setLocalTab] = useState(activeTab)
   activeTab = localTabs ? localTab : activeTab
-  const tabs = trophy ? [...TABS, { id: 'trophy', label: 'Trophy Case' }] : TABS
+  // Grads (Kyle 2026-12-01): only for a school with a wrestler in the college or world data
+  const hasGrads = !!grads && (grads.college.length > 0 || grads.world.length > 0)
+  const tabs = [...TABS, ...(trophy ? [{ id: 'trophy', label: 'Trophy Case' }] : []), ...(hasGrads ? [{ id: 'grads', label: 'Grads' }] : [])]
+  const [gradsSub, setGradsSub] = useState<'college' | 'world'>(grads?.college.length ? 'college' : 'world')
+  const [gradsLevel, setGradsLevel] = useState(grads?.college[0]?.level ?? '')
   const [trophySub, setTrophySub] = useState<'team' | 'individual'>('team')
   // Individual: All, then one tab per level (Kyle 2026-11-14)
   const [trophyLevel, setTrophyLevel] = useState<'all' | 'district' | 'region' | 'state'>('all')
@@ -780,6 +786,65 @@ export function SchoolTabs({
       </div>
 
       {/* ── Tab: Trophy Case (preview) ── */}
+      {/* Grads (Kyle 2026-12-01): College (a tab per level) and World (only when the school has world data) */}
+      {activeTab === 'grads' && hasGrads && grads && (
+        <div className="space-y-4">
+          <div className="flex border-b border-slate-200">
+            {([['college', 'College'], ['world', 'World']] as const).filter(([k]) => k === 'college' ? grads.college.length > 0 : grads.world.length > 0).map(([k, label]) => (
+              <button key={k} onClick={() => setGradsSub(k)} className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${gradsSub === k ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-400 hover:text-slate-600'}`}>{label}</button>
+            ))}
+          </div>
+          {gradsSub === 'college' && grads.college.length > 0 && (() => {
+            const lv = grads.college.find(l => l.level === gradsLevel) ?? grads.college[0]
+            return (
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-1">
+                  {grads.college.map(l => (
+                    <button key={l.level} onClick={() => setGradsLevel(l.level)} className={`px-3 py-1 text-sm border ${lv.level === l.level ? 'bg-slate-900 text-white border-slate-900' : 'border-slate-300 text-slate-600 hover:border-slate-900'}`}>{l.tab} <span className="opacity-60">· {l.rows.length}</span></button>
+                  ))}
+                </div>
+                <div className="border border-black overflow-x-auto">
+                  <table className="w-full text-[13px]">
+                    <thead><tr className="bg-slate-900 text-white">{['Wrestler', 'College', 'Years', 'W-L', 'AA', 'Titles', 'Finishes'].map(h => <th key={h} className="px-3 py-1 text-left text-xs font-bold uppercase tracking-wide whitespace-nowrap">{h}</th>)}</tr></thead>
+                    <tbody>{lv.rows.map((r, i) => (
+                      <tr key={r.wrestler_id} className={`border-t border-slate-100 ${i % 2 ? 'bg-slate-50' : 'bg-white'}`}>
+                        <td className="px-3 py-1 whitespace-nowrap"><Link href={`/${gender}/wrestler/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link></td>
+                        <td className="px-3 py-1 whitespace-nowrap text-slate-700">{r.college}</td>
+                        <td className="px-3 py-1 text-center tabular-nums">{r.years}</td>
+                        <td className="px-3 py-1 text-center tabular-nums">{r.wl}</td>
+                        <td className="px-3 py-1 text-center tabular-nums">{r.aa || ''}</td>
+                        <td className="px-3 py-1 text-center tabular-nums">{r.titles || ''}</td>
+                        <td className="px-3 py-1 text-slate-600">{r.finishes}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+                <p className="text-xs text-slate-400">{lv.full} Championships only — not the full college season. Finishes: placings at the championships.</p>
+              </div>
+            )
+          })()}
+          {gradsSub === 'world' && grads.world.length > 0 && (
+            <div className="space-y-2">
+              <div className="border border-black overflow-x-auto">
+                <table className="w-full text-[13px]">
+                  <thead><tr className="bg-slate-900 text-white">{['Wrestler', 'Olympics', 'Worlds', 'Medals', 'W-L'].map(h => <th key={h} className="px-3 py-1 text-left text-xs font-bold uppercase tracking-wide whitespace-nowrap">{h}</th>)}</tr></thead>
+                  <tbody>{grads.world.map((r, i) => (
+                    <tr key={r.wrestler_id} className={`border-t border-slate-100 ${i % 2 ? 'bg-slate-50' : 'bg-white'}`}>
+                      <td className="px-3 py-1 whitespace-nowrap"><Link href={`/${gender}/wrestler/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link></td>
+                      <td className="px-3 py-1 tabular-nums text-slate-700">{r.olympics}</td>
+                      <td className="px-3 py-1 tabular-nums text-slate-700">{r.worlds}</td>
+                      <td className="px-3 py-1 whitespace-nowrap">{[r.gold ? `${r.gold} gold` : '', r.silver ? `${r.silver} silver` : '', r.bronze ? `${r.bronze} bronze` : ''].filter(Boolean).join(' · ') || '—'}</td>
+                      <td className="px-3 py-1 tabular-nums">{r.wl}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+              <p className="text-xs text-slate-400">Team USA at the senior World Championships and Olympic Games — men&apos;s freestyle.{grads.world.some(r => r.olympics.includes('*')) ? ' * 1980 Olympic Team (the US boycotted the Moscow Games).' : ''}</p>
+            </div>
+          )}
+        </div>
+      )}
+
       {activeTab === 'trophy' && trophy && (
         <div className="space-y-4">
           <div className="flex gap-1 border-b border-slate-200">

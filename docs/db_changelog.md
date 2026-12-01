@@ -2,6 +2,13 @@
 
 ---
 
+## 2026-12-01 — School profile: Grads tab (mock: Aesthetic Tool)
+
+**Migration file:** none (code only).
+- Kyle: "for any school that has a wrestler with college or world data, lets make a Grads tab on the school profile … a college and if applicable world tab. the college tab will tab out each level of college … if a school has no world data, don't include the tab. as we fill college and world data in the future, this will need to be a part of those updates." `src/lib/schoolGrads.ts` builds it from the college pages' level data and the world list (cached 5 min), so every upload shows with no extra step; a wrestler's high school by one rule for both (src/lib/ncaa/stats.ts highSchools — the world list now uses it too). College: a tab per level with wrestlers (Wrestler, College, Years, W-L, AA, Titles, Finishes); World: Olympics, Worlds, medals, W-L. Only schools with data get the tab; World only with world data. Preview flag `grads` (Aesthetic Tool school preview) until Kyle approves.
+
+---
+
 ## 2026-12-01 — Schedule: tris / quads as groups with matchups; soft hold on the venue; Venues by day; results-day matching
 
 **Migration file:** `docs/migrations/20261201_schedule_multi_matchups.sql` — **APPLIED** 2026-12-01 (check: 0 matchups, 190 boys venues confirmed); deployed and re-sorted after.
