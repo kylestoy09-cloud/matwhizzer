@@ -147,6 +147,7 @@ function buildGender(side: AdminSide): RailEntry[] {
         { label: 'Middle School Hub', href: a('/ms-hub') },
         { label: 'Offseason Hub',     href: a('/offseason-hub') },
         { label: 'College',           href: a('/college') },
+        { label: "Men's Freestyle",   href: a('/world') },
       ]},
     ],
   },

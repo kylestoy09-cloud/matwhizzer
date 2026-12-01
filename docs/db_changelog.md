@@ -2,6 +2,14 @@
 
 ---
 
+## 2026-11-30 — World stage results (Men's Freestyle): tables
+
+**Migration file:** `docs/migrations/20261130_world_results.sql` — PENDING (Kyle runs it in the Supabase SQL editor; check: all empty).
+- Kyle: the US reps at the senior Worlds and Olympics (History/us_mens_freestyle_worlds_olympics_1904_2026.csv: 694 rows, 325 people, 1904–2026), each matched to an NJSIAA wrestler — anyone on an NJSIAA postseason record ("just match the world list to our data base of njsiaa wrestlers"). Modeled on college: Non-NJSIAA → Men's Freestyle (Progress · Review · Matched · Championships), then a red, white and blue banner on the profile and an Insight page.
+- `boys_world_events` (style, event Olympics / Worlds / Non-Olympic Worlds, year, location, reviewed), `boys_world_entries` (rep: weight and finish as printed, place, match to our wrestler: auto / review / confirmed / not_ours / none), `boys_world_bouts` (researched bouts: round, opponent, country, won, score, UWW result type, source). RLS on, service role only. Separate from the NJSIAA tables.
+
+---
+
 ## 2026-11-30 — Empty dual meets refilled; Collingswood copies removed from College Achieve's roster pool
 
 **Migration file:** none (data changes through the service role).
