@@ -65,11 +65,21 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
       if ((old.home_school_id ?? null) !== (p.homeId ?? null) && p.kind === 'dual') changed.push('home team')
       if (!sameTeams(old.teams, p.teams)) changed.push('teams')
       let patch: Record<string, unknown>
+      // Kyle's own decisions can set the date and home (blue buttons), never the teams: a team change always counts
+      const teamsChanged = changed.includes('teams')
       if (old.status === 'pushed') {
-        // on the master schedule: Kyle's settled values stay; a real change goes back to him
-        patch = changed.length && !old.decided_by ? { ...fields, status: 'review', reason: `Changed since it was pushed (round ${round}): ${changed.join(', ')}`, changed_round: round } : { ...fields }
+        // on the master schedule: Kyle's settled values stay; a real change goes back to him (a decided one: only a
+        // change of teams, since its date / home may be his — Kyle 2026-11-30)
+        const real = old.decided_by ? (teamsChanged ? ['teams'] : []) : changed
+        patch = real.length ? { ...fields, status: 'review', reason: `Changed since it was pushed (round ${round}): ${real.join(', ')}`, changed_round: round } : { ...fields }
+      } else if (old.status === 'held') {
+        // held for a later round (Kyle 2026-11-30: "will that be compared to the list of held matches?"): checked again
+        // every load — settled now → Ready (marked with the round); still open → stays held with today's reason
+        patch = p.status === 'ready'
+          ? { ...fields, ...planned, status: 'ready', reason: `Settled in round ${round} (was held)`, changed_round: round }
+          : { ...fields, reason: p.reason, ...(changed.length && old.first_round < round ? { changed_round: round } : {}) }
       } else if (old.decided_by) {
-        // settled by Kyle (date, home, host, name, held / hidden): those stay
+        // settled by Kyle (date, home, host, name, hidden): those stay
         patch = { ...fields, ...(old.status === 'review' ? { reason: p.reason } : {}) }
       } else {
         patch = { ...fields, ...planned, status: p.status, reason: p.reason, ...(changed.length && old.first_round < round ? { changed_round: round } : {}) }

@@ -9,7 +9,7 @@ type Ev = {
   id: string; kind: string; name: string; date_start: string; date_end: string | null; meet_time: string | null
   host_school_id: number | null; home_school_id: number | null; teams: number[]; teamNames: (string | null)[]; other_teams: string[]
   homeName: string | null; hostName: string | null; out_of_state: boolean; tournament_id: string | null; aliases: string[]
-  status: 'ready' | 'review' | 'held' | 'pushed' | 'hidden'; reason: string | null; changed_round: number | null
+  status: 'ready' | 'review' | 'held' | 'pushed' | 'hidden'; reason: string | null; changed_round: number | null; first_round?: number
   listings: { school: string | null; raw: string; level: string | null }[]
   check?: ('listed' | 'missing' | 'not_in')[]   // per team: its own schedule lists it / doesn't / isn't loaded yet
 }
@@ -158,6 +158,7 @@ function EventCard({ e, busy, post, schools }: { e: Ev; busy: boolean; post: (b:
         <b className="text-slate-900">{e.name}</b>
         <span className="border border-slate-300 px-1 text-[10px] text-slate-600">{KIND[e.kind]}</span>
         {e.changed_round && <span className="text-amber-700">changed in round {e.changed_round}</span>}
+        {(e.first_round ?? 1) > 1 && <span className="border border-sky-300 bg-sky-50 px-1 text-[10px] font-semibold text-sky-800">new in round {e.first_round}</span>}
       </div>
       <p className="mt-1 text-red-700">{e.reason}</p>
       {/* each team: does its own schedule list it (the Check step) */}
@@ -208,7 +209,10 @@ function EventTable({ rows, busy, post }: { rows: Ev[]; busy: boolean; post: (b:
       <tbody>{rows.map(e => (
         <tr key={e.id} className="border-t border-slate-100 align-top">
           <td className="px-3 py-1 whitespace-nowrap">{fmt(e.date_start)}</td>
-          <td className="px-3 py-1">{e.name}{e.reason && <div className="text-[10px] text-slate-400">{e.reason}</div>}</td>
+          <td className="px-3 py-1">{e.name}
+            {(e.first_round ?? 1) > 1 && <span className="ml-1 border border-sky-300 bg-sky-50 px-1 text-[10px] font-semibold text-sky-800">new in round {e.first_round}</span>}
+            {e.changed_round && <span className="ml-1 text-[10px] text-amber-700">changed in round {e.changed_round}</span>}
+            {e.reason && <div className="text-[10px] text-slate-400">{e.reason}</div>}</td>
           <td className="px-3 py-1">{KIND[e.kind]}</td>
           <td className="px-3 py-1 text-slate-600" title={e.teamNames.join(', ')}>{e.kind === 'dual' || e.kind === 'tri' || e.kind === 'quad' ? e.teamNames.join(', ') : `${e.teams.length} teams`}</td>
           <td className="px-3 py-1 text-right"><Actions e={e} busy={busy} post={post} /></td>
