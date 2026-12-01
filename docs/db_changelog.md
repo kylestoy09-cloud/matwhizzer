@@ -2,6 +2,13 @@
 
 ---
 
+## 2026-11-30 — Live: Team USA banner, profile tabs (NJSIAA | College | World), Insight · World Stage (code only)
+
+**Migration file:** none.
+- Kyle approved the mock ("everything else looks good … you can also ship the insights page as well"): an NJSIAA wrestler on a senior World / Olympic team gets the Team USA banner (★★★ TEAM USA ★★★, what he won / what he competed in) under his school banner; profiles with college or world data get tabs NJSIAA | College | World (src/components/site/ProfileTabs.tsx), each with its table, medal bin and records; college medals move from the NJSIAA medal bin to the College tab. World medal bin: placed finishes only (Kyle: "DNPs aren't medals"). Insight · World Stage (boys; /boys/insight/world-stage, cached 5 min: src/lib/world/public.ts). Site snapshot: only the new menu item changed (boys pages and the shared tournament / meet pages' boys header); re-baselined.
+
+---
+
 ## 2026-11-30 — College review: merge one wrestler's two NJSIAA profiles and match him (code)
 
 **Migration file:** none.
