@@ -57,6 +57,10 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
       M: <WrestlerProfileCore wrestlerId={pick.mw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true }} />,
       F: <WrestlerProfileCore wrestlerId={pick.fw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true }} />,
     },
+    schoolGrads: {
+      M: <SchoolProfileCore schoolParam={pick.ms} gender="boys" activeTab="grads" preview={{ trophyCase: true, localTabs: true, grads: true }} />,
+      F: <SchoolProfileCore schoolParam={pick.fs} gender="girls" activeTab="grads" preview={{ trophyCase: true, localTabs: true, grads: true }} />,
+    },
     college: {
       // as Insight · Collegiate shows it (Kyle 2026-11-18)
       list: <CollegeListCore live={false} embedded />,
