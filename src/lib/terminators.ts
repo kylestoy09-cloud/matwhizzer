@@ -37,10 +37,16 @@ export async function refreshTerminators(db: SupabaseClient, gender: 'M' | 'F', 
       events++
       if (top?.wrestler_id) rows.push({ gender, season_id: season, level: e.level, num: e.num, wrestler_id: top.wrestler_id, total_seconds: top.total_seconds ?? null, refreshed_at: new Date().toISOString() })
     }
-    // the season's rows are replaced: an event whose winner changed (a corrected bout) or that has none any more
-    const del = await db.from('postseason_terminators').delete().eq('gender', gender).eq('season_id', season)
-    if (del.error) throw new Error(`postseason_terminators delete: ${del.error.message}`)
-    if (rows.length) { const ins = await db.from('postseason_terminators').insert(rows); if (ins.error) throw new Error(`postseason_terminators insert: ${ins.error.message}`) }
+    // the season's rows are replaced: the new winners written first (upsert on the event), then the events that have
+    // none any more removed — a failed write leaves the old rows, never an empty season (review 2026-11-30)
+    if (rows.length) { const up = await db.from('postseason_terminators').upsert(rows, { onConflict: 'gender,season_id,level,num' }); if (up.error) throw new Error(`postseason_terminators upsert: ${up.error.message}`) }
+    const { data: have, error: hErr } = await db.from('postseason_terminators').select('level, num').eq('gender', gender).eq('season_id', season)
+    if (hErr) throw new Error(`postseason_terminators read: ${hErr.message}`)
+    const keep = new Set(rows.map(r => `${r.level}|${r.num}`))
+    for (const h of (have ?? []).filter(h => !keep.has(`${h.level}|${h.num}`))) {
+      const del = await db.from('postseason_terminators').delete().eq('gender', gender).eq('season_id', season).eq('level', h.level).eq('num', h.num)
+      if (del.error) throw new Error(`postseason_terminators delete: ${del.error.message}`)
+    }
     winners += rows.length
   }
   return { events, winners }

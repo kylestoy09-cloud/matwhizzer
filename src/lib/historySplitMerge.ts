@@ -27,8 +27,11 @@ const REFS: [string, string][] = [
   ['offseason_board_order', 'wrestler_id'], ['pending_wrestler_transfers', 'wrestler_id'], ['pending_wrestler_transfers', 'winner_id'],
   ['ms_postseason_credit', 'hs_wrestler_id'], ['ms_placements', 'hs_wrestler_id'], ['hs_offseason_placements', 'hs_wrestler_id'],
   ['boys_season_rosters', 'wrestler_id'], ['girls_season_rosters', 'wrestler_id'], ['school_enrollment', 'wrestler_id'], ['roster_enrollment', 'wrestler_id'],
+  // review 2026-11-30: the fastest-pin awards (ON DELETE CASCADE: a delete would drop them silently)
+  ['postseason_terminators', 'wrestler_id'],
 ]
-const MOVED: [string, string][] = [['history_finishes', 'wrestler_id'], ['boys_college_entries', 'wrestler_id'], ['girls_college_entries', 'wrestler_id']]
+// world entries too (review 2026-11-30: ON DELETE SET NULL would silently unlink an Olympian's Team USA row)
+const MOVED: [string, string][] = [['history_finishes', 'wrestler_id'], ['boys_college_entries', 'wrestler_id'], ['girls_college_entries', 'wrestler_id'], ['boys_world_entries', 'wrestler_id']]
 
 export async function profileRefs(db: SupabaseClient, id: string): Promise<{ table: string; n: number }[]> {
   const out: { table: string; n: number }[] = []

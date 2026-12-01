@@ -63,6 +63,8 @@ export function HistorySplitsClient() {
   const count = (v: SplitVerdict | 'decided') => live.filter(p => (v === 'decided' ? p.decided === 'two' : !p.decided && p.verdict === v)).length
 
   async function act(p: SplitPair, action: 'merge' | 'two' | 'reopen') {
+    // the counts, then Kyle's OK before a profile is deleted (CLAUDE.md "Deleting Data"; review 2026-11-30)
+    if (action === 'merge' && !window.confirm(`Merge ${p.b.name} into ${p.a.name}?\n\nMoves ${p.b.finishes.length} finish${p.b.finishes.length === 1 ? '' : 'es'} (and any college / world results) onto ${p.a.name}, then deletes the other profile. A backup is kept; it stops if that profile has anything else.`)) return
     setBusy(p.key)
     const r = await fetch('/api/admin/history-splits', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ gender, key: p.key, keep: p.a.id, drop: p.b.id, action, name: names[p.key] ?? p.name }) }).then(r => r.json()).catch(() => ({ ok: false, error: 'Network error' }))

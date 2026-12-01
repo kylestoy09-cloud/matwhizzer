@@ -1204,17 +1204,20 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
   })
 
   // Stored winners (src/lib/terminators.ts, Kyle 2026-11-30: "have everything link once"): one lookup of this wrestler's
-  // rows instead of working out every district / region / state he entered. Until that table is filled (its migration
-  // not run, or empty), the old way below.
+  // rows instead of working out every district / region / state he entered. Per season: a season the table holds is
+  // read from it; a season it doesn't hold yet (a new postseason before the nightly refresh, or before the migration)
+  // is worked out the old way. Hidden Playoff History seasons never show (review 2026-11-30).
   const { data: storedTerm, error: termErr } = await supabase.from('postseason_terminators').select('season_id, level, num').eq('wrestler_id', id)
-  const { count: termRows } = termErr ? { count: 0 } : await supabase.from('postseason_terminators').select('season_id', { count: 'exact', head: true }).limit(1)
-  if (!termErr && (termRows ?? 0) > 0) {
-    for (const t of (storedTerm ?? []) as { season_id: number; level: string; num: number }[])
-      awards.push({ type: 'terminator', label: t.level === 'district' ? `D${t.num}` : t.level === 'region' ? `R${t.num}` : 'State', seasonId: t.season_id })
+  const { data: termSeasonRows } = termErr ? { data: [] } : await supabase.from('postseason_terminators').select('season_id').eq('gender', genderType).eq('level', 'state')
+  const storedSeasons = new Set(((termSeasonRows ?? []) as { season_id: number }[]).map(r => r.season_id))
+  for (const t of (termErr ? [] : storedTerm ?? []) as { season_id: number; level: string; num: number }[]) {
+    if (hiddenSeasons.has(t.season_id) || !storedSeasons.has(t.season_id)) continue
+    awards.push({ type: 'terminator', label: t.level === 'district' ? `D${t.num}` : t.level === 'region' ? `R${t.num}` : 'State', seasonId: t.season_id })
   }
-  const awardResults = !termErr && (termRows ?? 0) > 0 ? [] : await Promise.all(awardPromises.map(a => a.promise))
+  const liveCalls = awardPromises.filter(a => !storedSeasons.has(a.check.seasonId))
+  const awardResults = await Promise.all(liveCalls.map(a => a.promise))
   for (let i = 0; i < awardResults.length; i++) {
-    const { check, kind } = awardPromises[i]
+    const { check, kind } = liveCalls[i]
     const rows = (awardResults[i].data ?? []) as { wrestler_id: string }[]
     if (rows.length > 0 && rows[0].wrestler_id === wrestler.id) {
       const label = check.level === 'district' ? `D${check.num}`
@@ -1326,11 +1329,14 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
         if (!s && !(preview?.career && placements.length)) return null
         const medals = (lvl: number) => placements.filter(p => TOURNAMENT_TYPE_ORDER[p.tournamentType] === lvl)
         const histOnly = !s
-        const medalChips: [string, number, number][] = histOnly
+        // NJWH-only careers have just region titles and state places; with district podiums on record (history_podiums)
+        // every level counts (review 2026-11-30: a district placer showed "Region titles 0 / State medals 0")
+        const twoChips = histOnly && linked.length > 0 && medals(0).length === 0
+        const medalChips: [string, number, number][] = twoChips
           ? [['Region titles', medals(1).filter(p => p.place === 1).length, -1], ['State medals', medals(2).length, medals(2).filter(p => p.place === 1).length]]
           : [['District medals', medals(0).length, medals(0).filter(p => p.place === 1).length], ['Region medals', medals(1).length, medals(1).filter(p => p.place === 1).length], ['State medals', medals(2).length, medals(2).filter(p => p.place === 1).length]]
         const medalRow = preview?.career && (
-          <div className={`grid ${histOnly ? 'grid-cols-2' : 'grid-cols-3'} gap-px bg-slate-200 ${done ? (histOnly ? '' : 'border-t border-slate-200') : `border border-slate-200 overflow-hidden rounded-lg ${histOnly ? '' : 'mt-2'}`}`}>
+          <div className={`grid ${twoChips ? 'grid-cols-2' : 'grid-cols-3'} gap-px bg-slate-200 ${done ? (histOnly ? '' : 'border-t border-slate-200') : `border border-slate-200 overflow-hidden rounded-lg ${histOnly ? '' : 'mt-2'}`}`}>
             {medalChips.map(([k, n, titles]) => (
               <div key={k} className="bg-white px-2 py-3 text-center min-w-0">
                 <div className="text-lg font-bold tabular-nums text-slate-900 leading-tight">{n}</div>
@@ -1348,11 +1354,12 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
           ? <div className="border border-black overflow-hidden"><div className="bg-slate-900 text-white px-3 py-1 text-xs font-bold uppercase tracking-wide">Post Season Career</div>{body}</div>
           : <>{body}</>
         if (histOnly) {
-          const ys = linked.map(f => f.year)
+          // the years from his NJWH finishes, else from his placements (a podium-only profile has no NJWH finishes)
+          const ys = linked.length ? linked.map(f => f.year) : placements.map(p => p.seasonId)
           return (
             <div className="mb-6">
               {frame(medalRow)}
-              <p className="mt-1 text-[11px] text-slate-400">Career {Math.min(...ys) - 1}–{Math.max(...ys)} · finishes from NJ Wrestling History</p>
+              {ys.length > 0 && <p className="mt-1 text-[11px] text-slate-400">Career {Math.min(...ys) - 1}–{Math.max(...ys)}{linked.length ? ' · finishes from NJ Wrestling History' : ' · postseason places on record'}</p>}
             </div>
           )
         }

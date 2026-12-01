@@ -128,6 +128,17 @@ export async function PATCH(req: NextRequest) {
     const db = createSupabaseAdmin()
     const name = b.name && typeof b.name.first_name === 'string' && typeof b.name.last_name === 'string' && b.name.first_name.trim() && b.name.last_name.trim()
       ? { first_name: b.name.first_name.trim(), last_name: b.name.last_name.trim() } : null
+    // dry run first: what each other profile holds (Kyle confirms with the counts in hand)
+    if (b.dryRun) {
+      const previews = []
+      for (const drop of drops) {
+        const r = await mergeNjProfiles(db, { keep, drop, name, admin: null, dryRun: true })
+        if (!r.ok) return NextResponse.json({ error: r.error + (r.refs ? ` (${r.refs.map(x => `${x.table} ${x.n}`).join(', ')})` : '') }, { status: 400 })
+        const { data: w } = await db.from('wrestlers').select('first_name, last_name').eq('id', drop).maybeSingle()
+        previews.push({ drop, name: w ? `${w.first_name} ${w.last_name}` : drop, refs: r.preview ?? [] })
+      }
+      return NextResponse.json({ ok: true, previews })
+    }
     for (const drop of drops) {
       const r = await mergeNjProfiles(db, { keep, drop, name, admin: user.email ?? null })
       if (!r.ok) return NextResponse.json({ error: r.error + (r.refs ? ` (${r.refs.map(x => `${x.table} ${x.n}`).join(', ')})` : '') }, { status: 400 })

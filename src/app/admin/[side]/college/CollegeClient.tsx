@@ -67,7 +67,13 @@ export function CollegeClient() {
           <p className="text-xs text-slate-500">{rows.length} college entrants might be ours. These are also dealt in Microcheck (College review).</p>
           {rows.map(r => <CollegeReviewCard key={r.id} row={r as unknown as ReviewRow} gender={gender} onAct={(a, w) => act(r.id, a, w)} onCollegeSet={m => { setMsg({ ok: !m.startsWith('Not'), text: m }); load() }}
             onMerge={async (keep, drops, name) => {
-              const d = await (await fetch('/api/admin/college', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, id: r.id, action: 'merge_accept', keep, drops, name }) })).json()
+              const call = (dryRun: boolean) => fetch('/api/admin/college', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, id: r.id, action: 'merge_accept', keep, drops, name, dryRun }) }).then(x => x.json())
+              // the counts first, then Kyle's OK (CLAUDE.md "Deleting Data")
+              const p = await call(true)
+              if (p.error) { setMsg({ ok: false, text: p.error }); return }
+              const lines = (p.previews as { name: string; refs: { table: string; n: number }[] }[]).map(x => `${x.name}: ${x.refs.map(f => `${f.n} ${f.table.split('.')[0].replace(/_/g, ' ')}`).join(', ') || 'no records'}`)
+              if (!window.confirm(`Merge into ${name.first_name} ${name.last_name}?\n\nMoves onto the kept profile, then deletes the other (backup kept):\n${lines.join('\n')}`)) return
+              const d = await call(false)
               setMsg(d.error ? { ok: false, text: d.error } : { ok: true, text: `Merged ${d.merged + 1} profiles into ${name.first_name} ${name.last_name} and matched${d.also ? ` (and ${d.also} other year${d.also > 1 ? 's' : ''})` : ''}.` })
               if (!d.error) load()
             }} />)}

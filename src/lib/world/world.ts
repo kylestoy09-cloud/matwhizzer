@@ -144,7 +144,9 @@ export async function decideRep(db: SupabaseClient, id: number, action: string, 
   if (action !== 'accept' && action !== 'not_ours') throw new Error('action must be accept, not_ours or undo')
   if (action === 'accept' && !wrestlerId) throw new Error('wrestler_id required')
   const set = action === 'accept' ? { match_status: 'confirmed', wrestler_id: wrestlerId, reviewed_at: now, reviewed_by: by } : { match_status: 'not_ours', wrestler_id: null, reviewed_at: now, reviewed_by: by }
-  const { data, error: u } = await db.from(T.entries).update(set).eq('name', e.name).in('match_status', ['review', 'none', 'auto']).select('id')
+  // only the same name's years still waiting: a certain (automatic) match in another era is someone else's to undo
+  // (review 2026-11-30: a 1952 "John Smith" not-ours must not wipe a 2010 John Smith's automatic match)
+  const { data, error: u } = await db.from(T.entries).update(set).eq('name', e.name).in('match_status', ['review', 'none']).select('id')
   if (u) throw new Error(u.message)
   const { error: u2 } = await db.from(T.entries).update(set).eq('id', id)
   if (u2) throw new Error(u2.message)

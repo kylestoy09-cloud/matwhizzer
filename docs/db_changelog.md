@@ -2,6 +2,17 @@
 
 ---
 
+## 2026-11-30 — Fixes from the code review of the day's work (code only)
+
+**Migration file:** none.
+- Profiles: stored Terminator awards no longer show hidden Playoff History seasons; a season the table doesn't hold yet (a new postseason before the nightly refresh) is worked out live, per season. The nightly refresh writes the new winners first (upsert) and then removes stale events, so a failed write never empties a season.
+- Profiles: a history-only career board with podium places but no NJWH finishes showed "Career Infinity" and dropped district medals — years now come from the placements, district medals count.
+- World stage: an accept / not-ours carries only to the same name's years still waiting, never an automatic match (checked: no automatic match had been overwritten).
+- Merges: history-split merge moves world entries and counts the Terminator rows (a delete would have dropped them); the college merge re-points Terminator rows, and every step (aliases, Playoff History record, Terminators) is put back on a failure; both merges show the counts and ask before deleting (CLAUDE.md "Deleting Data"; backup stays in history_split_review).
+- Search: last names match anywhere as well as from the start ("cruz" finds De La Cruz; "de la cruz" as a whole last name ranks first); Active / final season use the side's live season and leave out hidden Playoff History seasons.
+
+---
+
 ## 2026-11-30 — Live: Team USA banner, profile tabs (NJSIAA | College | World), Insight · World Stage (code only)
 
 **Migration file:** none.
