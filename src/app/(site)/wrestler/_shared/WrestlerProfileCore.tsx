@@ -279,11 +279,11 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
   // in the Aesthetic Tool mock only until Kyle approves (preview.college)
   // college years (live 2026-11-18): bars under the header, NCAA medals, the College section after high school
   const college = await collegeCareer(histDb, wrestler.gender === 'F' ? 'F' : 'M', id)
-  // the world stage (Kyle 2026-11-30): Team USA banner + World & Olympic section — in the Aesthetic Tool mock only until Kyle approves
-  const world = preview?.world ? await worldCareer(histDb, wrestler.gender === 'F' ? 'F' : 'M', id) : []
-  // profile tabs (Kyle 2026-11-30, mock: preview.tabs): NJSIAA | College | World when he has college or world data;
+  // the world stage (Kyle 2026-11-30, live the same day): Team USA banner + the World tab
+  const world = await worldCareer(histDb, wrestler.gender === 'F' ? 'F' : 'M', id)
+  // profile tabs (Kyle 2026-11-30, live the same day): NJSIAA | College | World when he has college or world data;
   // the college medals then live on the College tab's own medal bin
-  const tabsOn = !!preview?.tabs && (college.length > 0 || world.length > 0)
+  const tabsOn = college.length > 0 || world.length > 0
   const binCollege = tabsOn ? [] : college
   // offseason badges — Super 32 / Fargo podiums, Ironman and world titles (src/lib/offseasonBadges.ts): in the medal
   // case with the season they belong to (live 2026-11-18)

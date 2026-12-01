@@ -68,15 +68,16 @@ export function WorldSection({ spots, tab = false }: { spots: WorldSpot[]; tab?:
       </div>
       {/* the profile's World tab: its own medal bin under the table (Kyle 2026-11-30) — a chip per Olympic / World
           spot, the medal in its color, the rest by place */}
-      {tab && <MedalBinTable rows={[...new Set(rows.map(s => s.year))].map(y => ({ key: y, label: y, chips: <>{rows.filter(s => s.year === y).map(s => (
+      {/* only placed finishes (Kyle 2026-11-30: "DNPs aren't medals") */}
+      {tab && <MedalBinTable rows={[...new Set(rows.filter(s => s.place != null).map(s => s.year))].map(y => ({ key: y, label: y, chips: <>{rows.filter(s => s.year === y && s.place != null).map(s => (
         <span key={s.entry_id} className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full border" style={medalBg(s.place) ? { background: medalBg(s.place)!, borderColor: medalBg(s.place)!, color: '#0f172a' } : { background: NAVY, borderColor: NAVY, color: '#fff' }}>
           {s.place === 1 ? '\u{1F947}' : s.place === 2 ? '\u{1F948}' : s.place === 3 ? '\u{1F949}' : null}
           <span>{s.event === 'Olympics' ? 'Olympics' : s.event === 'Non-Olympic Worlds' ? 'Worlds*' : 'Worlds'}</span>
-          {!medalBg(s.place) && <span className="opacity-75">{s.place ? ord(s.place) : /boycott/i.test(s.finish ?? '') ? 'team' : 'DNP'}</span>}
+          {!medalBg(s.place) && <span className="opacity-75">{ord(s.place!)}</span>}
           <span className="opacity-60">&apos;{String(s.year).slice(2)}</span>
         </span>
       ))}</> }))} />}
-      {tab && spots.some(s => s.event === 'Non-Olympic Worlds') && <p className="-mt-6 mb-8 text-[11px] text-slate-400">* World Championships at the non-Olympic weights (Olympic years).</p>}
+      {tab && spots.some(s => s.event === 'Non-Olympic Worlds' && s.place != null) && <p className="-mt-6 mb-8 text-[11px] text-slate-400">* World Championships at the non-Olympic weights (Olympic years).</p>}
       <div>
         {rows.map((s, i) => (
           <div key={s.entry_id} className={`border border-slate-300 overflow-hidden ${i > 0 ? '-mt-px' : ''}`}>

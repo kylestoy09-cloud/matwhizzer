@@ -1,6 +1,6 @@
 'use client'
 
-import { INSIGHT_TABS } from '@/components/insight/InsightShell'
+import { insightTabs } from '@/components/insight/InsightShell'
 import { schoolIlikeOr } from '@/lib/saintNames'
 import { hitLine, type WrestlerHit } from '@/lib/wrestlerHit'
 import { useState, useRef, useEffect } from 'react'
@@ -89,7 +89,7 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
     { href: isBoys ? '/boys/h2h'         : '/girls/h2h',                         label: 'H2H'          },
     // Insight: a menu of all its pages (Kyle 2026-11-18), the same list as its tabs (InsightShell)
     { href: isBoys ? '/boys/insight'     : '/girls/insight',                     label: 'Insight',
-      menu: INSIGHT_TABS.map(t => ({ href: `${isBoys ? '/boys' : '/girls'}/insight/${t.key}`, label: t.label })) },
+      menu: insightTabs(isBoys ? 'boys' : 'girls').map(t => ({ href: `${isBoys ? '/boys' : '/girls'}/insight/${t.key}`, label: t.label })) },
   ]
 
   // ── Auth ─────────────────────────────────────────────────────────────────
