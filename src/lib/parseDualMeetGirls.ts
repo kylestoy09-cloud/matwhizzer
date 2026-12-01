@@ -372,7 +372,9 @@ function parseFormatC(chunk: string): ParsedMatchGirls[] {
 
     const weight = parseInt(lines[i])
     // a weight class line: one of ours, or another weight followed by a bout summary
-    if (!weightSet.has(weight) && !(isAnyWeight(weight) && /^\d{3}$/.test(lines[i]) && /\sover\s|Double\s*Forfeit/i.test(lines[i + 1] ?? ''))) { i++; continue }
+    // the line is the weight alone ("157 post match" is a deduction label, not a bout)
+    if (!/^\d{3}$/.test(lines[i])) { i++; continue }
+    if (!weightSet.has(weight) && !(isAnyWeight(weight) && /\sover\s|Double\s*Forfeit/i.test(lines[i + 1] ?? ''))) { i++; continue }
 
     const summary = lines[i + 1] ?? ''
     const t1      = parseInt(lines[i + 2] ?? '')
