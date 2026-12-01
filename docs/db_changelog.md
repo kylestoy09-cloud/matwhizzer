@@ -4,7 +4,7 @@
 
 ## 2026-11-30 — History profiles may be surname-only (the "?" first names)
 
-**Migration file:** `docs/migrations/20261130_wrestler_name_history_surname_only.sql` — PENDING (Kyle runs it in the Supabase SQL editor).
+**Migration file:** `docs/migrations/20261130_wrestler_name_history_surname_only.sql` — **APPLIED** 2026-11-30 (constraint definition checked); 39 cleared (one "?" left: JohnLibro, for the merge). Integrity check unchanged.
 - Kyle: "let's get rid of ? names". 40 NJWH history profiles (1939–1996) have first name "?" (NJWH printed only a surname); wrestlers_name_present required a first name. The rule now allows a blank first name only on an NJWH history profile (origin 'history'); the last name is still required everywhere.
 - After the migration: `scripts/clear_question_first_names_20261130.mts --apply` clears 39 (backup `docs/migrations/backups/20261130_question_first_names.json`, written 2026-11-30 before a first attempt the old rule stopped — nothing changed then). "? JohnLibro" (1987 North Brunswick region champ, 105) is John Libro (state 5th at 109 that year): a merge for Kyle's OK, not a rename. Search results trim the leading space.
 
