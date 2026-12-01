@@ -19,6 +19,7 @@ import { NjwhLink } from '@/components/site/NjwhLink'
 import { collegeCareer } from '@/lib/ncaa/stats'
 import { CollegeBars, CollegeMedals, CollegeSection } from '@/components/site/CollegeProfile'
 import { WorldBanner, WorldSection } from '@/components/site/WorldProfile'
+import { ProfileTabs } from '@/components/site/ProfileTabs'
 import { worldCareer } from '@/lib/world/career'
 import { RATING_NAME, RATING_SHORT } from '@/lib/rating'
 import { profileWhizRank } from '@/lib/whizRank'
@@ -224,7 +225,7 @@ function classInSeason(graduationYear: number | null | undefined, seasonId: numb
 // offseason = the offseason table for a wrestler on the Insight Off-Season board; order = tournaments listed final
 // first, first round last, and a graduated wrestler's history oldest first (Kyle 2026-11-13; live 2026-11-14 — the site
 // routes pass both); fresh = build the board now rather than from the 5-minute cache (the Aesthetic Tool)
-export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId: string; preview?: { offseason?: boolean; order?: boolean; fresh?: boolean; career?: boolean; seeHidden?: boolean; world?: boolean } }) {
+export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId: string; preview?: { offseason?: boolean; order?: boolean; fresh?: boolean; career?: boolean; seeHidden?: boolean; world?: boolean; tabs?: boolean } }) {
   const [allSeasons, calendarRes] = await Promise.all([
     getSeasons(),
     supabase
@@ -280,6 +281,10 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
   const college = await collegeCareer(histDb, wrestler.gender === 'F' ? 'F' : 'M', id)
   // the world stage (Kyle 2026-11-30): Team USA banner + World & Olympic section — in the Aesthetic Tool mock only until Kyle approves
   const world = preview?.world ? await worldCareer(histDb, wrestler.gender === 'F' ? 'F' : 'M', id) : []
+  // profile tabs (Kyle 2026-11-30, mock: preview.tabs): NJSIAA | College | World when he has college or world data;
+  // the college medals then live on the College tab's own medal bin
+  const tabsOn = !!preview?.tabs && (college.length > 0 || world.length > 0)
+  const binCollege = tabsOn ? [] : college
   // offseason badges — Super 32 / Fargo podiums, Ironman and world titles (src/lib/offseasonBadges.ts): in the medal
   // case with the season they belong to (live 2026-11-18)
   const badges = (await offseasonBadges(histDb, wrestler.gender === 'F' ? 'F' : 'M', [id])).get(id) ?? []
@@ -1305,8 +1310,9 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
         <p className="mb-4 text-xs text-slate-500">Finishes from <NjwhLink />{recordsFrom != null && lookupSeasonLabel(labelSeasons, recordsFrom) ? <>; our bout-by-bout records begin in {lookupSeasonLabel(labelSeasons, recordsFrom)}</> : null}.</p>
       )}
 
-      {/* the high school part gets its own header when a college part follows (Kyle 2026-11-17; mock only for now) */}
-      {(college.length > 0 || world.length > 0) && <h2 className="mb-2 text-lg font-bold text-slate-900">NJSIAA</h2>}
+      {(() => { const njsiaaPanel = (<>
+      {/* the high school part gets its own header when a college part follows (Kyle 2026-11-17); with tabs the tab says it */}
+      {!tabsOn && (college.length > 0 || world.length > 0) && <h2 className="mb-2 text-lg font-bold text-slate-900">NJSIAA</h2>}
       {/* Stats board (Kyle 2026-11-16), like the school page's: the latest season on file */}
       {/* Career board (Kyle 2026-11-29, mock: preview.career): "for grads, let's show the tournament career there. for these
           tables we need to add medals and put total district region state medal count. for old wrestlers like jordan
@@ -1402,7 +1408,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
       {activeSectionKeys.map(key => {
         switch (key) {
           case 'placements':
-            return (placements.length > 0 || awards.length > 0 || college.length > 0 || badges.length > 0) ? (
+            return (placements.length > 0 || awards.length > 0 || binCollege.length > 0 || badges.length > 0) ? (
               // One row per season, newest first; districts, regions, State, then awards (Kyle 2026-11-17).
               // District light gray, region navy, State gold. In the college mock: oldest first, NCAA after NJSIAA in
               // the college's colors (Kyle 2026-11-17).
@@ -1414,7 +1420,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
                 <table className="w-full text-[13px]">
                   <thead><tr className="bg-slate-900 text-white"><th className="px-3 py-1 text-left text-xs font-bold uppercase tracking-wide w-24">Season</th><th className="px-3 py-1 text-left text-xs font-bold uppercase tracking-wide">Medals</th></tr></thead>
                   <tbody>
-                {[...new Set([...placements.map(p => p.seasonId), ...awards.map(a => a.seasonId), ...badges.map(b => b.season), ...college.map(y => y.year)])].sort((x, y) => (college.length > 0 ? x - y : y - x)).map((seasonId, row) => (
+                {[...new Set([...placements.map(p => p.seasonId), ...awards.map(a => a.seasonId), ...badges.map(b => b.season), ...binCollege.map(y => y.year)])].sort((x, y) => (binCollege.length > 0 ? x - y : y - x)).map((seasonId, row) => (
                   <tr key={seasonId} className={`border-t border-slate-100 ${row % 2 ? 'bg-slate-50' : 'bg-white'}`}>
                   <td className="px-3 py-1.5 align-top whitespace-nowrap font-semibold tabular-nums text-slate-600">{seasonId - 1}–{String(seasonId).slice(2)}</td>
                   <td className="px-2 py-1.5">
@@ -1466,7 +1472,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
                         </IconHint>
                       )
                     })}
-                    <CollegeMedals years={college.filter(y => y.year === seasonId)} />
+                    <CollegeMedals years={binCollege.filter(y => y.year === seasonId)} />
                   </div>
                   </td>
                   </tr>
@@ -1697,8 +1703,15 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
             return null
         }
       })}
-      <CollegeSection years={college} />
-      <WorldSection spots={world} />
+      </>)
+      return tabsOn
+        ? <ProfileTabs tabs={[
+            { key: 'njsiaa', label: 'NJSIAA', panel: njsiaaPanel },
+            ...(college.length ? [{ key: 'college', label: 'College', panel: <CollegeSection years={college} tab /> }] : []),
+            ...(world.length ? [{ key: 'world', label: 'World', panel: <WorldSection spots={world} tab /> }] : []),
+          ]} />
+        : <>{njsiaaPanel}<CollegeSection years={college} /><WorldSection spots={world} /></>
+      })()}
       </div>
     </>
   )

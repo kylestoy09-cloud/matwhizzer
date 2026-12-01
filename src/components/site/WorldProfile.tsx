@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { Stardos_Stencil } from 'next/font/google'
 import { StatsTable } from '@/components/StatsTable'
 import { StatBoard, BoardCell } from '@/components/site/StatBoard'
+import { MedalBinTable } from '@/components/site/MedalBinTable'
 import { worldFacts, worldTotals, type WorldSpot, type WorldRosterRow } from '@/lib/world/career'
 
 const stardos = Stardos_Stencil({ weight: '700', subsets: ['latin'] })
@@ -41,15 +42,15 @@ export function WorldBanner({ spots }: { spots: WorldSpot[] }) {
 }
 
 /** World & Olympic: a stats table (one row per spot), then a box per spot with its bouts */
-export function WorldSection({ spots }: { spots: WorldSpot[] }) {
+export function WorldSection({ spots, tab = false }: { spots: WorldSpot[]; tab?: boolean }) {
   if (!spots.length) return null
   const t = worldTotals(spots)
   const rows = [...spots].sort((a, b) => b.year - a.year)
   const wl = (s: WorldSpot) => (s.bouts.length ? `${s.bouts.filter(b => b.won).length}-${s.bouts.filter(b => !b.won).length}` : '—')
   const sources = [...new Set(spots.flatMap(s => s.bouts.map(b => b.source ?? '')).join(' · ').split(' · ').filter(Boolean).map(s => (s.startsWith('http') ? new URL(s).hostname.replace(/^www\./, '') : 'Wikipedia')))]
   return (
-    <div className="mt-10">
-      <h2 className="mb-2 text-lg font-bold text-slate-900">World &amp; Olympic</h2>
+    <div className={tab ? '' : 'mt-10'}>
+      {!tab && <h2 className="mb-2 text-lg font-bold text-slate-900">World &amp; Olympic</h2>}
       <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-widest mb-3">Senior World Championships &amp; Olympic Games — Team USA, Men&apos;s Freestyle</h3>
       <div className="mb-5">
         <StatsTable
@@ -65,6 +66,17 @@ export function WorldSection({ spots }: { spots: WorldSpot[] }) {
             finish: [t.olympicGold + t.worldGold ? `${t.olympicGold + t.worldGold} gold` : '', t.olympicSilver + t.worldSilver ? `${t.olympicSilver + t.worldSilver} silver` : '', t.olympicBronze + t.worldBronze ? `${t.olympicBronze + t.worldBronze} bronze` : ''].filter(Boolean).join(' · ') } : undefined}
         />
       </div>
+      {/* the profile's World tab: its own medal bin under the table (Kyle 2026-11-30) — a chip per Olympic / World
+          spot, the medal in its color, the rest by place */}
+      {tab && <MedalBinTable rows={[...new Set(rows.map(s => s.year))].map(y => ({ key: y, label: y, chips: <>{rows.filter(s => s.year === y).map(s => (
+        <span key={s.entry_id} className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full border" style={medalBg(s.place) ? { background: medalBg(s.place)!, borderColor: medalBg(s.place)!, color: '#0f172a' } : { background: NAVY, borderColor: NAVY, color: '#fff' }}>
+          {s.place === 1 ? '\u{1F947}' : s.place === 2 ? '\u{1F948}' : s.place === 3 ? '\u{1F949}' : null}
+          <span>{s.event === 'Olympics' ? 'Olympics' : s.event === 'Non-Olympic Worlds' ? 'Worlds*' : 'Worlds'}</span>
+          {!medalBg(s.place) && <span className="opacity-75">{s.place ? ord(s.place) : /boycott/i.test(s.finish ?? '') ? 'team' : 'DNP'}</span>}
+          <span className="opacity-60">&apos;{String(s.year).slice(2)}</span>
+        </span>
+      ))}</> }))} />}
+      {tab && spots.some(s => s.event === 'Non-Olympic Worlds') && <p className="-mt-6 mb-8 text-[11px] text-slate-400">* World Championships at the non-Olympic weights (Olympic years).</p>}
       <div>
         {rows.map((s, i) => (
           <div key={s.entry_id} className={`border border-slate-300 overflow-hidden ${i > 0 ? '-mt-px' : ''}`}>

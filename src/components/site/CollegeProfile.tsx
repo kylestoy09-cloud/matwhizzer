@@ -7,6 +7,7 @@ import { StatsTable } from '@/components/StatsTable'
 import { IconHint } from '@/components/site/IconHint'
 import { collegeHint } from '@/lib/awardHints'
 import { Stardos_Stencil } from 'next/font/google'
+import { MedalBinTable } from '@/components/site/MedalBinTable'
 import { careerTotals, fallTime, ordinal, textOn, COLLEGE_ROUND_LABEL, levelTab, levelFullAny, isConsRound, type CollegeYear } from '@/lib/ncaa/stats'
 
 const stardos = Stardos_Stencil({ weight: '700', subsets: ['latin'] })
@@ -81,7 +82,7 @@ export function CollegeMedals({ years }: { years: CollegeYear[] }) {
 }
 
 /** The college years, after high school: totals, then a box per NCAA year */
-export function CollegeSection({ years }: { years: CollegeYear[] }) {
+export function CollegeSection({ years, tab = false }: { years: CollegeYear[]; tab?: boolean }) {
   if (!years.length) return null
   const t = careerTotals(years)
   // Kyle 2026-11-19: a stats table like the high school Career Stats, its header naming the championship and saying
@@ -93,8 +94,8 @@ export function CollegeSection({ years }: { years: CollegeYear[] }) {
   const finish = (p: number | null) => (p == null ? 'Qualifier' : p === 1 ? 'Champion' : `${ordinal(p)} · AA`)
   const rows = [...years].sort((a, b) => b.year - a.year)
   return (
-    <div className="mt-10">
-      <h2 className="mb-2 text-lg font-bold text-slate-900">College</h2>
+    <div className={tab ? '' : 'mt-10'}>
+      {!tab && <h2 className="mb-2 text-lg font-bold text-slate-900">College</h2>}
       <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-widest mb-3">{levels.map(levelFullAny).join(' · ')} Championships — Tournament Stats</h3>
       <div className="mb-5">
         <StatsTable
@@ -126,6 +127,8 @@ export function CollegeSection({ years }: { years: CollegeYear[] }) {
         />
         <p className="mt-1 text-xs text-slate-500">Bouts at the {levels.length === 1 ? `${levelFullAny(levels[0])} Championships` : 'college championships'} only — not the full college season.{!anyBouts ? ' Only qualifiers and places are on file for these years.' : ''}</p>
       </div>
+      {/* the profile's College tab: its own medal bin under the table (Kyle 2026-11-30) */}
+      {tab && <MedalBinTable rows={[...new Set(years.map(y => y.year))].sort((a, b) => b - a).map(y => ({ key: y, label: y, chips: <CollegeMedals years={years.filter(x => x.year === y)} /> }))} />}
       {/* the NCAA years joined into one stack, like the NJSIAA seasons above (Kyle 2026-11-18) */}
       <div>
         {[...years].sort((a, b) => b.year - a.year).map((y, yi) => {
