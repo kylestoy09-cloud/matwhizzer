@@ -34,7 +34,10 @@ export function SetCollege({ id, gender, onSaved }: { id: number; gender: 'M' | 
 
 const ord = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 >= 11 && n % 100 <= 13 ? 0 : n % 10] ?? 'th'}`
 
-export function CollegeReviewCard({ row: r, gender, onAct, busy, onCollegeSet }: { row: ReviewRow; gender: 'M' | 'F'; onAct: (action: 'accept' | 'not_ours', wrestlerId?: string) => void; busy?: boolean; onCollegeSet?: (msg: string) => void }) {
+export function CollegeReviewCard({ row: r, gender, onAct, busy, onCollegeSet, onMerge }: { row: ReviewRow; gender: 'M' | 'F'; onAct: (action: 'accept' | 'not_ours', wrestlerId?: string) => void; busy?: boolean; onCollegeSet?: (msg: string) => void; onMerge?: (keep: string, drops: string[], name: { first_name: string; last_name: string }) => void }) {
+  const [both, setBoth] = useState<string[]>([])
+  const [keep, setKeep] = useState('')
+  const [nm, setNm] = useState({ first_name: '', last_name: '' })
   const side = gender === 'F' ? 'girls' : 'boys'
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<{ id: string; display_name: string }[]>([])
@@ -65,6 +68,37 @@ export function CollegeReviewCard({ row: r, gender, onAct, busy, onCollegeSet }:
           </li>
         ))}
       </ul>
+      {/* one wrestler on two NJSIAA profiles (Kyle 2026-11-30: Sam / Samuel Kotch, Joey / Joseph Manginelli): tick both,
+          pick the one to keep and the name; they merge and this entrant goes to him */}
+      {onMerge && r.candidates.length > 1 && (
+        <div className="mt-2 border-t border-slate-100 pt-1.5 text-xs">
+          <div className="font-semibold text-slate-600">Same wrestler on two profiles? Tick each one that is him:</div>
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+            {r.candidates.map(cd => (
+              <label key={cd.wrestler_id} className="inline-flex items-center gap-1">
+                <input type="checkbox" checked={both.includes(cd.wrestler_id)} onChange={e => {
+                  const next = e.target.checked ? [...both, cd.wrestler_id] : both.filter(x => x !== cd.wrestler_id)
+                  setBoth(next)
+                  if (!next.includes(keep)) { setKeep(next[next.length - 1] ?? ''); const k = r.candidates.find(x => x.wrestler_id === next[next.length - 1]); const p = (k?.name ?? '').split(' '); setNm({ first_name: p.slice(0, -1).join(' '), last_name: p.slice(-1)[0] ?? '' }) }
+                }} />
+                {cd.name} <span className="text-slate-400">({cd.schools || '—'})</span>
+              </label>
+            ))}
+          </div>
+          {both.length > 1 && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <span className="text-slate-500">Keep</span>
+              <select value={keep} onChange={e => setKeep(e.target.value)} className="border border-slate-300 px-1 py-0.5">
+                {both.map(id => <option key={id} value={id}>{r.candidates.find(x => x.wrestler_id === id)?.name} ({r.candidates.find(x => x.wrestler_id === id)?.schools})</option>)}
+              </select>
+              <span className="text-slate-500">named</span>
+              <input value={nm.first_name} onChange={e => setNm({ ...nm, first_name: e.target.value })} className="w-24 border border-slate-300 px-1 py-0.5" />
+              <input value={nm.last_name} onChange={e => setNm({ ...nm, last_name: e.target.value })} className="w-28 border border-slate-300 px-1 py-0.5" />
+              <button onClick={() => onMerge(keep, both.filter(x => x !== keep), nm)} className="bg-emerald-700 px-2 py-0.5 font-semibold text-white hover:bg-emerald-800">Merge them, and this is him</button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="mt-1.5 flex flex-wrap items-center gap-2">
         <input value={q} onChange={e => find(e.target.value)} placeholder="Someone else? Search our wrestlers…" className="w-64 border border-slate-200 px-2 py-0.5 text-xs" />
         {hits.slice(0, 6).map(h => (

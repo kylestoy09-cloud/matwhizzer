@@ -65,7 +65,12 @@ export function CollegeClient() {
       {tab === 'review' && !loading && (rows.length === 0 ? <p className="text-sm text-slate-400">Nothing waiting.</p> : (
         <div className="space-y-2">
           <p className="text-xs text-slate-500">{rows.length} college entrants might be ours. These are also dealt in Microcheck (College review).</p>
-          {rows.map(r => <CollegeReviewCard key={r.id} row={r as unknown as ReviewRow} gender={gender} onAct={(a, w) => act(r.id, a, w)} onCollegeSet={m => { setMsg({ ok: !m.startsWith('Not'), text: m }); load() }} />)}
+          {rows.map(r => <CollegeReviewCard key={r.id} row={r as unknown as ReviewRow} gender={gender} onAct={(a, w) => act(r.id, a, w)} onCollegeSet={m => { setMsg({ ok: !m.startsWith('Not'), text: m }); load() }}
+            onMerge={async (keep, drops, name) => {
+              const d = await (await fetch('/api/admin/college', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, id: r.id, action: 'merge_accept', keep, drops, name }) })).json()
+              setMsg(d.error ? { ok: false, text: d.error } : { ok: true, text: `Merged ${d.merged + 1} profiles into ${name.first_name} ${name.last_name} and matched${d.also ? ` (and ${d.also} other year${d.also > 1 ? 's' : ''})` : ''}.` })
+              if (!d.error) load()
+            }} />)}
         </div>
       ))}
 

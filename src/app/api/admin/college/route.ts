@@ -15,6 +15,7 @@ import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { collegeTables, saveCollegeYear, type Side } from '@/lib/ncaa/save'
 import { collegeTablesOf } from '@/lib/ncaa/stats'
 import { decideCollegeEntry, loadReviewRows, setCollegeEntry } from '@/lib/ncaa/review'
+import { mergeNjProfiles } from '@/lib/profileMerge'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -120,6 +121,20 @@ export async function PATCH(req: NextRequest) {
   }
   const id = Number(b.id)
   if (!g || !Number.isInteger(id)) return bad('gender and id required')
+  // one wrestler on two (or more) NJSIAA profiles (Kyle 2026-11-30): merge them into `keep`, then this entrant is him
+  if (b.action === 'merge_accept') {
+    const keep = typeof b.keep === 'string' ? b.keep : '', drops: string[] = Array.isArray(b.drops) ? b.drops.filter((x: unknown) => typeof x === 'string' && x !== keep) : []
+    if (!keep || !drops.length) return bad('keep and at least one other profile required')
+    const db = createSupabaseAdmin()
+    const name = b.name && typeof b.name.first_name === 'string' && typeof b.name.last_name === 'string' && b.name.first_name.trim() && b.name.last_name.trim()
+      ? { first_name: b.name.first_name.trim(), last_name: b.name.last_name.trim() } : null
+    for (const drop of drops) {
+      const r = await mergeNjProfiles(db, { keep, drop, name, admin: user.email ?? null })
+      if (!r.ok) return NextResponse.json({ error: r.error + (r.refs ? ` (${r.refs.map(x => `${x.table} ${x.n}`).join(', ')})` : '') }, { status: 400 })
+    }
+    try { return NextResponse.json({ ok: true, merged: drops.length, ...(await decideCollegeEntry(db, g, id, 'accept', keep, user.email ?? '')) }) }
+    catch (e) { return bad(`Merged, but the match didn't save: ${e instanceof Error ? e.message : String(e)}`) }
+  }
   if (b.action === 'set_college') {
     try { return NextResponse.json({ ok: true, ...(await setCollegeEntry(createSupabaseAdmin(), g, id, Number(b.college_id))) }) }
     catch (e) { return bad(e instanceof Error ? e.message : String(e)) }

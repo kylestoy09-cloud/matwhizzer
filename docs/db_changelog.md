@@ -2,6 +2,14 @@
 
 ---
 
+## 2026-11-30 — College review: merge one wrestler's two NJSIAA profiles and match him (code)
+
+**Migration file:** none.
+- Kyle: college guys who match two NJSIAA profiles (Sam Kotch: Camden Catholic 2019 / Samuel Kotch, Cinnaminson 2020–22; Joey / Joseph Manginelli, Dumont 2016–17 / 2019) — "a button that points that college profile to both njsiaa profiles … merge the two and add the college to it". Review cards with 2+ candidates: tick the profiles that are him, pick the one to keep and the name, "Merge them, and this is him" (PATCH /api/admin/college `merge_accept`).
+- `src/lib/profileMerge.ts mergeNjProfiles`: moves postseason entries, Playoff History rows (entrants, joins, profile record), history finishes / podiums, college and world entries, name aliases; rebuilds the postseason leaderboards and fastest-pin awards for the seasons involved; deletes the other profile. Stops with nothing changed when that profile has anything else (in-season bouts, duals, ratings, rosters …: merge by hand), or when both are in the same postseason tournament. Backup in `history_split_review` (key `merge:<kept>:<dropped>`), admin log action `merge_profiles`. Tested: refuses a profile with dual bouts, nothing changed.
+
+---
+
 ## 2026-11-30 — College: set the college of an entrant printed with none; J. Renne → Kutztown
 
 **Migration file:** none (code + one data change through the service role).
