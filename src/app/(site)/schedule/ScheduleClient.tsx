@@ -580,13 +580,15 @@ export function ScheduleClient({ gender = 'M' }: { gender?: 'M' | 'F' }) {
                     const away = e.teams.filter(t => t.id !== home?.id)
                     const side = (t: ScheduledEvent['teams'][number]) => <SchoolTagView id={t.id} name={t.display_name} badge={badgeOfSchool(t)} className="" />
                     const others = e.other_teams.map(n => <span key={n} className="font-medium text-slate-700">{n}</span>)
-                    const left = home ? [...away.map(side), ...others] : [...e.teams.slice(0, 1).map(side)]
-                    const right = home ? [side(home)] : [...e.teams.slice(1).map(side), ...others]
+                    // an out-of-state host ("St. Joseph Metuchen @ Monsignor Farrell"): ours @ theirs
+                    const oosHome = !home && e.other_teams.find(n => e.name.endsWith(`@ ${n}`))
+                    const left = home ? [...away.map(side), ...others] : oosHome ? e.teams.map(side) : [...e.teams.slice(0, 1).map(side)]
+                    const right = home ? [side(home)] : oosHome ? others : [...e.teams.slice(1).map(side), ...others]
                     return (
                       <tr key={e.id} className={`border-t border-slate-100 ${(dualMeets.length + i) % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
                         <td className="px-3 py-1 whitespace-nowrap font-medium text-slate-800">
                           {left}
-                          <span className="text-slate-400 mx-1.5 text-xs">{home ? '@' : 'vs'}</span>
+                          <span className="text-slate-400 mx-1.5 text-xs">{home || oosHome ? '@' : 'vs'}</span>
                           {right}
                         </td>
                         <td className="px-3 py-1 text-right text-xs text-slate-400 whitespace-nowrap">{e.meet_time ?? 'Scheduled'}</td>
