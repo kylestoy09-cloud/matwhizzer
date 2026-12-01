@@ -105,7 +105,7 @@ export async function searchWrestlers(db: SupabaseClient, q: string, gender: 'M'
     const c = careers.get(w.id)
     const graduated = w.graduation_year != null && w.graduation_year < live
     return {
-      id: w.id, name: `${w.first_name} ${w.last_name}`, first_name: w.first_name, last_name: w.last_name, school_id: c?.school_id ?? null, school: c?.school_id != null ? schools.get(c.school_id) ?? null : null,
+      id: w.id, name: `${w.first_name} ${w.last_name}`.trim(), first_name: w.first_name, last_name: w.last_name, school_id: c?.school_id ?? null, school: c?.school_id != null ? schools.get(c.school_id) ?? null : null,
       // on this season's roster, or records this season, or a class year still to come with last season on record
       active: !graduated && (!!c?.onRoster || (c?.last ?? 0) >= live || (w.graduation_year != null && (c?.last ?? 0) >= live - 1)),
       first_season: c?.first ?? null, last_season: c?.last ?? null, class_year: w.graduation_year,
