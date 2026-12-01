@@ -12,6 +12,7 @@
 //      weight classes to be flagged as warnings rather than failing the whole meet)
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { scoreOff } from '@/lib/dualMeetCheck'
 import { NextRequest, NextResponse } from 'next/server'
 import { createOosSchool, isState, needsStateMessage } from '@/lib/oosSchool'
 import { applyImportGrades } from '@/lib/applyImportGrades'
@@ -47,6 +48,8 @@ type SlimWrestlerMatch = { wrestlerId: string | null; isNew: boolean }
 type ImportRequest = {
   draftId: string
   skipped: number[]
+  // meets that don't add up to their final score, marked "import anyway" in the review (src/lib/dualMeetCheck.ts)
+  acceptScoreOff?: number[]
   seasonId: number
   // Set by the jamboree import page. Each pairwise pseudo-dual it produces is
   // stored as meet_kind 'jamboree' and excluded from team W-L / Power Points.
@@ -209,6 +212,18 @@ export async function POST(req: NextRequest) {
       if (jErr || !created) return NextResponse.json({ error: `Jamboree not saved: ${jErr?.message ?? 'no row returned'}` }, { status: 500 })
       jamboreeId = created.id
     }
+  }
+
+  // ── Every meet must add up (bouts + deductions = final score), unless marked "import anyway" ────────────
+  // Checked before anything is written (season-readiness review 2026-11-30: meets were saved with bouts missing).
+  {
+    const accepted = new Set(body.acceptScoreOff ?? [])
+    const off = isJamboree ? [] : meets.flatMap((m, i) => {
+      if (skippedSet.has(i) || accepted.has(i)) return []
+      const o = scoreOff(m)
+      return o ? [`${m.team1Name} v ${m.team2Name} (${m.date}): bouts add up to ${o.bouts[0]}-${o.bouts[1]}, final score ${m.team1Score}-${m.team2Score}`] : []
+    })
+    if (off.length) return NextResponse.json({ error: `Nothing was imported. ${off.length} meet${off.length === 1 ? " doesn't" : "s don't"} add up to the final score: skip ${off.length === 1 ? 'it' : 'them'} or mark "import anyway" in the review. ${off.join('; ')}` }, { status: 400 })
   }
 
   // ── Match schools server-side ─────────────────────────────────────────────────

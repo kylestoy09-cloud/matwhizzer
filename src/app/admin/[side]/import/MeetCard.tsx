@@ -1,5 +1,6 @@
 'use client'
 
+import { scoreOff } from '@/lib/dualMeetCheck'
 import { Fragment, useState, useEffect } from 'react'
 import type { ParsedMeet, ParsedMatch } from '@/lib/parseDualMeet'
 import type { SchoolMatch } from '@/lib/matchSchools'
@@ -362,6 +363,9 @@ type Props = {
   gender:               'M' | 'F'
   onSkipChange:         (skip: boolean) => void
   onWrestlerOverride:   (key: WrestlerKey, o: WrestlerOverride | null) => void
+  // the add-up check (src/lib/dualMeetCheck.ts): shown when the page passes onAcceptScoreOff (not jamborees)
+  acceptScoreOff?:      boolean
+  onAcceptScoreOff?:    (accept: boolean) => void
 }
 
 // ── MeetCard ───────────────────────────────────────────────────────────────────
@@ -376,7 +380,10 @@ export function MeetCard({
   gender,
   onSkipChange,
   onWrestlerOverride,
+  acceptScoreOff,
+  onAcceptScoreOff,
 }: Props) {
+  const off = onAcceptScoreOff ? scoreOff(meet) : null
   const [expanded,          setExpanded]          = useState(!meet.isDuplicate)
   const [activeWrestlerKey, setActiveWrestlerKey] = useState<string | null>(null)
 
@@ -500,6 +507,19 @@ export function MeetCard({
           </label>
         </div>
       </div>
+
+      {/* Bouts don't add up to the final score: some weren't read (or belong to the other side) */}
+      {off && !skip && (
+        <div className={`px-4 py-2 text-xs border-t ${acceptScoreOff ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-red-50 border-red-200 text-red-800'}`}>
+          <span className="font-semibold">Doesn&apos;t add up:</span> {off.boutCount} bout{off.boutCount === 1 ? '' : 's'} read, worth {off.bouts[0]}–{off.bouts[1]} with deductions;
+          the final score says {meet.team1Score}–{meet.team2Score}. Bouts are missing or don&apos;t belong to this meet: check the paste and Skip it,
+          or, only if the source&apos;s final score itself is wrong,
+          <label className="inline-flex items-center gap-1 ml-1 cursor-pointer select-none font-medium">
+            <input type="checkbox" checked={!!acceptScoreOff} onChange={e => onAcceptScoreOff!(e.target.checked)} className="accent-black w-3 h-3" />
+            import anyway
+          </label>
+        </div>
+      )}
 
       {/* ── Match table ───────────────────────────────────────────────────────── */}
       {expanded && (

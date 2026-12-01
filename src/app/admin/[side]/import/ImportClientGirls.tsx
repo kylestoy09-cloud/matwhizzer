@@ -1,5 +1,6 @@
 'use client'
 
+import { scoreOff } from '@/lib/dualMeetCheck'
 import type { GradeChoice } from '@/lib/rosterGradeSuggest'
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
@@ -80,6 +81,8 @@ export function ImportClientGirls() {
   // Grades chosen in the review for wrestlers being created (see WrestlerReviewPanel)
   const [gradeChoices,       setGradeChoices]       = useState<Record<string, GradeChoice>>({})
   const [skipped,            setSkipped]            = useState<Set<number>>(new Set())
+  // meets that don't add up but were marked "import anyway" (src/lib/dualMeetCheck.ts)
+  const [acceptOff,          setAcceptOff]          = useState<Set<number>>(new Set())
   const [error,              setError]              = useState<string | null>(null)
   const [importResult,       setImportResult]       = useState<ImportResult | null>(null)
   const [inactiveSchools,    setInactiveSchools]    = useState<Map<number, string>>(new Map())
@@ -230,6 +233,7 @@ export function ImportClientGirls() {
     parsed.forEach((m, i) => { if (m.isDuplicate) initSkipped.add(i) })
     setMeets(parsed)
     setSkipped(initSkipped)
+    setAcceptOff(new Set())
     setSchoolOverrides(initialOverrides?.schoolOverrides   ?? {})
     setWrestlerOverrides(initialOverrides?.wrestlerOverrides ?? {})
     setGradeChoices(initialOverrides?.gradeChoices ?? {})
@@ -482,6 +486,7 @@ export function ImportClientGirls() {
         body:    JSON.stringify({
           draftId: importDraftId,
           skipped: [...skipped],
+          acceptScoreOff: [...acceptOff],
           seasonId,
         }),
       })
@@ -574,6 +579,8 @@ export function ImportClientGirls() {
       newWrestlerCount:    newW,
     }
   }, [meets, skipped, schoolResolutions, schoolOverrides, wrestlerResolutions, wrestlerOverrides])
+  // meets whose bouts don't add up to the final score, not skipped and not marked "import anyway": block the import
+  const scoreOffCount = useMemo(() => meets.filter((m, i) => !skipped.has(i) && !acceptOff.has(i) && scoreOff(m)).length, [meets, skipped, acceptOff])
 
   function formatDraftDate(iso: string) {
     return new Date(iso).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: '2-digit', hour: 'numeric', minute: '2-digit' })
@@ -877,6 +884,8 @@ export function ImportClientGirls() {
                 skip={skipped.has(i)}
                 gender={GENDER}
                 onSkipChange={skip => handleSkip(i, skip)}
+                acceptScoreOff={acceptOff.has(i)}
+                onAcceptScoreOff={v => setAcceptOff(prev => { const n = new Set(prev); if (v) n.add(i); else n.delete(i); return n })}
                 onWrestlerOverride={handleWrestlerOverride}
               />
             ))}
@@ -931,6 +940,11 @@ export function ImportClientGirls() {
               <div className="text-xs text-slate-600 space-x-4">
                 <span className="text-green-700 font-medium">{readyCount} meets ready</span>
                 {skippedCount > 0 && <span className="text-slate-400">{skippedCount} skipped</span>}
+                {scoreOffCount > 0 && (
+                  <span className="text-red-700 font-semibold">
+                    {scoreOffCount} meet{scoreOffCount !== 1 ? 's' : ''} don&apos;t add up to the final score — skip or mark each one
+                  </span>
+                )}
                 {newWrestlerCount > 0 && unresolvedWrestlers === 0 && (
                   <span className="text-amber-600">{newWrestlerCount} new wrestler{newWrestlerCount !== 1 ? 's' : ''} to create</span>
                 )}
@@ -948,7 +962,7 @@ export function ImportClientGirls() {
 
               <button
                 onClick={handleImport}
-                disabled={blockingSchools > 0 || unresolvedWrestlers > 0}
+                disabled={blockingSchools > 0 || unresolvedWrestlers > 0 || scoreOffCount > 0}
                 className="px-5 py-2 bg-black text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
               >
                 Import All
