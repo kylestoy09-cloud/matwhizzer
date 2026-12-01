@@ -174,9 +174,12 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
       const [away, home] = text.split(' @ ').map(x => stateOf(x).text)
       if (resolve(away) == null) {
         const sc = scan(away)
-        if (sc.schools.length >= 2 && !sc.others.length) {
-          const h = resolve(home)
-          listings.push({ ...l, schoolId, kind: 'multi', state, text, schools: [...new Set([schoolId, ...sc.schools, ...(h != null ? [h] : [])])], others: h == null ? [home] : [], host: h })
+        // two or more schools in it (a name we can't place is carried along: "Hunterdon Central, Hammonton, & TR South")
+        if (sc.schools.length >= 2 || (sc.schools.length >= 1 && sc.others.length >= 1 && /[,/&]/.test(away))) {
+          const h = resolve(home) ?? fuzzy(home)
+          const placed = sc.others.map(o => ({ o, id: fuzzy(o) }))
+          listings.push({ ...l, schoolId, kind: 'multi', state, text, schools: [...new Set([schoolId, ...sc.schools, ...placed.flatMap(x => (x.id != null ? [x.id] : [])), ...(h != null ? [h] : [])])],
+            others: [...placed.filter(x => x.id == null).map(x => x.o), ...(h == null ? [home] : [])], host: h })
           continue
         }
       }
