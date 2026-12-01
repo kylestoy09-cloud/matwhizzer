@@ -4,7 +4,7 @@
 
 ## 2026-12-01 — Schedule: tris / quads as groups with matchups; soft hold on the venue; Venues by day; results-day matching
 
-**Migration file:** `docs/migrations/20261201_schedule_multi_matchups.sql` — PENDING (Kyle runs it in the Supabase SQL editor; deploy and re-sort after).
+**Migration file:** `docs/migrations/20261201_schedule_multi_matchups.sql` — **APPLIED** 2026-12-01 (check: 0 matchups, 190 boys venues confirmed); deployed and re-sorted after.
 - Kyle 2026-11-30 / 12-01: "designate the 4 teams if we can't figure out the home team, hold for just that, but make it a soft hold. still create the match on the schedule for all schools, but we need to group those matches …", "a quick way to scan a day, and change the venue", "if we upload the scores for a day and the quad failed to include a matchup … confirm and remove". Answers: everyone wrestles everyone (results day cleans up); name = every team, the venue last ("A, B, C @ D"), else all teams; a venue Kyle set vs a later schedule → flagged, not applied; results resolved on the daily import.
 - `{side}_schedule_events` + venue_status (confirmed / assumed / unknown), venue_set_by, teams_set_by, venue_note; `{side}_schedule_matchups` (a pair of a group's teams: scheduled → wrestled (linked dual) / didnt_happen).
 - Reader: venue-only problems no longer wait in review (ready, venue TBD). Re-sort (src/lib/trackIntake/scheduleReplan.ts): the same group is kept when a later round names its venue (same date, most shared teams); the venue follows the schedules unless Kyle set it; teams Kyle set stay; disagreements → venue_note; matchups follow each group's teams (wrestled / didn't-happen kept).
