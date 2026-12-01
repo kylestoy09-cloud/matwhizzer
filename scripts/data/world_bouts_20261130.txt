@@ -1,0 +1,186 @@
+# NJSIAA wrestlers' bouts at the senior Worlds / Olympics (research 2026-11-30). One line per bout, in the order
+# wrestled: name|year|event|round|opponent|country|W/L|score (his points first)|type|source
+# type: dec (points) · vsu (tech fall) · vfa (fall) · vfo (forfeit) · dsq (disqualification) · blank = not shown.
+# A tie score that he won or lost = criteria. Sources: wrestlingrecords.com (WR) per wrestler; Wikipedia (WP) for the
+# Olympic rounds. Losses on WR print the winner's points first; swapped here.
+Bruce Baumgartner|1982|Worlds||Salman Khasimikov|URS|L|2-8|dec|WR
+Bruce Baumgartner|1982|Worlds||Reza Soukhteh-Saraei|IRI|L|3-5|dec|WR
+Bruce Baumgartner|1983|Worlds||Candido Mesa|CUB|W|Pin|vfa|WR
+Bruce Baumgartner|1983|Worlds||Sitki Kadiroglu|TUR|W|14-2|vsu|WR
+Bruce Baumgartner|1983|Worlds||Andreas Schröder|GDR|W|13-4|dec|WR
+Bruce Baumgartner|1983|Worlds||Adam Sandurski|POL|L|3-4|dec|WR
+Bruce Baumgartner|1983|Worlds||Petar Ivanov|BUL|W|8-1|dec|WR
+Bruce Baumgartner|1984|Olympics|Round 1|Vasile Andrei|ROU|W|Pin|vfa|WR+WP
+Bruce Baumgartner|1984|Olympics||Ayhan Taşkın|TUR|W|Pin|vfa|WR+WP
+Bruce Baumgartner|1984|Olympics|Gold medal match|Bob Molle|CAN|W|10-2|dec|WR+WP
+Bruce Baumgartner|1985|Worlds||Petar Hristov|BUL|W|10-1|dec|WR
+Bruce Baumgartner|1985|Worlds||David Gobejishvili|URS|L|3-9|dec|WR
+Bruce Baumgartner|1985|Worlds||Andreas Schröder|GDR|W|Pin|vfa|WR
+Bruce Baumgartner|1985|Worlds||Adam Sandurski|POL|W|11-2|dec|WR
+Bruce Baumgartner|1986|Worlds||Jesús Montesdeoca|ESP|W|12-0|vsu|WR
+Bruce Baumgartner|1986|Worlds||József Balla|HUN|W|13-0|vsu|WR
+Bruce Baumgartner|1986|Worlds||Andreas Schröder|GDR|W|||WR
+Bruce Baumgartner|1986|Worlds||David Gobejishvili|URS|W|6-2|dec|WR
+Bruce Baumgartner|1987|Worlds||Aslan Khadartsev|URS|L|3-7|dec|WR
+Bruce Baumgartner|1987|Worlds||Dan Payne|CAN|W|15-0|vsu|WR
+Bruce Baumgartner|1987|Worlds||Atanas Atanasov|BUL|W|DQ|dsq|WR
+Bruce Baumgartner|1987|Worlds||Sezgin Ayık|TUR|W|Pin|vfa|WR
+Bruce Baumgartner|1987|Worlds||Miroslav Luberda|TCH|W|15-0|vsu|WR
+Bruce Baumgartner|1988|Olympics|Round 1|Hassan El-Haddad|EGY|W|DQ|dsq|WR+WP
+Bruce Baumgartner|1988|Olympics|Round 2|Andreas Schröder|GDR|W|11-1|vsu|WR+WP
+Bruce Baumgartner|1988|Olympics|Round 3|Navind Ramsaran|MRI|W|15-0|vsu|WR+WP
+Bruce Baumgartner|1988|Olympics|Round 4|Adam Sandurski|POL|W|17-0|vsu|WR+WP
+Bruce Baumgartner|1988|Olympics|Gold medal match|David Gobejishvili|URS|L|1-3|dec|WR+WP
+Bruce Baumgartner|1989|Worlds||Aslan Khadartsev|URS|W|4-0|dec|WR
+Bruce Baumgartner|1989|Worlds||Nilaus Forgler|SUI|W|Pin|vfa|WR
+Bruce Baumgartner|1989|Worlds||Atanas Atanasov|BUL|W|9-0|dec|WR
+Bruce Baumgartner|1989|Worlds||Domingo Mesa|CUB|W|5-0|dec|WR
+Bruce Baumgartner|1989|Worlds||Alireza Soleimani|IRI|L|4-5 OT|dec|WR
+Bruce Baumgartner|1990|Worlds||Reza Soukhteh-Saraei|IRI|W|1-0|dec|WR
+Bruce Baumgartner|1990|Worlds||Tomasz Kupis|POL|W|7-0|dec|WR
+Bruce Baumgartner|1990|Worlds||Juraj Štech|TCH|W|13-2|vsu|WR
+Bruce Baumgartner|1990|Worlds||László Klauz|HUN|W|6-0|dec|WR
+Bruce Baumgartner|1990|Worlds||David Gobejishvili|URS|L|0-2|dec|WR
+Bruce Baumgartner|1991|Worlds||Alireza Soleimani|IRI|L|1-2|dec|WR
+Bruce Baumgartner|1991|Worlds||Rudolf Balaš|YUG|W|Pin|vfa|WR
+Bruce Baumgartner|1991|Worlds||Mahmut Demir|TUR|L|1-4 OT|dec|WR
+Bruce Baumgartner|1991|Worlds||Cho Byung-eun|KOR|W|1-0|dec|WR
+Bruce Baumgartner|1992|Olympics|Round 1|Kiril Barbutov|BUL|W|9-1|dec|WR+WP
+Bruce Baumgartner|1992|Olympics|Round 2|Zsolt Gombos|HUN|W|8-0|dec|WR+WP
+Bruce Baumgartner|1992|Olympics|Round 3|David Gobejishvili|EUN|W|3-0|dec|WR+WP
+Bruce Baumgartner|1992|Olympics|Round 4|Wang Chunguang|CHN|W|Pin|vfa|WR+WP
+Bruce Baumgartner|1992|Olympics|Round 5|Andreas Schröder|GER|W|7-0|dec|WR+WP
+Bruce Baumgartner|1992|Olympics|Gold medal match|Jeff Thue|CAN|W|8-0|dec|WR+WP
+Bruce Baumgartner|1993|Worlds||Sezgin Ayık|TUR|W|7-1|dec|WR
+Bruce Baumgartner|1993|Worlds||Adam Chojnacki|POL|W|11-0|vsu|WR
+Bruce Baumgartner|1993|Worlds||Zaza Turmanidze|GEO|W|Pin|vfa|WR
+Bruce Baumgartner|1993|Worlds||Murabi Valiev|UKR|W|2-0 OT|dec|WR
+Bruce Baumgartner|1994|Worlds||Zsolt Gombos|HUN|W|1-1 OT|dec|WR
+Bruce Baumgartner|1994|Worlds||Zaza Turmanidze|GEO|W|Pin OT|vfa|WR
+Bruce Baumgartner|1994|Worlds||Hiroyuki Obata|JPN|W|8-2|dec|WR
+Bruce Baumgartner|1994|Worlds||Mahmut Demir|TUR|L|0-0 OT|dec|WR
+Bruce Baumgartner|1995|Worlds||Sándor Valentényi|HUN|W|10-0|vsu|WR
+Bruce Baumgartner|1995|Worlds||Hiroyuki Obata|JPN|W|10-0|vsu|WR
+Bruce Baumgartner|1995|Worlds||Leri Khabelov|RUS|W|3-0|dec|WR
+Bruce Baumgartner|1995|Worlds||Ebrahim Mehraban|IRI|W|4-3|dec|WR
+Bruce Baumgartner|1995|Worlds||Sven Thiele|GER|W|1-0 OT|dec|WR
+Bruce Baumgartner|1996|Olympics|Round 1|Andy Borodow|CAN|W|10-0|vsu|WR+WP
+Bruce Baumgartner|1996|Olympics|Round 2|Andrey Shumilin|RUS|L|1-6|dec|WR+WP
+Bruce Baumgartner|1996|Olympics|Repechage|Zaza Turmanidze|GEO|W|14-2|vsu|WR+WP
+Bruce Baumgartner|1996|Olympics|Repechage|Zsolt Gombos|HUN|W|11-0|vsu|WR+WP
+Bruce Baumgartner|1996|Olympics|Repechage|Sven Thiele|GER|W|3-0|dec|WR+WP
+Bruce Baumgartner|1996|Olympics|Bronze medal match|Andrey Shumilin|RUS|W|1-1 OT|dec|WR+WP
+Chris Campbell|1977|Worlds||Richard Deschatelets|CAN|W|7-6|dec|WR
+Chris Campbell|1977|Worlds||Mohammad Hassan Mohebbi|IRI|W|16-4|vsu|WR
+Chris Campbell|1977|Worlds||Masaru Motegi|JPN|W|24-6|vsu|WR
+Chris Campbell|1977|Worlds||Adolf Seger|FRG|L|Pin|vfa|WR
+Chris Campbell|1981|Worlds||István Kovács|HUN|W|7-1|dec|WR
+Chris Campbell|1981|Worlds||Aloto Ortelli|ITA|W|Pin|vfa|WR
+Chris Campbell|1981|Worlds||Leszek Ciota|POL|W|10-2|dec|WR
+Chris Campbell|1981|Worlds||Grigory Danko|URS|W|2-1|dec|WR
+Chris Campbell|1981|Worlds||Günther Busarello|AUT|W|6-0|dec|WR
+Chris Campbell|1981|Worlds||Efraim Kamberov|BUL|W|4-1|dec|WR
+Chris Campbell|1990|Worlds||Abdul Majeed|PAK|W|5-0|dec|WR
+Chris Campbell|1990|Worlds||Renato Lombardo|ITA|W|DQ|dsq|WR
+Chris Campbell|1990|Worlds||Greg Edgelow|CAN|W|1-0|dec|WR
+Chris Campbell|1990|Worlds||Kenan Şimşek|TUR|W|5-0|dec|WR
+Chris Campbell|1990|Worlds||Ludwig Schneider|FRG|W|3-0|dec|WR
+Chris Campbell|1990|Worlds||Makharbek Khadartsev|URS|L|0-1|dec|WR
+Chris Campbell|1991|Worlds||Sanjeev Kumar|IND|W|7-0|dec|WR
+Chris Campbell|1991|Worlds||Victor Kodei|NGR|W|2-0|dec|WR
+Chris Campbell|1991|Worlds||Makharbek Khadartsev|URS|W|3-2|dec|WR
+Chris Campbell|1991|Worlds||Marek Garmulewicz|POL|W|3-0|dec|WR
+Chris Campbell|1991|Worlds||Abbas Jadidi|IRI|W|2-0|dec|WR
+Chris Campbell|1991|Worlds||Roberto Limonta|CUB|L|0-1|dec|WR
+Chris Campbell|1991|Worlds||Kenan Şimşek|TUR|W|6-0|dec|WR
+Chris Campbell|1992|Olympics|Round 1|Makharbek Khadartsev|EUN|L|0-7|dec|WR+WP
+Chris Campbell|1992|Olympics|Round 2|Grant Parker|NZL|W|15-0|vsu|WR+WP
+Chris Campbell|1992|Olympics|Round 3|Akira Ota|JPN|W|4-0|dec|WR+WP
+Chris Campbell|1992|Olympics|Round 5|Roberto Limonta|CUB|W|5-4|dec|WR+WP
+Chris Campbell|1992|Olympics|Bronze medal match|Puntsagiin Sükhbat|MGL|W|3-1|dec|WR+WP
+Jordan Burroughs|2011|Worlds||Dmytro Rochniak|UKR|W|3-1, 4-2|dec|WR
+Jordan Burroughs|2011|Worlds||Denis Tsargush|RUS|W|1-3, 1-0, 2-1|dec|WR
+Jordan Burroughs|2011|Worlds||Ricardo Moreno|VEN|W|2-1, 1-0|dec|WR
+Jordan Burroughs|2011|Worlds||Ashraf Aliyev|AZE|W|0-1, 5-4, 3-0|dec|WR
+Jordan Burroughs|2011|Worlds|Final|Sadegh Goudarzi|IRI|W|3-2, 4-1|dec|WR
+Jordan Burroughs|2012|Olympics||Francisco Soler|PUR|W|4-0, 6-0|dec|WR+WP
+Jordan Burroughs|2012|Olympics||Matt Gentry|CAN|W|2-1, 1-1|dec|WR+WP
+Jordan Burroughs|2012|Olympics||Denis Tsargush|RUS|W|3-1, 0-2, 2-1|dec|WR+WP
+Jordan Burroughs|2012|Olympics|Final|Sadegh Goudarzi|IRI|W|1-0, 1-0|dec|WR+WP
+Jordan Burroughs|2013|Worlds||Gamid Dzhalilov|TJK|W|9-2|dec|WR
+Jordan Burroughs|2013|Worlds||Narsingh Yadav|IND|W|7-0|dec|WR
+Jordan Burroughs|2013|Worlds||Jabrayil Hasanov|AZE|W|7-0|dec|WR
+Jordan Burroughs|2013|Worlds|Semifinal|Ali Shabanau|BLR|W|DQ|dsq|WR
+Jordan Burroughs|2013|Worlds|Final|Ezzatollah Akbari|IRI|W|4-0|dec|WR
+Jordan Burroughs|2014|Worlds||Augusto Midana|GBS|W|4-3|dec|WR
+Jordan Burroughs|2014|Worlds||Lee Yun-seok|KOR|W|13-2|vsu|WR
+Jordan Burroughs|2014|Worlds||Rashid Kurbanov|UZB|W|5-0|dec|WR
+Jordan Burroughs|2014|Worlds||Denis Tsargush|RUS|L|2-9|dec|WR
+Jordan Burroughs|2014|Worlds||Rustam Dudaev|UKR|W|Pin|vfa|WR
+Jordan Burroughs|2015|Worlds||Krystian Brzozowski|POL|W|5-2|dec|WR
+Jordan Burroughs|2015|Worlds||Oleg Zakharevych|UKR|W|10-0|vsu|WR
+Jordan Burroughs|2015|Worlds||Mihály Nagy|HUN|W|11-0|vsu|WR
+Jordan Burroughs|2015|Worlds||Alireza Ghasemi|IRI|W|5-0|dec|WR
+Jordan Burroughs|2015|Worlds|Semifinal|Aniuar Geduev|RUS|W|4-3|dec|WR
+Jordan Burroughs|2015|Worlds|Final|Pürevjavyn Önörbat|MGL|W|10-0|vsu|WR
+Jordan Burroughs|2016|Olympics||Augusto Midana|GBS|W|8-3|dec|WR+WP
+Jordan Burroughs|2016|Olympics||Aniuar Geduev|RUS|L|2-3|dec|WR+WP
+Jordan Burroughs|2016|Olympics|Repechage|Bekzod Abdurakhmonov|UZB|L|1-11|vsu|WR
+Jordan Burroughs|2017|Worlds||Ali Shabanau|BLR|W|7-5|dec|WR
+Jordan Burroughs|2017|Worlds||Sosuke Takatani|JPN|W|12-2|vsu|WR
+Jordan Burroughs|2017|Worlds||Zelimkhan Khadjiev|FRA|W|13-2|vsu|WR
+Jordan Burroughs|2017|Worlds||Bekzod Abdurakhmonov|UZB|W|6-5|dec|WR
+Jordan Burroughs|2017|Worlds|Final|Khetag Tsabolov|RUS|W|9-6|dec|WR+WP
+Jordan Burroughs|2018|Worlds||Venicious Juah|LBR|W|Forfeit|vfo|WR
+Jordan Burroughs|2018|Worlds||Mostafa Hosseinkhani|IRI|W|4-3|dec|WR
+Jordan Burroughs|2018|Worlds||Zaurbek Sidakov|RUS|L|5-6|dec|WR
+Jordan Burroughs|2018|Worlds||Miroslav Stefanov|BUL|W|9-0|dec|WR
+Jordan Burroughs|2018|Worlds||Frank Chamizo|ITA|W|4-4|dec|WR
+Jordan Burroughs|2019|Worlds||Azamat Nurykau|BLR|W|11-10|dec|WR
+Jordan Burroughs|2019|Worlds||Murad Kuramagomedov|HUN|W|6-4|dec|WR
+Jordan Burroughs|2019|Worlds||Khadzhimurad Gadzhiyev|AZE|W|8-1|dec|WR
+Jordan Burroughs|2019|Worlds||Zaurbek Sidakov|RUS|L|3-4|dec|WR
+Jordan Burroughs|2019|Worlds||Mao Okui|JPN|W|10-0|vsu|WR
+Jordan Burroughs|2021|Worlds||Samuel Barmish|CAN|W|10-0|vsu|WR
+Jordan Burroughs|2021|Worlds||Bolat Sakayev|KAZ|W|Forfeit|vfo|WR
+Jordan Burroughs|2021|Worlds||Radik Valiev|RUS|W|9-4|dec|WR
+Jordan Burroughs|2021|Worlds||Ryuki Yoshida|JPN|W|10-1|dec|WR
+Jordan Burroughs|2021|Worlds|Final|Mohammad Nokhodi|IRI|W|5-1|dec|WR+WP
+Jordan Burroughs|2022|Worlds||Şähergeldi Saparmyradow|TKM|W|12-1|vsu|WR
+Jordan Burroughs|2022|Worlds||Dejan Mitrov|MKD|W|12-1|vsu|WR
+Jordan Burroughs|2022|Worlds||Arsalan Budazhapov|KGZ|W|10-0|vsu|WR
+Jordan Burroughs|2022|Worlds||Ali Umarpashaev|BUL|W|9-2|dec|WR
+Jordan Burroughs|2022|Worlds|Final|Mohammad Nokhodi|IRI|W|4-1|dec|WR
+Jordan Burroughs|2024|Non-Olympic Worlds||Zelimkhan Khadjiev|FRA|W|4-0|dec|WR
+Jordan Burroughs|2024|Non-Olympic Worlds||Magomet Evloev|TJK|W|4-2|dec|WR
+Jordan Burroughs|2024|Non-Olympic Worlds||Mohammad Nokhodi|IRI|L|4-6|dec|WR
+James Green|2015|Worlds||Johnathan Scott|CRC|W|10-0|vsu|WR
+James Green|2015|Worlds||Robert Ollé|SVK|W|12-1|vsu|WR
+James Green|2015|Worlds||Arun Kumar|IND|W|10-0|vsu|WR
+James Green|2015|Worlds|Semifinal|Hassan Yazdani|IRI|L|4-9|dec|WR+WP
+James Green|2015|Worlds|Bronze medal match|Miroslav Kirov|BUL|W|Pin|vfa|WR
+James Green|2016|Non-Olympic Worlds||Gitinomagomed Gadzhiyev|AZE|W|12-1|vsu|WR
+James Green|2016|Non-Olympic Worlds||Davit Tlashadze|GEO|W|4-1|dec|WR
+James Green|2016|Non-Olympic Worlds||Rashid Kurbanov|UZB|L|3-3|dec|WR
+James Green|2017|Worlds||Néstor Tafur|COL|W|8-0|dec|WR
+James Green|2017|Worlds||Zurabi Erbotsonashvili|GEO|W|3-2|dec|WR
+James Green|2017|Worlds|Semifinal|Yuhi Fujinami|JPN|W|5-3|dec|WR
+James Green|2017|Worlds|Final|Frank Chamizo|ITA|L|0-8|dec|WR+WP
+James Green|2018|Worlds||Khadzhimurad Gadzhiyev|AZE|W|6-5|dec|WR
+James Green|2018|Worlds||Bat-Erdeniin Byambadorj|MGL|L|2-4|dec|WR
+James Green|2019|Worlds||Vincent De Marinis|CAN|W|10-0|vsu|WR
+James Green|2019|Worlds||Magomedmurad Gadzhiev|POL|L|3-4|dec|WR
+James Green|2021|Worlds||Lee Seung-chul|KOR|W|10-0|vsu|WR
+James Green|2021|Worlds||Shamil Ustaev|GER|W|10-0|vsu|WR
+James Green|2021|Worlds||Turan Bayramov|AZE|L|5-6|dec|WR
+James Green|2024|Non-Olympic Worlds||Peiman Biabani|CAN|W|5-2|dec|WR
+James Green|2024|Non-Olympic Worlds||Akaki Kemertelidze|GEO|L|4-10|dec|WR
+James Green|2026|Worlds||Orozobek Toktomambetov|KGZ|W|5-0|dec|WR
+James Green|2026|Worlds||Inalbek Sheriev|RUS|L|0-10|vsu|WR
+James Green|2026|Worlds|Repechage|Narek Harutyunyan|ARM|W|15-2|vsu|WR
+James Green|2026|Worlds|Repechage|Amir Yazdani|IRI|L|2-8|dec|WR
+Frank Molinaro|2016|Olympics||Magomedmurad Gadzhiev|POL|W|2-2|dec|WR+WP
+Frank Molinaro|2016|Olympics||Toghrul Asgarov|AZE|L|0-10|vsu|WR+WP
+Frank Molinaro|2016|Olympics|Repechage|Andriy Kvyatkovskyy|UKR|W|8-5|dec|WR
+Frank Molinaro|2016|Olympics|Bronze medal match|Frank Chamizo|ITA|L|3-5|dec|WR
+Zach Rey|2015|Worlds||Alen Zaseyev|UKR|L|1-6|dec|WR
