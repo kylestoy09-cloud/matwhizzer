@@ -11,6 +11,7 @@
 //      dual_meet_matches rows in one batch
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { reconcileDays } from '@/lib/trackIntake/scheduleReplan'
 import { scoreOff } from '@/lib/dualMeetCheck'
 import { NextRequest, NextResponse } from 'next/server'
 import { createOosSchool, isState, needsStateMessage } from '@/lib/oosSchool'
@@ -670,7 +671,17 @@ export async function POST(req: NextRequest) {
     // Other errors are non-fatal — alias will be retried on next import
   }
 
+  // results day (Kyle 2026-12-01): the day's tri / quad matchups matched to the duals just imported; what didn't happen
+  // waits on the Schedule Import's Venues tab. Never fails the import.
+  let matchups: { wrestled: number; noResult: number; outside: number } | null = null
+  try {
+    const dates = [...new Set(meets.filter((_, i) => !skippedSet.has(i)).map(m => toISODate(m.date)))]
+    const r = await reconcileDays(supabase as never, 'boys', seasonId, dates)
+    matchups = { wrestled: r.wrestled, noResult: r.noResult.length, outside: r.outside.length }
+  } catch { /* before the schedule tables exist */ }
+
   return NextResponse.json({
+    matchups,
     gradesSet:      gradeResult.graded,
     gradesFromRoster: gradeResult.fromRoster,
     ok:               errors.length === 0,

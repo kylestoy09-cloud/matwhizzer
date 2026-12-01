@@ -20,6 +20,7 @@ export type PlannedEvent = {
   teams: number[]; otherTeams: string[]; outOfState: boolean; tournamentId: string | null
   aliases: string[]; status: 'ready' | 'review' | 'hidden'; reason: string | null
   listings: Listing[]
+  venueStatus?: 'confirmed' | 'unknown'   // tris / quads: the schedules name the host, or not (a soft hold: pushed, venue TBD)
 }
 export type SlateTournament = { id: string; name: string; season: string; start: string | null }
 
@@ -316,17 +317,18 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
     if (others.length) reasons.push(`Not one of our schools: ${others.join(', ')}`)
     else if (teams.length + (tbd ? 1 : 0) < (kind === 'quad' ? 4 : 3)) reasons.push(`Only ${teams.length} of the ${kind === 'quad' ? 4 : 3} teams known so far`)
     if (blankOnly(ls)) reasons.push('No school lists it as Varsity (greyed out on Track)')
+    // Kyle 2026-12-01: the teams known but not the venue is a soft hold — on the schedule (venue TBD), fixed later; and
+    // the name lists every team, the host last when known: "Holy Spirit, Haddon Township, Vineland @ Schalick"
+    const venueOnly = reasons.length > 0 && reasons.every(r => /^Host unknown/.test(r))
+    const list = [...teams.filter(t => t !== host).map(t => nameOf(t)), ...others].sort((a, b) => a.localeCompare(b))
     multiEvents.push({
-      key: `multi|${ls[0].dateStart}|${host ?? Math.min(...teams)}`, kind, name: host != null ? `${shortName(nameOf(host))} ${kind === 'quad' ? 'Quad' : 'Tri'}` : ls[0].text,
+      key: `multi|${ls[0].dateStart}|${host ?? Math.min(...teams)}`, kind, name: host != null ? `${list.join(', ')} @ ${nameOf(host)}` : list.join(', '),
       dateStart: ls[0].dateStart, dateEnd: null, time: ls.find(l => l.time)?.time ?? null, hostId: host, homeId: host, awayId: null,
       teams, otherTeams: others, outOfState: false, tournamentId: null, aliases: [...new Set(ls.map(l => l.text))],
-      status: reasons.length ? 'review' : 'ready', reason: reasons.join(' · ') || null, listings: ls,
+      status: reasons.length && !venueOnly ? 'review' : 'ready', reason: venueOnly ? null : reasons.join(' · ') || null, listings: ls,
+      venueStatus: host != null ? 'confirmed' : 'unknown',
     })
   }
-  // a host with several in the season: the date goes on the name ("Schalick Quad (1/9)")
-  const byName = new Map<string, PlannedEvent[]>()
-  for (const e of multiEvents) if (e.hostId != null) byName.set(e.name, [...(byName.get(e.name) ?? []), e])
-  for (const es of byName.values()) if (es.length > 1) for (const e of es) { const [, m, d] = e.dateStart.split('-'); e.name = `${e.name} (${Number(m)}/${Number(d)})` }
   events.push(...multiEvents)
 
   // tournaments, dual tournaments, jamborees, JV: grouped by name

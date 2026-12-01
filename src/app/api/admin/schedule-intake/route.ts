@@ -24,7 +24,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
 const sideOf = (v: unknown): Side | null => (v === 'boys' || v === 'girls' ? v : null)
-import { replan, type Ev, type ListingRow, type Db } from '@/lib/trackIntake/scheduleReplan'
+import { replan, syncMatchups, reconcileDays, type Ev, type ListingRow, type Db } from '@/lib/trackIntake/scheduleReplan'
 
 async function state(db: Db, side: Side, season: { id: number; label: string }) {
   const g = side === 'boys' ? 'M' : 'F'
@@ -49,7 +49,15 @@ async function state(db: Db, side: Side, season: { id: number; label: string }) 
   }
   // the Check step (Kyle 2026-11-30): each team at the event — does its own schedule list it, or isn't it loaded yet
   const loadedIds = new Set(loads.data.map(l => l.school_id))
-  const events = ev.data.map(e => ({ ...e, teamNames: e.teams.map(name), homeName: name(e.home_school_id), hostName: name(e.host_school_id), listings: listingsOf.get(e.id) ?? [],
+  // each tri / quad's matchups (Kyle 2026-12-01), before the migration: none
+  const multiIds = ev.data.filter(e => e.kind === 'tri' || e.kind === 'quad').map(e => e.id)
+  const matchupsOf = new Map<string, { id: string; ids: [number, number]; status: string; dual_meet_id: string | null }[]>()
+  for (let i = 0; i < multiIds.length; i += 200) {
+    const { data: ms, error: mErr } = await db.from(`${side}_schedule_matchups`).select('id, event_id, school_a, school_b, status, dual_meet_id').in('event_id', multiIds.slice(i, i + 200))
+    if (mErr) break
+    for (const m of ms ?? []) matchupsOf.set(m.event_id, [...(matchupsOf.get(m.event_id) ?? []), { id: m.id, ids: [m.school_a, m.school_b], status: m.status, dual_meet_id: m.dual_meet_id }])
+  }
+  const events = ev.data.map(e => ({ ...e, matchups: (matchupsOf.get(e.id) ?? []).map(m => ({ id: m.id, a: name(m.ids[0]), b: name(m.ids[1]), status: m.status, dual_meet_id: m.dual_meet_id })), teamNames: e.teams.map(name), homeName: name(e.home_school_id), hostName: name(e.host_school_id), listings: listingsOf.get(e.id) ?? [],
     check: e.teams.map(t => (listedBy.get(e.id)?.has(t) ? 'listed' : !our.schools.has(t) ? 'oos' : loadedIds.has(t) ? 'missing' : 'not_in') as 'listed' | 'missing' | 'not_in' | 'oos') }))
   // names in the schedules we couldn't place, with how often
   const unknown = new Map<string, number>()
@@ -165,6 +173,51 @@ export async function POST(req: NextRequest) {
         if (error) return fail(error.message)
         await logAdmin(db, { admin_email: who, action: `schedule_decide_${side}`, details: { id: body.id, ...patch } })
         return NextResponse.json(await state(db, side, season))
+      }
+      // a tri / quad by hand (Kyle 2026-12-01: venues by day, teams fixed any time): venue (a team, or null = TBD) with its
+      // status, and / or the teams; the name and the matchups follow, and later rounds keep what Kyle set (and flag a
+      // schedule that disagrees)
+      case 'group': {
+        const { data: e, error: eErr } = await db.from(evT).select('id, kind, teams, other_teams, host_school_id, venue_status').eq('id', body.id).single()
+        if (eErr || !e) return fail('No such event', 404)
+        if (!['tri', 'quad'].includes(e.kind)) return fail('Only a tri or quad', 400)
+        const teams: number[] = Array.isArray(body.teams) ? [...new Set((body.teams as unknown[]).map(Number).filter(Number.isInteger))] : e.teams
+        if (teams.length < 2) return fail('A tri or quad needs at least two teams', 400)
+        const host: number | null = body.hostId === undefined ? e.host_school_id : body.hostId === null ? null : Number(body.hostId)
+        if (host != null && !teams.includes(host)) return fail('The venue must be one of its teams', 400)
+        const vs = body.venueStatus ?? (host == null ? 'unknown' : body.hostId !== undefined ? 'confirmed' : e.venue_status)
+        if (!['confirmed', 'assumed', 'unknown'].includes(vs)) return fail('Bad venue status', 400)
+        const names = new Map<number, string>()
+        for (const r of (await db.from('schools').select('id, display_name').in('id', teams)).data ?? []) names.set(r.id, r.display_name)
+        const others: string[] = Array.isArray(body.teams) ? [] : e.other_teams
+        const list = [...teams.filter(t => t !== host).map(t => names.get(t) ?? `school ${t}`), ...others].sort((a, b) => a.localeCompare(b))
+        const patch: Record<string, unknown> = {
+          teams, other_teams: others, host_school_id: host, home_school_id: host, venue_status: host == null ? 'unknown' : vs, venue_note: null,
+          name: host != null ? `${list.join(', ')} @ ${names.get(host) ?? `school ${host}`}` : list.join(', '), updated_at: now,
+          ...(body.hostId !== undefined || body.venueStatus !== undefined ? { venue_set_by: who } : {}),
+          ...(Array.isArray(body.teams) ? { teams_set_by: who } : {}),
+        }
+        const { error } = await db.from(evT).update(patch).eq('id', e.id)
+        if (error) return fail(error.message)
+        await syncMatchups(db, side, season.id, [e.id])
+        await logAdmin(db, { admin_email: who, action: `schedule_group_${side}`, details: { id: e.id, ...patch } })
+        return NextResponse.json(await state(db, side, season))
+      }
+      // results day: a matchup that didn't happen comes off the schedule (or goes back on)
+      case 'matchup': {
+        const st = String(body.status)
+        if (!['didnt_happen', 'scheduled'].includes(st)) return fail('Bad matchup status', 400)
+        const { error } = await db.from(`${side}_schedule_matchups`).update({ status: st, decided_by: who, decided_at: now }).eq('id', body.id).neq('status', 'wrestled')
+        if (error) return fail(error.message)
+        await logAdmin(db, { admin_email: who, action: `schedule_matchup_${side}`, details: { id: body.id, status: st } })
+        return NextResponse.json(await state(db, side, season))
+      }
+      // results day: the day's wrestled duals matched to its tris' / quads' matchups
+      case 'reconcile': {
+        const date = String(body.date ?? '')
+        if (!/^\d{4}-\d\d-\d\d$/.test(date)) return fail('date needed', 400)
+        const r = await reconcileDays(db, side, season.id, [date])
+        return NextResponse.json({ reconcile: { date, wrestled: r.wrestled, noResult: r.noResult.length, outside: r.outside.length }, ...(await state(db, side, season)) })
       }
       case 'push-ready': {
         const { data, error } = await db.from(evT).update({ status: 'pushed', pushed_at: now, updated_at: now }).eq('season_id', season.id).eq('status', 'ready').select('id')

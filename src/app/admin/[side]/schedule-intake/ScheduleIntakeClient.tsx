@@ -11,11 +11,13 @@ type Ev = {
   homeName: string | null; hostName: string | null; out_of_state: boolean; tournament_id: string | null; aliases: string[]
   status: 'ready' | 'review' | 'held' | 'pushed' | 'hidden'; reason: string | null; changed_round: number | null; first_round?: number
   listings: { school: string | null; raw: string; level: string | null }[]
-  check?: ('listed' | 'missing' | 'not_in' | 'oos')[]   // per team: its own schedule lists it / doesn't / isn't loaded yet
+  check?: ('listed' | 'missing' | 'not_in' | 'oos')[]
+  venue_status?: 'confirmed' | 'assumed' | 'unknown'; venue_note?: string | null; venue_set_by?: string | null
+  matchups?: { id: string; a: string | null; b: string | null; status: 'scheduled' | 'wrestled' | 'didnt_happen'; dual_meet_id: string | null }[]   // per team: its own schedule lists it / doesn't / isn't loaded yet
 }
 type Tracker = { schoolId: number; name: string; district: number | null; schedule: { round: number; lines: number; at: string } | null; roster: { round: number; listed: number } | null; events: number }
 type Data = { season?: { label: string }; events?: Ev[]; unknown?: { name: string; count: number }[]; tracker?: Tracker[]; schools?: { id: number; name: string }[]; migrationPending?: boolean; error?: string }
-type Tab = 'label' | 'check' | 'names' | 'ready' | 'pushed' | 'held' | 'hidden' | 'tournaments' | 'schools'
+type Tab = 'label' | 'check' | 'venues' | 'names' | 'ready' | 'pushed' | 'held' | 'hidden' | 'tournaments' | 'schools'
 
 const fmt = (d: string) => { const [y, m, dd] = d.split('-'); return `${Number(m)}/${Number(dd)}/${y.slice(2)}` }
 const KIND: Record<string, string> = { dual: 'Dual', tri: 'Tri', quad: 'Quad', tournament: 'Tournament', dual_tournament: 'Dual tournament', jamboree: 'Jamboree', jv: 'JV' }
@@ -56,7 +58,7 @@ export function ScheduleIntakeClient({ side }: { side: Side }) {
   if (!data) return <p className="text-sm text-slate-500">Loading…</p>
   if (data.migrationPending) return <div className="border-l-4 border-amber-500 bg-amber-50 p-3 text-sm text-amber-900">Run <code>docs/migrations/20261128_schedule_intake.sql</code> in the Supabase SQL editor first.</div>
   const tabs: [Tab, string][] = [
-    ['label', `1 · Label teams · ${by('review').filter(needsLabel).length}`], ['check', `2 · Check · ${by('review').filter(e => !needsLabel(e)).length}`], ['names', `Names · ${data.unknown?.length ?? 0}`], ['ready', `Ready · ${by('ready').length}`],
+    ['label', `1 · Label teams · ${by('review').filter(needsLabel).length}`], ['check', `2 · Check · ${by('review').filter(e => !needsLabel(e)).length}`], ['venues', `Venues · ${events.filter(e => (e.kind === 'tri' || e.kind === 'quad') && e.status !== 'hidden' && e.venue_status !== 'confirmed').length} to confirm`], ['names', `Names · ${data.unknown?.length ?? 0}`], ['ready', `Ready · ${by('ready').length}`],
     ['pushed', `Master schedule · ${by('pushed').length}`], ['held', `Held · ${by('held').length}`], ['hidden', `Not needed · ${by('hidden').length}`],
     ['tournaments', `Tournaments · ${tournaments.length}`], ['schools', `Schools · ${data.tracker?.length ?? 0}`],
   ]
@@ -100,6 +102,7 @@ export function ScheduleIntakeClient({ side }: { side: Side }) {
           {checkList.length === 0 && <p className="text-xs text-slate-500">Nothing to check.</p>}
         </div>
       )}
+      {tab === 'venues' && <Venues events={events} schools={data.schools ?? []} busy={!!busy} post={post} />}
       {tab === 'names' && <Names unknown={data.unknown ?? []} schools={data.schools ?? []} busy={!!busy} post={post} />}
       {tab === 'ready' && (
         <div className="space-y-2">
@@ -190,7 +193,7 @@ function EventCard({ e, busy, post, schools }: { e: Ev; busy: boolean; post: (b:
         {e.kind === 'dual' && dates.length > 1 && dates.map(d => <button key={d} disabled={busy} onClick={() => post({ action: 'decide', id: e.id, status: 'ready', date: d }, 'decide')} className="border border-sky-600 px-2 py-0.5 text-sky-900 hover:bg-sky-50">It’s on {fmt(d)}</button>)}
         {e.kind === 'dual' && /Home team|home/i.test(e.reason ?? '') && e.teams.map((t, i) => <button key={t} disabled={busy} onClick={() => post({ action: 'decide', id: e.id, status: 'ready', homeId: t }, 'decide')} className="border border-sky-600 px-2 py-0.5 text-sky-900 hover:bg-sky-50">At {e.teamNames[i]}</button>)}
         {multi && e.teams.length > 0 && (
-          <select defaultValue="" disabled={busy} onChange={ev => { const id = Number(ev.target.value); const host = e.teamNames[e.teams.indexOf(id)] ?? ''; if (id) post({ action: 'decide', id: e.id, status: 'ready', hostId: id, name: `${host.replace(/\s+(High School|HS)$/i, '')} ${e.kind === 'quad' ? 'Quad' : 'Tri'}` }, 'decide') }} className="border border-sky-600 px-1 py-0.5 text-sky-900">
+          <select defaultValue="" disabled={busy} onChange={async ev => { const id = Number(ev.target.value); if (id && await post({ action: 'group', id: e.id, hostId: id, venueStatus: 'confirmed' }, 'group')) post({ action: 'decide', id: e.id, status: 'ready' }, 'decide') }} className="border border-sky-600 px-1 py-0.5 text-sky-900">
             <option value="">Host is…</option>{e.teams.map((t, i) => <option key={t} value={t}>{e.teamNames[i]}</option>)}
           </select>
         )}
@@ -271,6 +274,83 @@ function Schools({ rows }: { rows: Tracker[] }) {
           </tr>
         ))}</tbody>
       </table>
+    </div>
+  )
+}
+
+// Venues (Kyle 2026-12-01: "a quick way to scan a day, and change the venue of that multi team event"): a day's tris and
+// quads — venue (a team or TBD) and how sure (confirmed / assumed / unknown), the teams (fix any time), and on results day
+// each matchup: wrestled ✓, or no result → "didn't happen" takes it off the schedule.
+function Venues({ events, schools, busy, post }: { events: Ev[]; schools: { id: number; name: string }[]; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown> }) {
+  const multis = events.filter(e => (e.kind === 'tri' || e.kind === 'quad') && e.status !== 'hidden')
+  const days = [...new Set(multis.map(e => e.date_start))].sort()
+  const today = new Date().toISOString().slice(0, 10)
+  const [day, setDay] = useState(days.find(d => d >= today) ?? days[0] ?? '')
+  const [onlyOpen, setOnlyOpen] = useState(false)
+  const [res, setRes] = useState<string | null>(null)
+  const rows = multis.filter(e => e.date_start === day && (!onlyOpen || e.venue_status !== 'confirmed'))
+  const open = (d: string) => multis.filter(e => e.date_start === d && e.venue_status !== 'confirmed').length
+  const VS: Record<string, string> = { confirmed: 'border-emerald-300 bg-emerald-50 text-emerald-800', assumed: 'border-amber-300 bg-amber-50 text-amber-900', unknown: 'border-red-300 bg-red-50 text-red-800' }
+  return (
+    <div className="space-y-2 text-xs">
+      <p className="text-slate-600">Every tri and quad by day. Set the venue (or leave TBD — it’s still on the schedule) and how sure you are; a later schedule that disagrees with a venue you set is flagged, never applied. Fix the teams any time. On results day, matchups with a result turn ✓; the rest get “didn’t happen”.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <select value={day} onChange={ev => { setDay(ev.target.value); setRes(null) }} className="border border-slate-300 px-1 py-0.5">
+          {days.map(d => <option key={d} value={d}>{fmt(d)} · {multis.filter(e => e.date_start === d).length} events{open(d) ? ` · ${open(d)} to confirm` : ''}</option>)}
+        </select>
+        <button disabled={busy || !day} onClick={() => setDay(days[days.indexOf(day) - 1] ?? day)} className="border border-slate-300 px-1.5">◀</button>
+        <button disabled={busy || !day} onClick={() => setDay(days[days.indexOf(day) + 1] ?? day)} className="border border-slate-300 px-1.5">▶</button>
+        <label className="flex items-center gap-1"><input type="checkbox" checked={onlyOpen} onChange={ev => setOnlyOpen(ev.target.checked)} /> only TBD / assumed</label>
+        <button disabled={busy || !day} onClick={async () => { const d = await post({ action: 'reconcile', date: day }, 'reconcile') as { reconcile?: { wrestled: number; noResult: number; outside: number } } | null; if (d?.reconcile) setRes(`${d.reconcile.wrestled} matchups matched to results · ${d.reconcile.noResult} with no result${d.reconcile.outside ? ` · ${d.reconcile.outside} results with a team outside its group` : ''}`) }}
+          className="ml-auto border border-slate-900 px-2 py-0.5 font-semibold">Check this day’s results</button>
+      </div>
+      {res && <p className="text-emerald-800">{res}</p>}
+      {rows.map(e => {
+        const ms = e.matchups ?? []
+        return (
+          <div key={e.id} className="border border-slate-300 bg-white p-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="border border-slate-300 px-1 text-[10px]">{KIND[e.kind]}</span>
+              <b className="text-slate-900">{e.name}</b>
+              <span className="text-slate-400">{e.meet_time ?? ''} · {e.status}</span>
+              <span className="ml-auto flex items-center gap-1">
+                venue
+                <select value={e.host_school_id ?? ''} disabled={busy} onChange={ev => post({ action: 'group', id: e.id, hostId: ev.target.value ? Number(ev.target.value) : null, venueStatus: ev.target.value ? (e.venue_status === 'assumed' ? 'assumed' : 'confirmed') : 'unknown' }, 'group')} className="border border-slate-300 px-1 py-0.5">
+                  <option value="">TBD</option>
+                  {e.teams.map((t, i) => <option key={t} value={t}>{e.teamNames[i]}</option>)}
+                </select>
+                <select value={e.venue_status ?? 'unknown'} disabled={busy || e.host_school_id == null} onChange={ev => post({ action: 'group', id: e.id, venueStatus: ev.target.value }, 'group')} className={`border px-1 py-0.5 ${VS[e.venue_status ?? 'unknown']}`}>
+                  <option value="confirmed">confirmed</option><option value="assumed">assumed</option><option value="unknown">unknown</option>
+                </select>
+              </span>
+            </div>
+            {e.venue_note && <p className="mt-1 text-amber-800">⚑ {e.venue_note}</p>}
+            <div className="mt-1 flex flex-wrap items-center gap-1">
+              {e.teams.map((t, i) => (
+                <span key={t} className="border border-slate-300 bg-slate-50 px-1.5 py-0.5">{e.teamNames[i]}{e.host_school_id === t ? ' (venue)' : ''}
+                  <button disabled={busy || e.teams.length <= 2} title="not in this event" onClick={() => post({ action: 'group', id: e.id, teams: e.teams.filter(x => x !== t) }, 'group')} className="ml-1 text-slate-400 hover:text-red-700">×</button></span>
+              ))}
+              {e.other_teams.map(o => <span key={o} className="border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-amber-900">“{o}”</span>)}
+              <select defaultValue="" disabled={busy} onChange={ev => { const id = Number(ev.target.value); if (id) post({ action: 'group', id: e.id, teams: [...e.teams, id] }, 'group') }} className="border border-slate-300 px-1 py-0.5 text-slate-600">
+                <option value="">+ add a team…</option>
+                {schools.filter(sc => !e.teams.includes(sc.id)).map(sc => <option key={sc.id} value={sc.id}>{sc.name}</option>)}
+              </select>
+            </div>
+            {ms.length > 0 && (
+              <div className="mt-1 flex flex-wrap gap-1">
+                {ms.map(m => (
+                  <span key={m.id} className={`border px-1.5 py-0.5 ${m.status === 'wrestled' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : m.status === 'didnt_happen' ? 'border-slate-200 text-slate-400 line-through' : 'border-slate-200 text-slate-600'}`}>
+                    {m.status === 'wrestled' ? '✓ ' : ''}{m.a} vs {m.b}
+                    {m.status === 'scheduled' && day <= today && <button disabled={busy} onClick={() => post({ action: 'matchup', id: m.id, status: 'didnt_happen' }, 'matchup')} className="ml-1 text-red-700 underline">didn’t happen</button>}
+                    {m.status === 'didnt_happen' && <button disabled={busy} onClick={() => post({ action: 'matchup', id: m.id, status: 'scheduled' }, 'matchup')} className="ml-1 text-slate-500 underline no-underline">put back</button>}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
+      {rows.length === 0 && <p className="text-slate-500">Nothing on this day.</p>}
     </div>
   )
 }

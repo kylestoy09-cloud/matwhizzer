@@ -533,10 +533,10 @@ export function ScheduleClient({ gender = 'M' }: { gender?: 'M' | 'F' }) {
                     return (
                       <tr key={e.id} title={names.join(', ')} className={`border-t border-slate-100 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
                         <td className="px-3 py-1 whitespace-nowrap">
+                          <span className="mr-2 border border-slate-300 px-1 text-[10px] uppercase text-slate-500">{e.kind === 'quad' ? 'Quad' : e.kind === 'tri' ? 'Tri' : 'Multi'}</span>
                           <span className="font-medium text-slate-800">{e.name}</span>
-                          <span className="ml-2 text-xs text-slate-500">{names.join(' · ')}</span>
                         </td>
-                        <td className="px-3 py-1 text-right text-xs text-slate-400 whitespace-nowrap">{e.meet_time ?? 'Scheduled'}</td>
+                        <td className="px-3 py-1 text-right text-xs text-slate-400 whitespace-nowrap">{e.host_school_id == null ? 'Venue TBD · ' : ''}{e.meet_time ?? 'Scheduled'}</td>
                         <td className="px-3 py-1"></td>
                       </tr>
                     )
