@@ -2,6 +2,18 @@
 
 ---
 
+## 2026-11-30 — Empty dual meets refilled; Collingswood copies removed from College Achieve's roster pool
+
+**Migration file:** none (data changes through the service role).
+
+- **Empty meets (season-readiness review):** 8 duals from 2025-26 were stored with no bouts. 6 had bouts the paste reader skipped: a deduction labeled with a weight ("157 post match") switched 5 boys meets to the wrong paste layout, and a girls meet listed at 128/135 wasn't recognized (both fixed in `src/lib/parseDualMeet*.ts`; every other saved meet parses as before). `scripts/refill_empty_meets_20261130.mts` re-read them from their saved import drafts and added 72 bouts (Cedar Creek v Metuchen, Colonia v Caldwell, Deptford v Buena Regional, Ocean Township v Montville, Brick Memorial v Cedar Creek; girls Teaneck v Bergenfield). New wrestler Joseph Cerminara (Caldwell, class of 2029) and his name link. 2025-26 ratings re-run (archive) and 2026-27, leaderboards refreshed, both sides. Still empty, Kyle to decide: Red Bank Catholic 84-0 Holy Spirit (2/17), girls Scotch Plains-Fanwood 0-0 Summit (1/21).
+- **Collingswood roster copies:** the 2026-09-15 Track roster load put Collingswood's roster under College Achieve Paterson Charter (71); 9/17 loaded it again correctly (238) but left the copies, and the 11/11 rollover carried them into the 2026-27 pool. `scripts/remove_collingswood_copies_20261130.mts` removed the 43 copies (31 unmatched, 12 graduated): each name on Collingswood's page of the source document, not on College Achieve's, with its correct Collingswood row kept. No references (season roster pool links 0, no wrestler links). College Achieve's own 3 unmatched players stay.
+
+**Tables affected:** `dual_meet_matches`, `dual_meet_matches_girls`, `wrestlers` (+1), `wrestler_name_aliases` (+1), `wrestler_hammer_scores` / match log (re-run), `roster_grade_import` (−43).
+**Backup:** `docs/migrations/backups/20261130_collingswood_copies_at_college_achieve.json` (the 43 rows). The refill only added rows.
+**APPLIED** 2026-11-30.
+**Verified?** Yes — integrity check before/after: refilled bouts in the rating log, Cerminara linked; the new "meet saved with no bouts" rule lists only the 2 meets above; the roster removal changed no rule.
+
 ## 2026-11-21 — Bracket seeds; tighter bracket format; Powerade school fixes
 
 - Kyle: "can we also seed them?" Brackets read seeds from `in_season_tournament_seeds[_girls]` (src/lib/tournamentBrackets.ts) and show them before the name (live and the Aesthetic tool's format). Seeds from the FloWrestling bracket PDFs (`scripts/flo_pdf_rounds.py`, `--seeds-only` for a CSV that has its rounds → `data/history/seeds/<file>`); the history import writes them (a seed already on file stays): Powerade 2025-26 336, Iron Man 2025-26 463.
