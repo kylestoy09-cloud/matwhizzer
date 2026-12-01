@@ -246,7 +246,7 @@ export function SchoolTabs({
   const hasGrads = !!grads && (grads.college.length > 0 || grads.world.length > 0)
   const tabs = [...TABS, ...(trophy ? [{ id: 'trophy', label: 'Trophy Case' }] : []), ...(hasGrads ? [{ id: 'grads', label: 'Grads' }] : [])]
   const [gradsSub, setGradsSub] = useState<'college' | 'world'>(grads?.college.length ? 'college' : 'world')
-  const [gradsLevel, setGradsLevel] = useState(grads?.college[0]?.level ?? '')
+  const [gradsLevel, setGradsLevel] = useState('year')   // By year first (2026-12-01)
   const [trophySub, setTrophySub] = useState<'team' | 'individual'>('team')
   // Individual: All, then one tab per level (Kyle 2026-11-14)
   const [trophyLevel, setTrophyLevel] = useState<'all' | 'district' | 'region' | 'state'>('all')
@@ -795,14 +795,45 @@ export function SchoolTabs({
             ))}
           </div>
           {gradsSub === 'college' && grads.college.length > 0 && (() => {
+            const byYear = gradsLevel === 'year'
             const lv = grads.college.find(l => l.level === gradsLevel) ?? grads.college[0]
+            const btn = (on: boolean) => `px-3 py-1 text-sm border ${on ? 'bg-slate-900 text-white border-slate-900' : 'border-slate-300 text-slate-600 hover:border-slate-900'}`
+            const finish = (p: number | null) => (p == null ? 'Qualifier' : p === 1 ? 'Champion' : `${p}${['th', 'st', 'nd', 'rd'][p % 10 > 3 ? 0 : p % 10] ?? 'th'}`)
             return (
               <div className="space-y-2">
                 <div className="flex flex-wrap gap-1">
+                  <button onClick={() => setGradsLevel('year')} className={btn(byYear)}>By year <span className="opacity-60">· {grads.byYear.length}</span></button>
                   {grads.college.map(l => (
-                    <button key={l.level} onClick={() => setGradsLevel(l.level)} className={`px-3 py-1 text-sm border ${lv.level === l.level ? 'bg-slate-900 text-white border-slate-900' : 'border-slate-300 text-slate-600 hover:border-slate-900'}`}>{l.tab} <span className="opacity-60">· {l.rows.length}</span></button>
+                    <button key={l.level} onClick={() => setGradsLevel(l.level)} className={btn(!byYear && lv.level === l.level)}>{l.tab} <span className="opacity-60">· {l.rows.length}</span></button>
                   ))}
                 </div>
+                {byYear ? (
+                  <>
+                    {/* the totals (Kyle 2026-12-01: "how many college wrestlers, how many podiums and how many titles") */}
+                    <div className="border border-black overflow-x-auto max-w-md">
+                      <table className="w-full text-[13px]">
+                        <thead><tr className="bg-slate-900 text-white">{['College wrestlers', 'Podiums', 'Titles'].map(h => <th key={h} className="px-3 py-1 text-center text-xs font-bold uppercase tracking-wide whitespace-nowrap">{h}</th>)}</tr></thead>
+                        <tbody><tr className="bg-white">{[grads.totals.wrestlers, grads.totals.podiums, grads.totals.titles].map((n, i) => <td key={i} className="px-3 py-1.5 text-center text-lg font-bold tabular-nums text-slate-900">{n}</td>)}</tr></tbody>
+                      </table>
+                    </div>
+                    <div className="border border-black overflow-x-auto">
+                      <table className="w-full text-[13px]">
+                        <thead><tr className="bg-slate-900 text-white">{['Year', 'Level', 'Wrestler', 'College', 'Wt', 'Finish'].map(h => <th key={h} className="px-3 py-1 text-left text-xs font-bold uppercase tracking-wide whitespace-nowrap">{h}</th>)}</tr></thead>
+                        <tbody>{grads.byYear.flatMap((y, yi) => y.rows.map((r, i) => (
+                          <tr key={`${y.year}-${r.level}-${r.wrestler_id}-${r.weight}`} className={`${i === 0 ? 'border-t-2 border-slate-300' : 'border-t border-slate-100'} ${yi % 2 ? 'bg-slate-50' : 'bg-white'}`}>
+                            <td className="px-3 py-1 font-semibold tabular-nums text-slate-700">{i === 0 ? y.year : ''}</td>
+                            <td className="px-3 py-1 text-slate-600">{i === 0 || y.rows[i - 1].level !== r.level ? r.tab : ''}</td>
+                            <td className="px-3 py-1 whitespace-nowrap"><Link href={`/${gender}/wrestler/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link></td>
+                            <td className="px-3 py-1 whitespace-nowrap text-slate-700">{r.college}</td>
+                            <td className="px-3 py-1 tabular-nums">{r.weight}</td>
+                            <td className={`px-3 py-1 whitespace-nowrap ${r.place === 1 ? 'font-semibold text-amber-700' : r.place != null ? 'text-slate-800' : 'text-slate-400'}`}>{finish(r.place)}</td>
+                          </tr>
+                        )))}</tbody>
+                      </table>
+                    </div>
+                    <p className="text-xs text-slate-400">Every year this school’s grads reached the college championships, by level. Podiums: top-8 finishes. Titles: champions.</p>
+                  </>
+                ) : (<>
                 <div className="border border-black overflow-x-auto">
                   <table className="w-full text-[13px]">
                     <thead><tr className="bg-slate-900 text-white">{['Wrestler', 'College', 'Years', 'W-L', 'AA', 'Titles', 'Finishes'].map(h => <th key={h} className="px-3 py-1 text-left text-xs font-bold uppercase tracking-wide whitespace-nowrap">{h}</th>)}</tr></thead>
@@ -820,6 +851,7 @@ export function SchoolTabs({
                   </table>
                 </div>
                 <p className="text-xs text-slate-400">{lv.full} Championships only — not the full college season. Finishes: placings at the championships.</p>
+                </>)}
               </div>
             )
           })()}

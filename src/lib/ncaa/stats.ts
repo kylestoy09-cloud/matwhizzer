@@ -201,7 +201,7 @@ export async function highSchools(db: SupabaseClient, ids: string[]): Promise<Ma
 /** Every matched NJ wrestler's college career, for the leader boards (Kyle 2026-11-17: "see which jersey wrestler is
  *  the back side warrior"): name, high school, colleges and totals */
 // finishes: his placing years (All-American, top 8), oldest first — the college list's Champions / All-Americans boards
-export async function njCollegeCareers(db: SupabaseClient, g: Side, level?: string): Promise<{ wrestler_id: string; name: string; hs: { id: number; name: string } | null; colleges: College[]; totals: CareerTotals; finishes: { year: number; place: number; weight: number; college: string }[] }[]> {
+export async function njCollegeCareers(db: SupabaseClient, g: Side, level?: string): Promise<{ wrestler_id: string; name: string; hs: { id: number; name: string } | null; colleges: College[]; totals: CareerTotals; finishes: { year: number; place: number; weight: number; college: string }[]; entries: { year: number; place: number | null; weight: number; college: string }[] }[]> {
   const T = collegeTablesOf(g)
   const rows = await pages<EntryRow>(f => { const q = db.from(T.entries).select(ENTRY_COLS.replace('EVENTS', T.events)).in('match_status', MATCHED).not('wrestler_id', 'is', null); return (level ? q.eq('event.level', level) : q).order('id').range(f, f + 999) })
   const years = await buildYears(db, g, rows)
@@ -218,6 +218,8 @@ export async function njCollegeCareers(db: SupabaseClient, g: Side, level?: stri
   return ids.map(id => {
     const ys = byW.get(id)!
     return { wrestler_id: id, name: names.get(id) ?? '', hs: hs.get(id) ?? null, colleges: [...new Map(ys.filter(y => y.college).map(y => [y.college!.id, y.college!])).values()], totals: careerTotals(ys),
-      finishes: ys.filter(y => y.place != null).map(y => ({ year: y.year, place: y.place!, weight: y.weight, college: y.college?.name ?? 'TBD' })).sort((a, b) => a.year - b.year) }
+      finishes: ys.filter(y => y.place != null).map(y => ({ year: y.year, place: y.place!, weight: y.weight, college: y.college?.name ?? 'TBD' })).sort((a, b) => a.year - b.year),
+      // every year at this level, qualifiers too (the school Grads tab's By year, 2026-12-01)
+      entries: ys.map(y => ({ year: y.year, place: y.place, weight: y.weight, college: y.college?.name ?? 'TBD' })).sort((a, b) => a.year - b.year) }
   })
 }
