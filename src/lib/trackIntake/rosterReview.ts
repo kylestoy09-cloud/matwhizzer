@@ -9,6 +9,7 @@
 //     close spelling among the expected            → review (suggested)
 //     same name and grade as someone expected at another school but missing from that school's new roster
 //                                                 → review: a transfer ("this isn't a lock, but should be reviewed")
+//                                                   — never for a Track freshman (no high school past; Kyle 2026-11-30)
 //     same name at a school whose roster isn't in yet → review
 //     a new name: a freshman                       → confirmed as new (stored, so match uploads find the grade)
 //                 anyone else                      → review (a transfer from out of state, a misspelling, …)
@@ -267,7 +268,8 @@ export async function planRosters(db: Db, side: Side, season: { id: number; labe
   const { wrestlers, pool } = await expectedAt(db, side, season.id, prevLabel, schoolIds)
   const expected = new Map<number, Person[]>()
   for (const p of [...wrestlers, ...pool]) if (p.schoolId != null) expected.set(p.schoolId, [...(expected.get(p.schoolId) ?? []), p])
-  const name = (id: number | null) => (id == null ? null : our.schools.get(id)?.name ?? null)
+  // a school off this season's list (out of state, inactive) printed as "null" in the cards (Kyle 2026-11-30): say so instead
+  const name = (id: number | null) => (id == null ? null : our.schools.get(id)?.name ?? 'a school not on this season’s list')
 
   // pass 1: each school's own expected people (exact, then close)
   const plans: SchoolPlan[] = []
@@ -356,7 +358,10 @@ export async function planRosters(db: Db, side: Side, season: { id: number; labe
   const classOf = (grade: string | null) => (grade && NEXT[grade] ? season.id + (12 - NEXT[grade]) : null)   // Fr in 2026-27 → class of 2030
   for (const r of stillNew) {
     const key = personKey(r.row.name)
-    const gone = (missingByKey.get(key) ?? []).filter(x => x.from !== r.schoolId && gradeFits(x.p.grade, r.row.grade))
+    // a Track freshman has no high school past (Kyle 2026-11-30: "are you asking me to review freshman that transfered to
+    // repeat freshman year?"): no transfer, same-name or moved suggestion — straight to the hubs, else new
+    const fresh = r.row.grade === 'Fr'
+    const gone = fresh ? [] : (missingByKey.get(key) ?? []).filter(x => x.from !== r.schoolId && gradeFits(x.p.grade, r.row.grade))
     if (gone.length) {
       r.suggestions = gone.map(x => ({ kind: 'wrestler', id: x.p.id, name: x.p.name, grade: x.p.grade, schoolId: x.from, school: name(x.from), why: `transfer: not on ${name(x.from)}’s new roster` }))
       r.reason = gone.length === 1 ? `Transfer from ${name(gone[0].from)}?` : 'A transfer? Several schools are missing this name'
@@ -364,7 +369,7 @@ export async function planRosters(db: Db, side: Side, season: { id: number; labe
     }
     // our wrestler at THIS school from an earlier season (no record last season: Dylan Tighe, Kittatinny, wrestled
     // districts in 2024-25): it's him — automatic with the same grade, else Kyle settles the grade
-    const here = (anywhere.get(key) ?? []).filter(x => x.schoolId === r.schoolId && gradeFits(x.grade, r.row.grade))
+    const here = (anywhere.get(key) ?? []).filter(x => x.schoolId === r.schoolId && gradeFits(x.grade, r.row.grade) && (!fresh || !x.grade || x.grade === 'Fr'))
     if (here.length === 1) {
       const x = here[0]
       Object.assign(r, { match: 'wrestler', wrestlerId: x.id, poolId: null, expectedGrade: x.grade })
@@ -374,7 +379,7 @@ export async function planRosters(db: Db, side: Side, season: { id: number; labe
       continue
     }
     // the same name elsewhere is common (Jordan Brown, Anthony Morales): only with the same grade
-    const elsewhere = (anywhere.get(key) ?? []).filter(x => x.schoolId !== r.schoolId && (!x.grade || !r.row.grade || x.grade === r.row.grade))
+    const elsewhere = fresh ? [] : (anywhere.get(key) ?? []).filter(x => x.schoolId !== r.schoolId && (!x.grade || !r.row.grade || x.grade === r.row.grade))
     const notLoaded = elsewhere.filter(x => x.schoolId == null || !bySchool.has(x.schoolId))
     const loadedBefore = elsewhere.filter(x => x.schoolId != null && (loadedElsewhere.get(key) ?? []).some(l => l.schoolId === x.schoolId))
     if (notLoaded.length) {
@@ -384,7 +389,7 @@ export async function planRosters(db: Db, side: Side, season: { id: number; labe
     }
     if (loadedBefore.length) { r.reason = 'Same name on another school’s roster too'; continue }
     // on another school's roster last season (no varsity bouts): moved schools?
-    const movedPool = (poolElse.get(key) ?? []).filter(x => x.schoolId !== r.schoolId && gradeFits(x.grade, r.row.grade))
+    const movedPool = fresh ? [] : (poolElse.get(key) ?? []).filter(x => x.schoolId !== r.schoolId && gradeFits(x.grade, r.row.grade))
     if (movedPool.length) {
       r.suggestions = movedPool.map(x => ({ kind: 'pool', id: x.id, name: x.name, grade: x.grade, schoolId: x.schoolId, school: name(x.schoolId), why: `on ${name(x.schoolId)}’s roster last season (no varsity bouts)` }))
       r.reason = 'On another school’s roster last season: moved?'
