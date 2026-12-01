@@ -81,7 +81,9 @@ for (const g of ['M', 'F'] as const) {
   rule(`${L} duals: final score differs from bout points`, scoreOff)
   // a meet with no bouts at all never reaches the check above (2026-11-30: 6 meets were saved empty when the paste
   // reader found no bouts in them). Listed until its bouts are in, or it's confirmed as a meet with none.
-  const emptyMeets = [...meets.values()].filter(m => !byMeet.has(m.id) && (m.meet_kind ?? 'dual') === 'dual').map(m => `${m.meet_date} ${sn(m.team1_school_id)} ${m.team1_score ?? '?'}-${m.team2_score ?? '?'} ${sn(m.team2_school_id)}`)
+  // confirmed by Kyle as meets with no bouts to load (2026-11-30: Red Bank Catholic 84-0 Holy Spirit, "leave it empty")
+  const KNOWN_EMPTY = new Set(['2026-02-17|Red Bank Catholic|Holy Spirit'])
+  const emptyMeets = [...meets.values()].filter(m => !byMeet.has(m.id) && (m.meet_kind ?? 'dual') === 'dual' && !KNOWN_EMPTY.has(`${m.meet_date}|${sn(m.team1_school_id)}|${sn(m.team2_school_id)}`)).map(m => `${m.meet_date} ${sn(m.team1_school_id)} ${m.team1_score ?? '?'}-${m.team2_score ?? '?'} ${sn(m.team2_school_id)}`)
   rule(`${L} duals: meet saved with no bouts`, emptyMeets)
   rule(`${L} duals: same meet imported twice`, dupMeet)
   if (g === 'M') rule(`${L} duals: a weight wrestled twice in one dual`, dupWeight)
