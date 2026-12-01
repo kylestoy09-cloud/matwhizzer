@@ -2,6 +2,13 @@
 
 ---
 
+## 2026-11-30 — Schedule Import: pushed events publish to the site's schedule (code only)
+
+**Migration file:** none.
+- Kyle: "build the publish step". Pushing only marked events; nothing on the site read them. Now the public schedule (/boys/schedule, /girls/schedule) reads the master schedule — `/api/schedule/events?gender&date` (pushed `{side}_schedule_events`, CDN 5 min) — and shows what's not wrestled yet: scheduled duals in Dual Meets (away @ home when known, "Scheduled" or the meet time), a Tri / Quad Meets section (the event's name, its schools listed and on hover), tournaments without a page yet in Tournaments. A dual drops off once its result is in (same date, same two schools); a tournament once its page is listed. Out-of-state opponents show by name — no school record needed until the results import. dual_meets stays wrestled duals only (records, power points, W-L read it).
+
+---
+
 ## 2026-11-30 — History profiles may be surname-only (the "?" first names)
 
 **Migration file:** `docs/migrations/20261130_wrestler_name_history_surname_only.sql` — **APPLIED** 2026-11-30 (constraint definition checked); 39 cleared (one "?" left: JohnLibro, for the merge). Integrity check unchanged.

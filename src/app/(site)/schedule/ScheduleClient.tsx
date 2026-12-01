@@ -9,6 +9,7 @@ import { getAllConferences } from '@/lib/conferences'
 import { getAllSections, getAllGroups } from '@/lib/sections'
 import { StdHeader } from '@/components/site/StdPage'
 import { FilterDrop } from '@/components/site/FilterDrop'
+import type { ScheduledEvent } from '@/app/api/schedule/events/route'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -87,6 +88,8 @@ export function ScheduleClient({ gender = 'M' }: { gender?: 'M' | 'F' }) {
 
   // Dual meets (non-playoff)
   const [dualMeets, setDualMeets]         = useState<DualMeet[]>([])
+  // the master schedule (Schedule Import, pushed): events not wrestled yet (Kyle 2026-11-30)
+  const [scheduled, setScheduled]         = useState<ScheduledEvent[]>([])
 
   // New sections
   const [calendarEvents,     setCalendarEvents]     = useState<CalendarEvent[]>([])
@@ -155,6 +158,7 @@ export function ScheduleClient({ gender = 'M' }: { gender?: 'M' | 'F' }) {
     setLoading(true)
     try {
       const schoolIds = await resolveSchoolIds()
+      const schedP = fetch(`/api/schedule/events?gender=${gender}&date=${date}`).then(r => r.json()).then(d => (d.events ?? []) as ScheduledEvent[]).catch(() => [] as ScheduledEvent[])
 
       const tournTable = gender === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments'
       const boutTable  = gender === 'F' ? 'tournament_bouts_girls'     : 'tournament_bouts'
@@ -266,6 +270,10 @@ export function ScheduleClient({ gender = 'M' }: { gender?: 'M' | 'F' }) {
       mergedPs.sort((a, b) => a.name.localeCompare(b.name))
       setPostseasonTourneys(mergedPs)
 
+      // the master schedule for the date (the school filter applies to its teams too)
+      const sched = await schedP
+      setScheduled(schoolIds === null ? sched : sched.filter(e => e.teams.some(t => schoolIds.includes(t.id))))
+
       // Dual meets — split into playoff vs regular
       const allMeets = (meetRes.data ?? []) as unknown as DualMeet[]
       setDualMeets(allMeets.filter(m => !m.is_playoff))
@@ -317,7 +325,13 @@ export function ScheduleClient({ gender = 'M' }: { gender?: 'M' | 'F' }) {
 
   const router = useRouter()
 
-  const hasAnyContent = postseasonTourneys.length > 0 || playoffMeets.length > 0 || tournaments.length > 0 || dualMeets.length > 0
+  // scheduled events not wrestled yet: a dual drops once its result is in (same two schools that day); a tournament once
+  // its page is listed above (Kyle 2026-11-30, the master schedule)
+  const wrestledPairs = new Set([...dualMeets, ...playoffMeets].map(m => [m.team1?.id ?? 0, m.team2?.id ?? 0].sort((a, b) => a - b).join('|')))
+  const schedDuals = scheduled.filter(e => e.kind === 'dual' && !(e.teams.length === 2 && wrestledPairs.has(e.teams.map(t => t.id).sort((a, b) => a - b).join('|'))))
+  const schedMulti = scheduled.filter(e => e.kind === 'tri' || e.kind === 'quad' || e.kind === 'jamboree')
+  const schedTourneys = scheduled.filter(e => (e.kind === 'tournament' || e.kind === 'dual_tournament') && !(e.tournament_id && tournaments.some(t => t.id === e.tournament_id)))
+  const hasAnyContent = postseasonTourneys.length > 0 || playoffMeets.length > 0 || tournaments.length > 0 || dualMeets.length > 0 || schedDuals.length > 0 || schedMulti.length > 0 || schedTourneys.length > 0
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-10">
@@ -476,9 +490,9 @@ export function ScheduleClient({ gender = 'M' }: { gender?: 'M' | 'F' }) {
               )}
 
               {/* ── Tournaments (in-season) ── */}
-              {tournaments.length > 0 && (
+              {(tournaments.length > 0 || schedTourneys.length > 0) && (
                 <>
-                  <SectionHeader label="Tournaments" count={tournaments.length} />
+                  <SectionHeader label="Tournaments" count={tournaments.length + schedTourneys.length} />
                   {tournaments.map((t, i) => (
                     <tr
                       key={t.id}
@@ -498,13 +512,42 @@ export function ScheduleClient({ gender = 'M' }: { gender?: 'M' | 'F' }) {
                       <td className="px-3 py-1 text-right text-slate-300 text-xs">→</td>
                     </tr>
                   ))}
+                  {schedTourneys.map((e, i) => (
+                    <tr key={e.id} className={`border-t border-slate-100 ${(tournaments.length + i) % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
+                      <td className="px-3 py-1 font-medium text-slate-800 whitespace-nowrap">
+                        {e.tournament_id ? <Link href={`/tournaments/${e.tournament_id}`} className="hover:underline">{e.name}</Link> : e.name}
+                      </td>
+                      <td className="px-3 py-1 text-right text-xs text-slate-400 whitespace-nowrap">Scheduled</td>
+                      <td className="px-3 py-1"></td>
+                    </tr>
+                  ))}
+                </>
+              )}
+
+              {/* ── Tri / Quad meets (the master schedule, Kyle 2026-11-28: the event's name, its schools on hover) ── */}
+              {schedMulti.length > 0 && (
+                <>
+                  <SectionHeader label="Tri / Quad Meets" count={schedMulti.length} />
+                  {schedMulti.map((e, i) => {
+                    const names = [...e.teams.map(t => t.display_name), ...e.other_teams]
+                    return (
+                      <tr key={e.id} title={names.join(', ')} className={`border-t border-slate-100 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
+                        <td className="px-3 py-1 whitespace-nowrap">
+                          <span className="font-medium text-slate-800">{e.name}</span>
+                          <span className="ml-2 text-xs text-slate-500">{names.join(' · ')}</span>
+                        </td>
+                        <td className="px-3 py-1 text-right text-xs text-slate-400 whitespace-nowrap">{e.meet_time ?? 'Scheduled'}</td>
+                        <td className="px-3 py-1"></td>
+                      </tr>
+                    )
+                  })}
                 </>
               )}
 
               {/* ── Dual Meets ── */}
-              {dualMeets.length > 0 && (
+              {(dualMeets.length > 0 || schedDuals.length > 0) && (
                 <>
-                  <SectionHeader label="Dual Meets" count={dualMeets.length} />
+                  <SectionHeader label="Dual Meets" count={dualMeets.length + schedDuals.length} />
                   {dualMeets.map((m, i) => {
                     const t1 = m.team1?.display_name ?? 'TBD'
                     const t2 = m.team2?.display_name ?? 'TBD'
@@ -528,6 +571,26 @@ export function ScheduleClient({ gender = 'M' }: { gender?: 'M' | 'F' }) {
                           {hasScore ? `${m.team1_score}–${m.team2_score}` : '—'}
                         </td>
                         <td className="px-3 py-1 text-right text-slate-300 text-xs">→</td>
+                      </tr>
+                    )
+                  })}
+                  {/* scheduled, not wrestled yet: away @ home when the home team is known; an out-of-state opponent by name */}
+                  {schedDuals.map((e, i) => {
+                    const home = e.teams.find(t => t.id === e.home_school_id) ?? null
+                    const away = e.teams.filter(t => t.id !== home?.id)
+                    const side = (t: ScheduledEvent['teams'][number]) => <SchoolTagView id={t.id} name={t.display_name} badge={badgeOfSchool(t)} className="" />
+                    const others = e.other_teams.map(n => <span key={n} className="font-medium text-slate-700">{n}</span>)
+                    const left = home ? [...away.map(side), ...others] : [...e.teams.slice(0, 1).map(side)]
+                    const right = home ? [side(home)] : [...e.teams.slice(1).map(side), ...others]
+                    return (
+                      <tr key={e.id} className={`border-t border-slate-100 ${(dualMeets.length + i) % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
+                        <td className="px-3 py-1 whitespace-nowrap font-medium text-slate-800">
+                          {left}
+                          <span className="text-slate-400 mx-1.5 text-xs">{home ? '@' : 'vs'}</span>
+                          {right}
+                        </td>
+                        <td className="px-3 py-1 text-right text-xs text-slate-400 whitespace-nowrap">{e.meet_time ?? 'Scheduled'}</td>
+                        <td className="px-3 py-1"></td>
                       </tr>
                     )
                   })}
