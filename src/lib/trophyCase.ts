@@ -162,5 +162,5 @@ function memoIndex(gender: 'M' | 'F') {
 
 export async function loadTrophyCase(schoolId: number, gender: 'M' | 'F'): Promise<TrophyCaseData> {
   return unstable_cache(async () => (await memoIndex(gender))[schoolId] ?? { individual: [], team: [], credit: false },
-    ['trophy-case', gender, String(schoolId), process.env.VERCEL_DEPLOYMENT_ID ?? 'local'], { revalidate: 300, tags: ['trophy-case'] })()
+    ['trophy-case', gender, String(schoolId), 'v1']   /* version, not the deployment id: bump when the shape changes */, { revalidate: 300, tags: ['trophy-case'] })()
 }

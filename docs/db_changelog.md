@@ -2,6 +2,14 @@
 
 ---
 
+## 2026-12-01 — Speed: school tabs switch in the browser; caches survive deploys (code only)
+
+**Migration file:** none.
+- Kyle: "this just made the site move at a snails pace" / "collingswood's grad page just won't even load". Found: a school tab click rebuilt the whole page on the server with nothing on screen meanwhile (school page builds: p95 6–10 s; Collingswood itself built in 0.5 s when warm), and the college / world / Trophy Case / Off-Season caches were keyed by the deployment id, so each of the day's ~20 deploys threw them away and the next visitors rebuilt them (the college levels: ~2.6 s cold), several at once.
+- School tabs now switch in the browser (every tab's data is on the page) and the address follows without a server round trip; the tab buttons show the hand pointer. The caches are keyed by a version (bump it when a cached shape changes) instead of the deployment id.
+
+---
+
 ## 2026-12-01 — School profile: Grads tab (live 2026-12-01)
 
 **Migration file:** none (code only).

@@ -11,7 +11,6 @@ import Link from 'next/link'
 import { personLabel } from '@/lib/personName'
 import { SHOW_WRESTLER_TEAM_POINTS } from '@/lib/wrestlerTeamPoints'
 import { SchoolTagView, badgeOfSchool } from '@/components/SchoolTagView'
-import { useRouter } from 'next/navigation'
 import { StatsTable } from '@/components/StatsTable'
 import { supabase } from '@/lib/supabase/browser-cached'
 import { fetchAllRows } from '@/lib/fetchAllRows'
@@ -239,9 +238,10 @@ export function SchoolTabs({
   rankBoxes?: { power: RankBox | null; conference: RankBox | null }   // place in the section/group and conference division lists
 }) {
   const { label: seasonLabelOf } = useSeasons()
-  const router = useRouter()
+  // the tabs switch in the browser (every tab's data is already on the page) and the address follows without a
+  // server round trip (2026-12-01: a tab click rebuilt the whole page; a cold build took 6–10 s with nothing on screen)
   const [localTab, setLocalTab] = useState(activeTab)
-  activeTab = localTabs ? localTab : activeTab
+  activeTab = localTab
   // Grads (Kyle 2026-12-01): only for a school with a wrestler in the college or world data
   const hasGrads = !!grads && (grads.college.length > 0 || grads.world.length > 0)
   const tabs = [...TABS, ...(trophy ? [{ id: 'trophy', label: 'Trophy Case' }] : []), ...(hasGrads ? [{ id: 'grads', label: 'Grads' }] : [])]
@@ -772,8 +772,8 @@ export function SchoolTabs({
         {tabs.map(t => (
           <button
             key={t.id}
-            onClick={() => (localTabs ? setLocalTab(t.id) : router.push(tabUrl(t.id), { scroll: false }))}
-            className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap transition-colors border-b-2 -mb-px ${
+            onClick={() => { setLocalTab(t.id); if (!localTabs) window.history.replaceState(window.history.state, '', tabUrl(t.id)) }}
+            className={`cursor-pointer px-4 py-2.5 text-sm font-medium whitespace-nowrap transition-colors border-b-2 -mb-px ${
               activeTab === t.id
                 ? 'text-slate-900'
                 : 'border-transparent text-slate-400 hover:text-slate-600'

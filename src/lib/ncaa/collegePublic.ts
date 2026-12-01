@@ -8,7 +8,9 @@ import { collegeNjRoster, collegesWithNj, njCollegeCareers, type College, type S
 import { hsAccolades, type HsAccolade } from '@/lib/ncaa/hsAccolades'
 import { offseasonBadges, type OffseasonBadge } from '@/lib/offseasonBadges'
 
-const DEPLOY = process.env.VERCEL_DEPLOYMENT_ID ?? 'local'
+// the cache key's version: bump it when the cached shape changes (2026-12-01: was the deployment id, so every deploy
+// threw the cache away and the next visitors rebuilt it, several at once)
+const DEPLOY = 'v2'
 
 export async function loadLevel(g: Side, level: string, fresh = false) {
   const build = async () => {
