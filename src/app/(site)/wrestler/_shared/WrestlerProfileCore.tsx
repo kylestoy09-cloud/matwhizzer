@@ -18,6 +18,8 @@ import { preRecordFinishes } from '@/lib/preRecordFinishes'
 import { NjwhLink } from '@/components/site/NjwhLink'
 import { collegeCareer } from '@/lib/ncaa/stats'
 import { CollegeBars, CollegeMedals, CollegeSection } from '@/components/site/CollegeProfile'
+import { WorldBanner, WorldSection } from '@/components/site/WorldProfile'
+import { worldCareer } from '@/lib/world/career'
 import { RATING_NAME, RATING_SHORT } from '@/lib/rating'
 import { profileWhizRank } from '@/lib/whizRank'
 import { IconHint } from '@/components/site/IconHint'
@@ -222,7 +224,7 @@ function classInSeason(graduationYear: number | null | undefined, seasonId: numb
 // offseason = the offseason table for a wrestler on the Insight Off-Season board; order = tournaments listed final
 // first, first round last, and a graduated wrestler's history oldest first (Kyle 2026-11-13; live 2026-11-14 — the site
 // routes pass both); fresh = build the board now rather than from the 5-minute cache (the Aesthetic Tool)
-export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId: string; preview?: { offseason?: boolean; order?: boolean; fresh?: boolean; career?: boolean; seeHidden?: boolean } }) {
+export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId: string; preview?: { offseason?: boolean; order?: boolean; fresh?: boolean; career?: boolean; seeHidden?: boolean; world?: boolean } }) {
   const [allSeasons, calendarRes] = await Promise.all([
     getSeasons(),
     supabase
@@ -276,6 +278,8 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
   // in the Aesthetic Tool mock only until Kyle approves (preview.college)
   // college years (live 2026-11-18): bars under the header, NCAA medals, the College section after high school
   const college = await collegeCareer(histDb, wrestler.gender === 'F' ? 'F' : 'M', id)
+  // the world stage (Kyle 2026-11-30): Team USA banner + World & Olympic section — in the Aesthetic Tool mock only until Kyle approves
+  const world = preview?.world ? await worldCareer(histDb, wrestler.gender === 'F' ? 'F' : 'M', id) : []
   // offseason badges — Super 32 / Fargo podiums, Ironman and world titles (src/lib/offseasonBadges.ts): in the medal
   // case with the season they belong to (live 2026-11-18)
   const badges = (await offseasonBadges(histDb, wrestler.gender === 'F' ? 'F' : 'M', [id])).get(id) ?? []
@@ -1289,6 +1293,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
         note={statusNote}
         activeText={inMemory && activeIds.length ? `Wrestled ${activeIds[0] - 1}–${activeIds[activeIds.length - 1]}` : null}
       />
+      <WorldBanner spots={world} />
       <CollegeBars years={college} linkBase={wrestler.gender === 'F' ? '/girls/college' : '/boys/college'} />
 
       <div className="max-w-3xl mx-auto px-4 py-6">
@@ -1301,7 +1306,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
       )}
 
       {/* the high school part gets its own header when a college part follows (Kyle 2026-11-17; mock only for now) */}
-      {college.length > 0 && <h2 className="mb-2 text-lg font-bold text-slate-900">NJSIAA</h2>}
+      {(college.length > 0 || world.length > 0) && <h2 className="mb-2 text-lg font-bold text-slate-900">NJSIAA</h2>}
       {/* Stats board (Kyle 2026-11-16), like the school page's: the latest season on file */}
       {/* Career board (Kyle 2026-11-29, mock: preview.career): "for grads, let's show the tournament career there. for these
           tables we need to add medals and put total district region state medal count. for old wrestlers like jordan
@@ -1693,6 +1698,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
         }
       })}
       <CollegeSection years={college} />
+      <WorldSection spots={world} />
       </div>
     </>
   )

@@ -32,7 +32,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler'
+type Page = 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -42,12 +42,12 @@ const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?:
   { key: 'postseason', label: 'Post Season', menuOnly: true, menu: [{ key: 'ps-team', label: 'Team' }, { key: 'ps-individual', label: 'Individual' }] },
   { key: 'h2h', label: 'H2H' },
   // Insight opens a menu of its tabs (Kyle 2026-11-18), as HeaderNav
-  { key: 'about', label: 'Insight', menu: ['Daily Report', 'Rankings', 'Daily Challenge', 'Polls', 'Off-Season', 'Collegiate', 'About'].map(t => ({ key: 'about' as Page, label: t, view: t })) },
+  { key: 'about', label: 'Insight', menu: ['Daily Report', 'Rankings', 'Daily Challenge', 'Polls', 'Off-Season', 'Collegiate', 'World Stage', 'About'].map(t => ({ key: 'about' as Page, label: t, view: t })) },
 ]
 // the live team bracket's group tabs (TeamBracketClient.tsx)
 // Off-Season (Kyle 2026-11-13): after Polls, before About
-// Collegiate (Kyle 2026-11-18): the college list, before About
-const INSIGHT_TABS = ['Daily Report', 'Rankings', 'Daily Challenge', 'Polls', 'Off-Season', 'Collegiate', 'About']
+// Collegiate (Kyle 2026-11-18): the college list, before About; World Stage (2026-11-30, mock): NJSIAA wrestlers on Team USA
+const INSIGHT_TABS = ['Daily Report', 'Rankings', 'Daily Challenge', 'Polls', 'Off-Season', 'Collegiate', 'World Stage', 'About']
 const TEAM_GROUPS = ['Group 1', 'Group 2', 'Group 3', 'Group 4', 'Group 5', 'Non-Public']
 const BOYS_WEIGHTS = [106, 113, 120, 126, 132, 138, 144, 150, 157, 165, 175, 190, 215, 285]
 const GIRLS_WEIGHTS = [100, 107, 114, 120, 126, 132, 138, 145, 152, 165, 185, 235]
@@ -248,6 +248,8 @@ export type MockPreviews = {
   // Tournament page with the memorial section (Kyle 2026-11-28, mock first): shown only when the tournament is marked a
   // memorial and has a write-up or photo; otherwise the page is the standard one
   tournament?: { M: ReactNode; F: ReactNode }
+  // World stage (Kyle 2026-11-30, mock first): Insight · World Stage list and a profile with the Team USA banner (boys)
+  world?: { list: ReactNode; wrestler: ReactNode }
 }
 
 export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; aboutRows?: CalendarRow[]; previews?: MockPreviews }) {
@@ -411,7 +413,9 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         <SiteTabs items={INSIGHT_TABS.map(k => ({ key: k, label: k, onClick: () => setInsightTab(k) }))} active={insightTab} />
         {insightTab === 'Daily Report' && <SiteTabs level={2} items={['7 Things', 'Report'].map(k => ({ key: k, label: k, onClick: () => setReportTab(k) }))} active={reportTab} />}
       </>, true)}
-      {insightTab === 'Collegiate' && previews?.college
+      {insightTab === 'World Stage' && previews?.world
+        ? (girls ? <section className="border border-slate-200 bg-slate-50 px-6 py-12 text-center"><p className="text-sm text-slate-600">Women&apos;s freestyle isn&apos;t set up yet.</p></section> : previews.world.list)
+        : insightTab === 'Collegiate' && previews?.college
         ? (girls ? previews.college.girlsList : previews.college.list)
         : insightTab === 'Off-Season' && previews
         ? <OffseasonBoard data={girls ? previews.offseason.F : previews.offseason.M} side={girls ? 'girls' : 'boys'} />
@@ -427,6 +431,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     colleges: previews?.college ? <div className="-my-10">{girls ? previews.college.girlsList : previews.college.list}</div> : null,
     college: previews?.college && !girls ? <div className="-my-10">{previews.college.page}</div> : null,
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
+    'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
   }
 
@@ -520,6 +525,9 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           <button onClick={() => setPage('tournament')} className="underline hover:text-black">Tournament page · memorial section</button>
           {page === 'tournament' && <span className="text-slate-500">The real page; the section shows only for a memorial with a write-up or photo. Pick another tournament above the mock (Boys / Girls tournament id).</span>}
           <button onClick={() => setPage('wrestler')} className="underline hover:text-black">Wrestler profile · career board and medal counts (live 2026-11-29)</button>
+          {previews?.world && !girls && <button onClick={() => setPage('world-wrestler')} className="underline hover:text-black">Wrestler profile · Team USA banner + World &amp; Olympic (2026-11-30)</button>}
+          {previews?.world && <button onClick={() => { setPage('about'); setInsightTab('World Stage') }} className="underline hover:text-black">Insight · World Stage (2026-11-30)</button>}
+          {page === 'world-wrestler' && <span className="text-slate-500">Pick another wrestler above the mock (World stage wrestler id). Links inside are off.</span>}
           {page === 'wrestler' && <span className="text-slate-500">The real page with the career board on; pick another wrestler above the mock (Boys / Girls wrestler id).</span>}
         </div>
       )}

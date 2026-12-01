@@ -9,6 +9,8 @@ import { buildOffseasonBoard } from '@/lib/offseasonPublic'
 import { CollegeListCore, CollegePageCore } from '@/components/site/CollegePages'
 import { loadTournamentBrackets } from '@/lib/tournamentBrackets'
 import { TournamentPageCore } from '@/app/(site)/tournaments/_shared/TournamentPageCore'
+import { WorldListCore } from '@/components/site/WorldProfile'
+import { worldNjRoster } from '@/lib/world/career'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,11 +21,11 @@ export const dynamic = 'force-dynamic'
 // Brackets (Kyle 2026-11-21): Powerade 2025-26, a full out-of-state bracket with NJ wrestlers in it
 const BRACKET_DEFAULT = '930fc38c-966e-43b7-928b-66328ae2513b'
 // Memorial section (2026-11-28): the John Goles Tournament 2025-26 and the girls' Ron Mazzola Memorial 2025-26
-const DEFAULTS = { mt: '19c3f4d7-8380-4bf3-973c-409ed8169754', ft: '0997cea8-7358-4add-99f9-8f2d92cfb4dc', ms: '309', fs: '22', mw: '11fb1877-6b12-46aa-b29f-d00438963678', fw: '99dc17e8-69d2-412a-bff5-0ae302f9e085', cc: '91', cw: '0ccd2ecb-2e9b-4493-b09a-6c0d8b24e219' }
+const DEFAULTS = { mt: '19c3f4d7-8380-4bf3-973c-409ed8169754', ft: '0997cea8-7358-4add-99f9-8f2d92cfb4dc', ms: '309', fs: '22', mw: '11fb1877-6b12-46aa-b29f-d00438963678', fw: '99dc17e8-69d2-412a-bff5-0ae302f9e085', cc: '91', cw: '0ccd2ecb-2e9b-4493-b09a-6c0d8b24e219', ww: 'e23930ca-b241-41a5-84df-5bdc0f4a36b7' }
 
 export default async function AestheticToolPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams
-  const pick = { mt: sp.mt || DEFAULTS.mt, ft: sp.ft || DEFAULTS.ft, ms: sp.ms || DEFAULTS.ms, fs: sp.fs || DEFAULTS.fs, mw: sp.mw || DEFAULTS.mw, fw: sp.fw || DEFAULTS.fw, cc: sp.cc || DEFAULTS.cc, cw: sp.cw || DEFAULTS.cw }
+  const pick = { mt: sp.mt || DEFAULTS.mt, ft: sp.ft || DEFAULTS.ft, ms: sp.ms || DEFAULTS.ms, fs: sp.fs || DEFAULTS.fs, mw: sp.mw || DEFAULTS.mw, fw: sp.fw || DEFAULTS.fw, cc: sp.cc || DEFAULTS.cc, cw: sp.cw || DEFAULTS.cw, ww: sp.ww || DEFAULTS.ww }
   // the mock's About shows the coming season: the newest season's NJSIAA calendar
   const next = (await getSeasons())[0]
   const [{ data }, boysBoard, girlsBoard] = await Promise.all([
@@ -42,6 +44,8 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
       <span className="text-slate-400">The id is in the tournament page&apos;s address (/tournaments/…).</span>
     </form>
   )
+  // the world stage (Kyle 2026-11-30, mock first): NJSIAA wrestlers on Team USA
+  const worldRows = await worldNjRoster(createSupabaseAdmin())
   const previews = {
     tournament: { M: <TournamentPageCore id={pick.mt} preview={{ memorial: true }} />, F: <TournamentPageCore id={pick.ft} preview={{ memorial: true }} /> },
     offseason: { M: boysBoard, F: girlsBoard },
@@ -60,6 +64,10 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
       page: <CollegePageCore cid={Number(pick.cc) || 91} live={false} />,
       wrestler: <WrestlerProfileCore wrestlerId={pick.cw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true }} />,
     },
+    world: {
+      list: <WorldListCore rows={worldRows} embedded live={false} />,
+      wrestler: <WrestlerProfileCore wrestlerId={pick.ww} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true }} />,
+    },
   }
   const input = 'border border-slate-300 px-2 py-1 text-xs w-72'
   const picker = (
@@ -71,6 +79,7 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
       <label className="flex flex-col">Girls wrestler id<input name="fw" defaultValue={pick.fw} className={input} /></label>
       <label className="flex flex-col">College id<input name="cc" defaultValue={pick.cc} className={`${input} w-20`} /></label>
       <label className="flex flex-col">College wrestler id<input name="cw" defaultValue={pick.cw} className={input} /></label>
+      <label className="flex flex-col">World stage wrestler id<input name="ww" defaultValue={pick.ww} className={input} /></label>
       <label className="flex flex-col">Boys tournament id<input name="mt" defaultValue={pick.mt} className={input} /></label>
       <label className="flex flex-col">Girls tournament id<input name="ft" defaultValue={pick.ft} className={input} /></label>
       <button className="px-3 py-1 bg-black text-white">Show</button>
