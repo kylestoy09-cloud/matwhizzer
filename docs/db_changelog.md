@@ -2,6 +2,14 @@
 
 ---
 
+## 2026-11-30 — Schedule Import: better reading of tri / quad names; review in two steps (Label teams → Check)
+
+**Migration file:** none (code; a re-sort of the stored lines).
+- Kyle: "you have a bunch where you misread and create issues that don't exist … we need a better way to resolve". The reader now takes "Fair Lawn/Manville/Whippany Park @ Morristown" as a quad at Morristown (a real slash co-op name still resolves whole), "Perth Amboy- Sayreville" as two schools (a real hyphenated name still resolves whole), a school's initials ("WD", "NVD", "BC") as that school, short forms by their words in order ("Par Hills", "Del Val", "Pt. Beach", "Windsor North", "Midd South", "Burl Twp") and a letter or two off ("Sayerville"), closest fit winning, a lone generic word ("South") only among the event's own teams, and "X Quad w/ A/B/C" on X's own schedule as X hosting. On the stored round-1 lines: 1,320 → 1,274 events (split pieces joined), review 249 → 174.
+- Review in two steps (Kyle: "first label the teams in it and then you check those teams to see if they have it"): 1 · Label teams — each name we couldn't place gets a school picker (saved as an alias for every event and round) or "not a team" (alias type schedule_ignore, dropped from then on), plus the host picker; 2 · Check — every team on the card shows ✓ its schedule lists it / ✗ it doesn't / … not loaded yet. The re-sort moved to src/lib/trackIntake/scheduleReplan.ts (also run by scripts after a rule change).
+
+---
+
 ## 2026-11-30 — Schedule Import: pushed events publish to the site's schedule (code only)
 
 **Migration file:** none.

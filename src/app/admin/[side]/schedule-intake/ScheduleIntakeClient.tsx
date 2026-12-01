@@ -11,10 +11,11 @@ type Ev = {
   homeName: string | null; hostName: string | null; out_of_state: boolean; tournament_id: string | null; aliases: string[]
   status: 'ready' | 'review' | 'held' | 'pushed' | 'hidden'; reason: string | null; changed_round: number | null
   listings: { school: string | null; raw: string; level: string | null }[]
+  check?: ('listed' | 'missing' | 'not_in')[]   // per team: its own schedule lists it / doesn't / isn't loaded yet
 }
 type Tracker = { schoolId: number; name: string; district: number | null; schedule: { round: number; lines: number; at: string } | null; roster: { round: number; listed: number } | null; events: number }
 type Data = { season?: { label: string }; events?: Ev[]; unknown?: { name: string; count: number }[]; tracker?: Tracker[]; schools?: { id: number; name: string }[]; migrationPending?: boolean; error?: string }
-type Tab = 'review' | 'names' | 'ready' | 'pushed' | 'held' | 'hidden' | 'tournaments' | 'schools'
+type Tab = 'label' | 'check' | 'names' | 'ready' | 'pushed' | 'held' | 'hidden' | 'tournaments' | 'schools'
 
 const fmt = (d: string) => { const [y, m, dd] = d.split('-'); return `${Number(m)}/${Number(dd)}/${y.slice(2)}` }
 const KIND: Record<string, string> = { dual: 'Dual', tri: 'Tri', quad: 'Quad', tournament: 'Tournament', dual_tournament: 'Dual tournament', jamboree: 'Jamboree', jv: 'JV' }
@@ -23,7 +24,7 @@ export function ScheduleIntakeClient({ side }: { side: Side }) {
   const [data, setData] = useState<Data | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
-  const [tab, setTab] = useState<Tab>('review')
+  const [tab, setTab] = useState<Tab>('label')
   const [kindFilter, setKindFilter] = useState<'all' | 'dual' | 'multi' | 'tournament'>('all')
 
   useEffect(() => { fetch(`/api/admin/schedule-intake?side=${side}`).then(r => r.json()).then(setData) }, [side])
@@ -49,15 +50,20 @@ export function ScheduleIntakeClient({ side }: { side: Side }) {
   const by = (s: Ev['status']) => events.filter(e => e.status === s)
   const kindOk = (e: Ev) => kindFilter === 'all' || (kindFilter === 'dual' ? e.kind === 'dual' : kindFilter === 'multi' ? e.kind === 'tri' || e.kind === 'quad' : ['tournament', 'dual_tournament', 'jamboree'].includes(e.kind))
   const tournaments = events.filter(e => ['tournament', 'dual_tournament', 'jamboree'].includes(e.kind))
+  // the review in two steps (see the tabs): an event with a name we couldn't place or no host needs labeling first
+  const needsLabel = (e: Ev) => e.other_teams.some(o => !/^(tbd|tba)$/i.test(o)) || /Host unknown|Host: the schedules disagree/.test(e.reason ?? '')
 
   if (!data) return <p className="text-sm text-slate-500">Loading…</p>
   if (data.migrationPending) return <div className="border-l-4 border-amber-500 bg-amber-50 p-3 text-sm text-amber-900">Run <code>docs/migrations/20261128_schedule_intake.sql</code> in the Supabase SQL editor first.</div>
   const tabs: [Tab, string][] = [
-    ['review', `To review · ${by('review').length}`], ['names', `Names · ${data.unknown?.length ?? 0}`], ['ready', `Ready · ${by('ready').length}`],
+    ['label', `1 · Label teams · ${by('review').filter(needsLabel).length}`], ['check', `2 · Check · ${by('review').filter(e => !needsLabel(e)).length}`], ['names', `Names · ${data.unknown?.length ?? 0}`], ['ready', `Ready · ${by('ready').length}`],
     ['pushed', `Master schedule · ${by('pushed').length}`], ['held', `Held · ${by('held').length}`], ['hidden', `Not needed · ${by('hidden').length}`],
     ['tournaments', `Tournaments · ${tournaments.length}`], ['schools', `Schools · ${data.tracker?.length ?? 0}`],
   ]
   const list = (s: Ev['status']) => by(s).filter(kindOk)
+  // the review in two steps (Kyle 2026-11-30: "first label the teams in it and then you check those teams to see if they
+  // have it"): 1 · an event with a name we couldn't place or no host — say who's in it; 2 · the rest — check the teams
+  const labelList = list('review').filter(needsLabel), checkList = list('review').filter(e => !needsLabel(e))
 
   return (
     <div className="space-y-4 text-sm">
@@ -73,18 +79,25 @@ export function ScheduleIntakeClient({ side }: { side: Side }) {
 
       <div className="flex flex-wrap items-center gap-1">
         {tabs.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`border px-2 py-1 text-xs ${tab === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
-        {['review', 'ready', 'pushed', 'held', 'hidden'].includes(tab) && (
+        {['label', 'check', 'ready', 'pushed', 'held', 'hidden'].includes(tab) && (
           <select value={kindFilter} onChange={e => setKindFilter(e.target.value as typeof kindFilter)} className="ml-auto border border-slate-300 px-1 py-1 text-xs">
             <option value="all">All kinds</option><option value="dual">Duals</option><option value="multi">Tris &amp; quads</option><option value="tournament">Tournaments</option>
           </select>
         )}
       </div>
 
-      {tab === 'review' && (
+      {tab === 'label' && (
         <div className="space-y-2">
-          <p className="text-[11px] text-slate-500">Most duals here are waiting for the other school’s schedule: they settle when it’s loaded. Hold one to leave it for a later round; push it to put it on the master schedule as it is.</p>
-          {list('review').map(e => <EventCard key={e.id} e={e} busy={!!busy} post={post} />)}
-          {list('review').length === 0 && <p className="text-xs text-slate-500">Nothing to review.</p>}
+          <p className="text-xs text-slate-600">Step 1 · Say who’s in it. For each name we couldn’t place, pick the school (saved for every event and later round) or mark it not a team; for a tri / quad with no host, pick the host. Each event then re-checks itself and moves to Ready or Step 2.</p>
+          {labelList.map(e => <EventCard key={e.id} e={e} busy={!!busy} post={post} schools={data.schools ?? []} />)}
+          {labelList.length === 0 && <p className="text-xs text-slate-500">Nothing to label.</p>}
+        </div>
+      )}
+      {tab === 'check' && (
+        <div className="space-y-2">
+          <p className="text-xs text-slate-600">Step 2 · Check the teams. Each team shows whether its own schedule lists the event: <span className="text-emerald-700">✓ lists it</span> · <span className="text-red-700">✗ its schedule doesn’t</span> · <span className="text-slate-500">… schedule not in yet</span>. Fix the date or home if they disagree, Push it if you know it’s on, or Hold it for the next round.</p>
+          {checkList.map(e => <EventCard key={e.id} e={e} busy={!!busy} post={post} schools={data.schools ?? []} />)}
+          {checkList.length === 0 && <p className="text-xs text-slate-500">Nothing to check.</p>}
         </div>
       )}
       {tab === 'names' && <Names unknown={data.unknown ?? []} schools={data.schools ?? []} busy={!!busy} post={post} />}
@@ -134,7 +147,7 @@ function Actions({ e, busy, post }: { e: Ev; busy: boolean; post: (b: Record<str
   )
 }
 
-function EventCard({ e, busy, post }: { e: Ev; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown> }) {
+function EventCard({ e, busy, post, schools }: { e: Ev; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown>; schools: { id: number; name: string }[] }) {
   const [name, setName] = useState(e.name)
   const dates = [...new Set((e.reason?.match(/\d{4}-\d\d-\d\d/g) ?? []))]
   const multi = e.kind === 'tri' || e.kind === 'quad'
@@ -147,7 +160,30 @@ function EventCard({ e, busy, post }: { e: Ev; busy: boolean; post: (b: Record<s
         {e.changed_round && <span className="text-amber-700">changed in round {e.changed_round}</span>}
       </div>
       <p className="mt-1 text-red-700">{e.reason}</p>
-      <p className="mt-1 text-slate-600">Teams: {e.teamNames.join(', ') || '—'}{e.other_teams.length ? <span className="text-amber-800"> + {e.other_teams.join(', ')}</span> : ''}{e.homeName && <span className="text-slate-400"> · home {e.homeName}</span>}</p>
+      {/* each team: does its own schedule list it (the Check step) */}
+      <div className="mt-1 flex flex-wrap items-center gap-1 text-slate-600">
+        <span>Teams:</span>
+        {e.teams.map((t, i) => {
+          const c = e.check?.[i]
+          return <span key={t} title={c === 'listed' ? 'its schedule lists it' : c === 'missing' ? 'its schedule doesn’t list it' : 'its schedule isn’t in yet'}
+            className={`border px-1.5 py-0.5 ${c === 'listed' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : c === 'missing' ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-300 bg-slate-50 text-slate-500'}`}>
+            {c === 'listed' ? '✓' : c === 'missing' ? '✗' : '…'} {e.teamNames[i]}{e.home_school_id === t ? ' (home)' : ''}</span>
+        })}
+        {e.teams.length === 0 && <span>—</span>}
+      </div>
+      {/* names we couldn't place (the Label step): which school, or not a team */}
+      {e.other_teams.filter(o => !/^(tbd|tba)$/i.test(o)).map(o => (
+        <div key={o} className="mt-1 flex flex-wrap items-center gap-1.5">
+          <span className="border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-amber-900">“{o}”</span>
+          <span className="text-slate-500">is</span>
+          <select defaultValue="" disabled={busy} onChange={ev => { const id = Number(ev.target.value); if (id) post({ action: 'name', name: o, schoolId: id }, 'name') }} className="border border-sky-600 px-1 py-0.5 text-sky-900">
+            <option value="">pick the school…</option>
+            {schools.map(sc => <option key={sc.id} value={sc.id}>{sc.name}</option>)}
+          </select>
+          <button disabled={busy} onClick={() => post({ action: 'name', name: o, ignore: true }, 'name')} className="border border-slate-300 px-1.5 py-0.5 text-slate-500 hover:bg-slate-50">not a team</button>
+          <span className="text-[11px] text-slate-400">an out-of-state team: leave it, Push the event</span>
+        </div>
+      ))}
       <ul className="mt-1 text-[11px] text-slate-500">{e.listings.map((l, i) => <li key={i}>{l.school}: “{l.raw}”{l.level ? '' : <span className="text-amber-700"> (no level)</span>}</li>)}</ul>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {e.kind === 'dual' && dates.length > 1 && dates.map(d => <button key={d} disabled={busy} onClick={() => post({ action: 'decide', id: e.id, status: 'ready', date: d }, 'decide')} className="border border-sky-600 px-2 py-0.5 text-sky-900 hover:bg-sky-50">It’s on {fmt(d)}</button>)}
