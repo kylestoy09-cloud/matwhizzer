@@ -516,6 +516,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           {previews?.world && !girls && <button onClick={() => setPage('world-wrestler')} className="underline hover:text-black">Wrestler profile · Team USA banner + tabs (11-30)</button>}
           {previews?.world && <button onClick={() => { setPage('about'); setInsightTab('World Stage') }} className="underline hover:text-black">Insight · World Stage (11-30)</button>}
           {page === 'world-wrestler' && <span className="text-slate-500">Pick another wrestler above the mock (World stage wrestler id). Links inside are off.</span>}
+          {previews?.schoolGrads && <button onClick={() => setPage('school-grads')} className="underline hover:text-black">School profile · Grads tab (12-01)</button>}
+          {page === 'school-grads' && <span className="text-slate-500">Opens on Grads; only schools with college or world grads have it — try school 304 (Winslow) in Boys school id above the mock.</span>}
           <button onClick={() => { setPage('about'); setInsightTab('Collegiate') }} className="underline hover:text-black">Insight · Collegiate</button>
           {!girls && <button onClick={() => setPage('college')} className="underline hover:text-black">College page</button>}
           {!girls && <button onClick={() => setPage('college-wrestler')} className="underline hover:text-black">Wrestler profile · college</button>}
@@ -531,8 +533,6 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           <button onClick={() => setPage('tournament')} className="underline hover:text-black">Tournament page · memorial section</button>
           {page === 'tournament' && <span className="text-slate-500">The real page; the section shows only for a memorial with a write-up or photo. Pick another tournament above the mock (Boys / Girls tournament id).</span>}
           <button onClick={() => setPage('wrestler')} className="underline hover:text-black">Wrestler profile · career board and medal counts (live 2026-11-29)</button>
-          {previews?.schoolGrads && <button onClick={() => setPage('school-grads')} className="underline hover:text-black font-semibold">School profile · Grads tab (2026-12-01)</button>}
-          {page === 'school-grads' && <span className="text-slate-500">Opens on Grads. Only schools with college or world grads have it; World only with world data — try school 304 (Winslow) in Boys school id above the mock.</span>}
           {page === 'wrestler' && <span className="text-slate-500">The real page with the career board on; pick another wrestler above the mock (Boys / Girls wrestler id).</span>}
         </div>
       )}

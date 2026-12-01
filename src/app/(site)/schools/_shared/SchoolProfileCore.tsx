@@ -430,7 +430,7 @@ export async function SchoolProfileCore({
           tourneyLabel={TOURNEY_LABEL}
           activeSeason={season}
           trophy={preview?.trophyCase ? await loadTrophyCase(schoolId, genderCode) : null}
-          grads={preview?.grads ? await loadSchoolGrads(schoolId, genderCode === 'F' ? 'F' : 'M', true) : null}
+          grads={preview?.grads ? await loadSchoolGrads(schoolId, genderCode === 'F' ? 'F' : 'M', !!preview?.localTabs) : null}
           rankBoxes={{ power: powerBox, conference: confBox }}
           localTabs={preview?.localTabs}
         />
