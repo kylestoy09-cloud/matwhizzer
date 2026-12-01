@@ -2,6 +2,16 @@
 
 ---
 
+## 2026-11-30 — College: set the college of an entrant printed with none; J. Renne → Kutztown
+
+**Migration file:** none (code + one data change through the service role).
+- Kyle: "for profiles with ? as college, i need a way to add the college". 20 boys entrants are printed with college "?". The College page's Review cards and Matched rows now show a college picker for them (`SetCollege`, PATCH /api/admin/college action `set_college`, `setCollegeEntry` in src/lib/ncaa/review.ts); it covers the same name's other years printed the same way.
+- Kyle: "j. renne is listed with no college. he went to Kutztown and he is the same as the hackettstown wrestler". `scripts/fix_renne_college_20261130.mts`: 2019 NCAA DII 125 J. Renne (entry 51870) → Kutztown (134), confirmed as Joe Renne (Hackettstown, NJSIAA postseason 2013–2016).
+
+**Tables affected:** `boys_college_entries` (1 row). **APPLIED** 2026-11-30. **Verified?** Yes — entry reads college 134, wrestler Joe Renne, confirmed.
+
+---
+
 ## 2026-11-30 — World stage results (Men's Freestyle): tables
 
 **Migration file:** `docs/migrations/20261130_world_results.sql` — **APPLIED** in the Supabase SQL editor 2026-11-30 (check: all empty).

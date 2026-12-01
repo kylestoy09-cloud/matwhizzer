@@ -14,7 +14,7 @@ import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { collegeTables, saveCollegeYear, type Side } from '@/lib/ncaa/save'
 import { collegeTablesOf } from '@/lib/ncaa/stats'
-import { decideCollegeEntry, loadReviewRows } from '@/lib/ncaa/review'
+import { decideCollegeEntry, loadReviewRows, setCollegeEntry } from '@/lib/ncaa/review'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -48,6 +48,8 @@ export async function GET(req: NextRequest) {
     if (error) return bad(error.message, 500)
     const evById = new Map((events ?? []).map(e => [e.id as number, e]))
     const view = p.get('view') ?? 'events'
+    // the college list, for setting the college of an entrant printed with none
+    if (view === 'colleges') return NextResponse.json({ colleges: (await db.from('colleges').select('id, name').order('name')).data ?? [] })
     const level = p.get('level')
     const evIds = (events ?? []).filter(e => !level || e.level === level).map(e => e.id)
     if (view === 'events') {
@@ -118,6 +120,10 @@ export async function PATCH(req: NextRequest) {
   }
   const id = Number(b.id)
   if (!g || !Number.isInteger(id)) return bad('gender and id required')
+  if (b.action === 'set_college') {
+    try { return NextResponse.json({ ok: true, ...(await setCollegeEntry(createSupabaseAdmin(), g, id, Number(b.college_id))) }) }
+    catch (e) { return bad(e instanceof Error ? e.message : String(e)) }
+  }
   try {
     return NextResponse.json({ ok: true, ...(await decideCollegeEntry(createSupabaseAdmin(), g, id, String(b.action), typeof b.wrestler_id === 'string' ? b.wrestler_id : null, user.email ?? '')) })
   } catch (e) {

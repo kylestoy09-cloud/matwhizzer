@@ -50,19 +50,20 @@ export function worldTotals(spots: WorldSpot[]): WorldTotals {
   return t
 }
 
-/** The banner's facts: medals first, then the teams made */
-export function worldFacts(spots: WorldSpot[]): string[] {
+/** The banner's two lines (Kyle 2026-11-30: "first line is what they won, second line will be what they competed in"):
+ *  won = Olympic and World medals (with the years); competed = the Olympic Games and World Championships he made */
+export function worldFacts(spots: WorldSpot[]): { won: string[]; competed: string[] } {
   const t = worldTotals(spots)
-  const yrs = (ys: number[]) => ys.join(', ')
-  const medal = (n: number, what: string, ys: number[]) => (n ? `${n > 1 ? `${n}× ` : ''}${what}${n === 1 && ys.length ? ` ${ys[0]}` : ''}` : null)
-  const at = (place: number, oly: boolean) => spots.filter(s => s.place === place && isOly(s) === oly).map(s => s.year)
-  return [
-    medal(t.olympicGold, 'Olympic Champion', at(1, true)), medal(t.olympicSilver, 'Olympic Silver', at(2, true)), medal(t.olympicBronze, 'Olympic Bronze', at(3, true)),
-    medal(t.worldGold, 'World Champion', at(1, false)), medal(t.worldSilver, 'World Silver', at(2, false)), medal(t.worldBronze, 'World Bronze', at(3, false)),
-    t.olympics.length ? `Olympian ${yrs(t.olympics)}` : null,
+  const at = (place: number, oly: boolean) => spots.filter(s => s.place === place && (s.event === 'Olympics') === oly).map(s => s.year).sort((a, b) => a - b)
+  const medal = (place: number, oly: boolean, what: string) => { const ys = at(place, oly); return ys.length ? `${ys.length > 1 ? `${ys.length}× ` : ''}${what} (${ys.join(', ')})` : null }
+  const won = [medal(1, true, 'Olympic Champion'), medal(2, true, 'Olympic Silver'), medal(3, true, 'Olympic Bronze'),
+    medal(1, false, 'World Champion'), medal(2, false, 'World Silver'), medal(3, false, 'World Bronze')].filter((x): x is string => !!x)
+  const competed = [
+    t.olympics.length ? `Olympic Games ${t.olympics.join(', ')}` : null,
     t.boycott.length ? `${t.boycott.join(', ')} Olympic Team (boycott)` : null,
-    t.worlds.length ? `World Team ${t.worlds.length > 3 ? `${t.worlds[0]}–${t.worlds[t.worlds.length - 1]} (${t.worlds.length})` : yrs(t.worlds)}` : null,
+    t.worlds.length ? `World Championships ${t.worlds.join(', ')}` : null,
   ].filter((x): x is string => !!x)
+  return { won, competed }
 }
 
 export type WorldRosterRow = { wrestler_id: string; name: string; school: { id: number; name: string } | null; hsYear: number | null; spots: WorldSpot[] }

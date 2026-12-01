@@ -5,6 +5,7 @@
 import Link from 'next/link'
 import { Stardos_Stencil } from 'next/font/google'
 import { StatsTable } from '@/components/StatsTable'
+import { StatBoard, BoardCell } from '@/components/site/StatBoard'
 import { worldFacts, worldTotals, type WorldSpot, type WorldRosterRow } from '@/lib/world/career'
 
 const stardos = Stardos_Stencil({ weight: '700', subsets: ['latin'] })
@@ -19,16 +20,21 @@ const eventName = (s: WorldSpot) => (s.event === 'Olympics' ? 'Olympic Games' : 
 /** The Team USA banner: a thin white line and a red stripe top and bottom, navy between (the school banner's width) */
 export function WorldBanner({ spots }: { spots: WorldSpot[] }) {
   if (!spots.length) return null
-  const facts = worldFacts(spots)
+  const { won, competed } = worldFacts(spots)
+  // Kyle 2026-11-30: three stars either side, TEAM USA in red; what he won on the first line, what he competed in on the second
   return (
     <div className="w-full text-white" style={{ background: NAVY, borderTop: `3px solid ${RED}`, borderBottom: `3px solid ${RED}`, boxShadow: 'inset 0 1px 0 #fff, inset 0 -1px 0 #fff' }}>
-      <div className="px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-        <span className="flex items-center gap-2">
+      <div className="px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        <span className="flex items-center gap-2 shrink-0">
           <span aria-hidden className="tracking-tighter text-[11px]">★★★</span>
-          <span className={`${stardos.className} text-base uppercase tracking-tight leading-none`}>Team USA</span>
+          <span className={`${stardos.className} text-base uppercase tracking-tight leading-none`} style={{ color: RED, textShadow: '0 0 1px #fff, 0 0 1px #fff' }}>Team USA</span>
+          <span aria-hidden className="tracking-tighter text-[11px]">★★★</span>
           <span className="opacity-75">Men&apos;s Freestyle</span>
         </span>
-        <span className="opacity-95">{facts.join(' · ')}</span>
+        <span className="flex flex-col gap-0.5 min-w-0">
+          {won.length > 0 && <span className="font-semibold">{won.join(' · ')}</span>}
+          <span className="opacity-85">{competed.join(' · ')}</span>
+        </span>
       </div>
     </div>
   )
@@ -107,9 +113,18 @@ export function WorldListCore({ rows, embedded = false, live = true }: { rows: W
   return (
     <div className={embedded ? '' : 'max-w-4xl mx-auto px-4 py-10'}>
       <div className="mb-4 border-t-[3px] border-b-[3px] px-4 py-3 text-white" style={{ background: NAVY, borderColor: RED }}>
-        <div className={`${stardos.className} text-xl uppercase tracking-tight`}>NJ on the World Stage</div>
-        <p className="mt-1 text-xs opacity-90">NJSIAA wrestlers who represented the United States at the senior World Championships and the Olympic Games — Men&apos;s Freestyle. {rows.length} wrestlers, {all.length} teams, {medals} medals.</p>
+        <div className={`${stardos.className} text-xl uppercase tracking-tight`}>NJSIAA on the World Stage</div>
+        <p className="mt-1 text-xs opacity-90">NJSIAA wrestlers who represented the United States at the senior World Championships and the Olympic Games — Men&apos;s Freestyle.</p>
       </div>
+      {/* the numbers as a stats board, like the top of the college page (Kyle 2026-11-30) */}
+      <StatBoard cols="grid-cols-3 sm:grid-cols-6">
+        <BoardCell label="NJSIAA Wrestlers">{rows.length}</BoardCell>
+        <BoardCell label="Spots">{all.length}</BoardCell>
+        <BoardCell label="Medals">{medals}</BoardCell>
+        <BoardCell label="Gold">{all.filter(x => x.s.place === 1).length}</BoardCell>
+        <BoardCell label="Silver">{all.filter(x => x.s.place === 2).length}</BoardCell>
+        <BoardCell label="Bronze">{all.filter(x => x.s.place === 3).length}</BoardCell>
+      </StatBoard>
       <table className="w-full text-sm border-t border-slate-200">
         <thead><tr className="border-b border-slate-200">{['Wrestler', 'High school', 'Olympics', 'Worlds', 'Medals'].map(h => <th key={h} className="px-3 py-1 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">{h}</th>)}</tr></thead>
         <tbody>
@@ -128,8 +143,8 @@ export function WorldListCore({ rows, embedded = false, live = true }: { rows: W
           })}
         </tbody>
       </table>
-      <p className="mt-1 text-xs text-slate-500">* 1980 Olympic Team — the United States boycotted the Moscow Games. High school: his last NJSIAA postseason on record.</p>
-      <h3 className="mt-8 mb-2 text-xs font-semibold uppercase tracking-widest text-slate-400">Every team, newest first</h3>
+      <p className="mt-1 text-xs text-slate-500">* 1980 Olympic Team — the United States boycotted the Moscow Games.</p>
+      <h3 className="mt-8 mb-2 text-xs font-semibold uppercase tracking-widest text-slate-400">Every spot, newest first</h3>
       <table className="w-full text-sm border-t border-slate-200">
         <thead><tr className="border-b border-slate-200">{['Year', 'Event', 'Wt', 'Wrestler', 'Finish'].map(h => <th key={h} className="px-3 py-1 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">{h}</th>)}</tr></thead>
         <tbody>

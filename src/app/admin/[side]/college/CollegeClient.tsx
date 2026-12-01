@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { parseNcaa, mergeParses, parseOfficialBouts, parseStatsBouts, checkBouts, type Item, type NcaaBout, type NcaaParse } from '@/lib/ncaa/parse'
 import { applyPlaceFixes } from '@/lib/ncaa/corrections'
-import { CollegeReviewCard } from '@/components/admin/CollegeReviewCard'
+import { CollegeReviewCard, SetCollege } from '@/components/admin/CollegeReviewCard'
 import type { ReviewRow } from '@/lib/ncaa/reviewShared'
 import { ProgressGrid, type ProgressEv } from './ProgressGrid'
 
@@ -65,7 +65,7 @@ export function CollegeClient() {
       {tab === 'review' && !loading && (rows.length === 0 ? <p className="text-sm text-slate-400">Nothing waiting.</p> : (
         <div className="space-y-2">
           <p className="text-xs text-slate-500">{rows.length} college entrants might be ours. These are also dealt in Microcheck (College review).</p>
-          {rows.map(r => <CollegeReviewCard key={r.id} row={r as unknown as ReviewRow} gender={gender} onAct={(a, w) => act(r.id, a, w)} />)}
+          {rows.map(r => <CollegeReviewCard key={r.id} row={r as unknown as ReviewRow} gender={gender} onAct={(a, w) => act(r.id, a, w)} onCollegeSet={m => { setMsg({ ok: !m.startsWith('Not'), text: m }); load() }} />)}
         </div>
       ))}
 
@@ -77,7 +77,7 @@ export function CollegeClient() {
               {rows.map(r => (
                 <tr key={r.id}>
                   <td className="px-2 py-1 tabular-nums">{r.year}</td><td className="px-2 py-1 text-xs text-slate-500">{r.level}</td><td className="px-2 py-1 tabular-nums">{r.weight}</td>
-                  <td className="px-2 py-1">{r.name}</td><td className="px-2 py-1"><CollegeChip c={r.college} raw={r.college_raw} /></td>
+                  <td className="px-2 py-1">{r.name}</td><td className="px-2 py-1">{r.college ? <CollegeChip c={r.college} raw={r.college_raw} /> : <SetCollege id={r.id} gender={gender} onSaved={m => { setMsg({ ok: !m.startsWith('Not'), text: m }); load() }} />}</td>
                   <td className="px-2 py-1 tabular-nums">{r.place ? ord(r.place) : ''}</td>
                   <td className="px-2 py-1">{r.wrestler_id && <Link href={`/admin/${side}/wrestlers/${r.wrestler_id}`} className="hover:underline">{r.wrestler}</Link>}</td>
                   <td className="px-2 py-1 text-xs text-slate-500">{r.match_status === 'auto' ? 'automatic' : 'confirmed'}</td>

@@ -6,9 +6,35 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { reviewGoogleUrl, type ReviewRow } from '@/lib/ncaa/reviewShared'
 
+/** For an entrant printed with no college ("?"): pick his college (Kyle 2026-11-30). Covers the same name's other
+ *  years printed the same way. */
+export function SetCollege({ id, gender, onSaved }: { id: number; gender: 'M' | 'F'; onSaved: (msg: string) => void }) {
+  const [list, setList] = useState<{ id: number; name: string }[] | null>(null)
+  const [pick, setPick] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function open() { if (!list) setList((await (await fetch(`/api/admin/college?gender=${gender}&view=colleges`)).json()).colleges ?? []) }
+  async function save() {
+    if (!pick) return
+    setBusy(true)
+    try {
+      const d = await (await fetch('/api/admin/college', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, id, action: 'set_college', college_id: Number(pick) }) })).json()
+      onSaved(d.error ? `Not saved: ${d.error}` : `College set${d.also ? ` (and ${d.also} other year${d.also > 1 ? 's' : ''})` : ''}.`)
+    } finally { setBusy(false) }
+  }
+  return (
+    <span className="inline-flex items-center gap-1">
+      <select value={pick} onFocus={open} onMouseDown={open} onChange={e => setPick(e.target.value)} className="border border-amber-300 bg-amber-50 px-1 py-0.5 text-xs">
+        <option value="">College? pick it…</option>
+        {(list ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+      {pick && <button disabled={busy} onClick={save} className="bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white disabled:opacity-40">Set</button>}
+    </span>
+  )
+}
+
 const ord = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 >= 11 && n % 100 <= 13 ? 0 : n % 10] ?? 'th'}`
 
-export function CollegeReviewCard({ row: r, gender, onAct, busy }: { row: ReviewRow; gender: 'M' | 'F'; onAct: (action: 'accept' | 'not_ours', wrestlerId?: string) => void; busy?: boolean }) {
+export function CollegeReviewCard({ row: r, gender, onAct, busy, onCollegeSet }: { row: ReviewRow; gender: 'M' | 'F'; onAct: (action: 'accept' | 'not_ours', wrestlerId?: string) => void; busy?: boolean; onCollegeSet?: (msg: string) => void }) {
   const side = gender === 'F' ? 'girls' : 'boys'
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<{ id: string; display_name: string }[]>([])
@@ -23,7 +49,8 @@ export function CollegeReviewCard({ row: r, gender, onAct, busy }: { row: Review
     <div className={`border border-slate-200 bg-white p-3 text-left ${busy ? 'opacity-50 pointer-events-none' : ''}`}>
       <div className="mb-1.5 flex flex-wrap items-center gap-2 text-sm">
         <span className="font-semibold text-slate-900">{r.name}</span>
-        {c ? <span className="inline-block px-1.5 py-0.5 text-[11px] font-semibold" style={{ background: c.primary_color ?? '#334155', color: c.secondary_color ?? '#fff' }}>{c.name}</span> : <span className="text-xs text-slate-500">{r.college_raw}</span>}
+        {c ? <span className="inline-block px-1.5 py-0.5 text-[11px] font-semibold" style={{ background: c.primary_color ?? '#334155', color: c.secondary_color ?? '#fff' }}>{c.name}</span>
+          : onCollegeSet ? <SetCollege id={r.id} gender={gender} onSaved={onCollegeSet} /> : <span className="text-xs text-slate-500">{r.college_raw}</span>}
         <span className="text-slate-500">{(r.years?.length ? r.years : [r]).map(y => `${y.year} ${y.level} · ${y.weight}${y.place ? ` · ${ord(y.place)}` : ''}${y.seed ? ` · seed ${y.seed}` : ''}`).join('  |  ')}</span>
         <a href={reviewGoogleUrl(r)} target="_blank" rel="noopener noreferrer" className="text-xs text-sky-700 underline">Google him ↗</a>
         <button onClick={() => onAct('not_ours')} className="ml-auto border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50">Not ours</button>

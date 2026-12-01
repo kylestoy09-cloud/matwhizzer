@@ -70,3 +70,17 @@ export async function decideCollegeEntry(db: SupabaseClient, g: Side, id: number
   throw new Error('Unknown action')
 }
 
+/** An entrant printed with no college ("?"; Kyle 2026-11-30: J. Renne went to Kutztown): set his college — and the
+ *  same name's other years printed the same way */
+export async function setCollegeEntry(db: SupabaseClient, g: Side, id: number, collegeId: number): Promise<{ also: number }> {
+  const T = collegeTables(g)
+  const { data: row, error } = await db.from(T.entries).select('id, name, college_id, college_raw').eq('id', id).maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!row) throw new Error('Entrant not found')
+  const { data: c } = await db.from('colleges').select('id').eq('id', collegeId).maybeSingle()
+  if (!c) throw new Error('Unknown college')
+  const { data: done, error: u } = await db.from(T.entries).update({ college_id: collegeId }).eq('name', row.name).eq('college_raw', row.college_raw).is('college_id', null).select('id')
+  if (u) throw new Error(u.message)
+  return { also: Math.max(0, (done ?? []).length - 1) }
+}
+
