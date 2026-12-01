@@ -11,7 +11,7 @@ type Ev = {
   homeName: string | null; hostName: string | null; out_of_state: boolean; tournament_id: string | null; aliases: string[]
   status: 'ready' | 'review' | 'held' | 'pushed' | 'hidden'; reason: string | null; changed_round: number | null; first_round?: number
   listings: { school: string | null; raw: string; level: string | null }[]
-  check?: ('listed' | 'missing' | 'not_in')[]   // per team: its own schedule lists it / doesn't / isn't loaded yet
+  check?: ('listed' | 'missing' | 'not_in' | 'oos')[]   // per team: its own schedule lists it / doesn't / isn't loaded yet
 }
 type Tracker = { schoolId: number; name: string; district: number | null; schedule: { round: number; lines: number; at: string } | null; roster: { round: number; listed: number } | null; events: number }
 type Data = { season?: { label: string }; events?: Ev[]; unknown?: { name: string; count: number }[]; tracker?: Tracker[]; schools?: { id: number; name: string }[]; migrationPending?: boolean; error?: string }
@@ -166,9 +166,9 @@ function EventCard({ e, busy, post, schools }: { e: Ev; busy: boolean; post: (b:
         <span>Teams:</span>
         {e.teams.map((t, i) => {
           const c = e.check?.[i]
-          return <span key={t} title={c === 'listed' ? 'its schedule lists it' : c === 'missing' ? 'its schedule doesn’t list it' : 'its schedule isn’t in yet'}
-            className={`border px-1.5 py-0.5 ${c === 'listed' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : c === 'missing' ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-300 bg-slate-50 text-slate-500'}`}>
-            {c === 'listed' ? '✓' : c === 'missing' ? '✗' : '…'} {e.teamNames[i]}{e.home_school_id === t ? ' (home)' : ''}</span>
+          return <span key={t} title={c === 'listed' ? 'its schedule lists it' : c === 'missing' ? 'its schedule doesn’t list it' : c === 'oos' ? 'out of state: linked to its profile (no schedule of ours)' : 'its schedule isn’t in yet'}
+            className={`border px-1.5 py-0.5 ${c === 'listed' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : c === 'missing' ? 'border-red-300 bg-red-50 text-red-800' : c === 'oos' ? 'border-sky-300 bg-sky-50 text-sky-800' : 'border-slate-300 bg-slate-50 text-slate-500'}`}>
+            {c === 'listed' ? '✓' : c === 'missing' ? '✗' : c === 'oos' ? 'OOS' : '…'} {e.teamNames[i]}{e.home_school_id === t ? ' (home)' : ''}</span>
         })}
         {e.teams.length === 0 && <span>—</span>}
       </div>

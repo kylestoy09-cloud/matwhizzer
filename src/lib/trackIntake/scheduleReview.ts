@@ -147,7 +147,8 @@ function hostPhrase(text: string): string | null {
 }
 
 // ── the plan ─────────────────────────────────────────────────────────────────
-export function planSchedules(schedules: { schoolId: number; schedule: TrackSchedule }[], our: OurData, slate: SlateTournament[], seasonLabel: string, loadedSchools: Set<number>): { events: PlannedEvent[]; listings: Listing[] } {
+export type OosSchools = { schools: { id: number; name: string }[]; aliases: { alias: string; id: number }[] }
+export function planSchedules(schedules: { schoolId: number; schedule: TrackSchedule }[], our: OurData, slate: SlateTournament[], seasonLabel: string, loadedSchools: Set<number>, oos?: OosSchools): { events: PlannedEvent[]; listings: Listing[] } {
   const { resolve, scan, initialsOf, fuzzy } = makeResolver(our)
   const nameOf = (id: number | null) => (id == null ? '?' : our.schools.get(id)?.name ?? `school ${id}`)
   const listings: Listing[] = []
@@ -286,6 +287,10 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
   for (let i = 0; i < multis.length; i++) for (let j = i + 1; j < multis.length; j++) {
     const a = multis[i], b = multis[j]
     if (a.dateStart !== b.dateStart) continue
+    // two listings on one school's own schedule are two events (South River listed both the Freehold Twp and the Shore
+    // Regional quad on 12/19); two different named hosts are two events (Kyle 2026-11-30)
+    if (a.schoolId === b.schoolId) continue
+    if (a.host != null && b.host != null && a.host !== b.host) continue
     if (a.schools.includes(b.schoolId) || b.schools.includes(a.schoolId) || (a.host != null && a.host === b.host)) parent[find(i)] = find(j)
   }
   const groups = new Map<number, Listing[]>()
@@ -363,6 +368,29 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
   // keys are unique per season (two clusters on one date with the same host, a pair listed twice on one day)
   const seenKey = new Map<string, number>()
   for (const e of events) { const n = (seenKey.get(e.key) ?? 0) + 1; seenKey.set(e.key, n); if (n > 1) e.key = `${e.key}#${n}` }
+  // an out-of-state opponent we have a profile for ("Monsignor Farrell" = Monsignor Farrell (NY)) is linked to it, so the
+  // results land on the same team (Kyle 2026-11-30); the event's key stays as it was (decisions kept)
+  if (oos) {
+    const base = (n: string) => looseName(n.replace(/\s*\([A-Z]{2}\)\s*$/, '').replace(/,\s*[A-Z]{2}$/, ''))
+    const byName = new Map<string, Set<number>>()
+    for (const sc of oos.schools) { const k = base(sc.name); if (k) byName.set(k, (byName.get(k) ?? new Set()).add(sc.id)) }
+    for (const a of oos.aliases) { const k = base(a.alias); if (k) byName.set(k, (byName.get(k) ?? new Set()).add(a.id)) }
+    for (const e of events) {
+      if (!e.otherTeams.length) continue
+      const keep: string[] = []
+      for (const o of e.otherTeams) {
+        const ids = byName.get(base(o))
+        if (ids && ids.size === 1) {
+          const id = [...ids][0]
+          if (!e.teams.includes(id)) e.teams.push(id)
+          e.outOfState = true
+          // the host: "St. Joseph Metuchen @ Monsignor Farrell"
+          if (e.kind === 'dual' && e.homeId == null && e.aliases.some(a => base(a.split(' @ ')[1] ?? '') === base(o))) { e.homeId = id; e.hostId = id; e.awayId = e.teams.find(t => t !== id) ?? null }
+        } else keep.push(o)
+      }
+      e.otherTeams = keep
+    }
+  }
   return { events, listings }
 }
 

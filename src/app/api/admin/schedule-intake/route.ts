@@ -36,7 +36,11 @@ async function state(db: Db, side: Side, season: { id: number; label: string }) 
     g === 'M' ? boysProgramSchoolIds(db, season.id) : girlsProgramSchoolIds(db, season.id),
   ])
   const our = await loadOurData(db, side, season.id)
-  const name = (id: number | null) => (id == null ? null : our.schools.get(id)?.name ?? `school ${id}`)
+  // an out-of-state opponent linked to its profile shows that profile's name ("Monsignor Farrell (NY)")
+  const oosIds = [...new Set(ev.data.flatMap(e => e.teams).filter(id => !our.schools.has(id)))]
+  const oosName = new Map<number, string>()
+  for (let i = 0; i < oosIds.length; i += 300) for (const r of (await db.from('schools').select('id, display_name').in('id', oosIds.slice(i, i + 300))).data ?? []) oosName.set(r.id, r.display_name)
+  const name = (id: number | null) => (id == null ? null : our.schools.get(id)?.name ?? oosName.get(id) ?? `school ${id}`)
   const listingsOf = new Map<string, { school: string | null; raw: string; level: string | null }[]>()
   const listedBy = new Map<string, Set<number>>()
   for (const l of li.data) if (l.event_id) {
@@ -46,7 +50,7 @@ async function state(db: Db, side: Side, season: { id: number; label: string }) 
   // the Check step (Kyle 2026-11-30): each team at the event — does its own schedule list it, or isn't it loaded yet
   const loadedIds = new Set(loads.data.map(l => l.school_id))
   const events = ev.data.map(e => ({ ...e, teamNames: e.teams.map(name), homeName: name(e.home_school_id), hostName: name(e.host_school_id), listings: listingsOf.get(e.id) ?? [],
-    check: e.teams.map(t => (listedBy.get(e.id)?.has(t) ? 'listed' : loadedIds.has(t) ? 'missing' : 'not_in') as 'listed' | 'missing' | 'not_in') }))
+    check: e.teams.map(t => (listedBy.get(e.id)?.has(t) ? 'listed' : !our.schools.has(t) ? 'oos' : loadedIds.has(t) ? 'missing' : 'not_in') as 'listed' | 'missing' | 'not_in' | 'oos') }))
   // names in the schedules we couldn't place, with how often
   const unknown = new Map<string, number>()
   for (const e of ev.data) if (e.status !== 'hidden') for (const o of e.other_teams) if (!/^(tbd|tba)$/i.test(o)) unknown.set(o, (unknown.get(o) ?? 0) + 1)

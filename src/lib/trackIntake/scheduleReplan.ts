@@ -28,6 +28,12 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
   for (const r of [li, loads, have]) if (r.error) throw new Error(r.error.message)
   const round = Math.max(1, ...loads.data.map((l: { round: number }) => l.round))
   const our = await loadOurData(db, side, season.id)
+  // out-of-state profiles and their aliases: an opponent we have one for is linked to it (Kyle 2026-11-30)
+  const [oosS, oosA] = await Promise.all([
+    fetchAllRows<{ id: number; display_name: string }>((f, t) => db.from('schools').select('id, display_name').eq('is_nj', false).order('id').range(f, t)),
+    fetchAllRows<{ alias: string; school_id: number | null }>((f, t) => db.from('school_aliases').select('alias, school_id').eq('alias_type', 'oos').not('school_id', 'is', null).order('id').range(f, t)),
+  ])
+  const oos = { schools: oosS.data.map(s => ({ id: s.id, name: s.display_name })), aliases: oosA.data.map(a => ({ alias: a.alias, id: a.school_id as number })) }
   const { data: slate } = await db.from(side === 'boys' ? 'in_season_tournaments' : 'in_season_tournaments_girls').select('id, name, season, start_date').in('season', [season.label, prevLabel(season.label)]).limit(5000)
   const bySchool = new Map<number, TrackSchedule>()
   for (const l of li.data) {
@@ -35,12 +41,14 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
     s.listings.push({ dateStart: l.date_start, dateEnd: l.date_end, name: l.raw_name, time: l.meet_time ?? '', level: l.level ?? '', stream: l.stream ?? '' })
     bySchool.set(l.school_id, s)
   }
-  const plan = planSchedules([...bySchool].map(([schoolId, schedule]) => ({ schoolId, schedule })), our, (slate ?? []).map((t: { id: string; name: string; season: string; start_date: string | null }) => ({ id: t.id, name: t.name, season: t.season, start: t.start_date })), season.label, new Set(loads.data.map((l: { school_id: number }) => l.school_id)))
+  const plan = planSchedules([...bySchool].map(([schoolId, schedule]) => ({ schoolId, schedule })), our, (slate ?? []).map((t: { id: string; name: string; season: string; start_date: string | null }) => ({ id: t.id, name: t.name, season: t.season, start: t.start_date })), season.label, new Set(loads.data.map((l: { school_id: number }) => l.school_id)), oos)
 
   const now = new Date().toISOString()
   const byKey = new Map<string, Ev>(have.data.map((e: Ev) => [e.key, e]))
   const claimed = new Set<string>()
-  const sameTeams = (a: number[], b: number[]) => a.length === b.length && a.every(x => b.includes(x))
+  // our schools only: linking an out-of-state opponent to its profile isn't a change of teams
+  const ours = (a: number[]) => a.filter(x => our.schools.has(x))
+  const sameTeams = (a: number[], b: number[]) => { const x = ours(a), y = ours(b); return x.length === y.length && x.every(v => y.includes(v)) }
   const listingEvent = new Map<string, string>()
   const inserts: { row: Record<string, unknown>; p: PlannedEvent }[] = []
   const differs = (old: Ev, patch: Record<string, unknown>) => Object.entries(patch).some(([k, v]) => k !== 'updated_at' && JSON.stringify((old as Record<string, unknown>)[k] ?? null) !== JSON.stringify(v ?? null))

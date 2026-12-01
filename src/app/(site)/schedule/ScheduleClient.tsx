@@ -576,7 +576,10 @@ export function ScheduleClient({ gender = 'M' }: { gender?: 'M' | 'F' }) {
                   })}
                   {/* scheduled, not wrestled yet: away @ home when the home team is known; an out-of-state opponent by name */}
                   {schedDuals.map((e, i) => {
-                    const home = e.teams.find(t => t.id === e.home_school_id) ?? null
+                    // the home team: stored, else the team named after "@" ("St. Joseph Metuchen @ Monsignor Farrell (NY)")
+                    const atName = (e.name.split(' @ ')[1] ?? '').toLowerCase().replace(/,\s*[a-z]{2}$/, '').trim()
+                    const home = e.teams.find(t => t.id === e.home_school_id)
+                      ?? (atName ? e.teams.find(t => t.display_name.toLowerCase().replace(/\s*\([a-z]{2}\)$/, '').trim() === atName) : undefined) ?? null
                     const away = e.teams.filter(t => t.id !== home?.id)
                     const side = (t: ScheduledEvent['teams'][number]) => <SchoolTagView id={t.id} name={t.display_name} badge={badgeOfSchool(t)} className="" />
                     const others = e.other_teams.map(n => <span key={n} className="font-medium text-slate-700">{n}</span>)
