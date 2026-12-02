@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/supabase'
+import { createSupabaseAdmin } from '@/lib/supabase/service'
+
+// Votes are written with the server key after checking the input (2026-12-01 security fix: the table no longer
+// accepts writes from the browser's public key). Picks are wrestler ids; the visitor id is the browser's random id.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const VISITOR = /^[A-Za-z0-9_-]{8,64}$/
 
 // GET /api/picks?tournament_id=X&weight_class_id=Y&visitor_id=Z
 export async function GET(req: NextRequest) {
@@ -49,8 +55,14 @@ export async function POST(req: NextRequest) {
   if (!tournament_id || !weight_class_id || !visitor_id) {
     return NextResponse.json({ error: 'Missing params' }, { status: 400 })
   }
+  const picks = [pick_1st, pick_2nd, pick_3rd, pick_4th, pick_5th, pick_6th, pick_7th, pick_8th]
+  if (typeof visitor_id !== 'string' || !VISITOR.test(visitor_id)
+    || !Number.isInteger(Number(tournament_id)) || !Number.isInteger(Number(weight_class_id))
+    || picks.some(p => p && (typeof p !== 'string' || !UUID.test(p)))) {
+    return NextResponse.json({ error: 'Bad params' }, { status: 400 })
+  }
 
-  const { error } = await supabase
+  const { error } = await createSupabaseAdmin()
     .from('bracket_picks')
     .upsert({
       tournament_id,
