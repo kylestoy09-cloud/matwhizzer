@@ -39,7 +39,9 @@ try {
   }
   const { error: bp } = await anon.from('bracket_picks').insert({ tournament_id: 1, weight_class_id: 1, visitor_id: 'probe' } as never)
   expect('anon cannot write bracket_picks directly', !!bp, bp?.code)
-  // must still WORK (what the settings page and follow buttons do)
+  // must still WORK (what the settings page and follow buttons do; the header reads its own role for the Admin Panel link)
+  const { data: myRole } = await fan.from('app_users').select('role').eq('id', uid).maybeSingle()
+  expect('account reads its own role (header Admin Panel link)', myRole?.role === 'fan', `role=${myRole?.role}`)
   const { data: own } = await fan.from('users').select('username, followed_school_ids').eq('id', uid).maybeSingle()
   expect('account reads own users row', !!own)
   const { error: up } = await fan.from('users').update({ followed_school_ids: [1], wrestling_preference: 'boys' } as never).eq('id', uid)
