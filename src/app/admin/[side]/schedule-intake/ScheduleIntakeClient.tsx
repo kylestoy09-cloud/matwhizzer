@@ -179,7 +179,7 @@ function EventCard({ e, busy, post, schools, oos }: { e: Ev; busy: boolean; post
         </div>
       ))}
       {buildable ? <Builder key={`${e.id}|${e.kind}|${e.teams.join(',')}|${e.host_school_id}|${e.title ?? ''}`} e={e} busy={busy} post={post} schools={schools} oos={oos} /> : (
-        <div className="mt-2 flex flex-wrap items-center gap-2"><span className="ml-auto"><Actions e={e} busy={busy} post={post} /></span></div>
+        <TournamentTeams key={`${e.id}|${e.teams.join(',')}`} e={e} busy={busy} post={post} schools={schools} oos={oos} />
       )}
       {buildable && e.kind === 'dual' && dates.length > 1 && (
         <div className="mt-1 flex flex-wrap gap-1">{dates.map(d => <button key={d} disabled={busy} onClick={() => post({ action: 'decide', id: e.id, status: 'ready', date: d }, 'decide')} className="border border-sky-600 px-2 py-0.5 text-sky-900 hover:bg-sky-50">It’s on {fmt(d)}</button>)}</div>
@@ -277,6 +277,40 @@ function Builder({ e, busy, post, schools, oos }: { e: Ev; busy: boolean; post: 
         <button disabled={busy || !ok} onClick={() => save(true)} className="bg-emerald-700 px-3 py-0.5 font-semibold text-white disabled:opacity-40">{dirty ? 'Save & Ready' : 'Ready'}</button>
         {dirty && <button disabled={busy || !ok} onClick={() => save(false)} className="border border-slate-500 px-2 py-0.5 disabled:opacity-40">Save, keep in review</button>}
         {dirty && <button disabled={busy} onClick={() => { setKind(e.kind); setTeams(e.teams); setHost(e.host_school_id); setTitle(e.title ?? '') }} className="text-slate-400 underline">undo</button>}
+        <span className="ml-auto"><Actions e={e} busy={busy} post={post} /></span>
+      </div>
+    </div>
+  )
+}
+
+/** a tournament's teams (Kyle 2026-12-02): who's in it, whether each team's own schedule lists it, add a missing team.
+ *  A team a schedule line names can't be taken off here (its line would put it back): split its line off instead. */
+function TournamentTeams({ e, busy, post, schools, oos }: { e: Ev; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown>; schools: School[]; oos: School[] }) {
+  const nameOf = useMemo(() => new Map([...schools, ...oos].map(x => [x.id, x.name])), [schools, oos])
+  const [teams, setTeams] = useState<number[]>(e.teams)
+  const dirty = teams.join() !== e.teams.join()
+  const nm = (t: number) => nameOf.get(t) ?? e.teamNames[e.teams.indexOf(t)] ?? `school ${t}`
+  const checkOf = (t: number) => { const i = e.teams.indexOf(t); return i >= 0 ? e.check?.[i] : undefined }
+  const save = (ready: boolean) => post({ action: 'teams', id: e.id, teams, ready }, 'teams')
+  return (
+    <div className="mt-2 space-y-1.5 border border-sky-200 bg-sky-50/40 p-2">
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="w-14 text-slate-500">Teams</span>
+        {[...teams].sort((a, b) => nm(a).localeCompare(nm(b))).map(t => {
+          const c = checkOf(t)
+          return <span key={t} title={c === 'listed' ? 'its own schedule lists it' : c === 'missing' ? 'its own schedule doesn’t list it' : c === 'oos' ? 'out of state' : c === 'not_in' ? 'its schedule isn’t in yet' : 'added here'}
+            className={`border px-1.5 py-0.5 ${c === 'listed' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : c === 'missing' ? 'border-red-300 bg-red-50 text-red-800' : c === 'oos' ? 'border-sky-300 bg-sky-50 text-sky-800' : 'border-slate-300 bg-white text-slate-700'}`}>
+            {c === 'listed' ? '✓ ' : c === 'missing' ? '✗ ' : c === 'oos' ? 'OOS ' : c === 'not_in' ? '… ' : '+ '}{nm(t)}
+            {c !== 'listed' && <button disabled={busy} onClick={() => setTeams(ts => ts.filter(x => x !== t))} className="ml-1 text-slate-400 hover:text-red-700">×</button>}
+          </span>
+        })}
+        <SchoolSearch schools={schools.filter(x => !teams.includes(x.id))} oos={oos.filter(x => !teams.includes(x.id))} busy={busy} placeholder={`+ team (${teams.length} now)`} onPick={id => setTeams(ts => [...ts, id])} />
+        {e.teams_set_by && <span className="text-[10px] text-slate-400">set by you</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        {dirty && <button disabled={busy || !teams.length} onClick={() => save(true)} className="bg-emerald-700 px-3 py-0.5 font-semibold text-white disabled:opacity-40">Save & Ready</button>}
+        {dirty && <button disabled={busy || !teams.length} onClick={() => save(false)} className="border border-slate-500 px-2 py-0.5 disabled:opacity-40">Save, keep in review</button>}
+        {dirty && <button disabled={busy} onClick={() => setTeams(e.teams)} className="text-slate-400 underline">undo</button>}
         <span className="ml-auto"><Actions e={e} busy={busy} post={post} /></span>
       </div>
     </div>

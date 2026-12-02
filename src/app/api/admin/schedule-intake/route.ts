@@ -276,6 +276,23 @@ export async function POST(req: NextRequest) {
         await logAdmin(db, { admin_email: who, action: `schedule_build_${side}`, details: { id: e.id, ...patch } })
         return NextResponse.json(await state(db, side, season))
       }
+      // a tournament's teams by hand (Kyle 2026-12-02: "i have a tournament missing a team"): teams its schedule lines
+      // don't name can be added (ours or out of state); later rounds keep them and add any new school that lists it
+      case 'teams': {
+        const { data: e, error: eErr } = await db.from(evT).select('id, kind, teams').eq('id', body.id).single()
+        if (eErr || !e) return fail('No such event', 404)
+        if (!['tournament', 'dual_tournament', 'jamboree'].includes(e.kind)) return fail('Only a tournament, dual tournament or jamboree', 400)
+        if (!Array.isArray(body.teams)) return fail('teams needed', 400)
+        const teams: number[] = [...new Set((body.teams as unknown[]).map(Number).filter(Number.isInteger))]
+        if (!teams.length) return fail('At least one team', 400)
+        const patch: Record<string, unknown> = { teams, teams_set_by: who, updated_at: now, venue_note: null,
+          ...(body.ready ? { status: 'ready', reason: null, decided_by: who, decided_at: now } : {}) }
+        const { error } = await db.from(evT).update(patch).eq('id', e.id)
+        if (error) return fail(error.message)
+        await db.from(`${side}_schedule_listings`).update({ pinned_event_id: e.id }).eq('event_id', e.id)
+        await logAdmin(db, { admin_email: who, action: `schedule_teams_${side}`, details: { id: e.id, before: e.teams, ...patch } })
+        return NextResponse.json(await state(db, side, season))
+      }
       case 'merge': {
         const from = (Array.isArray(body.from) ? body.from : []).map(String).filter((x: string) => x && x !== body.id)
         if (!from.length) return fail('Pick the events to merge in', 400)

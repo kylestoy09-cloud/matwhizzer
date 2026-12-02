@@ -136,7 +136,11 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
       // tris / quads (Kyle 2026-12-01): the venue follows the schedules unless Kyle set it (then a disagreement is flagged,
       // never applied); teams Kyle set stay (a disagreement is flagged); the name follows teams and venue
       // a dual whose teams Kyle set (the event builder): his teams and home stay; a disagreement is flagged
-      if (old.teams_set_by && old.kind === 'dual') {
+      if (old.teams_set_by && ['tournament', 'dual_tournament', 'jamboree'].includes(old.kind)) {
+        // a tournament whose teams Kyle set: his teams stay, and a school whose schedule newly lists it joins (noted)
+        const added = p.teams.filter(t => !old.teams.includes(t))
+        Object.assign(patch, { teams: [...old.teams, ...added], venue_note: added.length ? `Added from the schedules: ${added.map(nameOfId).join(', ')}` : (old.venue_note ?? null) })
+      } else if (old.teams_set_by && old.kind === 'dual') {
         Object.assign(patch, { kind: old.kind, teams: old.teams, other_teams: old.other_teams, host_school_id: old.host_school_id, home_school_id: old.home_school_id, away_school_id: old.away_school_id, name: old.name,
           venue_note: sameTeams(old.teams, p.teams) ? null : `You set the teams; the schedules list ${ours(p.teams).map(nameOfId).join(', ')}` })
       } else if (old.kind === 'tri' || old.kind === 'quad' || p.kind === 'tri' || p.kind === 'quad') {
