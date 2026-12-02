@@ -13,8 +13,9 @@ export type Ev = {
   out_of_state: boolean; tournament_id: string | null; aliases: string[]; status: string; reason: string | null; decided_by: string | null
   pushed_at: string | null; first_round: number; changed_round: number | null
   venue_status?: string; venue_set_by?: string | null; teams_set_by?: string | null; venue_note?: string | null
+  title?: string | null; title_set_by?: string | null; kind_set_by?: string | null
 }
-export type ListingRow = { id: string; school_id: number; date_start: string; date_end: string | null; raw_name: string; meet_time: string | null; level: string | null; stream: string | null; event_id: string | null; first_round: number }
+export type ListingRow = { id: string; school_id: number; date_start: string; date_end: string | null; raw_name: string; meet_time: string | null; level: string | null; stream: string | null; event_id: string | null; first_round: number; pinned_event_id?: string | null }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Db = any
@@ -55,25 +56,55 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
   const listingEvent = new Map<string, string>()
   const inserts: { row: Record<string, unknown>; p: PlannedEvent }[] = []
   const differs = (old: Ev, patch: Record<string, unknown>) => Object.entries(patch).some(([k, v]) => k !== 'updated_at' && JSON.stringify((old as Record<string, unknown>)[k] ?? null) !== JSON.stringify(v ?? null))
+  // Lines Kyle tied to an event (the review's event builder: a merge, a split, an event he built — Kyle 2026-12-01: "i
+  // should be able to add the teams, change them, set a host") go to that event every round, whatever the reading rules
+  // say. A planned event holding any such line is that event: its other lines join it (a later round's line for the same
+  // quad), and teams the schedules add that Kyle's event doesn't have are flagged on it, never applied.
+  const lkey = (schoolId: number, date: string, name: string) => `${schoolId}|${date}|${name}`
+  const pinOf = new Map<string, string>()
+  const evById = new Map<string, Ev>(have.data.map((e: Ev) => [e.id, e]))
+  for (const l of li.data) if (l.pinned_event_id && evById.has(l.pinned_event_id)) pinOf.set(lkey(l.school_id, l.date_start, l.raw_name), l.pinned_event_id)
+  const pinNotes = new Map<string, Set<number>>()
+  const planned: PlannedEvent[] = []
   for (const p of plan.events) {
+    const pins = p.listings.map(l => pinOf.get(lkey(l.schoolId, l.dateStart, l.name))).filter((x): x is string => !!x)
+    if (!pins.length) { planned.push(p); continue }
+    const count = new Map<string, number>(); for (const x of pins) count.set(x, (count.get(x) ?? 0) + 1)
+    const main = [...count].sort((a, b) => b[1] - a[1])[0][0]
+    for (const l of p.listings) {
+      const to = pinOf.get(lkey(l.schoolId, l.dateStart, l.name)) ?? main
+      listingEvent.set(lkey(l.schoolId, l.dateStart, l.name), to)
+      claimed.add(to)
+    }
+    const target = evById.get(main)!
+    const extra = ours(p.teams).filter(t => !target.teams.includes(t))
+    if (extra.length) pinNotes.set(main, new Set([...(pinNotes.get(main) ?? []), ...extra]))
+  }
+  for (const [id, extra] of pinNotes) {
+    const note = `The schedules also list ${[...extra].map(nameOfId).join(', ')} at it`
+    if (evById.get(id)?.venue_note !== note) await db.from(evT).update({ venue_note: note }).eq('id', id)
+  }
+  for (const p of planned) {
     let old = byKey.get(p.key)
+    // its key belongs to an event Kyle tied lines to (claimed above): this is another event — a key of its own
+    for (let n = 2; old && claimed.has(old.id); n++) { p.key = `${p.key.replace(/#p\d+$/, '')}#p${n}`; old = byKey.get(p.key) }
     // a dual whose date moved in a later round is the same dual (same two schools, within two weeks)
-    if (!old && p.kind === 'dual' && p.teams.length === 2) old = have.data.find((e: Ev) => !claimed.has(e.id) && e.kind === 'dual' && sameTeams(e.teams, p.teams) && !plan.events.some(q => q.key === e.key) && Math.abs(Date.parse(e.date_start) - Date.parse(p.dateStart)) <= 14 * 864e5)
+    if (!old && p.kind === 'dual' && p.teams.length === 2) old = have.data.find((e: Ev) => !claimed.has(e.id) && e.kind === 'dual' && sameTeams(e.teams, p.teams) && !planned.some(q => q.key === e.key) && Math.abs(Date.parse(e.date_start) - Date.parse(p.dateStart)) <= 14 * 864e5)
     // a tri / quad whose venue a later round names (its key carries the host) is the same group: same date, the most
     // shared teams, at least two (Kyle 2026-12-01: "future updates that include venue will update them")
     if (!old && (p.kind === 'tri' || p.kind === 'quad')) {
       const shared = (e: Ev) => ours(e.teams).filter(t => p.teams.includes(t)).length
-      old = have.data.filter((e: Ev) => !claimed.has(e.id) && (e.kind === 'tri' || e.kind === 'quad') && e.date_start === p.dateStart && !plan.events.some(q => q.key === e.key) && shared(e) >= 2)
+      old = have.data.filter((e: Ev) => !claimed.has(e.id) && (e.kind === 'tri' || e.kind === 'quad') && e.date_start === p.dateStart && !planned.some(q => q.key === e.key) && shared(e) >= 2)
         .sort((a: Ev, b: Ev) => shared(b) - shared(a))[0]
     }
     const fields = {
-      key: p.key, kind: p.kind, teams: p.teams, other_teams: p.otherTeams, out_of_state: p.outOfState, aliases: p.aliases, date_end: p.dateEnd,
+      key: p.key, kind: old?.kind_set_by ? old.kind : p.kind, ...(old?.title_set_by ? {} : { title: p.title ?? null }), teams: p.teams, other_teams: p.otherTeams, out_of_state: p.outOfState, aliases: p.aliases, date_end: p.dateEnd,
       meet_time: p.time, tournament_id: p.tournamentId, updated_at: now,
     }
-    const planned = { name: p.name, date_start: p.dateStart, host_school_id: p.hostId, home_school_id: p.homeId, away_school_id: p.awayId }
+    const plannedVals = { name: p.name, date_start: p.dateStart, host_school_id: p.hostId, home_school_id: p.homeId, away_school_id: p.awayId }
     let id: string
     if (!old) {
-      inserts.push({ row: { ...fields, ...planned, season_id: season.id, status: p.status, reason: p.reason, first_round: round, ...(p.venueStatus ? { venue_status: p.venueStatus } : {}) }, p })
+      inserts.push({ row: { ...fields, ...plannedVals, season_id: season.id, status: p.status, reason: p.reason, first_round: round, ...(p.venueStatus ? { venue_status: p.venueStatus } : {}) }, p })
       continue
     } else {
       claimed.add(old.id)
@@ -94,17 +125,21 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
         // held for a later round (Kyle 2026-11-30: "will that be compared to the list of held matches?"): checked again
         // every load — settled now → Ready (marked with the round); still open → stays held with today's reason
         patch = p.status === 'ready'
-          ? { ...fields, ...planned, status: 'ready', reason: `Settled in round ${round} (was held)`, changed_round: round }
+          ? { ...fields, ...plannedVals, status: 'ready', reason: `Settled in round ${round} (was held)`, changed_round: round }
           : { ...fields, reason: p.reason, ...(changed.length && old.first_round < round ? { changed_round: round } : {}) }
       } else if (old.decided_by) {
         // settled by Kyle (date, home, host, name, hidden): those stay
         patch = { ...fields, ...(old.status === 'review' ? { reason: p.reason } : {}) }
       } else {
-        patch = { ...fields, ...planned, status: p.status, reason: p.reason, ...(changed.length && old.first_round < round ? { changed_round: round } : {}) }
+        patch = { ...fields, ...plannedVals, status: p.status, reason: p.reason, ...(changed.length && old.first_round < round ? { changed_round: round } : {}) }
       }
       // tris / quads (Kyle 2026-12-01): the venue follows the schedules unless Kyle set it (then a disagreement is flagged,
       // never applied); teams Kyle set stay (a disagreement is flagged); the name follows teams and venue
-      if (p.kind === 'tri' || p.kind === 'quad') {
+      // a dual whose teams Kyle set (the event builder): his teams and home stay; a disagreement is flagged
+      if (old.teams_set_by && old.kind === 'dual') {
+        Object.assign(patch, { kind: old.kind, teams: old.teams, other_teams: old.other_teams, host_school_id: old.host_school_id, home_school_id: old.home_school_id, away_school_id: old.away_school_id, name: old.name,
+          venue_note: sameTeams(old.teams, p.teams) ? null : `You set the teams; the schedules list ${ours(p.teams).map(nameOfId).join(', ')}` })
+      } else if (old.kind === 'tri' || old.kind === 'quad' || p.kind === 'tri' || p.kind === 'quad') {
         const notes: string[] = []
         const teams = old.teams_set_by ? old.teams : p.teams
         if (old.teams_set_by && !sameTeams(old.teams, p.teams)) notes.push(`You set the teams; the schedules list ${ours(p.teams).map(nameOfId).join(', ')}`)
@@ -136,7 +171,7 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
     for (const c of chunk) for (const l of c.p.listings) listingEvent.set(`${l.schoolId}|${l.dateStart}|${l.name}`, idOf.get(c.p.key) as string)
   }
   // events no schedule makes any more: off the list, unless pushed (then back to review)
-  const plannedKeys = new Set(plan.events.map(p => p.key))
+  const plannedKeys = new Set(planned.map(p => p.key))
   const gone = (have.data as Ev[]).filter(e => !claimed.has(e.id) && !plannedKeys.has(e.key))
   const gonePushed = gone.filter(e => e.status === 'pushed').map(e => e.id), goneOther = gone.filter(e => e.status !== 'pushed').map(e => e.id)
   for (let i = 0; i < gonePushed.length; i += 300) await db.from(evT).update({ status: 'review', reason: `No schedule lists it any more (round ${round})`, changed_round: round, updated_at: now }).in('id', gonePushed.slice(i, i + 300))

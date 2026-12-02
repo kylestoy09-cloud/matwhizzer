@@ -8,6 +8,13 @@
 //   POST { side, action: 'decide', id, status, date?, homeId?, hostId?, name? }
 //          status: ready | held | hidden | review | pushed. Kyle's date / home / host / name stay through later rounds.
 //   POST { side, action: 'push-ready' }                    → every ready event onto the master schedule
+// The event builder (Kyle 2026-12-01: "if something says its a quad, it should have the option to select 4 teams …
+// i should be able to add the teams, change them, set a host"). Each ties the event's schedule lines to it, so every
+// later round keeps what Kyle built (src/lib/trackIntake/scheduleReplan.ts):
+//   POST { side, action: 'build', id, kind?, title?, teams?, hostId?, ready? }  → kind (dual / tri / quad), its own
+//          name, the teams (ours or out of state), the host (one of them, or null = TBD); ready: on to Ready
+//   POST { side, action: 'merge', id, from: [ids] }        → those events are this one (their lines and teams join it)
+//   POST { side, action: 'split', id, listingIds: [ids] }  → those lines are a different event (a new one, to build)
 // An event already pushed that a later round changes (date, home, teams) or no longer lists goes back to review.
 import { logAdmin } from '@/lib/adminLog'
 import { NextRequest, NextResponse } from 'next/server'
@@ -19,6 +26,7 @@ import { boysProgramSchoolIds, girlsProgramSchoolIds } from '@/lib/genderProgram
 import type { TrackSchedule } from '@/lib/trackIntake/schedules'
 import { loadOurData, type Side } from '@/lib/trackIntake/teamReview'
 import { schoolOfTeam } from '@/lib/trackIntake/rosterReview'
+import { sameText } from '@/lib/trackIntake/scheduleReview'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -30,7 +38,7 @@ async function state(db: Db, side: Side, season: { id: number; label: string }) 
   const g = side === 'boys' ? 'M' : 'F'
   const [ev, li, loads, rloads, programs] = await Promise.all([
     fetchAllRows<Ev>((f, t) => db.from(`${side}_schedule_events`).select('*').eq('season_id', season.id).order('date_start').order('id').range(f, t)),
-    fetchAllRows<ListingRow>((f, t) => db.from(`${side}_schedule_listings`).select('id, school_id, date_start, raw_name, level, event_id, first_round').eq('season_id', season.id).order('id').range(f, t)),
+    fetchAllRows<ListingRow>((f, t) => db.from(`${side}_schedule_listings`).select('id, school_id, date_start, raw_name, level, meet_time, event_id, first_round, pinned_event_id').eq('season_id', season.id).order('id').range(f, t)),
     fetchAllRows<{ school_id: number; round: number; lines: number; loaded_at: string; track_team: string }>((f, t) => db.from(`${side}_schedule_loads`).select('*').eq('season_id', season.id).order('id').range(f, t)),
     fetchAllRows<{ school_id: number; round: number; listed: number }>((f, t) => db.from(`${side}_roster_loads`).select('school_id, round, listed').eq('season_id', season.id).order('id').range(f, t)),
     g === 'M' ? boysProgramSchoolIds(db, season.id) : girlsProgramSchoolIds(db, season.id),
@@ -41,10 +49,12 @@ async function state(db: Db, side: Side, season: { id: number; label: string }) 
   const oosName = new Map<number, string>()
   for (let i = 0; i < oosIds.length; i += 300) for (const r of (await db.from('schools').select('id, display_name').in('id', oosIds.slice(i, i + 300))).data ?? []) oosName.set(r.id, r.display_name)
   const name = (id: number | null) => (id == null ? null : our.schools.get(id)?.name ?? oosName.get(id) ?? `school ${id}`)
-  const listingsOf = new Map<string, { school: string | null; raw: string; level: string | null }[]>()
+  // where it came from: every schedule line behind the event, word for word, and whose schedule
+  type Src = { id: string; schoolId: number; school: string | null; raw: string; level: string | null; time: string | null; round: number; pinned: boolean }
+  const listingsOf = new Map<string, Src[]>()
   const listedBy = new Map<string, Set<number>>()
   for (const l of li.data) if (l.event_id) {
-    listingsOf.set(l.event_id, [...(listingsOf.get(l.event_id) ?? []), { school: name(l.school_id), raw: l.raw_name, level: l.level }])
+    listingsOf.set(l.event_id, [...(listingsOf.get(l.event_id) ?? []), { id: l.id, schoolId: l.school_id, school: name(l.school_id), raw: l.raw_name, level: l.level, time: l.meet_time, round: l.first_round, pinned: !!l.pinned_event_id }])
     listedBy.set(l.event_id, (listedBy.get(l.event_id) ?? new Set()).add(l.school_id))
   }
   // the Check step (Kyle 2026-11-30): each team at the event — does its own schedule list it, or isn't it loaded yet
@@ -57,7 +67,14 @@ async function state(db: Db, side: Side, season: { id: number; label: string }) 
     if (mErr) break
     for (const m of ms ?? []) matchupsOf.set(m.event_id, [...(matchupsOf.get(m.event_id) ?? []), { id: m.id, ids: [m.school_a, m.school_b], status: m.status, dual_meet_id: m.dual_meet_id }])
   }
-  const events = ev.data.map(e => ({ ...e, matchups: (matchupsOf.get(e.id) ?? []).map(m => ({ id: m.id, a: name(m.ids[0]), b: name(m.ids[1]), status: m.status, dual_meet_id: m.dual_meet_id })), teamNames: e.teams.map(name), homeName: name(e.home_school_id), hostName: name(e.host_school_id), listings: listingsOf.get(e.id) ?? [],
+  // maybe the same event (the builder's merge): that day's other duals / tris / quads sharing a team, or written the
+  // same way ("Quad" on four schedules on 1/30)
+  const sameDay = new Map<string, Ev[]>()
+  for (const e of ev.data) if (['dual', 'tri', 'quad'].includes(e.kind) && e.status !== 'hidden') sameDay.set(e.date_start, [...(sameDay.get(e.date_start) ?? []), e])
+  const texts = (e: Ev) => new Set(e.aliases.map(sameText))
+  const maybeSame = (e: Ev) => ['dual', 'tri', 'quad'].includes(e.kind) ? (sameDay.get(e.date_start) ?? []).filter(o => o.id !== e.id && (o.teams.some(t => e.teams.includes(t)) || [...texts(o)].some(t => texts(e).has(t))))
+    .map(o => ({ id: o.id, kind: o.kind, name: o.name, title: o.title ?? null, status: o.status, teamNames: o.teams.map(name), sharedName: [...texts(o)].some(t => texts(e).has(t)) })) : []
+  const events = ev.data.map(e => ({ ...e, maybeSame: maybeSame(e), matchups: (matchupsOf.get(e.id) ?? []).map(m => ({ id: m.id, a: name(m.ids[0]), b: name(m.ids[1]), status: m.status, dual_meet_id: m.dual_meet_id })), teamNames: e.teams.map(name), homeName: name(e.home_school_id), hostName: name(e.host_school_id), listings: listingsOf.get(e.id) ?? [],
     check: e.teams.map(t => (listedBy.get(e.id)?.has(t) ? 'listed' : !our.schools.has(t) ? 'oos' : loadedIds.has(t) ? 'missing' : 'not_in') as 'listed' | 'missing' | 'not_in' | 'oos') }))
   // names in the schedules we couldn't place, with how often
   const unknown = new Map<string, number>()
@@ -73,7 +90,10 @@ async function state(db: Db, side: Side, season: { id: number; label: string }) 
   const tracker = [...new Set([...programs, ...lastLoad.keys()])].map(id => ({
     schoolId: id, name: name(id) ?? `school ${id}`, district: our.district.get(id) ?? null, schedule: lastLoad.get(id) ?? null, roster: roster.get(id) ?? null, events: count.get(id) ?? 0,
   })).sort((a, b) => a.name.localeCompare(b.name))
-  return { events, unknown: [...unknown].sort((a, b) => b[1] - a[1]).map(([n, c]) => ({ name: n, count: c })), tracker, schools: [...our.schools.values()].map(s => ({ id: s.id, name: s.name })).sort((a, b) => a.name.localeCompare(b.name)) }
+  // the builder's team search: our schools, and out-of-state profiles (results land on them)
+  const { data: oosAll } = await fetchAllRows<{ id: number; display_name: string }>((f, t) => db.from('schools').select('id, display_name').eq('is_nj', false).order('id').range(f, t))
+  return { events, unknown: [...unknown].sort((a, b) => b[1] - a[1]).map(([n, c]) => ({ name: n, count: c })), tracker, schools: [...our.schools.values()].map(s => ({ id: s.id, name: s.name })).sort((a, b) => a.name.localeCompare(b.name)),
+    oosSchools: oosAll.map(s => ({ id: s.id, name: s.display_name })).sort((a, b) => a.name.localeCompare(b.name)) }
 }
 
 export async function GET(req: NextRequest) {
@@ -218,6 +238,98 @@ export async function POST(req: NextRequest) {
         if (!/^\d{4}-\d\d-\d\d$/.test(date)) return fail('date needed', 400)
         const r = await reconcileDays(db, side, season.id, [date])
         return NextResponse.json({ reconcile: { date, wrestled: r.wrestled, noResult: r.noResult.length, outside: r.outside.length }, ...(await state(db, side, season)) })
+      }
+      case 'build': {
+        const { data: e, error: eErr } = await db.from(evT).select('*').eq('id', body.id).single()
+        if (eErr || !e) return fail('No such event', 404)
+        const kind = body.kind === undefined ? e.kind : String(body.kind)
+        if (!['dual', 'tri', 'quad'].includes(kind) || !['dual', 'tri', 'quad'].includes(e.kind)) return fail('Only a dual, tri or quad can be built here', 400)
+        const teams: number[] = Array.isArray(body.teams) ? [...new Set((body.teams as unknown[]).map(Number).filter(Number.isInteger))] : e.teams
+        const most = kind === 'dual' ? 2 : kind === 'tri' ? 3 : 4
+        if (teams.length < 2) return fail('At least two teams', 400)
+        if (kind === 'dual' && teams.length !== 2) return fail('A dual is two teams', 400)
+        if (teams.length > most) return fail(`A ${kind} is at most ${most} teams (${teams.length} picked)`, 400)
+        const host: number | null = body.hostId === undefined ? (teams.includes(e.host_school_id) ? e.host_school_id : null) : body.hostId === null ? null : Number(body.hostId)
+        if (host != null && !teams.includes(host)) return fail('The host must be one of the teams', 400)
+        const names = new Map<number, string>()
+        for (const r of (await db.from('schools').select('id, display_name').in('id', teams)).data ?? []) names.set(r.id, r.display_name)
+        const nm = (t: number) => names.get(t) ?? `school ${t}`
+        const away = kind === 'dual' && host != null ? teams.find(t => t !== host)! : null
+        const list = teams.filter(t => t !== host).map(nm).sort((a, b) => a.localeCompare(b))
+        const title = body.title === undefined ? e.title : String(body.title ?? '').trim() || null
+        const patch: Record<string, unknown> = {
+          kind, teams, other_teams: Array.isArray(body.teams) ? [] : e.other_teams, host_school_id: host, home_school_id: host, away_school_id: kind === 'dual' ? (away ?? null) : null,
+          name: kind === 'dual' ? (host != null ? `${nm(away!)} @ ${nm(host)}` : list.join(' vs ')) : host != null ? `${list.join(', ')} @ ${nm(host)}` : list.join(', '),
+          venue_status: host == null ? 'unknown' : 'confirmed', venue_note: null, updated_at: now,
+          ...(kind !== e.kind ? { kind_set_by: who } : {}),
+          ...(Array.isArray(body.teams) || kind !== e.kind ? { teams_set_by: who } : {}),
+          ...(body.hostId !== undefined ? { venue_set_by: who } : {}),
+          ...(body.title !== undefined ? { title, title_set_by: who } : {}),
+          ...(body.ready ? { status: 'ready', reason: null, decided_by: who, decided_at: now } : {}),
+        }
+        const { error } = await db.from(evT).update(patch).eq('id', e.id)
+        if (error) return fail(error.message)
+        // its lines stay with it every round
+        await db.from(`${side}_schedule_listings`).update({ pinned_event_id: e.id }).eq('event_id', e.id)
+        if (kind === 'dual') await db.from(`${side}_schedule_matchups`).delete().eq('event_id', e.id).eq('status', 'scheduled')
+        else await syncMatchups(db, side, season.id, [e.id])
+        await logAdmin(db, { admin_email: who, action: `schedule_build_${side}`, details: { id: e.id, ...patch } })
+        return NextResponse.json(await state(db, side, season))
+      }
+      case 'merge': {
+        const from = (Array.isArray(body.from) ? body.from : []).map(String).filter((x: string) => x && x !== body.id)
+        if (!from.length) return fail('Pick the events to merge in', 400)
+        const { data: all, error: aErr } = await db.from(evT).select('*').in('id', [body.id, ...from])
+        if (aErr) return fail(aErr.message)
+        const e = (all ?? []).find((x: Ev) => x.id === body.id), src = (all ?? []).filter((x: Ev) => x.id !== body.id)
+        if (!e || src.length !== from.length) return fail('No such event', 404)
+        if (!['dual', 'tri', 'quad'].includes(e.kind) || src.some((x: Ev) => !['dual', 'tri', 'quad'].includes(x.kind))) return fail('Only duals, tris and quads', 400)
+        const teams = [...new Set([...e.teams, ...src.flatMap((x: Ev) => x.teams)])]
+        const others = [...new Set([...e.other_teams, ...src.flatMap((x: Ev) => x.other_teams)])]
+        const aliases = [...new Set([...e.aliases, ...src.flatMap((x: Ev) => x.aliases)])]
+        const kind = e.kind === 'dual' ? (teams.length > 3 ? 'quad' : teams.length === 3 ? 'tri' : 'dual') : e.kind === 'tri' && teams.length > 3 ? 'quad' : e.kind
+        const lt = `${side}_schedule_listings`
+        const { error: lErr } = await db.from(lt).update({ event_id: e.id, pinned_event_id: e.id }).in('event_id', [e.id, ...from])
+        if (lErr) return fail(lErr.message)
+        const names = new Map<number, string>()
+        for (const r of (await db.from('schools').select('id, display_name').in('id', teams)).data ?? []) names.set(r.id, r.display_name)
+        const host = e.host_school_id ?? src.find((x: Ev) => x.host_school_id != null)?.host_school_id ?? null
+        const list = [...teams.filter(t => t !== host).map(t => names.get(t) ?? `school ${t}`), ...others].sort((a, b) => a.localeCompare(b))
+        const patch = { kind, teams, other_teams: others, aliases, host_school_id: host, home_school_id: host, teams_set_by: who, ...(kind !== e.kind ? { kind_set_by: who } : {}),
+          title: e.title ?? src.find((x: Ev) => x.title)?.title ?? null,
+          name: host != null ? `${list.join(', ')} @ ${names.get(host) ?? `school ${host}`}` : list.join(', '), updated_at: now }
+        const { error } = await db.from(evT).update(patch).eq('id', e.id)
+        if (error) return fail(error.message)
+        // the merged-in cards are this event now (a schedule event, never results: its lines moved above)
+        const { error: dErr } = await db.from(evT).delete().in('id', from)
+        if (dErr) return fail(dErr.message)
+        if (kind !== 'dual') await syncMatchups(db, side, season.id, [e.id])
+        await logAdmin(db, { admin_email: who, action: `schedule_merge_${side}`, details: { id: e.id, merged: src.map((x: Ev) => ({ id: x.id, name: x.name, status: x.status, teams: x.teams })) } })
+        return NextResponse.json(await state(db, side, season))
+      }
+      case 'split': {
+        const ids = (Array.isArray(body.listingIds) ? body.listingIds : []).map(String)
+        const { data: e } = await db.from(evT).select('*').eq('id', body.id).single()
+        if (!e) return fail('No such event', 404)
+        const lt = `${side}_schedule_listings`
+        const { data: ls } = await db.from(lt).select('id, school_id, raw_name').eq('event_id', e.id)
+        const out = (ls ?? []).filter((l: { id: string }) => ids.includes(l.id))
+        if (!out.length || out.length === (ls ?? []).length) return fail('Pick some of its lines, not all', 400)
+        const moving = [...new Set(out.map((l: { school_id: number }) => l.school_id))] as number[]
+        const staying = (ls ?? []).filter((l: { id: string }) => !ids.includes(l.id)).map((l: { school_id: number }) => l.school_id)
+        const leave = moving.filter(t => !staying.includes(t))
+        const { data: made, error: mErr } = await db.from(evT).insert({
+          season_id: season.id, key: `manual|${e.date_start}|${crypto.randomUUID()}`, kind: e.kind, name: '(split off: build it)', date_start: e.date_start, meet_time: e.meet_time,
+          teams: moving, aliases: [...new Set(out.map((l: { raw_name: string }) => l.raw_name))], status: 'review', reason: 'Split off by hand: set its teams and host', teams_set_by: who, decided_by: who, decided_at: now,
+        }).select('id').single()
+        if (mErr || !made) return fail(mErr?.message ?? 'Could not make the event')
+        await db.from(lt).update({ event_id: made.id, pinned_event_id: made.id }).in('id', ids)
+        await db.from(lt).update({ pinned_event_id: e.id }).eq('event_id', e.id)
+        const teams = e.teams.filter((t: number) => !leave.includes(t))
+        await db.from(evT).update({ teams, teams_set_by: who, host_school_id: teams.includes(e.host_school_id) ? e.host_school_id : null, home_school_id: teams.includes(e.host_school_id) ? e.host_school_id : null, updated_at: now }).eq('id', e.id)
+        await syncMatchups(db, side, season.id, [e.id, made.id])
+        await logAdmin(db, { admin_email: who, action: `schedule_split_${side}`, details: { from: e.id, to: made.id, lines: ids } })
+        return NextResponse.json(await state(db, side, season))
       }
       case 'push-ready': {
         const { data, error } = await db.from(evT).update({ status: 'pushed', pushed_at: now, updated_at: now }).eq('season_id', season.id).eq('status', 'ready').select('id')

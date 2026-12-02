@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 
 export type ScheduledSchool = { id: number; display_name: string; logo_url: string | null; header_background: string | null }
 export type ScheduledEvent = {
-  id: string; kind: 'dual' | 'tri' | 'quad' | 'tournament' | 'dual_tournament' | 'jamboree'; name: string
+  id: string; kind: 'dual' | 'tri' | 'quad' | 'tournament' | 'dual_tournament' | 'jamboree'; name: string; title: string | null   // a named tri / quad's own name
   date_start: string; date_end: string | null; meet_time: string | null
   home_school_id: number | null; host_school_id: number | null; tournament_id: string | null
   teams: ScheduledSchool[]; other_teams: string[]
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
   const db = createSupabaseAdmin()
   // on this date: starts that day, or a multi-day event running through it
   const { data, error } = await db.from(`${side}_schedule_events`)
-    .select('id, kind, name, date_start, date_end, meet_time, home_school_id, host_school_id, tournament_id, teams, other_teams')
+    .select('id, kind, name, title, date_start, date_end, meet_time, home_school_id, host_school_id, tournament_id, teams, other_teams')
     .eq('status', 'pushed').lte('date_start', date).or(`date_end.gte.${date},and(date_end.is.null,date_start.eq.${date})`)
     .order('name')
   if (error) return NextResponse.json({ error: error.message, events: [] }, { status: 500 })

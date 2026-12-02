@@ -10,13 +10,16 @@ type Ev = {
   host_school_id: number | null; home_school_id: number | null; teams: number[]; teamNames: (string | null)[]; other_teams: string[]
   homeName: string | null; hostName: string | null; out_of_state: boolean; tournament_id: string | null; aliases: string[]
   status: 'ready' | 'review' | 'held' | 'pushed' | 'hidden'; reason: string | null; changed_round: number | null; first_round?: number
-  listings: { school: string | null; raw: string; level: string | null }[]
+  listings: { id: string; schoolId: number; school: string | null; raw: string; level: string | null; time: string | null; round: number; pinned: boolean }[]
+  title?: string | null; title_set_by?: string | null; kind_set_by?: string | null; teams_set_by?: string | null
+  maybeSame?: { id: string; kind: string; name: string; title: string | null; status: string; teamNames: (string | null)[]; sharedName: boolean }[]
   check?: ('listed' | 'missing' | 'not_in' | 'oos')[]
   venue_status?: 'confirmed' | 'assumed' | 'unknown'; venue_note?: string | null; venue_set_by?: string | null
   matchups?: { id: string; a: string | null; b: string | null; status: 'scheduled' | 'wrestled' | 'didnt_happen'; dual_meet_id: string | null }[]   // per team: its own schedule lists it / doesn't / isn't loaded yet
 }
 type Tracker = { schoolId: number; name: string; district: number | null; schedule: { round: number; lines: number; at: string } | null; roster: { round: number; listed: number } | null; events: number }
-type Data = { season?: { label: string }; events?: Ev[]; unknown?: { name: string; count: number }[]; tracker?: Tracker[]; schools?: { id: number; name: string }[]; migrationPending?: boolean; error?: string }
+type School = { id: number; name: string }
+type Data = { season?: { label: string }; events?: Ev[]; unknown?: { name: string; count: number }[]; tracker?: Tracker[]; schools?: School[]; oosSchools?: School[]; migrationPending?: boolean; error?: string }
 type Tab = 'label' | 'check' | 'venues' | 'names' | 'ready' | 'pushed' | 'held' | 'hidden' | 'tournaments' | 'schools'
 
 const fmt = (d: string) => { const [y, m, dd] = d.split('-'); return `${Number(m)}/${Number(dd)}/${y.slice(2)}` }
@@ -91,14 +94,14 @@ export function ScheduleIntakeClient({ side }: { side: Side }) {
       {tab === 'label' && (
         <div className="space-y-2">
           <p className="text-xs text-slate-600">Step 1 · Say who’s in it. For each name we couldn’t place, pick the school (saved for every event and later round) or mark it not a team; for a tri / quad with no host, pick the host. Each event then re-checks itself and moves to Ready or Step 2.</p>
-          {labelList.map(e => <EventCard key={e.id} e={e} busy={!!busy} post={post} schools={data.schools ?? []} />)}
+          {labelList.map(e => <EventCard key={e.id} e={e} busy={!!busy} post={post} schools={data.schools ?? []} oos={data.oosSchools ?? []} />)}
           {labelList.length === 0 && <p className="text-xs text-slate-500">Nothing to label.</p>}
         </div>
       )}
       {tab === 'check' && (
         <div className="space-y-2">
           <p className="text-xs text-slate-600">Step 2 · Check the teams. Each team shows whether its own schedule lists the event: <span className="text-emerald-700">✓ lists it</span> · <span className="text-red-700">✗ its schedule doesn’t</span> · <span className="text-slate-500">… schedule not in yet</span>. Fix the date or home if they disagree, Push it if you know it’s on, or Hold it for the next round.</p>
-          {checkList.map(e => <EventCard key={e.id} e={e} busy={!!busy} post={post} schools={data.schools ?? []} />)}
+          {checkList.map(e => <EventCard key={e.id} e={e} busy={!!busy} post={post} schools={data.schools ?? []} oos={data.oosSchools ?? []} />)}
           {checkList.length === 0 && <p className="text-xs text-slate-500">Nothing to check.</p>}
         </div>
       )}
@@ -150,57 +153,150 @@ function Actions({ e, busy, post }: { e: Ev; busy: boolean; post: (b: Record<str
   )
 }
 
-function EventCard({ e, busy, post, schools }: { e: Ev; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown>; schools: { id: number; name: string }[] }) {
-  const [name, setName] = useState(e.name)
+function EventCard({ e, busy, post, schools, oos }: { e: Ev; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown>; schools: School[]; oos: School[] }) {
+  const buildable = ['dual', 'tri', 'quad'].includes(e.kind)
   const dates = [...new Set((e.reason?.match(/\d{4}-\d\d-\d\d/g) ?? []))]
-  const multi = e.kind === 'tri' || e.kind === 'quad'
   return (
     <div className="border border-slate-300 bg-white p-3 text-xs">
       <div className="flex flex-wrap items-baseline gap-x-3">
         <span className="text-slate-500">{fmt(e.date_start)}{e.meet_time ? ` · ${e.meet_time}` : ''}</span>
-        <b className="text-slate-900">{e.name}</b>
+        {e.title && <b className="text-slate-900">{e.title}</b>}
+        <span className={e.title ? 'text-slate-600' : 'font-semibold text-slate-900'}>{e.name}</span>
         <span className="border border-slate-300 px-1 text-[10px] text-slate-600">{KIND[e.kind]}</span>
         {e.changed_round && <span className="text-amber-700">changed in round {e.changed_round}</span>}
         {(e.first_round ?? 1) > 1 && <span className="border border-sky-300 bg-sky-50 px-1 text-[10px] font-semibold text-sky-800">new in round {e.first_round}</span>}
       </div>
-      <p className="mt-1 text-red-700">{e.reason}</p>
-      {/* each team: does its own schedule list it (the Check step) */}
-      <div className="mt-1 flex flex-wrap items-center gap-1 text-slate-600">
-        <span>Teams:</span>
-        {e.teams.map((t, i) => {
-          const c = e.check?.[i]
-          return <span key={t} title={c === 'listed' ? 'its schedule lists it' : c === 'missing' ? 'its schedule doesn’t list it' : c === 'oos' ? 'out of state: linked to its profile (no schedule of ours)' : 'its schedule isn’t in yet'}
-            className={`border px-1.5 py-0.5 ${c === 'listed' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : c === 'missing' ? 'border-red-300 bg-red-50 text-red-800' : c === 'oos' ? 'border-sky-300 bg-sky-50 text-sky-800' : 'border-slate-300 bg-slate-50 text-slate-500'}`}>
-            {c === 'listed' ? '✓' : c === 'missing' ? '✗' : c === 'oos' ? 'OOS' : '…'} {e.teamNames[i]}{e.home_school_id === t ? ' (home)' : ''}</span>
-        })}
-        {e.teams.length === 0 && <span>—</span>}
-      </div>
-      {/* names we couldn't place (the Label step): which school, or not a team */}
+      {e.reason && <p className="mt-1 text-red-700">{e.reason}</p>}
+      {e.venue_note && <p className="mt-1 text-amber-800">⚑ {e.venue_note}</p>}
+      <Sources e={e} busy={busy} post={post} />
+      {/* names we couldn't place: which school, or not a team */}
       {e.other_teams.filter(o => !/^(tbd|tba)$/i.test(o)).map(o => (
         <div key={o} className="mt-1 flex flex-wrap items-center gap-1.5">
           <span className="border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-amber-900">“{o}”</span>
           <span className="text-slate-500">is</span>
-          <select defaultValue="" disabled={busy} onChange={ev => { const id = Number(ev.target.value); if (id) post({ action: 'name', name: o, schoolId: id }, 'name') }} className="border border-sky-600 px-1 py-0.5 text-sky-900">
-            <option value="">pick the school…</option>
-            {schools.map(sc => <option key={sc.id} value={sc.id}>{sc.name}</option>)}
-          </select>
+          <SchoolSearch schools={schools} oos={[]} busy={busy} placeholder="which school? (saved as its name)" onPick={id => post({ action: 'name', name: o, schoolId: id }, 'name')} />
           <button disabled={busy} onClick={() => post({ action: 'name', name: o, ignore: true }, 'name')} className="border border-slate-300 px-1.5 py-0.5 text-slate-500 hover:bg-slate-50">not a team</button>
-          <span className="text-[11px] text-slate-400">an out-of-state team: leave it, Push the event</span>
         </div>
       ))}
-      <ul className="mt-1 text-[11px] text-slate-500">{e.listings.map((l, i) => <li key={i}>{l.school}: “{l.raw}”{l.level ? '' : <span className="text-amber-700"> (no level)</span>}</li>)}</ul>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        {e.kind === 'dual' && dates.length > 1 && dates.map(d => <button key={d} disabled={busy} onClick={() => post({ action: 'decide', id: e.id, status: 'ready', date: d }, 'decide')} className="border border-sky-600 px-2 py-0.5 text-sky-900 hover:bg-sky-50">It’s on {fmt(d)}</button>)}
-        {e.kind === 'dual' && /Home team|home/i.test(e.reason ?? '') && e.teams.map((t, i) => <button key={t} disabled={busy} onClick={() => post({ action: 'decide', id: e.id, status: 'ready', homeId: t }, 'decide')} className="border border-sky-600 px-2 py-0.5 text-sky-900 hover:bg-sky-50">At {e.teamNames[i]}</button>)}
-        {multi && e.teams.length > 0 && (
-          <select defaultValue="" disabled={busy} onChange={async ev => { const id = Number(ev.target.value); if (id && await post({ action: 'group', id: e.id, hostId: id, venueStatus: 'confirmed' }, 'group')) post({ action: 'decide', id: e.id, status: 'ready' }, 'decide') }} className="border border-sky-600 px-1 py-0.5 text-sky-900">
-            <option value="">Host is…</option>{e.teams.map((t, i) => <option key={t} value={t}>{e.teamNames[i]}</option>)}
-          </select>
-        )}
-        {multi && <span className="flex items-center gap-1"><input value={name} onChange={ev => setName(ev.target.value)} className="w-48 border border-slate-300 px-1 py-0.5" />{name !== e.name && <button disabled={busy} onClick={() => post({ action: 'decide', id: e.id, status: 'review', name }, 'decide')} className="underline">rename</button>}</span>}
+      {buildable ? <Builder key={`${e.id}|${e.kind}|${e.teams.join(',')}|${e.host_school_id}|${e.title ?? ''}`} e={e} busy={busy} post={post} schools={schools} oos={oos} /> : (
+        <div className="mt-2 flex flex-wrap items-center gap-2"><span className="ml-auto"><Actions e={e} busy={busy} post={post} /></span></div>
+      )}
+      {buildable && e.kind === 'dual' && dates.length > 1 && (
+        <div className="mt-1 flex flex-wrap gap-1">{dates.map(d => <button key={d} disabled={busy} onClick={() => post({ action: 'decide', id: e.id, status: 'ready', date: d }, 'decide')} className="border border-sky-600 px-2 py-0.5 text-sky-900 hover:bg-sky-50">It’s on {fmt(d)}</button>)}</div>
+      )}
+      {(e.maybeSame?.length ?? 0) > 0 && (
+        <div className="mt-2 border-t border-slate-100 pt-1">
+          <div className="text-[11px] font-semibold text-slate-600">Same day — maybe the same event</div>
+          {e.maybeSame!.map(o => (
+            <div key={o.id} className="mt-0.5 flex flex-wrap items-center gap-2">
+              <span className="border border-slate-300 px-1 text-[10px]">{KIND[o.kind]}</span>
+              <span>{o.title ? <b>{o.title} · </b> : null}{o.name}</span>
+              <span className="text-slate-400">{o.teamNames.join(', ')} · {o.status}{o.sharedName ? ' · written the same way' : ''}</span>
+              <button disabled={busy} onClick={() => { if (confirm(`Merge “${o.title ?? o.name}” into this event? Its schedule lines and teams join this one.`)) post({ action: 'merge', id: e.id, from: [o.id] }, 'merge') }} className="border border-sky-600 px-1.5 py-0.5 text-sky-900 hover:bg-sky-50">same event: merge into this</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** where it came from: each schedule line behind the event, whose schedule, word for word; tick lines to split them off */
+function Sources({ e, busy, post }: { e: Ev; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown> }) {
+  const [pick, setPick] = useState<string[]>([])
+  if (!e.listings.length) return <p className="mt-1 text-[11px] text-slate-400">No schedule lines (built by hand).</p>
+  return (
+    <div className="mt-2">
+      <table className="w-full border border-slate-200 text-[11px]">
+        <thead><tr className="bg-slate-50 text-left text-slate-500"><th className="px-3 py-1">On whose schedule</th><th className="px-3 py-1">As written</th><th className="px-3 py-1">Time</th><th className="px-3 py-1">Level</th><th className="px-3 py-1">Round</th>{e.listings.length > 1 && <th className="px-3 py-1">Split off</th>}</tr></thead>
+        <tbody>{e.listings.map(l => (
+          <tr key={l.id} className="border-t border-slate-100">
+            <td className="px-3 py-1 font-semibold text-slate-800">{l.school}</td>
+            <td className="px-3 py-1">“{l.raw}”</td>
+            <td className="px-3 py-1 text-slate-500">{l.time ?? ''}</td>
+            <td className={`px-3 py-1 ${l.level ? 'text-slate-500' : 'text-amber-700'}`}>{l.level ?? 'none'}</td>
+            <td className="px-3 py-1 text-slate-500">{l.round}{l.pinned ? ' · kept here' : ''}</td>
+            {e.listings.length > 1 && <td className="px-3 py-1"><input type="checkbox" checked={pick.includes(l.id)} onChange={ev => setPick(p => ev.target.checked ? [...p, l.id] : p.filter(x => x !== l.id))} /></td>}
+          </tr>
+        ))}</tbody>
+      </table>
+      {pick.length > 0 && pick.length < e.listings.length && (
+        <button disabled={busy} onClick={async () => { if (await post({ action: 'split', id: e.id, listingIds: pick }, 'split')) setPick([]) }} className="mt-1 border border-slate-500 px-2 py-0.5 hover:bg-slate-50">Split the {pick.length} ticked line{pick.length === 1 ? '' : 's'} into a separate event</button>
+      )}
+    </div>
+  )
+}
+
+/** the event builder (Kyle 2026-12-01): kind, its own name, the teams (search ours or out of state), the host */
+function Builder({ e, busy, post, schools, oos }: { e: Ev; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown>; schools: School[]; oos: School[] }) {
+  const nameOf = useMemo(() => new Map([...schools, ...oos].map(x => [x.id, x.name])), [schools, oos])
+  const [kind, setKind] = useState(e.kind)
+  const [teams, setTeams] = useState<number[]>(e.teams)
+  const [host, setHost] = useState<number | null>(e.host_school_id)
+  const [title, setTitle] = useState(e.title ?? '')
+  const most = kind === 'dual' ? 2 : kind === 'tri' ? 3 : 4
+  const dirty = kind !== e.kind || title !== (e.title ?? '') || host !== e.host_school_id || teams.join() !== e.teams.join()
+  const nm = (t: number) => nameOf.get(t) ?? e.teamNames[e.teams.indexOf(t)] ?? `school ${t}`
+  const checkOf = (t: number) => { const i = e.teams.indexOf(t); return i >= 0 ? e.check?.[i] : undefined }
+  const ok = teams.length >= 2 && teams.length <= most && (kind !== 'dual' || teams.length === 2)
+  const save = (ready: boolean) => post({ action: 'build', id: e.id, ...(kind !== e.kind ? { kind } : {}), ...(title !== (e.title ?? '') ? { title } : {}), ...(teams.join() !== e.teams.join() ? { teams } : {}), ...(host !== e.host_school_id ? { hostId: host } : {}), ready }, 'build')
+  const head = title.replace(/\s+(quad|tri)$/i, '').trim()
+  return (
+    <div className="mt-2 space-y-1.5 border border-sky-200 bg-sky-50/40 p-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="w-14 text-slate-500">Kind</span>
+        {(['dual', 'tri', 'quad'] as const).map(k => <button key={k} disabled={busy} onClick={() => setKind(k)} className={`border px-2 py-0.5 ${kind === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white'}`}>{KIND[k]}</button>)}
+        {e.kind_set_by && <span className="text-[10px] text-slate-400">set by you</span>}
+      </div>
+      {kind !== 'dual' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="w-14 text-slate-500">Name</span>
+          <input value={title} onChange={ev => setTitle(ev.target.value)} placeholder="its own name, if it has one (Joe Dimario Quad)" className="w-72 border border-slate-300 bg-white px-1 py-0.5" />
+          {head && <span className="flex items-center gap-1 text-slate-500">“{head}” is really a school →<SchoolSearch schools={schools} oos={[]} busy={busy} placeholder="which?" onPick={async id => { await post({ action: 'name', name: head, schoolId: id }, 'name') }} /></span>}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="w-14 text-slate-500">Teams</span>
+        {teams.map(t => {
+          const c = checkOf(t)
+          return <span key={t} title={c === 'listed' ? 'its own schedule lists it' : c === 'missing' ? 'its own schedule doesn’t list it' : c === 'oos' ? 'out of state' : c === 'not_in' ? 'its schedule isn’t in yet' : 'added here'}
+            className={`border px-1.5 py-0.5 ${c === 'listed' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : c === 'missing' ? 'border-red-300 bg-red-50 text-red-800' : c === 'oos' ? 'border-sky-300 bg-sky-50 text-sky-800' : 'border-slate-300 bg-white text-slate-700'}`}>
+            {c === 'listed' ? '✓ ' : c === 'missing' ? '✗ ' : c === 'oos' ? 'OOS ' : c === 'not_in' ? '… ' : '+ '}{nm(t)}
+            <button disabled={busy} onClick={() => { setTeams(ts => ts.filter(x => x !== t)); if (host === t) setHost(null) }} className="ml-1 text-slate-400 hover:text-red-700">×</button>
+          </span>
+        })}
+        {teams.length < most && <SchoolSearch schools={schools.filter(x => !teams.includes(x.id))} oos={oos.filter(x => !teams.includes(x.id))} busy={busy} placeholder={`+ team (${teams.length} of ${most})`} onPick={id => setTeams(ts => [...ts, id])} />}
+        {teams.length > most && <span className="text-red-700">{teams.length} teams: a {kind} is {most}</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="w-14 text-slate-500">{kind === 'dual' ? 'Home' : 'Host'}</span>
+        {teams.map(t => <button key={t} disabled={busy} onClick={() => setHost(t)} className={`border px-2 py-0.5 ${host === t ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white'}`}>{nm(t)}</button>)}
+        <button disabled={busy} onClick={() => setHost(null)} className={`border px-2 py-0.5 ${host == null ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white'}`}>TBD</button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <button disabled={busy || !ok} onClick={() => save(true)} className="bg-emerald-700 px-3 py-0.5 font-semibold text-white disabled:opacity-40">{dirty ? 'Save & Ready' : 'Ready'}</button>
+        {dirty && <button disabled={busy || !ok} onClick={() => save(false)} className="border border-slate-500 px-2 py-0.5 disabled:opacity-40">Save, keep in review</button>}
+        {dirty && <button disabled={busy} onClick={() => { setKind(e.kind); setTeams(e.teams); setHost(e.host_school_id); setTitle(e.title ?? '') }} className="text-slate-400 underline">undo</button>}
         <span className="ml-auto"><Actions e={e} busy={busy} post={post} /></span>
       </div>
     </div>
+  )
+}
+
+/** type a few letters: our schools first, then out-of-state profiles */
+function SchoolSearch({ schools, oos, busy, placeholder, onPick }: { schools: School[]; oos: School[]; busy: boolean; placeholder: string; onPick: (id: number) => void }) {
+  const [q, setQ] = useState('')
+  const t = q.trim().toLowerCase()
+  const hits = t.length >= 2 ? [...schools.filter(x => x.name.toLowerCase().includes(t)).slice(0, 6).map(x => ({ ...x, oos: false })), ...oos.filter(x => x.name.toLowerCase().includes(t)).slice(0, 4).map(x => ({ ...x, oos: true }))] : []
+  return (
+    <span className="relative inline-block">
+      <input value={q} onChange={ev => setQ(ev.target.value)} disabled={busy} placeholder={placeholder} className="w-52 border border-sky-600 bg-white px-1 py-0.5" />
+      {hits.length > 0 && (
+        <span className="absolute left-0 top-full z-10 flex w-72 flex-col border border-slate-300 bg-white shadow">
+          {hits.map(h => <button key={h.id} onClick={() => { onPick(h.id); setQ('') }} className="px-2 py-0.5 text-left hover:bg-sky-50">{h.name}{h.oos && <span className="ml-1 text-[10px] text-sky-700">out of state</span>}</button>)}
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -212,7 +308,7 @@ function EventTable({ rows, busy, post }: { rows: Ev[]; busy: boolean; post: (b:
       <tbody>{rows.map(e => (
         <tr key={e.id} className="border-t border-slate-100 align-top">
           <td className="px-3 py-1 whitespace-nowrap">{fmt(e.date_start)}</td>
-          <td className="px-3 py-1">{e.name}
+          <td className="px-3 py-1">{e.title && <b>{e.title} · </b>}{e.name}
             {(e.first_round ?? 1) > 1 && <span className="ml-1 border border-sky-300 bg-sky-50 px-1 text-[10px] font-semibold text-sky-800">new in round {e.first_round}</span>}
             {e.changed_round && <span className="ml-1 text-[10px] text-amber-700">changed in round {e.changed_round}</span>}
             {e.reason && <div className="text-[10px] text-slate-400">{e.reason}</div>}</td>
@@ -311,7 +407,7 @@ function Venues({ events, schools, busy, post }: { events: Ev[]; schools: { id: 
           <div key={e.id} className="border border-slate-300 bg-white p-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="border border-slate-300 px-1 text-[10px]">{KIND[e.kind]}</span>
-              <b className="text-slate-900">{e.name}</b>
+              <b className="text-slate-900">{e.title ? `${e.title} · ` : ''}{e.name}</b>
               <span className="text-slate-400">{e.meet_time ?? ''} · {e.status}</span>
               <span className="ml-auto flex items-center gap-1">
                 venue

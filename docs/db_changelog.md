@@ -2,6 +2,16 @@
 
 ---
 
+## 2026-12-01 — Schedule Import: the review becomes an event builder
+
+**Migration file:** `docs/migrations/20261202_schedule_event_builder.sql` — **PENDING** (Kyle runs it; then deploy and `scripts/replan_schedule_20261202.mts`).
+- Kyle: "the match review needs some serious work … a quad that showed up as a bunch of single duals … if something says its a quad, it should have the option to select 4 teams for that quad. i have no clue who's schedule these matches are tied to … joe is the name of the quad … i should be able to add the teams, change them, set a host". Found: four schools listing "Joe Dimario Quad" on 1/9 became four one-team quads with "Joe Dimario" as an unknown team (the reader joined tri / quad lines only when they named each other or the same host); 10 such split groups; 34 tris / quads went to Ready though a team's own schedule didn't list them. Duals were sound (906 of 908 Ready duals on both schools' schedules).
+- Reader (src/lib/trackIntake/scheduleReview.ts): the same distinctive name on several schedules that day is one event ("Quad", "Double Dual" alone are only suggested); a name before "Quad" / "Tri" that isn't a school is the event's own name (`title`), not a team (a short form of one of its teams, "Sayerville Quad", is its host); a tri / quad missing from a loaded team's schedule → review (Kyle: yes). Answers: generic names — "let me confirm"; the 34 — yes; named quads on the site — the name, the teams under it.
+- `{side}_schedule_events` + title, title_set_by, kind_set_by; `{side}_schedule_listings` + pinned_event_id: a line Kyle tied to an event goes there every round (the re-sort honors it; teams the schedules add are flagged, never applied).
+- Review card = event builder: where it came from (each schedule line: whose schedule, as written, time, level, round), kind (dual / tri / quad), its own name (and "this name is really a school"), teams (search ours or out-of-state profiles, ✓ / ✗ against each team's own schedule), host (or TBD), Save & Ready; same-day "maybe the same event" with merge; tick lines to split them into a separate event. API actions build / merge / split. Public schedule shows a named tri / quad's name with its teams under it.
+
+---
+
 ## 2026-12-01 — Security: close database rules open to every account (and the public)
 
 **Migration file:** `docs/migrations/20261201_close_open_rls_and_functions.sql` — **APPLIED** 2026-12-01 (verify query: no rows). `scripts/verify_rls_lockdown_20261201.mts` (throwaway account) before: it made itself admin and read the admin tables; after: all 19 checks pass (settings / follows still work).

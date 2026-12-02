@@ -12,7 +12,7 @@ import { looseName } from './teams'
 import type { OurData } from './teamReview'
 import { kindOf, stateOf, tournamentKey, type TrackListing, type TrackSchedule, type ListingKind } from './schedules'
 
-export type Listing = TrackListing & { schoolId: number; kind: ListingKind; state: string | null; text: string; schools: number[]; others: string[]; host: number | null }
+export type Listing = TrackListing & { schoolId: number; kind: ListingKind; state: string | null; text: string; schools: number[]; others: string[]; host: number | null; title?: string | null }
 export type PlannedEvent = {
   key: string; kind: 'dual' | 'tri' | 'quad' | 'tournament' | 'dual_tournament' | 'jamboree' | 'jv'
   name: string; dateStart: string; dateEnd: string | null; time: string | null
@@ -20,6 +20,7 @@ export type PlannedEvent = {
   teams: number[]; otherTeams: string[]; outOfState: boolean; tournamentId: string | null
   aliases: string[]; status: 'ready' | 'review' | 'hidden'; reason: string | null
   listings: Listing[]
+  title?: string | null   // a named tri / quad's own name ("Joe Dimario Quad"); the site shows it with the teams under it
   venueStatus?: 'confirmed' | 'unknown'   // tris / quads: the schedules name the host, or not (a soft hold: pushed, venue TBD)
 }
 export type SlateTournament = { id: string; name: string; season: string; start: string | null }
@@ -220,6 +221,15 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
       // "Quad w/ A/B/C" on a school's own schedule, the school not among the guests: it hosts
       const guests = /\bw\/|\bwith\b/i.exec(text) ? scan(text.slice(/\bw\/|\bwith\b/i.exec(text)!.index)).schools : []
       if (base.host == null && guests.length && !guests.includes(schoolId)) base.host = schoolId
+      // "Joe Dimario Quad", "Hudson County Quad" (Kyle 2026-12-01: "joe is the name of the quad … most quads don't get
+      // names, but thats the name"): a name before "Quad" / "Tri" that isn't a school is the event's own name, not a team
+      if (base.host == null && hp && /^[^,@]+?\s+(?:quad|tri(?:-meet)?|tri-match)\b/i.test(text)) {
+        const h = hp.trim().toLowerCase()
+        if (base.others.some(o => o.trim().toLowerCase() === h)) {
+          base.others = base.others.filter(o => o.trim().toLowerCase() !== h)
+          base.title = (/^([^,@]+?\s+(?:quad|tri(?:-meet)?|tri-match))\b/i.exec(text)?.[1] ?? text).replace(/\s+/g, ' ').trim()
+        }
+      }
     }
     listings.push(base)
   }
@@ -292,7 +302,10 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
     // Regional quad on 12/19); two different named hosts are two events (Kyle 2026-11-30)
     if (a.schoolId === b.schoolId) continue
     if (a.host != null && b.host != null && a.host !== b.host) continue
-    if (a.schools.includes(b.schoolId) || b.schools.includes(a.schoolId) || (a.host != null && a.host === b.host)) parent[find(i)] = find(j)
+    // the same name, word for word, on two schools' schedules that day ("Joe Dimario Quad" on four of them) is one event
+    // (Kyle 2026-12-01); a bare "Quad" / "Double Dual" isn't enough — those are suggested in the review, never joined
+    const sameName = sameText(a.text) === sameText(b.text) && distinctiveText(a.text)
+    if (sameName || a.schools.includes(b.schoolId) || b.schools.includes(a.schoolId) || (a.host != null && a.host === b.host)) parent[find(i)] = find(j)
   }
   const groups = new Map<number, Listing[]>()
   multis.forEach((l, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), l]))
@@ -305,11 +318,21 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
     const hosts = new Map<number, number>()
     for (const l of ls) if (l.host != null) hosts.set(l.host, (hosts.get(l.host) ?? 0) + 1)
     const hostRank = [...hosts].sort((x, y) => y[1] - x[1])
-    const host = hostRank.length && (hostRank.length === 1 || hostRank[0][1] > hostRank[1][1]) ? hostRank[0][0] : null
+    let host = hostRank.length && (hostRank.length === 1 || hostRank[0][1] > hostRank[1][1]) ? hostRank[0][0] : null
     const said = ls.map(l => l.text.toLowerCase())
     const quadWord = said.some(s => /\bquad/.test(s)), triWord = said.some(s => /\btri|double dual/.test(s))
     const size = teams.length + others.length + (tbd ? 1 : 0)
     const kind: 'tri' | 'quad' = quadWord && !triWord ? 'quad' : triWord && !quadWord ? 'tri' : size >= 4 ? 'quad' : 'tri'
+    const titles = new Map<string, number>(); for (const l of ls) if (l.title) titles.set(l.title, (titles.get(l.title) ?? 0) + 1)
+    let title: string | null = [...titles].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null
+    // a "name" that is one of its teams written short ("ALJ Quad" = Arthur L. Johnson's, "Sayerville Quad") is where it
+    // is, not a name: that team hosts
+    if (title) {
+      const head = title.replace(/\s+(?:quad|tri(?:-meet)?|tri-match)$/i, '').trim()
+      const named = resolve(head)
+      const at = (named != null && teams.includes(named) ? named : null) ?? teams.find(t => initialsOf(t).has(head.toLowerCase().replace(/[^a-z]/g, ''))) ?? fuzzy(head, teams)
+      if (at != null) { title = null; if (host == null && hostRank.length === 0) host = at }
+    }
     const reasons: string[] = []
     if (host == null) reasons.push(hostRank.length > 1 ? `Host: the schedules disagree (${hostRank.map(h => nameOf(h[0])).join(' / ')})` : 'Host unknown: the schedules don’t say whose gym')
     if (quadWord && triWord) reasons.push('Some schedules call it a tri, some a quad')
@@ -317,6 +340,9 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
     if (others.length) reasons.push(`Not one of our schools: ${others.join(', ')}`)
     else if (teams.length + (tbd ? 1 : 0) < (kind === 'quad' ? 4 : 3)) reasons.push(`Only ${teams.length} of the ${kind === 'quad' ? 4 : 3} teams known so far`)
     if (blankOnly(ls)) reasons.push('No school lists it as Varsity (greyed out on Track)')
+    // a team whose own schedule is in but doesn't list it (Kyle 2026-12-01: these went to Ready unseen) → review
+    const missing = teams.filter(t => loadedSchools.has(t) && !ls.some(l => l.schoolId === t))
+    if (missing.length) reasons.push(`Not on ${missing.map(nameOf).join(', ')}’s schedule`)
     // Kyle 2026-12-01: the teams known but not the venue is a soft hold — on the schedule (venue TBD), fixed later; and
     // the name lists every team, the host last when known: "Holy Spirit, Haddon Township, Vineland @ Schalick"
     const venueOnly = reasons.length > 0 && reasons.every(r => /^Host unknown/.test(r))
@@ -326,7 +352,7 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
       dateStart: ls[0].dateStart, dateEnd: null, time: ls.find(l => l.time)?.time ?? null, hostId: host, homeId: host, awayId: null,
       teams, otherTeams: others, outOfState: false, tournamentId: null, aliases: [...new Set(ls.map(l => l.text))],
       status: reasons.length && !venueOnly ? 'review' : 'ready', reason: venueOnly ? null : reasons.join(' · ') || null, listings: ls,
-      venueStatus: host != null ? 'confirmed' : 'unknown',
+      venueStatus: host != null ? 'confirmed' : 'unknown', title,
     })
   }
   events.push(...multiEvents)
@@ -395,6 +421,11 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
   }
   return { events, listings }
 }
+
+/** a schedule line's words, for "the same name": case, spacing and punctuation aside */
+export const sameText = (t: string) => t.toLowerCase().replace(/[^a-z0-9#]+/g, ' ').trim()
+/** more than "Quad", "Tri #2", "Double Dual": a name that picks out one event */
+export const distinctiveText = (t: string) => sameText(t).split(' ').some(w => w && !/^(quad|tri|triangular|double|dual|duals|meet|match|vs|v|at|w|with|and|the|nj|#?\d+|#)$/.test(w))
 
 // the words that tell tournaments apart ("Sam Cali" of "Sam Cali Battle for The Belt")
 const GENERIC = new Set(['tournament', 'classic', 'invitational', 'holiday', 'memorial', 'wrestling', 'boys', 'girls', 'open', 'the', 'and', 'of', 'for', 'annual', 'hs', 'high', 'school', 'varsity'])
