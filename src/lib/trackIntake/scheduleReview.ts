@@ -12,7 +12,7 @@ import { looseName } from './teams'
 import type { OurData } from './teamReview'
 import { kindOf, stateOf, tournamentKey, type TrackListing, type TrackSchedule, type ListingKind } from './schedules'
 
-export type Listing = TrackListing & { schoolId: number; kind: ListingKind; state: string | null; text: string; schools: number[]; others: string[]; host: number | null; title?: string | null }
+export type Listing = TrackListing & { schoolId: number; kind: ListingKind; state: string | null; text: string; schools: number[]; others: string[]; host: number | null; title?: string | null; guessed?: number[] }
 export type PlannedEvent = {
   key: string; kind: 'dual' | 'tri' | 'quad' | 'tournament' | 'dual_tournament' | 'jamboree' | 'jv'
   name: string; dateStart: string; dateEnd: string | null; time: string | null
@@ -95,7 +95,7 @@ export function makeResolver(our: OurData) {
   }
   const subseq = (a: string, b: string) => { let i = 0; for (const ch of b) if (ch === a[i]) i++; return i === a.length }
   // a word written short: its start ("Par" Parsippany), or its letters in order from the first ("Pt" Point, "Twp")
-  const wordFits = (tok: string, w: string) => w.startsWith(tok) || (tok.length >= 2 && tok[0] === w[0] && subseq(tok, w)) || (tok.length >= 5 && tok[0] === w[0] && lev(tok, w) <= 2)
+  const wordFits = (tok: string, w: string) => w.startsWith(tok) || (tok.length >= 2 && tok[0] === w[0] && subseq(tok, w)) || (tok.length >= 5 && w.length >= 5 && tok[0] === w[0] && lev(tok, w) <= 2)
   /** how well a phrase fits a name: the name words it leaves out (0 = every word), or -1 when it doesn't fit */
   const shortFor = (phrase: string, name: string): number => {
     const t = looseName(phrase).split(' ').filter(Boolean), w = looseName(name).split(' ').filter(Boolean)
@@ -119,7 +119,7 @@ export function makeResolver(our: OurData) {
     for (const n of our.namesBySchool.get(id) ?? []) {
       const sf = shortFor(phrase, n)
       const ln = looseName(n).replace(/ /g, '')
-      const cand = [sf, p.length >= 6 && lev(p, ln) <= 2 ? 1 : -1, loose && p.length >= 4 && p[0] === ln[0] && subseq(p, ln) ? 2 : -1].filter(x => x >= 0)
+      const cand = [sf, p.length >= 6 && lev(p, ln) <= 2 ? 1 : -1, loose && p.length >= 4 && p[0] === ln[0] && subseq(p, ln) ? 2 : -1, loose && p.length >= 4 && ln.length > p.length && ln.endsWith(p) ? 2 : -1].filter(x => x >= 0)
       for (const c of cand) if (best < 0 || c < best) best = c
     }
     return best
@@ -155,8 +155,16 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
   const nameOf = (id: number | null) => (id == null ? '?' : our.schools.get(id)?.name ?? `school ${id}`)
   const listings: Listing[] = []
   const TOURNEY_WORDS = /tournament|tourney|classic|invitational|\binv\b|memorial|holiday|championship|conference|county|brawl|beast|battle|\bcup\b|\bopen\b|iron ?man|pride|cell block|scuffle|kick-?off|duals?\b|jamboree/i
+  // the schools that posted the same line that day: a short name on it is one of them before any school statewide
+  // ("Lata , Ville , N.Plainfield, Monty Quad" on Immaculata, Montgomery, North Plainfield, Somerville — Kyle 2026-12-02)
+  const posters = new Map<string, number[]>()
+  for (const { schoolId, schedule } of schedules) for (const l of schedule.listings) {
+    const k = `${l.dateStart}|${sameText(stateOf(l.name).text)}`
+    posters.set(k, [...new Set([...(posters.get(k) ?? []), schoolId])])
+  }
   for (const { schoolId, schedule } of schedules) for (const l of schedule.listings) {
     const { text, state } = stateOf(l.name)
+    const samePosters = posters.get(`${l.dateStart}|${sameText(text)}`) ?? []
     let kind = kindOf(l)
     // "A vs B": a dual, home not given
     const vs = /^(.+?)\s+vs\.?\s+(.+)$/i.exec(text)
@@ -180,9 +188,10 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
         // two or more schools in it (a name we can't place is carried along: "Hunterdon Central, Hammonton, & TR South")
         if (sc.schools.length >= 2 || (sc.schools.length >= 1 && sc.others.length >= 1 && /[,/&]/.test(away))) {
           const h = resolve(home) ?? fuzzy(home)
-          const placed = sc.others.map(o => ({ o, id: fuzzy(o) }))
+          const placed = sc.others.map(o => { const p = fuzzy(o, samePosters); return { o, id: p ?? fuzzy(o), guess: p == null } })
           listings.push({ ...l, schoolId, kind: 'multi', state, text, schools: [...new Set([schoolId, ...sc.schools, ...placed.flatMap(x => (x.id != null ? [x.id] : [])), ...(h != null ? [h] : [])])],
-            others: [...placed.filter(x => x.id == null).map(x => x.o), ...(h == null ? [home] : [])], host: h })
+            others: [...placed.filter(x => x.id == null).map(x => x.o), ...(h == null ? [home] : [])], host: h,
+            guessed: placed.flatMap(x => (x.id != null && x.guess ? [x.id] : [])) })
           continue
         }
       }
@@ -215,8 +224,12 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
       const byInitials = (o: string) => base.schools.find(id => initialsOf(id).has(o.toLowerCase().replace(/[^a-z]/g, ''))) ?? fuzzy(o, base.schools)
       for (const o of [...base.others]) { const id = byInitials(o); if (id != null) { base.others = base.others.filter(x => x !== o); if (hp && hp.trim().toLowerCase() === o.trim().toLowerCase()) base.host = id } }
       if (base.host == null && hp) base.host = byInitials(hp)
-      // still unknown: a name that fits exactly one school anywhere ("Del Val", "Pt. Beach") is that school
-      for (const o of [...base.others]) { const id = fuzzy(o); if (id != null) { base.others = base.others.filter(x => x !== o); if (!base.schools.includes(id)) base.schools.push(id); if (hp && hp.trim().toLowerCase() === o.trim().toLowerCase()) base.host = id } }
+      // one of the schools that posted this same line that day ("Monty" = Montgomery, "Ville" = Somerville)
+      for (const o of [...base.others]) { const id = fuzzy(o, samePosters.filter(x => !base.schools.includes(x))); if (id != null) { base.others = base.others.filter(x => x !== o); base.schools.push(id); if (hp && hp.trim().toLowerCase() === o.trim().toLowerCase()) base.host = id } }
+      // still unknown: a name that fits exactly one school anywhere ("Del Val", "Pt. Beach") is that school — a guess,
+      // so it never ties two events together on its own
+      base.guessed = []
+      for (const o of [...base.others]) { const id = fuzzy(o); if (id != null) { base.others = base.others.filter(x => x !== o); if (!base.schools.includes(id)) { base.schools.push(id); base.guessed.push(id) } if (hp && hp.trim().toLowerCase() === o.trim().toLowerCase()) base.host = id } }
       if (base.host == null && hp) base.host = fuzzy(hp)
       // "Quad w/ A/B/C" on a school's own schedule, the school not among the guests: it hosts
       const guests = /\bw\/|\bwith\b/i.exec(text) ? scan(text.slice(/\bw\/|\bwith\b/i.exec(text)!.index)).schools : []
@@ -305,7 +318,10 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
     // the same name, word for word, on two schools' schedules that day ("Joe Dimario Quad" on four of them) is one event
     // (Kyle 2026-12-01); a bare "Quad" / "Double Dual" isn't enough — those are suggested in the review, never joined
     const sameName = sameText(a.text) === sameText(b.text) && distinctiveText(a.text)
-    if (sameName || a.schools.includes(b.schoolId) || b.schools.includes(a.schoolId) || (a.host != null && a.host === b.host)) parent[find(i)] = find(j)
+    // a team guessed from a short name anywhere in the state doesn't tie two events together ("Ville" read as Vineland
+    // joined the Lata quad to the Buena quad — Kyle 2026-12-02)
+    const sure = (l: Listing) => l.schools.filter(x => !(l.guessed ?? []).includes(x))
+    if (sameName || sure(a).includes(b.schoolId) || sure(b).includes(a.schoolId) || (a.host != null && a.host === b.host)) parent[find(i)] = find(j)
   }
   const groups = new Map<number, Listing[]>()
   multis.forEach((l, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), l]))
