@@ -4,10 +4,10 @@
 
 ## 2026-12-01 — Security: close database rules open to every account (and the public)
 
-**Migration file:** `docs/migrations/20261201_close_open_rls_and_functions.sql` — **PENDING** (Kyle runs it in the SQL editor; its last query must return no rows).
+**Migration file:** `docs/migrations/20261201_close_open_rls_and_functions.sql` — **APPLIED** 2026-12-01 (verify query: no rows). `scripts/verify_rls_lockdown_20261201.mts` (throwaway account) before: it made itself admin and read the admin tables; after: all 19 checks pass (settings / follows still work).
 - Season-readiness review. Anyone can sign up, so a rule "for any signed-in account" is a rule for anyone. The policy audit (`docs/reviews/security_policy_audit_20261201.sql`, run by Kyle) found: `app_users` "users update own" (an account could set its own role to admin); seven admin tables (`admin_build_health_tasks`, `admin_chat_messages`, `admin_chat_poll_votes`, `admin_chat_polls`, `admin_season_config`, `admin_tasks`, `admin_tool_registry`) readable and writable by any account; `school_names` writable by any account; `playoff_seeds` / `hammer_score_config` "service" rules written for everyone; `bracket_picks` insert by anyone; `users` readable by anyone with every column writable; `log_admin_activity`, the two import-queue publishers and the data browser's table / column helpers runnable by anyone (SECURITY DEFINER).
 - Fix: app_users no self-service writes; admin tables admins only (`is_admin()`); school_names writes admins only; playoff_seeds / hammer_score_config read-only rules; bracket_picks written only by `/api/picks` with the server key (input checked); users: own row only, settings columns only; the five functions server key only. Every writer of these tables in the app already uses the server key or is an admin page (is_admin()), checked before the change.
-- The 7 admin accounts at the time were listed for Kyle to confirm.
+- The 7 admin accounts at the time: Kyle confirmed all are approved.
 
 ## 2026-12-01 — Speed: school tabs switch in the browser; caches survive deploys (code only)
 
