@@ -4,7 +4,7 @@
 
 ## 2026-12-03 — Memorial write-ups: a Go live switch per tournament
 
-**Tables affected:** `boys_tournament_memorials`, `girls_tournament_memorials`: new `live` (default false), `live_at`, `live_by`. Migration: `docs/migrations/20261203_tournament_memorials_live.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+**Tables affected:** `boys_tournament_memorials`, `girls_tournament_memorials`: new `live` (default false), `live_at`, `live_by`. Migration: `docs/migrations/20261203_tournament_memorials_live.sql`. **APPLIED 2026-12-03** (verify: boys_live 0, girls_live 0; a live on/off write on one row each side worked and was put back).
 
 **Why:** Kyle: "put all the summaries there and give me a go live button for that tab so i can review each, edit or change and then push live." The Tournament Hub's Memorials tab pushes each write-up live; the public tournament page shows the memorial section only when live. Drafts for 7 more honorees were written the same day (`scripts/memorial_drafts_20261203.mts`, backup `docs/migrations/backups/tournament_memorials_before_drafts_20261203.json`).
 
