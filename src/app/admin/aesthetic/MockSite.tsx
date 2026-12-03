@@ -4,7 +4,6 @@
 // season picker, summary, tabs), tabs, buttons and tables (Kyle, 2026-11-06). Sample content only.
 // The schedule keeps its own page (calendars work differently).
 
-import { ScheduleClient } from '@/app/(site)/schedule/ScheduleClient'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { SitePageHeader } from '@/components/site/SitePageHeader'
 import { SiteTabs } from '@/components/site/SiteTabs'
@@ -33,7 +32,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler' | 'school-grads' | 'turn-school' | 'turn-tournament' | 'turn-wrestler' | 'turn-schedule' | 'card'
+type Page = 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -251,13 +250,6 @@ export type MockPreviews = {
   tournament?: { M: ReactNode; F: ReactNode }
   // World stage (Kyle 2026-11-30, mock first): Insight · World Stage list and a profile with the Team USA banner (boys)
   world?: { list: ReactNode; wrestler: ReactNode }
-  // School profile Grads tab (2026-12-01, mock first): the school preview opened on Grads
-  schoolGrads?: { M: ReactNode; F: ReactNode }
-  // Season turnover (Kyle 2026-12-02, mock first, boys): school Schedule with upcoming events, tournament teams + region
-  // qualifiers, wrestler profile 2026-27 line
-  turnover?: { school: ReactNode; tournament: ReactNode; wrestler: ReactNode }
-  // The public match card (2026-12-03, mock first): a scheduled dual / tri-quad pairing, and the day's cards to pick from
-  card?: { page: ReactNode; list: ReactNode }
 }
 
 export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; aboutRows?: CalendarRow[]; previews?: MockPreviews }) {
@@ -265,7 +257,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   // ?page=wrestler (etc.) opens the mock on that page (Kyle 2026-11-29: couldn't find the career board)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('page')
-    if (q && previews && ['wrestler', 'school', 'tournament', 'turn-school', 'turn-tournament', 'turn-wrestler', 'card'].includes(q)) setPage(q as Page)
+    if (q && previews && ['tournament'].includes(q)) setPage(q as Page)
   }, [previews])
   const [girls, setGirls] = useState(false)
   const [menu, setMenu] = useState<string | null>(null)
@@ -435,19 +427,12 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     </>,
     // the live pages themselves (not copies), with the new parts on; links inside them go to the live site
     school: previews ? (girls ? previews.school.F : previews.school.M) : null,
-    'school-grads': previews?.schoolGrads ? (girls ? previews.schoolGrads.F : previews.schoolGrads.M) : null,
     wrestler: previews ? (girls ? previews.wrestler.F : previews.wrestler.M) : null,
     colleges: previews?.college ? <div className="-my-10">{girls ? previews.college.girlsList : previews.college.list}</div> : null,
     college: previews?.college && !girls ? <div className="-my-10">{previews.college.page}</div> : null,
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
-    'turn-school': previews?.turnover && !girls ? previews.turnover.school : null,
-    'turn-tournament': previews?.turnover && !girls ? previews.turnover.tournament : null,
-    'turn-wrestler': previews?.turnover && !girls ? previews.turnover.wrestler : null,
-    card: previews?.card && !girls ? <>{previews.card.list}{previews.card.page}</> : null,
-    // the live Scores page with a table per kind of event (Kyle 2026-12-03), both sides
-    'turn-schedule': <div className="-my-10"><ScheduleClient key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} preview={{ splitTables: true }} /></div>,
   }
 
   const proposed = look.headerLayout === 'proposed'
@@ -511,62 +496,13 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           </div>
         </div>
       </header>
-      {previews && (
-        // these went live 2026-11-14 (Kyle confirmed 2026-11-16); the mock still opens them for a look
-        <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
-          <span className="font-semibold text-emerald-800">Live on the site:</span>
-          <button onClick={() => { setPage('about'); setInsightTab('Off-Season') }} className="underline hover:text-black">Insight · Off-Season</button>
-          <button onClick={() => setPage('school')} className="underline hover:text-black">School profile · Trophy Case</button>
-          <button onClick={() => setPage('wrestler')} className="underline hover:text-black">Wrestler profile · offseason table and match order</button>
-          {(page === 'school' || page === 'wrestler') && <span className="text-slate-500">The real page with the new parts on; pick another school or wrestler above the mock.</span>}
-        </div>
-      )}
-      {previews?.college && (
-        // shipped 2026-11-18 (Kyle: "everything looks great, you can ship that"); the mock still opens them for a look
-        <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
-          <span className="font-semibold text-emerald-800">Live on the site:</span>
-          {previews?.world && !girls && <button onClick={() => setPage('world-wrestler')} className="underline hover:text-black">Wrestler profile · Team USA banner + tabs (11-30)</button>}
-          {previews?.world && <button onClick={() => { setPage('about'); setInsightTab('World Stage') }} className="underline hover:text-black">Insight · World Stage (11-30)</button>}
-          {page === 'world-wrestler' && <span className="text-slate-500">Pick another wrestler above the mock (World stage wrestler id). Links inside are off.</span>}
-          {previews?.schoolGrads && <button onClick={() => setPage('school-grads')} className="underline hover:text-black">School profile · Grads tab (12-01)</button>}
-          {page === 'school-grads' && <span className="text-slate-500">Opens on Grads; only schools with college or world grads have it — try school 304 (Winslow) in Boys school id above the mock.</span>}
-          <button onClick={() => { setPage('about'); setInsightTab('Collegiate') }} className="underline hover:text-black">Insight · Collegiate</button>
-          {!girls && <button onClick={() => setPage('college')} className="underline hover:text-black">College page</button>}
-          {!girls && <button onClick={() => setPage('college-wrestler')} className="underline hover:text-black">Wrestler profile · college</button>}
-          <button onClick={() => setPage('school')} className="underline hover:text-black">School profile · stats board</button>
-          <button onClick={() => setPage('wrestler')} className="underline hover:text-black">Wrestler profile · Super 32 / Fargo badges</button>
-          {['colleges', 'college', 'college-wrestler'].includes(page) && <span className="text-slate-500">Pick another college or wrestler above the mock (College id / College wrestler id). Links inside are off.</span>}
-        </div>
-      )}
       {previews?.tournament && (
-        // not live: waiting for Kyle's OK
+        // Kyle 2026-12-03: live items come off the mock; only what isn't live stays. Memorial write-ups go live one at a
+        // time from the Tournament Hub's Memorials tab; this shows any tournament's section, live or not, for a look
         <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
-          <span className="font-semibold text-amber-800">New, not live (2026-11-28):</span>
+          <span className="font-semibold text-amber-800">Not live yet:</span>
           <button onClick={() => setPage('tournament')} className="underline hover:text-black">Tournament page · memorial section</button>
-          {page === 'tournament' && <span className="text-slate-500">The real page; the section shows only for a memorial with a write-up or photo. Pick another tournament above the mock (Boys / Girls tournament id).</span>}
-          <button onClick={() => setPage('wrestler')} className="underline hover:text-black">Wrestler profile · career board and medal counts (live 2026-11-29)</button>
-          {page === 'wrestler' && <span className="text-slate-500">The real page with the career board on; pick another wrestler above the mock (Boys / Girls wrestler id).</span>}
-        </div>
-      )}
-      {previews?.turnover && !girls && (
-        // live 2026-12-03 (Kyle: "the mocks look good, push them live"); the mock still opens them for a look
-        <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
-          <span className="font-semibold text-emerald-800">Live on the site (12-03) · season turnover:</span>
-          <button onClick={() => setPage('turn-school')} className="underline hover:text-black">School profile · Schedule with upcoming events</button>
-          <button onClick={() => setPage('turn-tournament')} className="underline hover:text-black">Tournament page · teams + region qualifiers</button>
-          <button onClick={() => setPage('turn-schedule')} className="underline hover:text-black">Scores · a table per event type</button>
-          <button onClick={() => setPage('turn-wrestler')} className="underline hover:text-black">Wrestler profile · new season line</button>
-          {page === 'turn-school' && <span className="text-slate-500">Pick another school above the mock (Boys school id).</span>}
-          {page === 'turn-tournament' && <span className="text-slate-500">Pick another tournament of this season above the mock (Turnover tournament id).</span>}
-          {page === 'turn-schedule' && <span className="text-slate-500">The real Scores page; pick a date in the box (12/19 and 1/2 are busy days).</span>}
-          {page === 'turn-wrestler' && <span className="text-slate-500">A returner on this season's roster; pick another above the mock (Turnover wrestler id).</span>}
-        </div>
-      )}
-      {previews?.card && !girls && (
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
-          <span className="font-semibold text-amber-800">New, not live (12-03):</span>
-          <button onClick={() => setPage('card')} className="underline hover:text-black">Match card · public</button>
-          {page === 'card' && <span className="text-slate-500">The test card for fans: no fan scoring, no lineup changes; head-to-head, prediction and the winner poll. Click any card of the day, or pick a day above the mock (Match card day).</span>}
+          {page === 'tournament' && <span className="text-slate-500">Shows the write-up whether or not it&apos;s live; each goes live from the Tournament Hub&apos;s Memorials tab. Pick another tournament above the mock (Boys / Girls tournament id).</span>}
         </div>
       )}
       <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>

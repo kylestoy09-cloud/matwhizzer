@@ -2,9 +2,15 @@
 
 ---
 
+## 2026-12-03 — Memorial write-ups: a Go live switch per tournament
+
+**Tables affected:** `boys_tournament_memorials`, `girls_tournament_memorials`: new `live` (default false), `live_at`, `live_by`. Migration: `docs/migrations/20261203_tournament_memorials_live.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+
+**Why:** Kyle: "put all the summaries there and give me a go live button for that tab so i can review each, edit or change and then push live." The Tournament Hub's Memorials tab pushes each write-up live; the public tournament page shows the memorial section only when live. Drafts for 7 more honorees were written the same day (`scripts/memorial_drafts_20261203.mts`, backup `docs/migrations/backups/tournament_memorials_before_drafts_20261203.json`).
+
 ## 2026-12-03 — Match card winner poll: open to everyone
 
-**Tables affected:** `match_poll_votes`: new `id` primary key (was card_id + user_id), `user_id` nullable. Migration: `docs/migrations/20261203_match_poll_votes_open.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+**Tables affected:** `match_poll_votes`: new `id` primary key (was card_id + user_id), `user_id` nullable. Migration: `docs/migrations/20261203_match_poll_votes_open.sql`. **APPLIED 2026-12-03** (verify: id PK, user_id nullable; two votes with no account both counted, then removed).
 
 **Why:** Kyle: "just make everything public to start ... i don't care if anyone votes a thousand times." No sign-in, no one-vote limit, the split shown to everyone. The table stays server-only; `/api/match-poll` reads and writes it and still closes voting at the meet's start.
 

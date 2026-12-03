@@ -15,6 +15,7 @@ export type UpcomingEvent = {
   opponents: UpcomingSchool[]         // a dual: the other team; a tri / quad: the school's pairings
   others: string[]                    // teams not in our school list (out of state), as the schedule page shows them
   tournamentId: string | null
+  cards: Record<number, string>       // opponent school id → its match card id (a dual: the event; a tri / quad: the pairing)
 }
 
 const KIND_WORD: Record<string, string> = { tri: 'Tri', quad: 'Quad' }
@@ -31,12 +32,13 @@ export async function loadSchoolUpcoming(schoolId: number, g: 'M' | 'F', seasonI
   // the school's pairings inside its tris / quads (set in the review)
   const groupIds = evs.filter(e => e.kind === 'tri' || e.kind === 'quad').map(e => e.id)
   const pairs = new Map<string, number[]>()
+  const pairCard = new Map<string, string>()   // `${event}|${opp}` → matchup id
   if (groupIds.length) {
-    const { data: mu } = await db.from(`${side}_schedule_matchups`).select('event_id, school_a, school_b')
+    const { data: mu } = await db.from(`${side}_schedule_matchups`).select('id, event_id, school_a, school_b, status')
       .in('event_id', groupIds).or(`school_a.eq.${schoolId},school_b.eq.${schoolId}`)
     for (const m of mu ?? []) {
       const opp = m.school_a === schoolId ? m.school_b : m.school_a
-      if (opp != null) pairs.set(m.event_id, [...(pairs.get(m.event_id) ?? []), opp])
+      if (opp != null && m.status !== 'didnt_happen') { pairs.set(m.event_id, [...(pairs.get(m.event_id) ?? []), opp]); pairCard.set(`${m.event_id}|${opp}`, m.id) }
     }
   }
 
@@ -53,10 +55,11 @@ export async function loadSchoolUpcoming(schoolId: number, g: 'M' | 'F', seasonI
   return evs.map(e => {
     const teams = ((e.teams ?? []) as number[])
     const others = (e.other_teams ?? []) as string[]
-    const base = { id: e.id, kind: e.kind, date: e.date_start, dateEnd: e.date_end, time: e.meet_time, others, tournamentId: e.tournament_id }
+    const base = { id: e.id, kind: e.kind, date: e.date_start, dateEnd: e.date_end, time: e.meet_time, others, tournamentId: e.tournament_id, cards: {} as Record<number, string> }
     if (e.kind === 'dual') {
       const opp = teams.filter(t => t !== schoolId).map(sch).filter((x): x is UpcomingSchool => !!x)
       const where = e.home_school_id == null ? 'neutral' : e.home_school_id === schoolId ? 'home' : 'away'
+      for (const o of opp) base.cards[o.id] = e.id
       return { ...base, label: e.name, where, opponents: opp } as UpcomingEvent
     }
     if (e.kind === 'tri' || e.kind === 'quad') {
@@ -64,6 +67,7 @@ export async function loadSchoolUpcoming(schoolId: number, g: 'M' | 'F', seasonI
       // a named tri / quad keeps its name; otherwise the host's (Kyle 2026-12-02: "the host team tri"); no host yet: TBD
       const label = e.title ?? (host ? `${host.display_name} ${KIND_WORD[e.kind]}` : `${KIND_WORD[e.kind]} · host TBD`)
       const opp = (pairs.get(e.id) ?? teams.filter(t => t !== schoolId)).map(sch).filter((x): x is UpcomingSchool => !!x)
+      for (const o of opp) { const c = pairCard.get(`${e.id}|${o.id}`); if (c) base.cards[o.id] = c }
       return { ...base, label, where: e.host_school_id === schoolId ? 'home' : e.host_school_id ? 'away' : null, opponents: opp } as UpcomingEvent
     }
     return { ...base, label: e.name, where: null, opponents: [] } as UpcomingEvent

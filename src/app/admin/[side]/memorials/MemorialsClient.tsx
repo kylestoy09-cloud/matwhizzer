@@ -3,26 +3,27 @@
 // tournament. On the site the section shows only for a memorial with a write-up or photo.
 import { useEffect, useMemo, useState } from 'react'
 
-type Mem = { root_id: string; is_memorial: boolean; guessed: boolean; honoree: string | null; story: string | null; photo_url: string | null; sources: string | null }
+type Mem = { root_id: string; is_memorial: boolean; guessed: boolean; honoree: string | null; story: string | null; photo_url: string | null; sources: string | null; live?: boolean; live_at?: string | null }
 type Row = { root_id: string; name: string; season: string; seasons: string[]; newest: string; memorial: Mem | null }
 
 export function MemorialsClient({ gender }: { gender: 'M' | 'F' }) {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const [show, setShow] = useState<'marked' | 'guess' | 'all'>('marked')
+  const [show, setShow] = useState<'review' | 'live' | 'marked' | 'all'>('review')
   const load = () => fetch(`/api/admin/memorials?gender=${gender}`).then(r => r.json()).then(d => (d.error ? setErr(d.error) : setRows(d.rows)))
   useEffect(() => { load() }, [gender]) // eslint-disable-line react-hooks/exhaustive-deps
-  const list = useMemo(() => (rows ?? []).filter(r => show === 'all' || (show === 'guess' ? r.memorial?.guessed : r.memorial?.is_memorial)), [rows, show])
+  // Kyle 2026-12-03: review each write-up, edit it, then Go live. "To review" = a memorial not live yet
+  const list = useMemo(() => (rows ?? []).filter(r => show === 'all' || (show === 'live' ? !!r.memorial?.live : show === 'review' ? !!r.memorial?.is_memorial && !r.memorial?.live : !!r.memorial?.is_memorial)), [rows, show])
   if (err) return <p className="text-sm text-red-700">{err}</p>
   if (!rows) return <p className="text-sm text-slate-500">Loading…</p>
   const n = (f: (r: Row) => boolean) => rows.filter(f).length
   return (
     <div className="space-y-3 text-sm">
       <div className="flex flex-wrap items-center gap-1">
-        {([['marked', `Memorials · ${n(r => !!r.memorial?.is_memorial)}`], ['guess', `My guesses to check · ${n(r => !!r.memorial?.guessed)}`], ['all', `All tournaments · ${rows.length}`]] as const).map(([k, l]) => (
+        {([['review', `To review · ${n(r => !!r.memorial?.is_memorial && !r.memorial?.live)}`], ['live', `Live · ${n(r => !!r.memorial?.live)}`], ['marked', `All memorials · ${n(r => !!r.memorial?.is_memorial)}`], ['all', `All tournaments · ${rows.length}`]] as const).map(([k, l]) => (
           <button key={k} onClick={() => setShow(k)} className={`border px-2 py-1 text-xs ${show === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>
         ))}
-        <span className="ml-auto text-xs text-slate-500">Shown on the tournament page only with a write-up or a photo.</span>
+        <span className="ml-auto text-xs text-slate-500">Go live puts it on the tournament page (every season of it). Needs a write-up or a photo.</span>
       </div>
       {list.map(r => <Card key={r.root_id} row={r} gender={gender} onSaved={load} />)}
     </div>
@@ -52,9 +53,10 @@ function Card({ row, gender, onSaved }: { row: Row; gender: 'M' | 'F'; onSaved: 
       if (d.error) setMsg(d.error); else { setMsg('Photo saved'); onSaved() }
     } finally { setBusy(false) }
   }
-  const shows = !!m?.is_memorial && (!!m.story?.trim() || !!m.photo_url)
+  const ready = !!m?.is_memorial && (!!m.story?.trim() || !!m.photo_url)
+  const live = !!m?.live
   return (
-    <div className={`border bg-white p-3 ${m?.guessed ? 'border-amber-400' : 'border-slate-300'}`}>
+    <div className={`border bg-white p-3 ${live ? 'border-emerald-500' : m?.guessed ? 'border-amber-400' : 'border-slate-300'}`}>
       <div className="flex flex-wrap items-baseline gap-x-3">
         <a href={`/tournaments/${row.newest}`} target="_blank" rel="noreferrer" className="font-semibold text-slate-900 hover:underline">{row.name}</a>
         <span className="text-xs text-slate-400">{row.seasons.join(', ')}</span>
@@ -78,7 +80,10 @@ function Card({ row, gender, onSaved }: { row: Row; gender: 'M' | 'F'; onSaved: 
           {m?.sources && <p className="text-[10px] text-slate-400">Research: {m.sources}</p>}
           <div className="flex items-center gap-2 text-xs">
             <button disabled={busy || !dirty} onClick={() => save()} className="bg-slate-900 px-3 py-1 font-semibold text-white disabled:opacity-40">Save</button>
-            <span className={shows ? 'text-emerald-700' : 'text-slate-400'}>{shows ? 'Shows on the tournament page' : 'Not shown (needs the mark and a write-up or photo)'}</span>
+            {live
+              ? <button disabled={busy} onClick={() => save({ live: false })} className="border border-slate-400 px-3 py-1 font-semibold text-slate-700 disabled:opacity-40">Take down</button>
+              : <button disabled={busy || !ready || dirty} title={dirty ? 'Save your edits first' : !ready ? 'Needs the memorial mark and a write-up or photo' : ''} onClick={() => save({ live: true })} className="bg-emerald-700 px-3 py-1 font-semibold text-white disabled:opacity-40">Go live</button>}
+            <span className={live ? 'text-emerald-700 font-semibold' : 'text-slate-400'}>{live ? `Live on the tournament page${m?.live_at ? ` since ${new Date(m.live_at).toLocaleDateString()}` : ''}` : ready ? 'Not live yet' : 'Not live (needs the mark and a write-up or photo)'}</span>
             {msg && <span className="text-slate-600">{msg}</span>}
           </div>
         </div>

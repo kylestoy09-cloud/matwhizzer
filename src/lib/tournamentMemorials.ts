@@ -3,7 +3,7 @@
 // and writes go through the server key. docs/migrations/20261128_tournament_memorials.sql
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-export type Memorial = { root_id: string; is_memorial: boolean; guessed: boolean; honoree: string | null; story: string | null; photo_url: string | null; sources: string | null }
+export type Memorial = { root_id: string; is_memorial: boolean; guessed: boolean; honoree: string | null; story: string | null; photo_url: string | null; sources: string | null; live?: boolean; live_at?: string | null }
 export const memorialTable = (g: 'M' | 'F') => (g === 'F' ? 'girls_tournament_memorials' : 'boys_tournament_memorials')
 const editionTable = (g: 'M' | 'F') => (g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments')
 
@@ -26,4 +26,16 @@ export async function memorialsByRoot(db: SupabaseClient, g: 'M' | 'F'): Promise
   const { data, error } = await db.from(memorialTable(g)).select('*').limit(5000)
   if (error) return new Map()
   return new Map((data ?? []).map(r => [r.root_id as string, r as Memorial]))
+}
+
+/** one edition → its tournament's first edition, walking prior_id back (the public page: a few small reads, not the whole table) */
+export async function rootOf(db: SupabaseClient, g: 'M' | 'F', id: string): Promise<string> {
+  let cur = id
+  for (let n = 0; n < 50; n++) {
+    const { data } = await db.from(editionTable(g)).select('prior_id').eq('id', cur).maybeSingle()
+    const p = (data?.prior_id as string | null) ?? null
+    if (!p || p === cur) break
+    cur = p
+  }
+  return cur
 }

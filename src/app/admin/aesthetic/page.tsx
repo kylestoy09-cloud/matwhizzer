@@ -11,8 +11,6 @@ import { loadTournamentBrackets } from '@/lib/tournamentBrackets'
 import { TournamentPageCore } from '@/app/(site)/tournaments/_shared/TournamentPageCore'
 import { WorldListCore } from '@/components/site/WorldProfile'
 import { worldNjRoster } from '@/lib/world/career'
-import { MatchCardCore } from '@/app/(site)/meets/_shared/MatchCardCore'
-import { listScheduledCards } from '@/lib/matchCardSchedule'
 
 export const dynamic = 'force-dynamic'
 
@@ -49,7 +47,6 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
   )
   // the world stage (Kyle 2026-11-30, mock first): NJSIAA wrestlers on Team USA
   const worldRows = await worldNjRoster(createSupabaseAdmin())
-  const dayCards = await listScheduledCards('M', pick.md)
   const previews = {
     tournament: { M: <TournamentPageCore id={pick.mt} preview={{ memorial: true }} />, F: <TournamentPageCore id={pick.ft} preview={{ memorial: true }} /> },
     offseason: { M: boysBoard, F: girlsBoard },
@@ -61,36 +58,12 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
       M: <WrestlerProfileCore wrestlerId={pick.mw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true }} />,
       F: <WrestlerProfileCore wrestlerId={pick.fw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true }} />,
     },
-    schoolGrads: {
-      M: <SchoolProfileCore schoolParam={pick.ms} gender="boys" activeTab="grads" preview={{ trophyCase: true, localTabs: true, grads: true }} />,
-      F: <SchoolProfileCore schoolParam={pick.fs} gender="girls" activeTab="grads" preview={{ trophyCase: true, localTabs: true, grads: true }} />,
-    },
     college: {
       // as Insight · Collegiate shows it (Kyle 2026-11-18)
       list: <CollegeListCore live={false} embedded />,
       girlsList: <CollegeListCore live={false} g="F" embedded />,
       page: <CollegePageCore cid={Number(pick.cc) || 91} live={false} />,
       wrestler: <WrestlerProfileCore wrestlerId={pick.cw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true }} />,
-    },
-    // season turnover (2026-12-02, mock first, boys): the school's upcoming schedule, the tournament's teams and returning
-    // region qualifiers, the profile's 2026-27 line before the first match
-    turnover: {
-      school: <SchoolProfileCore schoolParam={pick.ms} gender="boys" activeTab="schedule" preview={{ trophyCase: true, localTabs: true, grads: true, upcoming: true }} />,
-      tournament: <TournamentPageCore id={pick.tt} preview={{ memorial: true, entrants: true }} />,
-      wrestler: <WrestlerProfileCore wrestlerId={pick.tw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true, rosterLine: true }} />,
-    },
-    // the public match card (2026-12-03, mock first): one card, and the day's cards to click through
-    card: {
-      page: <MatchCardCore id={pick.mc} pairHref={`?mc={id}&md=${pick.md}&page=card`} />,
-      list: (
-        <div className="mb-4 text-xs text-slate-600">
-          <p className="font-semibold text-slate-800 mb-1">Boys cards on {pick.md} ({dayCards.length}):</p>
-          <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-            {dayCards.map(c => <a key={c.id} href={`?${new URLSearchParams({ ...Object.fromEntries(Object.entries(sp).filter(([, v]) => v != null) as [string, string][]), mc: c.id, page: 'card' })}`}
-              className={`hover:underline ${c.id === pick.mc ? 'font-bold text-black' : ''}`}>{c.label}</a>)}
-          </div>
-        </div>
-      ),
     },
     world: {
       list: <WorldListCore rows={worldRows} embedded live={false} />,
@@ -110,10 +83,6 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
       <label className="flex flex-col">World stage wrestler id<input name="ww" defaultValue={pick.ww} className={input} /></label>
       <label className="flex flex-col">Boys tournament id<input name="mt" defaultValue={pick.mt} className={input} /></label>
       <label className="flex flex-col">Girls tournament id<input name="ft" defaultValue={pick.ft} className={input} /></label>
-      <label className="flex flex-col">Turnover tournament id (this season)<input name="tt" defaultValue={pick.tt} className={input} /></label>
-      <label className="flex flex-col">Turnover wrestler id<input name="tw" defaultValue={pick.tw} className={input} /></label>
-      <label className="flex flex-col">Match card id<input name="mc" defaultValue={pick.mc} className={input} /></label>
-      <label className="flex flex-col">Match card day<input name="md" type="date" defaultValue={pick.md} className={`${input} w-36`} /></label>
       <button className="px-3 py-1 bg-black text-white">Show</button>
       <span className="text-slate-400">The ids are in each page&apos;s address on the site (/boys/schools/309, /boys/wrestler/…).</span>
     </form>

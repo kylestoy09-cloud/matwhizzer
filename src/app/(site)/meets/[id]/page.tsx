@@ -3,7 +3,9 @@ export const revalidate = 300
 import { supabase } from '@/lib/supabase/public-cached'
 import Link from 'next/link'
 import { personLabel } from '@/lib/personName'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
+import { resolveCard } from '@/lib/matchCardSchedule'
+import { MatchCardCore } from '../_shared/MatchCardCore'
 import { getSeasonLabel } from '@/lib/seasons-server'
 import { logoFlipStyle } from '@/lib/logo-direction'
 import { MeetEditPanel } from '@/components/admin/MeetEditPanel'
@@ -208,7 +210,14 @@ export default async function DualMeetPage({
     }
   }
 
-  if (!data) notFound()
+  // not a wrestled dual: a scheduled dual / tri-quad pairing's match card (Kyle 2026-12-02: the card's address is the
+  // dual's result address) — wrestled since → the result; otherwise the card
+  if (!data) {
+    const card = await resolveCard(id)
+    if (!card) notFound()
+    if (card.result) redirect(`/meets/${card.result}`)
+    return <div className="px-4 py-8"><MatchCardCore id={id} /></div>
+  }
 
   const meet    = { ...(data as unknown as DualMeet), gender: meetGender }
   const matches = (matchData ?? []) as unknown as MatchRow[]

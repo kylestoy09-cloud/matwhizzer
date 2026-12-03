@@ -8,6 +8,8 @@ export const HUB_TABS = [
   { id: 'district', label: 'District', history: true },
   { id: 'region', label: 'Region', history: true },
   { id: 'state', label: 'State', history: true },
+  // memorial write-ups: review, edit, Go live (Kyle 2026-12-03)
+  { id: 'memorials', label: 'Memorials', history: false },
 ] as const
 export type HubTab = (typeof HUB_TABS)[number]['id']
 
@@ -23,7 +25,6 @@ export function HubTabs({ side, tab, history }: { side: string; tab: HubTab; his
         ))}
       </div>
       <div className="flex items-center gap-3">
-      {tab === 'inseason' && <Link href={`/admin/${side}/memorials`} className="text-xs font-semibold text-sky-700 underline">Memorials</Link>}
       {cur.history && (
         <div className="flex border border-slate-300 text-xs font-semibold">
           <Link href={href(tab, false)} className={`px-3 py-1 ${!history ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>This season</Link>

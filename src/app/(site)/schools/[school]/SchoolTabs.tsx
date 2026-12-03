@@ -1529,7 +1529,7 @@ export function SchoolTabs({
                             >
                               <td className={`px-3 py-2 whitespace-nowrap text-xs ${isExpanded ? 'text-slate-300' : 'text-slate-400'}`}>{dateStr}</td>
                               <td className="px-3 py-2 font-medium">
-                                <span className={isExpanded ? 'text-white' : 'text-slate-800'}>{item.event.name}</span>
+                                <Link href={`/tournaments/${item.event.id}`} onClick={e => e.stopPropagation()} className={`hover:underline ${isExpanded ? 'text-white' : 'text-slate-800'}`}>{item.event.name}</Link>
                                 <span className={`ml-2 text-xs px-1.5 py-0.5 rounded-full ${isExpanded ? 'bg-slate-700 text-slate-300' : 'bg-slate-100 text-slate-500'}`}>Tournament</span>
                               </td>
                               <td className="px-3 py-2 text-right">
@@ -1618,7 +1618,6 @@ export function SchoolTabs({
                       // Dual meet row
                       const meet        = item.meet
                       const isHome      = meet.team1_school_id === schoolIdNum
-                      const opponentId  = isHome ? meet.team2_school_id : meet.team1_school_id
                       const opponentTeam = isHome ? meet.team2 : meet.team1
                       const opponentName = opponentTeam?.display_name
                       const opponentIsNJ = opponentTeam?.is_nj ?? true
@@ -1639,7 +1638,8 @@ export function SchoolTabs({
                             <td className={`px-3 py-2 whitespace-nowrap text-xs ${isExpanded ? 'text-slate-300' : 'text-slate-400'}`}>{dateStr}</td>
                             <td className="px-3 py-2 font-medium">
                               {opponentIsNJ ? (
-                                <Link href={`${resolvedBase.replace(/\/schools\/.*$/, '')}/schools/${opponentId}`} onClick={e => e.stopPropagation()} className={`hover:underline ${isExpanded ? 'text-white' : 'text-slate-800'}`}>
+                                // the dual's own page (its result / match card), not the other school's (Kyle 2026-12-03)
+                                <Link href={`/meets/${meet.id}`} onClick={e => e.stopPropagation()} className={`hover:underline ${isExpanded ? 'text-white' : 'text-slate-800'}`}>
                                   {!isHome && <span className="mr-0.5">@</span>}{opponentName ?? '—'}
                                 </Link>
                               ) : (
@@ -1761,8 +1761,13 @@ export function SchoolTabs({
 const UP_PILL: Record<string, string> = { tri: 'Tri', quad: 'Quad', tournament: 'Tournament', dual_tournament: 'Dual Tournament', jamboree: 'Jamboree' }
 function UpcomingRow({ u, bg, siteBase }: { u: UpcomingEvent; bg: string; siteBase: string }) {
   const dateStr = new Date(u.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  // each opponent opens its match card (Kyle 2026-12-03: "links to the match card or tournament table. not the other
+  // school's page"); siteBase kept for the signature
+  void siteBase
   const opp = (o: UpcomingEvent['opponents'][number]) => (
-    <Link key={o.id} href={`${siteBase}/schools/${o.id}`} className="hover:underline text-slate-800">{o.display_name}</Link>
+    u.cards?.[o.id]
+      ? <Link key={o.id} href={`/meets/${u.cards[o.id]}`} className="hover:underline text-slate-800">{o.display_name}</Link>
+      : <span key={o.id} className="text-slate-800">{o.display_name}</span>
   )
   const join = (parts: React.ReactNode[]) => parts.flatMap((p, i) => (i ? [<span key={`c${i}`}>, </span>, p] : [p]))
   return (

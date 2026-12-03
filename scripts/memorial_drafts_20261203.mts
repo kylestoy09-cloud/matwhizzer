@@ -1,0 +1,28 @@
+// Memorial write-up drafts, round 2 (Kyle 2026-12-03: "do what you did for the two tournaments ... with the little
+// synopsis"). Drafts only: guessed stays true until Kyle reviews them in the Tournament Hub's Memorials tab.
+// Backs up every row it touches to docs/migrations/backups/. Run: npx tsx --tsconfig tsconfig.json --env-file=.env.local <this>
+import { createClient } from '@supabase/supabase-js'
+import { writeFileSync } from 'fs'
+const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
+type D = { g: 'M' | 'F'; honoree: string; set_honoree?: string; story: string; sources: string }
+const D: D[] = [
+  { g: 'M', honoree: 'Marinelli', set_honoree: 'Arthur O. Marinelli', story: 'Arthur O. "Art" Marinelli started the first wrestling program at Oakcrest High School in 1962 and officiated for 29 years, working many of South Jersey\'s biggest matches. He later served as President of the NJSIAA Executive Committee and for years as site manager of the state wrestling tournament, and he is in the National Wrestling Hall of Fame. Egg Harbor Township\'s holiday tournament carries his name.', sources: 'https://nwhof.org/hall_of_fame/bio/1486 ; https://pressofatlanticcity.com/sports/local/highschool/ehts-art-marinelli-one-of-many-holiday-wrestling-tourneys/article_22ac5030-82ee-11ed-9750-37e01ddd3864.html' },
+  { g: 'M', honoree: 'John and Betty Vogeding', story: 'John Vogeding graduated from Paulsboro High School in 1958 and later taught and coached there. For more than half a century he was the voice of South Jersey wrestling as a writer; Scholastic Wrestling News named him its National Writer of the Year in 1983, and he is in the National Wrestling Hall of Fame. He died in December 2012. Paulsboro\'s holiday tournament honors John and Betty Vogeding.', sources: 'https://nwhof.org/hall_of_fame/bio/437 ; https://www.inquirer.com/philly/sports/high_school/new_jersey/20121211_Passing_of_Voge_leaves_a_void.html' },
+  { g: 'M', honoree: 'Linn Crawn', story: 'Linn Crawn was a longtime assistant wrestling coach at Kittatinny. In college he won the 1973 NAIA heavyweight national title at William Penn. He died in August 2012, and that December Kittatinny\'s holiday tournament, the Cougar Classic, was renamed the Linn Crawn Memorial Tournament.', sources: 'https://mikeopen.blogspot.com/2012/12/wrestling-cougars-calling-is-to-win-for.html ; https://mikeopen.blogspot.com/2012/08 ; https://www.statesmenathletics.com/hof/Linn_Crawn' },
+  { g: 'M', honoree: 'Ronald Bond', set_honoree: 'Capt. Ronald Bond', story: 'Ronald Bond wrestled at Haddonfield and served as an officer in Vietnam, where he went missing; his status was changed to Killed In Action in 1979. Haddonfield\'s wrestling room already carried his name when coach Pete DiPol started the Capt. Ronald Bond Duals: "I didn\'t want anybody to forget about him. I wanted people to know the story, especially the wrestlers."', sources: 'https://www.inquirer.com/philly/sports/high_school/20091231_Phil_Anastasia__Remembering_a_wrestler_who_died_in_Vietnam.html ; https://inquirer.com/philly/sports/high_school/20101228_Haddonfield_rallies_to_win_Bond_tournament.html' },
+  { g: 'M', honoree: 'Ricky I', set_honoree: 'Rick Iacono', story: 'Rick Iacono coached wrestling at Middlesex, Dayton and Governor Livingston, winning 324 dual meets, among the most of any New Jersey coach. He was a three-time Union County and Region 3 Coach of the Year, is in the NJ Scholastic Coaches Association Hall of Fame (2018) and received the National Wrestling Hall of Fame New Jersey chapter\'s Lifetime Service award (2015). He died at 72. Governor Livingston\'s tournament, the Ricky I Memorial, honors him.', sources: 'https://unionnewsdaily.com/sports/rick-iacono-had-a-wit-and-wisdom-about-sports-and-life-second-to-none ; https://nwhof.org/hall_of_fame/bio/3631' },
+  { g: 'M', honoree: 'Mike Dessino', story: 'Mike Dessino was a three-time district champion and three-time state qualifier at Middlesex High School. He went on to wrestle at Bloomsburg University and stayed on as a volunteer assistant coach. He died in 2020 at 29. The Middlesex invitational carries his name.', sources: 'https://www.themat.com/news/2020/june/01/bloomsburg-assistant-coach-dessino-passed-away ; https://flowrestling.org/people/10538134' },
+  { g: 'F', honoree: 'Ralph Wetzel', story: 'Ralph Wetzel was Hatboro-Horsham\'s head wrestling coach from 1964 to 2000, going 307-225-9. He co-founded the District 1 Coaches Association, was known as the unofficial "Dean of District 1 Wrestling," and received the National Wrestling Hall of Fame\'s Lifetime Service to Wrestling award in 2003. Hatboro-Horsham\'s holiday classic carries his name.', sources: 'https://nwhof.org/hall_of_fame/bio/946 ; https://flowrestling.org/events/13100237-wetzel-holiday-classic-girls-varsity/info' },
+]
+const backup: unknown[] = []
+for (const d of D) {
+  const t = d.g === 'F' ? 'girls_tournament_memorials' : 'boys_tournament_memorials'
+  const { data: rows } = await db.from(t).select('*').eq('honoree', d.honoree).eq('is_memorial', true)
+  if (!rows?.length) { console.log('NOT FOUND', d.g, d.honoree); continue }
+  for (const r of rows) {
+    backup.push({ table: t, row: r })
+    const { error } = await db.from(t).update({ story: d.story, sources: d.sources, honoree: d.set_honoree ?? d.honoree, updated_at: new Date().toISOString(), updated_by: 'claude draft 2026-12-03' }).eq('root_id', r.root_id)
+    console.log(d.g, d.honoree, error?.message ?? 'saved')
+  }
+}
+writeFileSync('docs/migrations/backups/tournament_memorials_before_drafts_20261203.json', JSON.stringify(backup, null, 1))

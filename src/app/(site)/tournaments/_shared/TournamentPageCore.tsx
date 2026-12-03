@@ -7,7 +7,7 @@ import { fullBracket } from '@/lib/boutBracket'
 import { notFound } from 'next/navigation'
 import { TournamentPageClient } from '../[id]/TournamentPageClient'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { memorialTable, rootsOf } from '@/lib/tournamentMemorials'
+import { memorialTable, rootOf } from '@/lib/tournamentMemorials'
 import { SchoolLogoBadge } from '@/components/SchoolLogoBadge'
 import { RegionQualifierTable } from '@/components/site/RegionQualifierTable'
 import { loadTournamentEntrants, type TournamentEntrants } from '@/lib/tournamentEntrants'
@@ -172,14 +172,16 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
     bannerFg = pickTextColor(bannerBg, [s.color_primary, s.color_secondary, s.color_tertiary])
   }
 
-  // the memorial section (preview only, until approved): the tournament's row is kept against its first edition
+  // the memorial section: live once pushed from the Tournament Hub's Memorials tab (Kyle 2026-12-03); the mock
+  // (preview.memorial) shows any with a write-up or photo, for review. Kept against the tournament's first edition.
   let memorial: { honoree: string | null; story: string | null; photo_url: string | null } | null = null
-  if (preview?.memorial) {
+  {
     const admin = createSupabaseAdmin()
     const g = isGirls ? 'F' : 'M'
-    const root = (await rootsOf(admin as never, g)).get(id) ?? id
-    const { data: m } = await admin.from(memorialTable(g)).select('is_memorial, honoree, story, photo_url').eq('root_id', root).maybeSingle()
-    if (m?.is_memorial && (m.story?.trim() || m.photo_url)) memorial = { honoree: m.honoree, story: m.story, photo_url: m.photo_url }
+    const root = await rootOf(admin as never, g, id)
+    const { data: m } = await admin.from(memorialTable(g)).select(preview?.memorial ? 'is_memorial, honoree, story, photo_url' : 'is_memorial, honoree, story, photo_url, live').eq('root_id', root).maybeSingle()
+    const row = m as { is_memorial: boolean; honoree: string | null; story: string | null; photo_url: string | null; live?: boolean } | null
+    if (row?.is_memorial && (preview?.memorial || row.live) && (row.story?.trim() || row.photo_url)) memorial = { honoree: row.honoree, story: row.story, photo_url: row.photo_url }
   }
 
   const entrants = preview?.entrants ? await loadTournamentEntrants(id, isGirls ? 'F' : 'M') : null

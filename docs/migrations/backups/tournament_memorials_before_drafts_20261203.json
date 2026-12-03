@@ -1,0 +1,100 @@
+[
+ {
+  "table": "boys_tournament_memorials",
+  "row": {
+   "root_id": "ff0f560f-3677-4b70-8fab-476152948d55",
+   "is_memorial": true,
+   "guessed": true,
+   "honoree": "Marinelli",
+   "story": "Egg Harbor Township's tournament is the Arthur O. (Art) Marinelli Tournament; a township complex is also named for him. (Who he was isn't in the sources found yet.)",
+   "photo_url": null,
+   "sources": "named for a person (a guess) · https://pressofatlanticcity.com/sports/local/highschool/ehts-art-marinelli-one-of-many-holiday-wrestling-tourneys/article_22ac5030-82ee-11ed-9750-37e01ddd3864.html",
+   "updated_at": "2026-11-28T17:21:59.345114+00:00",
+   "updated_by": null
+  }
+ },
+ {
+  "table": "boys_tournament_memorials",
+  "row": {
+   "root_id": "56547287-4349-4012-a92a-b2674304091f",
+   "is_memorial": true,
+   "guessed": true,
+   "honoree": "John and Betty Vogeding",
+   "story": "Paulsboro High School's tournament. (Who they were isn't in the sources found yet.)",
+   "photo_url": null,
+   "sources": "named for a person (a guess) · https://www.flowrestling.org/events/8224928",
+   "updated_at": "2026-11-28T17:21:59.345114+00:00",
+   "updated_by": null
+  }
+ },
+ {
+  "table": "boys_tournament_memorials",
+  "row": {
+   "root_id": "7c36f2aa-3504-48c4-9334-9737479a1726",
+   "is_memorial": true,
+   "guessed": true,
+   "honoree": "Linn Crawn",
+   "story": "Unconfirmed: a Linn Crawn won the 1973 NAIA heavyweight wrestling title at William Penn University (73-8 career) and is in its hall of fame; whether he is the man the Kittatinny tournament honors isn't confirmed.",
+   "photo_url": null,
+   "sources": "name says Memorial · https://www.statesmenathletics.com/hof/Linn_Crawn ; https://www.flowrestling.org/events/10206427-linn-crawn-memorial-tournament",
+   "updated_at": "2026-11-28T17:21:59.345114+00:00",
+   "updated_by": null
+  }
+ },
+ {
+  "table": "boys_tournament_memorials",
+  "row": {
+   "root_id": "8476300b-7ca9-4058-b4b8-6d8f7e65dfb8",
+   "is_memorial": true,
+   "guessed": true,
+   "honoree": "Ronald Bond",
+   "story": null,
+   "photo_url": null,
+   "sources": "named for a person (a guess)",
+   "updated_at": "2026-11-28T17:21:59.345114+00:00",
+   "updated_by": null
+  }
+ },
+ {
+  "table": "boys_tournament_memorials",
+  "row": {
+   "root_id": "b48f2674-4e4d-4869-922a-f659119a13a6",
+   "is_memorial": true,
+   "guessed": true,
+   "honoree": "Ricky I",
+   "story": "The Ricky I Memorial at Governor Livingston High School in Berkeley Heights honors Rick Iacono, the school's revered wrestling coach.",
+   "photo_url": null,
+   "sources": "name says Memorial · https://www.tapinto.net/towns/berkeley-heights/sections/sports/articles/wrestling-gioia-and-faxon-help-lead-gov-livingston-to-tourney-title ; https://www.flowrestling.org/events/8261722",
+   "updated_at": "2026-11-28T17:21:59.345114+00:00",
+   "updated_by": null
+  }
+ },
+ {
+  "table": "boys_tournament_memorials",
+  "row": {
+   "root_id": "a8e060f2-60e4-40c6-831c-95bde0de7a08",
+   "is_memorial": true,
+   "guessed": true,
+   "honoree": "Mike Dessino",
+   "story": null,
+   "photo_url": null,
+   "sources": "named for a person (a guess)",
+   "updated_at": "2026-11-28T17:21:59.345114+00:00",
+   "updated_by": null
+  }
+ },
+ {
+  "table": "girls_tournament_memorials",
+  "row": {
+   "root_id": "1664889b-557a-4192-bda5-f7621d8de772",
+   "is_memorial": true,
+   "guessed": true,
+   "honoree": "Ralph Wetzel",
+   "story": null,
+   "photo_url": null,
+   "sources": "named for a person (a guess)",
+   "updated_at": "2026-11-28T17:21:59.556552+00:00",
+   "updated_by": null
+  }
+ }
+]
