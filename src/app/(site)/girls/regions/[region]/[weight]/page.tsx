@@ -1,6 +1,7 @@
 import { WeightHistoryView } from '@/components/site/TournamentHistory'
 import { supabase } from '@/lib/supabase/public-cached'
 import Link from 'next/link'
+import { BracketNotPosted } from '@/components/bracket/BracketNotPosted'
 import { notFound } from 'next/navigation'
 import { getPostseasonSeason } from '@/lib/get-season'
 import { seasonWeights, regionLabels } from '@/lib/postseasonSeason'
@@ -371,7 +372,18 @@ export default async function GirlsRegionBracketPage({
     return dc
   })
 
-  if (matches.length === 0 && entries.length === 0) notFound()
+  // no bracket on file for this season yet (the season turned over): the page, not a 404 — the parent page links it
+  if (matches.length === 0 && entries.length === 0) {
+    if (!weights.includes(weight)) notFound()
+    return (
+      <BracketNotPosted back={`/girls/regions/${region}`} backLabel={`Region ${region}`} seasonLabel={seasonLbl}
+        header={<StdHeader title={`Girls ${rl.label(Number(region))} · ${weight} lb`} summaryKey="region" hideSummary noLogo
+          picker={<><InlineSeasonPicker arrows gender="F" activeSeason={season} options={seasonOptions} /></>} />}
+        nav={<WeightNav weights={weights} current={weight} base={`/girls/regions/${region}`} />}>
+        <WeightHistoryView gender="F" level="region" num={Number(region)} regionName={rl.label(Number(region))} seasons={seasonOptions.map(o => o.id)} weight={weight} />
+      </BracketNotPosted>
+    )
+  }
 
   return (
     <div className="max-w-fit mx-auto px-4 py-8">

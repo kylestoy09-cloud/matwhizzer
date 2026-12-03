@@ -5,6 +5,7 @@ import { SchoolLogoBadge } from '@/components/SchoolLogoBadge'
 
 type LogoMap = Awaited<ReturnType<typeof getSchoolLogos>>
 import Link from 'next/link'
+import { BracketNotPosted } from '@/components/bracket/BracketNotPosted'
 import { notFound } from 'next/navigation'
 import { getPostseasonSeason } from '@/lib/get-season'
 import { seasonWeights } from '@/lib/postseasonSeason'
@@ -200,7 +201,18 @@ export default async function DistrictBracketPage({
       .select('place, source, wrestler_id, school_id, wrestler:wrestlers(first_name, last_name), school:schools(display_name), tournament:tournaments!inner(name, season_id)')
       .eq('tournament.name', `Boy_s Districts District ${district}`).eq('tournament.season_id', season).eq('weight', weight).order('place')
     const rows = (pod ?? []) as unknown as { place: number; source: string; wrestler_id: string | null; school_id: number | null; wrestler: { first_name: string; last_name: string } | null; school: { display_name: string } | null }[]
-    if (!rows.length) notFound()
+    // no bracket and no podium for this season yet (the season turned over): the page, not a 404 — the parent page links it
+    if (!rows.length) {
+      if (!weights.includes(weight)) notFound()
+      return (
+        <BracketNotPosted back={`/boys/districts/${district}`} backLabel={`District ${district}`} seasonLabel={seasonLbl}
+          header={<StdHeader title={`Boys District ${district} · ${weight} lb`} summaryKey="district" hideSummary noLogo
+            picker={<><InlineSeasonPicker arrows gender="M" activeSeason={season} options={seasonOptions} /></>} />}
+          nav={<WeightNav weights={weights} current={weight} base={`/boys/districts/${district}`} />}>
+          <WeightHistoryView gender="M" level="district" num={district} seasons={seasonOptions.map(o => o.id)} weight={weight} />
+        </BracketNotPosted>
+      )
+    }
     return (
       <div className="max-w-3xl mx-auto px-4 py-8">
         <Link href={`/boys/districts/${district}`} className="inline-flex items-center text-sm text-slate-500 hover:text-slate-800 mb-6 transition-colors">

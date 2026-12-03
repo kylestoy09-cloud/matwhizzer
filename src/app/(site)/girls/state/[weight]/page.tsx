@@ -2,6 +2,7 @@ import { WeightHistoryView } from '@/components/site/TournamentHistory'
 import { supabase } from '@/lib/supabase/public-cached'
 import { IconHint } from '@/components/site/IconHint'
 import Link from 'next/link'
+import { BracketNotPosted } from '@/components/bracket/BracketNotPosted'
 import { notFound } from 'next/navigation'
 import { getPostseasonSeason } from '@/lib/get-season'
 import { seasonWeights } from '@/lib/postseasonSeason'
@@ -337,7 +338,18 @@ export default async function GirlsStateBracketPage({
   const matches = (data ?? []) as MatchRow[]
   const entries = ((entryData ?? []) as (BracketEntry & { tournament_id: number; weight_class_id: number })[])
     .map(e => ({ ...e, badge: logos.badgeById(e.school_id) }))
-  if (matches.length === 0 && entries.length === 0) notFound()
+  // no bracket on file for this season yet (the season turned over): the page, not a 404 — the parent page links it
+  if (matches.length === 0 && entries.length === 0) {
+    if (!weights.includes(weight)) notFound()
+    return (
+      <BracketNotPosted back="/girls/state" backLabel="State Championships" seasonLabel={seasonLbl}
+        header={<StdHeader title={`Girls State · ${weight} lb`} summaryKey="state" hideSummary noLogo
+          picker={<><InlineSeasonPicker arrows gender="F" activeSeason={season} options={seasonOptions} /><span>· 16-man double elimination</span></>} />}
+        nav={<WeightNav weights={weights} current={weight} base="/girls/state" />}>
+        <WeightHistoryView gender="F" level="state" num={null} seasons={seasonOptions.map(o => o.id)} weight={weight} />
+      </BracketNotPosted>
+    )
+  }
 
   const ghostIds = new Set(
     ((ghostData ?? []) as { wrestler_id: string; gender: string; tournament_type: string }[])
