@@ -8,6 +8,8 @@ import { notFound } from 'next/navigation'
 import { TournamentPageClient } from '../[id]/TournamentPageClient'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { memorialTable, rootsOf } from '@/lib/tournamentMemorials'
+import { SchoolLogoBadge } from '@/components/SchoolLogoBadge'
+import { loadTournamentEntrants, type TournamentEntrants } from '@/lib/tournamentEntrants'
 import { personLabel } from '@/lib/personName'
 
 
@@ -40,7 +42,8 @@ function pickTextColor(bg: string, candidates: (string | null | undefined)[]): s
 // preview.memorial (Kyle 2026-11-28, mock first): the memorial section — "In memory of …", the photo and write-up — shown
 // only when the tournament is marked a memorial AND has something to show; with nothing entered the page stays the
 // standard format
-export type TournamentPreview = { memorial?: boolean }
+// preview.entrants (Kyle 2026-12-02 season turnover, mock first): the teams coming and last season's region qualifiers on them
+export type TournamentPreview = { memorial?: boolean; entrants?: boolean }
 
 export async function TournamentPageCore({ id, preview }: { id: string; preview?: TournamentPreview }) {
   // edit links only for admins (fans have accounts too): worked out in the browser (src/components/useIsAdmin.ts), so the
@@ -178,6 +181,8 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
     if (m?.is_memorial && (m.story?.trim() || m.photo_url)) memorial = { honoree: m.honoree, story: m.story, photo_url: m.photo_url }
   }
 
+  const entrants = preview?.entrants ? await loadTournamentEntrants(id, isGirls ? 'F' : 'M') : null
+
   return (
     <div className="max-w-4xl mx-auto px-4 py-10">
       <div className="flex items-center justify-between gap-3 mb-4">
@@ -209,6 +214,63 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
         streamUrl={streamUrl}
         tournamentGender={isGirls ? 'F' : 'M'}
       />
+      {entrants && entrants.teams.length > 0 && <EntrantsSection e={entrants} base={isGirls ? '/girls' : '/boys'} />}
+    </div>
+  )
+}
+
+// the teams coming and last season's region qualifiers on their rosters (preview: entrants)
+function EntrantsSection({ e, base }: { e: TournamentEntrants; base: string }) {
+  const ord = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`
+  return (
+    <div className="mt-6 space-y-6">
+      <section>
+        <h3 className="text-sm font-semibold text-slate-800 mb-2">Teams <span className="font-normal text-slate-400">({e.teams.length})</span></h3>
+        <div className="border border-black bg-white grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3">
+          {e.teams.map(s => (
+            <Link key={s.id} href={`${base}/schools/${s.id}`} className="flex items-center gap-2 px-3 py-1 text-[13px] text-slate-800 hover:bg-slate-50 hover:underline border-b border-slate-100">
+              <SchoolLogoBadge logoUrl={s.logo_url} bgColor={s.header_background} placeholder />
+              <span className="truncate">{s.display_name}</span>
+            </Link>
+          ))}
+        </div>
+      </section>
+      {e.qualifiers.length > 0 && (
+        <section>
+          <h3 className="text-sm font-semibold text-slate-800">Region Qualifiers Entered <span className="font-normal text-slate-400">({e.qualifiers.length})</span></h3>
+          <p className="text-xs text-slate-500 mb-2">{e.lastSeasonLabel} region qualifiers on these teams&apos; rosters this season, at their roster weight</p>
+          <div className="border border-black overflow-x-auto">
+            <table className="min-w-max w-full text-[13px]">
+              <thead>
+                <tr className="bg-slate-900 text-white">
+                  <th className="text-right px-3 py-1 text-xs font-bold uppercase tracking-wide">Wt</th>
+                  <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide">Wrestler</th>
+                  <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide">School</th>
+                  <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide">{e.lastSeasonLabel}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {e.qualifiers.map((q, i) => (
+                  <tr key={q.wrestler_id} className={`border-t border-slate-100 ${i % 2 ? 'bg-slate-50' : 'bg-white'}`}>
+                    <td className="px-3 py-1 text-right tabular-nums text-slate-500">{q.weight ?? '—'}</td>
+                    <td className="px-3 py-1 font-medium"><Link href={`${base}/wrestler/${q.wrestler_id}`} className="text-slate-800 hover:underline">{q.name}</Link></td>
+                    <td className="px-3 py-1">
+                      <Link href={`${base}/schools/${q.school.id}`} className="inline-flex items-center gap-1.5 text-slate-600 hover:underline">
+                        <SchoolLogoBadge logoUrl={q.school.logo_url} bgColor={q.school.header_background} placeholder />{q.school.display_name}
+                      </Link>
+                    </td>
+                    <td className="px-3 py-1 text-xs text-slate-600 whitespace-nowrap">
+                      {q.region}{q.regionPlace ? ` · ${ord(q.regionPlace)}` : ''}
+                      {q.statePlace ? <span className="ml-1.5 font-semibold text-amber-700">State {ord(q.statePlace)}</span> : q.stateQualifier ? <span className="ml-1.5 text-slate-500">State qualifier</span> : null}
+                      {q.lastWeight && q.weight && q.lastWeight !== q.weight ? <span className="ml-1.5 text-slate-400">(at {q.lastWeight})</span> : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   )
 }

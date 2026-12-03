@@ -11,6 +11,7 @@ import Link from 'next/link'
 import { personLabel } from '@/lib/personName'
 import { SHOW_WRESTLER_TEAM_POINTS } from '@/lib/wrestlerTeamPoints'
 import { SchoolTagView, badgeOfSchool } from '@/components/SchoolTagView'
+import type { UpcomingEvent } from '@/lib/schoolUpcoming'
 import { StatsTable } from '@/components/StatsTable'
 import { supabase } from '@/lib/supabase/browser-cached'
 import { fetchAllRows } from '@/lib/fetchAllRows'
@@ -218,7 +219,7 @@ export function SchoolTabs({
   totalPts, totalWins, stateMedalists, tourneyLabel,
   activeSeason: activeSeason,
   basePath,
-  trophy, grads = null, localTabs = false, rankBoxes,
+  trophy, grads = null, localTabs = false, rankBoxes, upcoming = null,
 }: {
   school: string; gender: string; activeTab: string; primaryColor: string
   schoolData: SchoolData
@@ -236,6 +237,8 @@ export function SchoolTabs({
   grads?: SchoolGrads | null
   localTabs?: boolean
   rankBoxes?: { power: RankBox | null; conference: RankBox | null }   // place in the section/group and conference division lists
+  // the season's scheduled events (Kyle 2026-12-02 season turnover; Aesthetic mock first): shown in Schedule until wrestled
+  upcoming?: UpcomingEvent[] | null
 }) {
   const { label: seasonLabelOf } = useSeasons()
   // the tabs switch in the browser (every tab's data is already on the page) and the address follows without a
@@ -747,6 +750,13 @@ export function SchoolTabs({
     const bonusPct = (wins + losses) > 0 ? Math.round((pins + techs + mds) / (wins + losses) * 100) : 0
     return { wins, losses, pins, techs, mds, bonusPct }
   }, [seasonStatsMap])
+
+  // a scheduled event drops off once its result is in: a dual or a tri / quad when a dual with a listed opponent is on
+  // file that day, a tournament when the school has bouts in it
+  const wrestledOn = new Set(meets.flatMap(m => [`${m.meet_date}|${m.team1_school_id}`, `${m.meet_date}|${m.team2_school_id}`]))
+  const doneTour = new Set(tourEvents.map(t => t.id))
+  const upcomingLeft = (upcoming ?? []).filter(u => u.tournamentId ? !doneTour.has(u.tournamentId)
+    : !u.opponents.some(o => wrestledOn.has(`${u.date}|${o.id}`)))
 
   return (
     <>
@@ -1441,7 +1451,7 @@ export function SchoolTabs({
             <div className="bg-white border border-black p-8 text-center">
               <p className="text-sm text-slate-400">Loading...</p>
             </div>
-          ) : meets.length === 0 && tourEvents.length === 0 ? (
+          ) : meets.length === 0 && tourEvents.length === 0 && !upcomingLeft.length ? (
             <div className="bg-white border border-black p-8 text-center">
               <p className="text-sm text-slate-500">No schedule results for this season.</p>
             </div>
@@ -1449,10 +1459,12 @@ export function SchoolTabs({
             type ScheduleItem =
               | { kind: 'meet';       date: string; id: string; meet:  DualMeet       }
               | { kind: 'tournament'; date: string; id: string; event: TournamentEvent }
+              | { kind: 'upcoming';   date: string; id: string; up:    UpcomingEvent  }
 
             const items: ScheduleItem[] = [
               ...meets.map(m      => ({ kind: 'meet'       as const, date: m.meet_date,  id: m.id,      meet:  m })),
               ...tourEvents.map(t => ({ kind: 'tournament' as const, date: t.start_date, id: t.id,      event: t })),
+              ...upcomingLeft.map(u => ({ kind: 'upcoming'  as const, date: u.date,       id: u.id,      up:    u })),
             ].sort((a, b) => a.date.localeCompare(b.date))
 
             // Pre-compute running W-L record through dual meets in chronological order
@@ -1491,6 +1503,8 @@ export function SchoolTabs({
                     {items.map((item, i) => {
                       const isExpanded = expandedId === item.id
                       const rowBg = isExpanded ? 'bg-slate-900 text-white' : i % 2 === 0 ? 'bg-white' : 'bg-slate-50'
+
+                      if (item.kind === 'upcoming') return <UpcomingRow key={item.id} u={item.up} bg={rowBg} siteBase={resolvedBase.replace(/\/schools\/.*$/, '')} />
 
                       if (item.kind === 'tournament') {
                         const place = tourPlaces.get(item.event.id)
@@ -1739,5 +1753,40 @@ export function SchoolTabs({
         </div>
       )}
     </>
+  )
+}
+
+// a scheduled event in the Schedule tab (Kyle 2026-12-02): date, what it is (a dual's opponent as the result rows show it;
+// a tri / quad by its name with the school's pairings; a tournament linking to its page), the start time, "Upcoming"
+const UP_PILL: Record<string, string> = { tri: 'Tri', quad: 'Quad', tournament: 'Tournament', dual_tournament: 'Dual Tournament', jamboree: 'Jamboree' }
+function UpcomingRow({ u, bg, siteBase }: { u: UpcomingEvent; bg: string; siteBase: string }) {
+  const dateStr = new Date(u.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const opp = (o: UpcomingEvent['opponents'][number]) => (
+    <Link key={o.id} href={`${siteBase}/schools/${o.id}`} className="hover:underline text-slate-800">{o.display_name}</Link>
+  )
+  const join = (parts: React.ReactNode[]) => parts.flatMap((p, i) => (i ? [<span key={`c${i}`}>, </span>, p] : [p]))
+  return (
+    <tr className={`border-t border-slate-100 ${bg}`}>
+      <td className="px-3 py-2 whitespace-nowrap text-xs text-slate-400">{dateStr}</td>
+      <td className="px-3 py-2 font-medium">
+        {u.kind === 'dual' ? (
+          <span className="text-slate-800">
+            {u.where === 'away' && <span className="mr-0.5">@</span>}
+            {u.opponents.length ? join(u.opponents.map(opp)) : u.others.join(', ') || '—'}
+          </span>
+        ) : u.tournamentId ? (
+          <Link href={`/tournaments/${u.tournamentId}`} className="hover:underline text-slate-800">{u.label}</Link>
+        ) : (
+          <span className="text-slate-800">{u.label}</span>
+        )}
+        {u.kind !== 'dual' && <span className="ml-2 text-xs px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500">{UP_PILL[u.kind] ?? u.kind}</span>}
+        {(u.kind === 'tri' || u.kind === 'quad') && (u.opponents.length > 0 || u.others.length > 0) && (
+          <span className="block text-xs font-normal text-slate-500 mt-0.5">vs {join([...u.opponents.map(opp), ...u.others.map(n => <span key={n}>{n}</span>)])}</span>
+        )}
+      </td>
+      <td className="px-3 py-2 text-right tabular-nums text-xs text-slate-500 whitespace-nowrap">{u.time ?? <span className="text-slate-300">—</span>}</td>
+      <td className="px-3 py-2"><span className="text-xs text-slate-400">Upcoming</span></td>
+      <td className="px-3 py-2" />
+    </tr>
   )
 }

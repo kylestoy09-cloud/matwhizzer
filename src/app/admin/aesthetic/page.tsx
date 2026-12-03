@@ -21,11 +21,12 @@ export const dynamic = 'force-dynamic'
 // Brackets (Kyle 2026-11-21): Powerade 2025-26, a full out-of-state bracket with NJ wrestlers in it
 const BRACKET_DEFAULT = '930fc38c-966e-43b7-928b-66328ae2513b'
 // Memorial section (2026-11-28): the John Goles Tournament 2025-26 and the girls' Ron Mazzola Memorial 2025-26
-const DEFAULTS = { mt: '19c3f4d7-8380-4bf3-973c-409ed8169754', ft: '0997cea8-7358-4add-99f9-8f2d92cfb4dc', ms: '309', fs: '22', mw: '11fb1877-6b12-46aa-b29f-d00438963678', fw: '99dc17e8-69d2-412a-bff5-0ae302f9e085', cc: '91', cw: '0ccd2ecb-2e9b-4493-b09a-6c0d8b24e219', ww: 'e23930ca-b241-41a5-84df-5bdc0f4a36b7' }
+const DEFAULTS = { mt: '19c3f4d7-8380-4bf3-973c-409ed8169754', ft: '0997cea8-7358-4add-99f9-8f2d92cfb4dc', ms: '309', fs: '22', mw: '11fb1877-6b12-46aa-b29f-d00438963678', fw: '99dc17e8-69d2-412a-bff5-0ae302f9e085', cc: '91', cw: '0ccd2ecb-2e9b-4493-b09a-6c0d8b24e219', ww: 'e23930ca-b241-41a5-84df-5bdc0f4a36b7', tt: '6f65854a-ffa7-4447-94f2-5f295d08a2c7', tw: 'd84e3da2-dbdc-4b7b-89a9-b07033f78a5a' }
+// Season turnover (Kyle 2026-12-02, mock first, boys): the Harry McLaughlin Invitational 2026-27 and Thomas Blewett (on the 2026-27 roster)
 
 export default async function AestheticToolPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams
-  const pick = { mt: sp.mt || DEFAULTS.mt, ft: sp.ft || DEFAULTS.ft, ms: sp.ms || DEFAULTS.ms, fs: sp.fs || DEFAULTS.fs, mw: sp.mw || DEFAULTS.mw, fw: sp.fw || DEFAULTS.fw, cc: sp.cc || DEFAULTS.cc, cw: sp.cw || DEFAULTS.cw, ww: sp.ww || DEFAULTS.ww }
+  const pick = { mt: sp.mt || DEFAULTS.mt, ft: sp.ft || DEFAULTS.ft, ms: sp.ms || DEFAULTS.ms, fs: sp.fs || DEFAULTS.fs, mw: sp.mw || DEFAULTS.mw, fw: sp.fw || DEFAULTS.fw, cc: sp.cc || DEFAULTS.cc, cw: sp.cw || DEFAULTS.cw, ww: sp.ww || DEFAULTS.ww, tt: sp.tt || DEFAULTS.tt, tw: sp.tw || DEFAULTS.tw }
   // the mock's About shows the coming season: the newest season's NJSIAA calendar
   const next = (await getSeasons())[0]
   const [{ data }, boysBoard, girlsBoard] = await Promise.all([
@@ -68,6 +69,13 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
       page: <CollegePageCore cid={Number(pick.cc) || 91} live={false} />,
       wrestler: <WrestlerProfileCore wrestlerId={pick.cw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true }} />,
     },
+    // season turnover (2026-12-02, mock first, boys): the school's upcoming schedule, the tournament's teams and returning
+    // region qualifiers, the profile's 2026-27 line before the first match
+    turnover: {
+      school: <SchoolProfileCore schoolParam={pick.ms} gender="boys" activeTab="schedule" preview={{ trophyCase: true, localTabs: true, grads: true, upcoming: true }} />,
+      tournament: <TournamentPageCore id={pick.tt} preview={{ memorial: true, entrants: true }} />,
+      wrestler: <WrestlerProfileCore wrestlerId={pick.tw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true, rosterLine: true }} />,
+    },
     world: {
       list: <WorldListCore rows={worldRows} embedded live={false} />,
       wrestler: <WrestlerProfileCore wrestlerId={pick.ww} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true }} />,
@@ -86,6 +94,8 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
       <label className="flex flex-col">World stage wrestler id<input name="ww" defaultValue={pick.ww} className={input} /></label>
       <label className="flex flex-col">Boys tournament id<input name="mt" defaultValue={pick.mt} className={input} /></label>
       <label className="flex flex-col">Girls tournament id<input name="ft" defaultValue={pick.ft} className={input} /></label>
+      <label className="flex flex-col">Turnover tournament id (this season)<input name="tt" defaultValue={pick.tt} className={input} /></label>
+      <label className="flex flex-col">Turnover wrestler id<input name="tw" defaultValue={pick.tw} className={input} /></label>
       <button className="px-3 py-1 bg-black text-white">Show</button>
       <span className="text-slate-400">The ids are in each page&apos;s address on the site (/boys/schools/309, /boys/wrestler/…).</span>
     </form>

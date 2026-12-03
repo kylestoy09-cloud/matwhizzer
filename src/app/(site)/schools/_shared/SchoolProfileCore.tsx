@@ -3,6 +3,7 @@ import { loadSchoolGrads } from '@/lib/schoolGrads'
 import { getSeasonLabel } from '@/lib/seasons-server'
 import Link from 'next/link'
 import { loadTrophyCase } from '@/lib/trophyCase'
+import { loadSchoolUpcoming } from '@/lib/schoolUpcoming'
 import { powerRankBox, conferenceRankBox } from '@/lib/schoolRankBoxes'
 import { notFound } from 'next/navigation'
 import { getActiveSeason } from '@/lib/get-season'
@@ -106,7 +107,7 @@ export async function SchoolProfileCore({
   gender: 'boys' | 'girls'
   activeTab: string
   // the Trophy Case tab (Kyle 2026-11-13; live 2026-11-14: the site routes pass it); tabs that switch in place (the Aesthetic Tool)
-  preview?: { trophyCase?: boolean; localTabs?: boolean; grads?: boolean }
+  preview?: { trophyCase?: boolean; localTabs?: boolean; grads?: boolean; upcoming?: boolean }
 }) {
   const schoolId = parseInt(schoolParam, 10)
   if (!schoolId) notFound()
@@ -433,6 +434,7 @@ export async function SchoolProfileCore({
           grads={preview?.grads ? await loadSchoolGrads(schoolId, genderCode === 'F' ? 'F' : 'M', !!preview?.localTabs) : null}
           rankBoxes={{ power: powerBox, conference: confBox }}
           localTabs={preview?.localTabs}
+          upcoming={preview?.upcoming ? await loadSchoolUpcoming(schoolId, genderCode, season) : null}
         />
       </div>
     </>

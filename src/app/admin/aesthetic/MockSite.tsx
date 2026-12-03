@@ -32,7 +32,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler' | 'school-grads'
+type Page = 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler' | 'school-grads' | 'turn-school' | 'turn-tournament' | 'turn-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -252,6 +252,9 @@ export type MockPreviews = {
   world?: { list: ReactNode; wrestler: ReactNode }
   // School profile Grads tab (2026-12-01, mock first): the school preview opened on Grads
   schoolGrads?: { M: ReactNode; F: ReactNode }
+  // Season turnover (Kyle 2026-12-02, mock first, boys): school Schedule with upcoming events, tournament teams + region
+  // qualifiers, wrestler profile 2026-27 line
+  turnover?: { school: ReactNode; tournament: ReactNode; wrestler: ReactNode }
 }
 
 export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; aboutRows?: CalendarRow[]; previews?: MockPreviews }) {
@@ -259,7 +262,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   // ?page=wrestler (etc.) opens the mock on that page (Kyle 2026-11-29: couldn't find the career board)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('page')
-    if (q && previews && ['wrestler', 'school', 'tournament'].includes(q)) setPage(q as Page)
+    if (q && previews && ['wrestler', 'school', 'tournament', 'turn-school', 'turn-tournament', 'turn-wrestler'].includes(q)) setPage(q as Page)
   }, [previews])
   const [girls, setGirls] = useState(false)
   const [menu, setMenu] = useState<string | null>(null)
@@ -436,6 +439,9 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
+    'turn-school': previews?.turnover && !girls ? previews.turnover.school : null,
+    'turn-tournament': previews?.turnover && !girls ? previews.turnover.tournament : null,
+    'turn-wrestler': previews?.turnover && !girls ? previews.turnover.wrestler : null,
   }
 
   const proposed = look.headerLayout === 'proposed'
@@ -534,6 +540,18 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           {page === 'tournament' && <span className="text-slate-500">The real page; the section shows only for a memorial with a write-up or photo. Pick another tournament above the mock (Boys / Girls tournament id).</span>}
           <button onClick={() => setPage('wrestler')} className="underline hover:text-black">Wrestler profile · career board and medal counts (live 2026-11-29)</button>
           {page === 'wrestler' && <span className="text-slate-500">The real page with the career board on; pick another wrestler above the mock (Boys / Girls wrestler id).</span>}
+        </div>
+      )}
+      {previews?.turnover && !girls && (
+        // not live: waiting for Kyle's OK (season turnover, 2026-12-02)
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
+          <span className="font-semibold text-amber-800">New, not live (2026-12-03) · season turnover:</span>
+          <button onClick={() => setPage('turn-school')} className="underline hover:text-black">School profile · Schedule with upcoming events</button>
+          <button onClick={() => setPage('turn-tournament')} className="underline hover:text-black">Tournament page · teams + region qualifiers</button>
+          <button onClick={() => setPage('turn-wrestler')} className="underline hover:text-black">Wrestler profile · new season line</button>
+          {page === 'turn-school' && <span className="text-slate-500">Pick another school above the mock (Boys school id).</span>}
+          {page === 'turn-tournament' && <span className="text-slate-500">Pick another tournament of this season above the mock (Turnover tournament id).</span>}
+          {page === 'turn-wrestler' && <span className="text-slate-500">A returner on this season's roster; pick another above the mock (Turnover wrestler id).</span>}
         </div>
       )}
       <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>

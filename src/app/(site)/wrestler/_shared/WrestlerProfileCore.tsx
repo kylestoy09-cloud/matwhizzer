@@ -225,7 +225,7 @@ function classInSeason(graduationYear: number | null | undefined, seasonId: numb
 // offseason = the offseason table for a wrestler on the Insight Off-Season board; order = tournaments listed final
 // first, first round last, and a graduated wrestler's history oldest first (Kyle 2026-11-13; live 2026-11-14 — the site
 // routes pass both); fresh = build the board now rather than from the 5-minute cache (the Aesthetic Tool)
-export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId: string; preview?: { offseason?: boolean; order?: boolean; fresh?: boolean; career?: boolean; seeHidden?: boolean; world?: boolean; tabs?: boolean } }) {
+export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId: string; preview?: { offseason?: boolean; order?: boolean; fresh?: boolean; career?: boolean; seeHidden?: boolean; world?: boolean; tabs?: boolean; rosterLine?: boolean } }) {
   const [allSeasons, calendarRes] = await Promise.all([
     getSeasons(),
     supabase
@@ -1053,6 +1053,19 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
     s.bonusPct = contestedMatches > 0 ? Math.round(((s.pins + s.tfs + s.mds) / contestedMatches) * 100) : 0
   }
   const seasonStats = [...seasonStatsMap.values()].sort((a, b) => b.seasonId - a.seasonId)
+  // the new season's line before the first match (Kyle 2026-12-02 season turnover, mock: preview.rosterLine): on the live
+  // season's Track roster (confirmed) with no bouts yet → a 0-0 season at the top, so the board and Career Stats show it
+  let rosterGrade: string | null = null
+  if (preview?.rosterLine) {
+    const live = liveSeasonId(allSeasons, wrestler.gender === 'F' ? 'F' : 'M')
+    if (live && !seasonStats.some(x => x.seasonId === live)) {
+      const { data: onRoster } = await createSupabaseAdmin().from(wrestler.gender === 'F' ? 'girls_season_rosters' : 'boys_season_rosters')
+        .select('id').eq('season_id', live).eq('wrestler_id', id).eq('status', 'confirmed').limit(1)
+      // the header's class follows the new season (a junior last season is a senior now)
+      if (onRoster?.length) rosterGrade = classInSeason(gradYear, live)?.[1] ?? null
+      if (onRoster?.length) seasonStats.unshift({ seasonId: live, wins: 0, losses: 0, pins: 0, tfs: 0, mds: 0, bonusPct: 0, pinTimeSecs: 0, tfTimeSecs: 0, consolationWins: 0, forfeitWins: 0, forfeitLosses: 0 })
+    }
+  }
   // the stats board's leaderboard ranks: top 25 in the state, else top 25 in the section
   const statRanks = seasonStats[0] ? await wrestlerStatRanks(wrestler.gender === 'F' ? 'F' : 'M', seasonStats[0].seasonId, id) : {}
   const careerTotals = seasonStats.reduce((acc, s) => ({
@@ -1294,7 +1307,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
         secondaryColor={schoolProfile.secondary_color as string | null}
         headerBackground={headerBackground}
         wrestlerName={baseName}
-        grade={primaryGrade}
+        grade={rosterGrade ?? primaryGrade}
         active={activeYears}
         primaryWeight={bestWeight ?? (linked.length ? (/^h/i.test(linked[linked.length - 1].weight) ? null : Number(linked[linked.length - 1].weight) || null) : null)}
         schoolLink={schoolLink}
