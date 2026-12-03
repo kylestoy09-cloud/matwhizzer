@@ -71,7 +71,13 @@ type MeetDetail = {
     premier_label?: string | null
   }
   matches: Match[]
+  // a scheduled dual (Kyle 2026-12-02, season turnover): bouts projected from the rosters; a tri / quad pairing carries
+  // its banner (src/lib/matchCardSchedule.ts)
+  scheduled?: boolean
+  group?: CardGroup | null
 }
+type CardGroup = { eventId: string; kind: 'tri' | 'quad'; label: string; bg: string; fg: string; pairs: { id: string; label: string }[] }
+type CardListItem = { id: string; date: string; kind: string; label: string; a: string; b: string; group: string | null }
 
 type ScorecardEntry = {
   matchId: string
@@ -320,9 +326,10 @@ const HEATHER: React.CSSProperties = {
   backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.07'/%3E%3C/svg%3E")`,
 }
 
-function MatchHeader({ meet, phase, isPremier, premierLabel, homeColor, boutPredictions }: {
+function MatchHeader({ meet, phase, isPremier, premierLabel, homeColor, boutPredictions, group, onPickPair }: {
   meet: MeetDetail['meet']; phase: Phase; isPremier: boolean; premierLabel: string; homeColor: string
   boutPredictions: BoutPredMap
+  group?: CardGroup | null; onPickPair?: (id: string) => void
 }) {
   // Compute projected team scores from per-bout H2H predictions
   let projA = 0, projB = 0, boutCount = 0, tossups = 0
@@ -356,6 +363,19 @@ function MatchHeader({ meet, phase, isPremier, premierLabel, homeColor, boutPred
         )}
         <p className="text-sm font-semibold text-white/90 tracking-wide">{fmtDate(meet.meet_date)}</p>
       </div>
+
+      {/* a tri / quad (Kyle 2026-12-02): its banner under the date, in the host's colors — "<Host> Quad" (its own name when
+          it has one; "Quad · host TBD" with no host) — with a dropdown to the other duals in it */}
+      {group && (
+        <div className="px-5 py-2 flex flex-col items-center gap-1" style={{ backgroundColor: group.bg, color: group.fg }}>
+          <p className="text-sm font-black uppercase tracking-widest">{group.label}</p>
+          <select value={meet.id} onChange={e => onPickPair?.(e.target.value)}
+            className="text-xs font-semibold bg-transparent border rounded px-2 py-0.5 cursor-pointer focus:outline-none"
+            style={{ color: group.fg, borderColor: group.fg }}>
+            {group.pairs.map(p => <option key={p.id} value={p.id} style={{ color: '#0f172a' }}>{p.label}</option>)}
+          </select>
+        </div>
+      )}
 
       <div className="px-5 py-4 space-y-5">
         {/* Phase badge */}
@@ -1181,7 +1201,9 @@ function BoutCard({ detail, phase, meetId, onBoutPrediction }: {
 
 // ─── TestControls ─────────────────────────────────────────────────────────────
 
-function TestControls({ meets, meetId, onMeetChange, phase, onPhaseChange, isPremier, onPremierChange, premierLabel, onPremierLabelChange, homeColor, onHomeColorChange, mobileView, onMobileViewChange }: {
+function TestControls({ meets, meetId, onMeetChange, phase, onPhaseChange, isPremier, onPremierChange, premierLabel, onPremierLabelChange, homeColor, onHomeColorChange, mobileView, onMobileViewChange, source, onSourceChange, schedDate, onSchedDateChange, cards }: {
+  source: 'wrestled' | 'scheduled'; onSourceChange: (s: 'wrestled' | 'scheduled') => void
+  schedDate: string; onSchedDateChange: (d: string) => void; cards: CardListItem[]
   meets: RawMeet[]
   meetId: string
   onMeetChange: (id: string) => void
@@ -1204,6 +1226,26 @@ function TestControls({ meets, meetId, onMeetChange, phase, onPhaseChange, isPre
       </div>
 
       <div className="space-y-3">
+        {/* the schedule's cards (season turnover, 2026-12-03): each scheduled dual and each tri / quad pairing on a date */}
+        <div className="flex gap-1.5">
+          {(['wrestled', 'scheduled'] as const).map(src => (
+            <button key={src} onClick={() => onSourceChange(src)}
+              className={`flex-1 px-2 py-1.5 text-[10px] font-medium border rounded transition-colors ${source === src ? 'bg-black text-white border-black' : 'border-slate-300 text-slate-600 hover:border-slate-600'}`}>
+              {src === 'wrestled' ? 'Wrestled duals' : 'Scheduled (this season)'}
+            </button>
+          ))}
+        </div>
+        {source === 'scheduled' ? (
+          <div className="space-y-1.5">
+            <input type="date" value={schedDate} onChange={e => onSchedDateChange(e.target.value)}
+              className="text-xs border border-slate-300 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-black" />
+            <select value={meetId} onChange={e => onMeetChange(e.target.value)}
+              className="w-full text-xs border border-slate-300 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-black bg-white">
+              <option value="">— {cards.length} card{cards.length === 1 ? '' : 's'} on this date —</option>
+              {cards.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select>
+          </div>
+        ) : (
         <div>
           <label className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Select Meet</label>
           <select
@@ -1219,6 +1261,7 @@ function TestControls({ meets, meetId, onMeetChange, phase, onPhaseChange, isPre
             ))}
           </select>
         </div>
+        )}
 
         <div>
           <label className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Phase Override</label>
@@ -1318,6 +1361,13 @@ export function MatchCardTestClient({ headerLayout = 'proposed' }: { headerLayou
   const [err, setErr] = useState<string | null>(null)
   const [boutPredictions, setBoutPredictions] = useState<BoutPredMap>({})
   const [mobileView, setMobileView] = useState(false)
+  const [source, setSource] = useState<'wrestled' | 'scheduled'>('scheduled')
+  const [schedDate, setSchedDate] = useState('2027-01-02')   // season-literal-ok: a busy first-round day to open on
+  const [cards, setCards] = useState<CardListItem[]>([])
+  useEffect(() => {
+    if (source !== 'scheduled') return
+    fetch(`/api/admin/match-card?gender=${sideGender}&scheduled_date=${schedDate}`).then(r => r.json()).then(d => setCards(d.cards ?? [])).catch(() => setCards([]))
+  }, [source, schedDate, sideGender])
 
   function handleBoutPrediction(matchId: string, winner: 'a' | 'b' | 'even', label: string) {
     setBoutPredictions(prev => ({ ...prev, [matchId]: { winner, label } }))
@@ -1349,7 +1399,7 @@ export function MatchCardTestClient({ headerLayout = 'proposed' }: { headerLayou
   useEffect(() => {
     if (!meetId) { setDetail(null); return }
     setLoading(true); setErr(null); setDetail(null)
-    fetch(`/api/admin/match-card?id=${meetId}&gender=${sideGender}`)
+    fetch(source === 'scheduled' ? `/api/admin/match-card?scheduled=${meetId}&gender=${sideGender}` : `/api/admin/match-card?id=${meetId}&gender=${sideGender}`)
       .then(r => r.json())
       .then(d => {
         if (d.error) throw new Error(d.error)
@@ -1362,7 +1412,7 @@ export function MatchCardTestClient({ headerLayout = 'proposed' }: { headerLayou
       })
       .catch(e => setErr(String(e)))
       .finally(() => setLoading(false))
-  }, [meetId, sideGender, reload])
+  }, [meetId, sideGender, reload, source])
 
   return (
     <div className="p-4 space-y-4">
@@ -1380,6 +1430,11 @@ export function MatchCardTestClient({ headerLayout = 'proposed' }: { headerLayou
         onHomeColorChange={setHomeColor}
         mobileView={mobileView}
         onMobileViewChange={setMobileView}
+        source={source}
+        onSourceChange={src => { setSource(src); setMeetId(''); setDetail(null); setBoutPredictions({}) }}
+        schedDate={schedDate}
+        onSchedDateChange={d => { setSchedDate(d); setMeetId(''); setDetail(null) }}
+        cards={cards}
       />
 
       {loading && <p className="text-sm text-slate-400 py-8 text-center">Loading meet…</p>}
@@ -1402,8 +1457,9 @@ export function MatchCardTestClient({ headerLayout = 'proposed' }: { headerLayou
             <div className="space-y-4" style={mobileView ? { padding: 0 } : {}}>
               {/* the site header, as it sits over the card on the site (not sticky inside the preview) */}
               <div className="[&>header]:!static"><HeaderNav layout={headerLayout} /></div>
-              <MeetEditPanel meetId={detail.meet.id} onSaved={() => setReload(n => n + 1)} />
-              <MatchHeader meet={detail.meet} phase={phase} isPremier={isPremier} premierLabel={premierLabel} homeColor={homeColor} boutPredictions={boutPredictions} />
+              {!detail.scheduled && <MeetEditPanel meetId={detail.meet.id} onSaved={() => setReload(n => n + 1)} />}
+              <MatchHeader meet={detail.meet} phase={phase} isPremier={isPremier} premierLabel={premierLabel} homeColor={homeColor} boutPredictions={boutPredictions}
+                group={detail.group} onPickPair={id => { setMeetId(id); setBoutPredictions({}) }} />
               <BoutCard detail={detail} phase={phase} meetId={detail.meet.id} onBoutPrediction={handleBoutPrediction} />
             </div>
           </div>

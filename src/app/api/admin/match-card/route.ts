@@ -3,6 +3,7 @@ import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
 import { streamingLinkFor, shownStreams } from '@/lib/streamingLinks'
+import { listScheduledCards, scheduledCard } from '@/lib/matchCardSchedule'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,6 +18,16 @@ export async function GET(req: NextRequest) {
   const meetsTable   = gender === 'F' ? 'dual_meets_girls'        : 'dual_meets'
   const matchesTable = gender === 'F' ? 'dual_meet_matches_girls' : 'dual_meet_matches'
   const db = createSupabaseAdmin()
+
+  // the schedule (Kyle 2026-12-02, season turnover): ?scheduled_date=YYYY-MM-DD lists the day's cards (each dual, each
+  // tri / quad pairing); ?scheduled=<id> is one card, its bouts projected from the rosters (src/lib/matchCardSchedule.ts)
+  const schedDate = req.nextUrl.searchParams.get('scheduled_date')
+  if (schedDate) return NextResponse.json({ cards: /^\d{4}-\d\d-\d\d$/.test(schedDate) ? await listScheduledCards(gender, schedDate) : [] })
+  const schedId = req.nextUrl.searchParams.get('scheduled')
+  if (schedId) {
+    const card = await scheduledCard(gender, schedId)
+    return card ? NextResponse.json(card) : NextResponse.json({ error: 'No such scheduled dual' }, { status: 404 })
+  }
 
   // List mode: return recent dual meets
   if (!id) {
