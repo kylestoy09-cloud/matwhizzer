@@ -1,0 +1,112 @@
+{
+  "junk": {
+    "id": "78c50019-d5c3-4bad-b39a-51eaa38f736c",
+    "season_id": 2027,
+    "key": "multi|2026-12-19|309",
+    "kind": "tri",
+    "name": "2026 John, Betty Vogeding, Paulsboro",
+    "date_start": "2026-12-19",
+    "date_end": null,
+    "meet_time": "9:00 a.m.",
+    "host_school_id": null,
+    "home_school_id": null,
+    "away_school_id": null,
+    "teams": [
+      309
+    ],
+    "other_teams": [
+      "2026 John",
+      "Betty Vogeding"
+    ],
+    "out_of_state": false,
+    "tournament_id": null,
+    "aliases": [
+      "2026 John and Betty Vogeding"
+    ],
+    "status": "pushed",
+    "reason": null,
+    "decided_by": "kyle.stoy09@gmail.com",
+    "decided_at": "2026-12-01T04:38:26.752+00:00",
+    "pushed_at": "2026-12-03T04:07:23.207+00:00",
+    "first_round": 1,
+    "changed_round": null,
+    "created_at": "2026-12-01T03:54:24.586317+00:00",
+    "updated_at": "2026-12-03T04:07:23.207+00:00",
+    "venue_status": "unknown",
+    "venue_set_by": null,
+    "teams_set_by": null,
+    "venue_note": null,
+    "title": null,
+    "title_set_by": null,
+    "kind_set_by": null
+  },
+  "keep": {
+    "id": "82ebbb29-bb2d-4c28-89af-1e2233f1f931",
+    "season_id": 2027,
+    "key": "tournament|vogeding wrestling|2026",
+    "kind": "tournament",
+    "name": "John and Betty Vogeding",
+    "date_start": "2026-12-19",
+    "date_end": null,
+    "meet_time": "8:00 a.m.",
+    "host_school_id": null,
+    "home_school_id": null,
+    "away_school_id": null,
+    "teams": [
+      106,
+      233,
+      260,
+      268,
+      269,
+      284,
+      289,
+      290,
+      302,
+      309,
+      311,
+      359
+    ],
+    "other_teams": [],
+    "out_of_state": false,
+    "tournament_id": "3f61358e-51bf-47ca-b052-fe6bd8ca44b3",
+    "aliases": [
+      "Vogeding Wrestling Tournament",
+      "John and Betty Vogeding"
+    ],
+    "status": "pushed",
+    "reason": null,
+    "decided_by": null,
+    "decided_at": null,
+    "pushed_at": "2026-12-03T00:59:59.465+00:00",
+    "first_round": 1,
+    "changed_round": null,
+    "created_at": "2026-12-01T03:54:24.660609+00:00",
+    "updated_at": "2026-12-03T01:08:28.788+00:00",
+    "venue_status": "unknown",
+    "venue_set_by": null,
+    "teams_set_by": null,
+    "venue_note": null,
+    "title": null,
+    "title_set_by": null,
+    "kind_set_by": null
+  },
+  "listings": [
+    {
+      "id": "a0ae3f00-feb6-4dd5-8019-252615d75992",
+      "season_id": 2027,
+      "school_id": 309,
+      "date_start": "2026-12-19",
+      "date_end": null,
+      "raw_name": "2026 John and Betty Vogeding, NJ",
+      "meet_time": "9:00 a.m.",
+      "level": "Varsity",
+      "stream": null,
+      "event_id": "78c50019-d5c3-4bad-b39a-51eaa38f736c",
+      "first_round": 1,
+      "first_seen": "2026-12-01T03:54:23.459228+00:00",
+      "last_seen": "2026-12-01T03:54:23.459228+00:00",
+      "pinned_event_id": null
+    }
+  ],
+  "matchups": []
+}

@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-03 — Match card winner poll: open to everyone
+
+**Tables affected:** `match_poll_votes`: new `id` primary key (was card_id + user_id), `user_id` nullable. Migration: `docs/migrations/20261203_match_poll_votes_open.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+
+**Why:** Kyle: "just make everything public to start ... i don't care if anyone votes a thousand times." No sign-in, no one-vote limit, the split shown to everyone. The table stays server-only; `/api/match-poll` reads and writes it and still closes voting at the meet's start.
+
 ## 2026-12-03 — Match card winner poll: real votes (match_poll_votes)
 
 **Tables affected:** new `match_poll_votes` (one vote per account per match card). Migration: `docs/migrations/20261203_match_poll_votes.sql`. **APPLIED 2026-12-03** (Kyle ran it; verify: table true, RLS on, 0 votes. Test vote in + duplicate ignored + removed; anon read denied).

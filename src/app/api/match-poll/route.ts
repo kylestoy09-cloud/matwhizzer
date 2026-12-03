@@ -1,6 +1,7 @@
-// The match card's winner poll (Kyle 2026-12-03: keep it; "work on the poll infrastructure"). One vote per account per
-// card, as the daily polls: GET ?card=<id>&gender=M|F → { signedIn, locked, voted, total, pct } (the split only once you've
-// voted or the poll has locked); POST { card, gender, choice: 'a' | 'b' } votes (signed in, not locked).
+// The match card's winner poll (Kyle 2026-12-03: keep it; "work on the poll infrastructure"). Open to everyone (Kyle
+// 2026-12-03: "just make everything public to start ... i don't care if anyone votes a thousand times"): no sign-in, every
+// vote counts, the split shown to all. GET ?card=<id>&gender=M|F → { locked, total, pct }; POST { card, gender, choice:
+// 'a' | 'b' } adds a vote until the poll locks (the account is kept when someone is signed in).
 // A card is a scheduled dual ({side}_schedule_events), a tri / quad pairing ({side}_schedule_matchups) or a wrestled dual
 // (dual_meets(_girls)). The poll locks at the meet's start (Eastern), at the end of the meet day when no time is listed,
 // and once a result is in. match_poll_votes is service-role only (docs/migrations/20261203_match_poll_votes.sql).
@@ -43,14 +44,16 @@ async function lockOf(db: Db, g: 'M' | 'F', card: string): Promise<boolean | nul
   return dm.team1_score != null || dm.team2_score != null || easternNow() >= `${dm.meet_date} 23:59`
 }
 
-async function state(db: Db, g: 'M' | 'F', card: string, userId: string | null) {
+async function state(db: Db, g: 'M' | 'F', card: string) {
   const locked = await lockOf(db, g, card)
   if (locked === null) return null
-  const { data: votes } = await db.from('match_poll_votes').select('user_id, choice').eq('card_id', card).eq('gender', g)
-  const voted = userId ? ((votes ?? []).find(v => v.user_id === userId)?.choice as 'a' | 'b' | undefined) ?? null : null
-  const a = (votes ?? []).filter(v => v.choice === 'a').length, total = (votes ?? []).length
-  const show = locked || voted !== null
-  return { signedIn: !!userId, locked, voted, total: show ? total : null, pct: show && total ? [Math.round((a / total) * 100), 100 - Math.round((a / total) * 100)] : null }
+  const count = async (choice?: 'a') => {
+    let q = db.from('match_poll_votes').select('*', { count: 'exact', head: true }).eq('card_id', card).eq('gender', g)
+    if (choice) q = q.eq('choice', choice)
+    return (await q).count ?? 0
+  }
+  const [total, a] = await Promise.all([count(), count('a')])
+  return { locked, total, pct: total ? [Math.round((a / total) * 100), 100 - Math.round((a / total) * 100)] : null }
 }
 
 async function who() {
@@ -62,7 +65,7 @@ export async function GET(req: NextRequest) {
   const card = req.nextUrl.searchParams.get('card') ?? ''
   const g = req.nextUrl.searchParams.get('gender') === 'F' ? 'F' : 'M'
   if (!UUID.test(card)) return NextResponse.json({ error: 'Bad card' }, { status: 400 })
-  const s = await state(createSupabaseAdmin(), g, card, await who())
+  const s = await state(createSupabaseAdmin(), g, card)
   return s ? NextResponse.json(s, { headers: { 'Cache-Control': 'private, no-store' } }) : NextResponse.json({ error: 'No such match' }, { status: 404 })
 }
 
@@ -70,14 +73,11 @@ export async function POST(req: NextRequest) {
   const b = await req.json().catch(() => ({}))
   const card = String(b.card ?? ''), g = b.gender === 'F' ? 'F' : 'M', choice = b.choice
   if (!UUID.test(card) || (choice !== 'a' && choice !== 'b')) return NextResponse.json({ error: 'Pick a team' }, { status: 400 })
-  const userId = await who()
-  if (!userId) return NextResponse.json({ error: 'Sign in to vote' }, { status: 401 })
   const db = createSupabaseAdmin()
-  const before = await state(db, g, card, userId)
+  const before = await state(db, g, card)
   if (!before) return NextResponse.json({ error: 'No such match' }, { status: 404 })
   if (before.locked) return NextResponse.json({ error: 'Voting has closed', ...before }, { status: 409 })
-  // one vote per account: a second vote doesn't change the first
-  const { error } = await db.from('match_poll_votes').upsert({ card_id: card, gender: g, user_id: userId, choice }, { onConflict: 'card_id,user_id', ignoreDuplicates: true })
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json(await state(db, g, card, userId))
+  const { error } = await db.from('match_poll_votes').insert({ card_id: card, gender: g, user_id: await who(), choice })
+  if (error) return NextResponse.json({ error: 'Couldn’t save your vote' }, { status: 500 })
+  return NextResponse.json(await state(db, g, card))
 }

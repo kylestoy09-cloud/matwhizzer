@@ -181,33 +181,34 @@ function initials(s: string) {
 function WinnerPoll({ schoolA, schoolB, phase, meetId, gender }: {
   schoolA: string; schoolB: string; phase: Phase; meetId: string; gender: string
 }) {
-  // real votes (Kyle 2026-12-03, /api/match-poll): one per account, the split once you've voted or the poll locks
-  type Poll = { signedIn: boolean; locked: boolean; voted: 'a' | 'b' | null; total: number | null; pct: [number, number] | null }
+  // open to everyone (Kyle 2026-12-03: "i don't care if anyone votes a thousand times"): no sign-in, every click counts,
+  // the split always shown; this browser remembers its last pick for the outline
+  type Poll = { locked: boolean; total: number; pct: [number, number] | null }
   const g = gender === 'F' ? 'F' : 'M'
   const [poll, setPoll] = useState<Poll | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
+  const [vote, setVote] = useState<'a' | 'b' | null>(null)
   useEffect(() => {
     let off = false
     setPoll(null); setMsg(null)
+    try { const v = localStorage.getItem(`matchpoll_${meetId}`); setVote(v === 'a' || v === 'b' ? v : null) } catch { setVote(null) }
     fetch(`/api/match-poll?card=${meetId}&gender=${g}`).then(r => (r.ok ? r.json() : null)).then(d => { if (!off) setPoll(d) }).catch(() => {})
     return () => { off = true }
   }, [meetId, g])
 
-  const vote = poll?.voted ?? null
   // the test tool's phase override locks it too
   const locked = !!poll?.locked || phase === 'live' || phase === 'final'
-  const revealed = !!poll?.pct && (vote !== null || locked)
+  const revealed = !!poll?.pct
   const pctA = poll?.pct?.[0] ?? 0
   const pctB = poll?.pct?.[1] ?? 0
 
   async function handleVote(side: 'a' | 'b') {
-    if (locked || vote !== null) return
-    if (poll && !poll.signedIn) { setMsg('signin'); return }
+    if (locked) return
     const r = await fetch('/api/match-poll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ card: meetId, gender: g, choice: side }) })
     const d = await r.json().catch(() => null)
-    if (r.status === 401) { setMsg('signin'); return }
     if (!r.ok) { setMsg(d?.error ?? 'Couldn’t save your vote'); if (d?.locked) setPoll(d); return }
-    setPoll(d)
+    setMsg(null); setPoll(d); setVote(side)
+    try { localStorage.setItem(`matchpoll_${meetId}`, side) } catch {}
   }
 
   return (
@@ -223,18 +224,18 @@ function WinnerPoll({ schoolA, schoolB, phase, meetId, gender }: {
             const school = side === 'a' ? schoolA : schoolB
             const pct = side === 'a' ? pctA : pctB
             const isVoted = vote === side
-            const canVote = !locked && vote === null
+            const canVote = !locked
             return (
               <button
                 key={side}
                 onClick={() => handleVote(side)}
-                disabled={locked || vote !== null}
+                disabled={locked}
                 // white buttons on the heather card (Kyle 2026-11-19); the pick keeps its blue outline
                 className={`flex-1 rounded border bg-white px-3 py-1.5 text-center transition-all ${
-                  canVote
+                  isVoted
+                    ? 'border-blue-500 ring-1 ring-blue-500' + (canVote ? ' cursor-pointer' : '')
+                    : canVote
                     ? 'border-slate-300 hover:border-slate-600 cursor-pointer'
-                    : isVoted
-                    ? 'border-blue-500 ring-1 ring-blue-500'
                     : 'border-slate-200 cursor-default'
                 }`}
               >
@@ -255,8 +256,7 @@ function WinnerPoll({ schoolA, schoolB, phase, meetId, gender }: {
           })}
         </div>
         {revealed && poll?.total != null && <p className="text-[10px] text-center text-slate-400 tabular-nums">{poll.total} vote{poll.total === 1 ? '' : 's'}</p>}
-        {msg === 'signin' ? <p className="text-[10px] text-center text-slate-600"><a href="/signin" className="underline font-semibold">Sign in</a> to vote</p>
-          : msg ? <p className="text-[10px] text-center text-red-600">{msg}</p> : null}
+        {msg && <p className="text-[10px] text-center text-red-600">{msg}</p>}
         {locked && <p className="text-[10px] text-center text-amber-600">Voting closed</p>}
       </div>
     </div>

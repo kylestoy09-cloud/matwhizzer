@@ -1,0 +1,40 @@
+{
+  "id": "46d2e2fa-a4f1-47de-919f-3d534eb54213",
+  "season_id": 2027,
+  "key": "multi|2026-12-19|173",
+  "kind": "tri",
+  "name": "Edison, Montgomery, Trenton",
+  "date_start": "2026-12-19",
+  "date_end": null,
+  "meet_time": "10:00 a.m.",
+  "host_school_id": null,
+  "home_school_id": null,
+  "away_school_id": null,
+  "teams": [
+    178,
+    173,
+    216
+  ],
+  "other_teams": [],
+  "out_of_state": false,
+  "tournament_id": null,
+  "aliases": [
+    "Edison, Montgomery, and Trenton"
+  ],
+  "status": "pushed",
+  "reason": null,
+  "decided_by": "kyle.stoy09@gmail.com",
+  "decided_at": "2026-12-01T04:44:19.952+00:00",
+  "pushed_at": "2026-12-03T04:07:23.207+00:00",
+  "first_round": 1,
+  "changed_round": null,
+  "created_at": "2026-12-01T03:54:24.586317+00:00",
+  "updated_at": "2026-12-03T04:07:23.207+00:00",
+  "venue_status": "unknown",
+  "venue_set_by": null,
+  "teams_set_by": null,
+  "venue_note": null,
+  "title": null,
+  "title_set_by": null,
+  "kind_set_by": null
+}

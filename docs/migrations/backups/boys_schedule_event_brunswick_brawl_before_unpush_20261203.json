@@ -1,0 +1,40 @@
+{
+  "id": "eeb86d5b-e001-4b26-b200-ec4d0d82c4a4",
+  "season_id": 2027,
+  "key": "tournament|brunswick brawl|2027",
+  "kind": "tournament",
+  "name": "Brunswick Brawl 2027",
+  "date_start": "2027-01-02",
+  "date_end": null,
+  "meet_time": "8:00 a.m.",
+  "host_school_id": null,
+  "home_school_id": null,
+  "away_school_id": null,
+  "teams": [
+    162,
+    164,
+    158
+  ],
+  "other_teams": [],
+  "out_of_state": false,
+  "tournament_id": null,
+  "aliases": [
+    "Brunswick Brawl 2027"
+  ],
+  "status": "pushed",
+  "reason": null,
+  "decided_by": "kyle.stoy09@gmail.com",
+  "decided_at": "2026-12-03T03:13:36.482+00:00",
+  "pushed_at": "2026-12-03T03:13:36.482+00:00",
+  "first_round": 1,
+  "changed_round": null,
+  "created_at": "2026-12-01T03:54:24.660609+00:00",
+  "updated_at": "2026-12-03T03:13:36.482+00:00",
+  "venue_status": "unknown",
+  "venue_set_by": null,
+  "teams_set_by": null,
+  "venue_note": null,
+  "title": null,
+  "title_set_by": null,
+  "kind_set_by": null
+}
