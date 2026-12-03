@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { publishDueArticles } from '@/lib/articleHub'
+import { syncScheduleTasks } from '@/lib/scheduleTasks'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,6 +17,9 @@ export async function GET(req: NextRequest) {
   for (const g of ['M', 'F'] as const) {
     out[g] = await publishDueArticles(db, g, now)
   }
+  // the schedule's day tasks (Kyle 2026-12-03): Dual Result Import the morning of, Seed Tournaments 4 days out,
+  // Tournament Results on the day — idempotent
+  out.tasks = { M: await syncScheduleTasks(db, 'M'), F: await syncScheduleTasks(db, 'F') }
   // ranking weeks: every weight/section submitted (ready_at) and the Monday 8 AM time reached
   const { data: weeks, error } = await db.from('individual_ranking_weeks').select('id, gender, week_number')
     .not('ready_at', 'is', null).is('published_at', null).lte('publish_at', now.toISOString())

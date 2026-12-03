@@ -1,0 +1,56 @@
+// Season tasks made from the pushed schedule (Kyle 2026-12-03). One task per day, each side its own:
+//   Dual Result Import    — every day with duals (dual, tri, quad, dual tournament), made the morning of. Every dual that
+//                           day is attached; the task's dashboard pastes the day's TrackWrestling results and reviews
+//                           what's on the schedule without a result and what came in that isn't on the schedule.
+//   Seed Tournaments      — 4 days before each tournament day: that day's tournaments AND dual tournaments, to seed
+//                           (individual: the bracket PDF; dual tournament: the team bracket).
+//   Tournament Results    — on the tournament's (last) day: that day's individual tournaments, to load the results CSV.
+//                           Dual tournaments are scored dual-style (through Dual Result Import), so they aren't here.
+// Idempotent: keyed by process_key (`dual_import:<date>`, `seed:<date>`, `results:<date>`) per side; run by the hourly
+// cron and whenever the Season dashboard opens. A task already made is never remade or reopened.
+import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { easternDate } from '@/lib/challenge'
+
+type Db = ReturnType<typeof createSupabaseAdmin>
+export const DUAL_KINDS = ['dual', 'tri', 'quad', 'dual_tournament'] as const
+export const SEED_KINDS = ['tournament', 'dual_tournament'] as const
+export const SEED_DAYS_BEFORE = 4
+const BACKFILL_DAYS = 7   // a day missed (the cron down, a late push) is still made within a week
+
+const addDays = (d: string, n: number) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10) }
+const nice = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+
+export type TaskKind = 'dual_import' | 'seed' | 'results'
+export const taskDate = (processKey: string | null) => /^(dual_import|seed|results):(\d{4}-\d\d-\d\d)$/.exec(processKey ?? '')?.[2] ?? null
+
+export async function syncScheduleTasks(db: Db, g: 'M' | 'F', today = easternDate()) {
+  const side = g === 'F' ? 'girls' : 'boys'
+  const from = addDays(today, -BACKFILL_DAYS), to = addDays(today, SEED_DAYS_BEFORE)
+  const { data: evs, error } = await db.from(`${side}_schedule_events`).select('kind, date_start, date_end')
+    .eq('status', 'pushed').gte('date_start', from).lte('date_start', to)
+  if (error) return { error: error.message }
+  const want = new Map<string, { kind: TaskKind; date: string; n: number }>()
+  const bump = (kind: TaskKind, date: string) => { const k = `${kind}:${date}`; const w = want.get(k) ?? { kind, date, n: 0 }; w.n++; want.set(k, w) }
+  for (const e of evs ?? []) {
+    if ((DUAL_KINDS as readonly string[]).includes(e.kind) && e.date_start <= today) bump('dual_import', e.date_start)
+    if ((SEED_KINDS as readonly string[]).includes(e.kind) && e.date_start >= today) bump('seed', e.date_start)
+    const last = e.date_end ?? e.date_start
+    if (e.kind === 'tournament' && last <= today && last >= from) bump('results', last)
+  }
+  if (!want.size) return { made: 0 }
+  const { data: have } = await db.from('admin_tasks').select('process_key').eq('gender', g).in('process_key', [...want.keys()])
+  const exists = new Set((have ?? []).map(t => t.process_key))
+  const rows = [...want.entries()].filter(([k]) => !exists.has(k)).map(([k, w]) => ({
+    dashboard: 'season', gender: g, group_type: 'process', process_key: k, created_by: 'schedule',
+    order_index: w.kind === 'seed' ? 1 : w.kind === 'results' ? 2 : 0,
+    due_date: w.kind === 'seed' ? addDays(w.date, -1) : w.date,
+    workspace_tool: w.kind === 'dual_import' ? 'dual_day' : w.kind === 'seed' ? 'tournament_seed' : 'tournament_results',
+    title: w.kind === 'dual_import' ? `Dual Result Import · ${nice(w.date)}` : w.kind === 'seed' ? `Seed Tournaments · ${nice(w.date)}` : `Tournament Results · ${nice(w.date)}`,
+    description: w.kind === 'dual_import' ? `${w.n} scheduled dual event${w.n === 1 ? '' : 's'} (duals, tris, quads, dual tournaments): paste the day's TrackWrestling results and review.`
+      : w.kind === 'seed' ? `${w.n} tournament${w.n === 1 ? '' : 's'} on ${nice(w.date)}: load each bracket (dual tournaments: the team bracket).`
+      : `${w.n} tournament${w.n === 1 ? '' : 's'} ending ${nice(w.date)}: load each results CSV and review.`,
+  }))
+  if (!rows.length) return { made: 0 }
+  const { error: insErr } = await db.from('admin_tasks').insert(rows)
+  return insErr ? { error: insErr.message } : { made: rows.length, keys: rows.map(r => r.process_key) }
+}

@@ -56,7 +56,8 @@ export function GlobalTaskPanel({ currentUser, dashboard }: Props) {
   const supabase = createSupabaseBrowser()
   const { gender, side } = useAdminGender()
 
-  useEffect(() => { loadTasks() }, [gender])
+  // the schedule's day tasks are made first (src/lib/scheduleTasks.ts; the hourly cron does it too)
+  useEffect(() => { fetch(`/api/admin/schedule-tasks?gender=${gender}`, { method: 'POST' }).catch(() => {}).finally(() => loadTasks()) }, [gender]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Each side has its own tasks
   async function loadTasks() {

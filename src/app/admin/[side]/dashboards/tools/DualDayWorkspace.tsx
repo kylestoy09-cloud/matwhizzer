@@ -1,0 +1,91 @@
+'use client'
+// Dual Result Import (Kyle 2026-12-03): the day's scheduled duals (duals, tri / quad pairings, dual tournaments) and the
+// TrackWrestling paste. Paste the day's results in the importer above; the list below shows each scheduled dual with its
+// result or open, plus duals that came in but aren't on the schedule. Clear the task when nothing is open.
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import { useAdminGender } from '@/components/admin/AdminGenderContext'
+import { ImportClient } from '@/app/admin/[side]/import/ImportClient'
+import type { Task } from '../GlobalTaskPanel'
+import type { DayReport, DayItem } from '@/lib/dualDay'
+
+const dateOf = (k: string | null | undefined) => /(\d{4}-\d\d-\d\d)$/.exec(k ?? '')?.[1] ?? null
+
+export function DualDayWorkspace({ task }: { task?: Task | null }) {
+  const { gender } = useAdminGender()
+  const date = dateOf(task?.process_key)
+  const [r, setR] = useState<DayReport | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [moveTo, setMoveTo] = useState<Record<string, string>>({})
+  const load = useCallback(() => { if (date) fetch(`/api/admin/dual-day?gender=${gender}&date=${date}`).then(x => x.json()).then(d => (d.error ? setMsg(d.error) : setR(d))) }, [date, gender])
+  useEffect(() => { load() }, [load])
+  const act = async (body: Record<string, unknown>) => {
+    setBusy(true); setMsg(null)
+    try {
+      const d = await (await fetch('/api/admin/dual-day', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, date, ...body }) })).json()
+      if (d.error) setMsg(d.error); else { setR(d); if (body.action === 'clear') setMsg('Task cleared') }
+    } finally { setBusy(false) }
+  }
+  if (!date) return <p className="p-6 text-sm text-slate-500">This task has no date.</p>
+
+  const groups = new Map<string, DayItem[]>()
+  for (const i of r?.items ?? []) { const k = i.group ?? '' ; groups.set(k, [...(groups.get(k) ?? []), i]) }
+  const done = (i: DayItem) => !!i.result || !!i.closed
+  return (
+    <div className="space-y-4 p-4 text-sm">
+      <section className="border border-slate-200">
+        <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2">
+          <span className="font-semibold text-slate-800">Scheduled duals · {date}</span>
+          {r && <span className="text-xs text-slate-500">{r.items.length - r.open} of {r.items.length} done · {r.open} open{r.extra.length ? ` · ${r.extra.length} not on the schedule` : ''}</span>}
+          <button onClick={load} className="text-xs text-sky-700 underline">refresh</button>
+          <button disabled={busy || !r || r.open > 0 || !!task?.completed_at} onClick={() => act({ action: 'clear', task_id: task?.id })}
+            className="ml-auto bg-slate-900 px-3 py-1 text-xs font-semibold text-white disabled:opacity-40">{task?.completed_at ? 'Cleared' : 'Clear task'}</button>
+        </div>
+        {msg && <p className="px-3 py-1 text-xs text-amber-700">{msg}</p>}
+        {!r ? <p className="px-3 py-3 text-slate-400">Loading…</p> : (
+          <table className="w-full text-[13px]">
+            <tbody>
+              {[...groups].map(([g, list]) => (
+                <Fragment key={g || '_'}>
+                  {g && <tr className="bg-slate-100"><td colSpan={3} className="px-3 py-1 text-xs font-bold uppercase tracking-wide text-slate-600">{g}</td></tr>}
+                  {list.map(i => (
+                    <tr key={i.key} className={`border-t border-slate-100 ${done(i) ? '' : 'bg-amber-50'}`}>
+                      <td className="px-3 py-1">{i.kind === 'dual_tournament' ? <span className="text-slate-600">every dual among its teams</span> : <a href={`/meets/${i.key}`} target="_blank" rel="noreferrer" className="hover:underline">{i.label}</a>}</td>
+                      <td className="px-3 py-1 text-slate-600">
+                        {i.results?.length ? i.results.map(x => <a key={x.id} href={`/meets/${x.id}`} target="_blank" rel="noreferrer" className="block text-emerald-700 hover:underline">{x.label}</a>)
+                          : i.result ? <a href={`/meets/${i.result.id}`} target="_blank" rel="noreferrer" className="text-emerald-700 hover:underline">{i.result.score}</a>
+                          : i.closed ? <span className="text-slate-400">didn&apos;t happen</span>
+                          : <span className="font-semibold text-amber-700">no result</span>}
+                      </td>
+                      <td className="px-3 py-1 text-right whitespace-nowrap text-xs">
+                        {i.closed ? <button disabled={busy} onClick={() => act({ action: 'reopen', key: i.key })} className="underline text-slate-500">undo</button>
+                          : !i.result && <>
+                            <button disabled={busy} onClick={() => act({ action: 'didnt_happen', key: i.key })} className="underline text-slate-600">didn&apos;t happen</button>
+                            {i.kind === 'dual' && <span className="ml-2"><input type="date" value={moveTo[i.key] ?? ''} onChange={e => setMoveTo(m => ({ ...m, [i.key]: e.target.value }))} className="border border-slate-300 px-1 text-xs" />
+                              <button disabled={busy || !moveTo[i.key]} onClick={() => act({ action: 'postpone', key: i.key, to: moveTo[i.key] })} className="ml-1 underline text-slate-600 disabled:opacity-40">move</button></span>}
+                          </>}
+                      </td>
+                    </tr>
+                  ))}
+                </Fragment>
+              ))}
+              {r.extra.length > 0 && <tr className="bg-sky-50"><td colSpan={3} className="px-3 py-1 text-xs font-bold uppercase tracking-wide text-sky-800">Came in, not on the schedule — review</td></tr>}
+              {r.extra.map(x => (
+                <tr key={x.id} className="border-t border-slate-100 bg-sky-50/40">
+                  <td className="px-3 py-1"><a href={`/meets/${x.id}`} target="_blank" rel="noreferrer" className="hover:underline">{x.label}</a></td>
+                  <td className="px-3 py-1 text-slate-600">{x.score}</td>
+                  <td className="px-3 py-1 text-right text-xs"><button disabled={busy} onClick={() => act({ action: 'add_to_schedule', dual_meet_id: x.id })} className="underline text-sky-800">add to the schedule</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p className="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-500">Open = on the schedule with no result yet. Each needs its result pasted below, or &ldquo;didn&apos;t happen&rdquo;, or a new date. The task clears when none are open.</p>
+      </section>
+      <section className="border border-slate-200">
+        <div className="border-b border-slate-200 bg-slate-50 px-3 py-2 font-semibold text-slate-800">Paste the day&apos;s results (TrackWrestling) <span className="text-xs font-normal text-slate-500">· after importing, press refresh above</span></div>
+        <ImportClient />
+      </section>
+    </div>
+  )
+}

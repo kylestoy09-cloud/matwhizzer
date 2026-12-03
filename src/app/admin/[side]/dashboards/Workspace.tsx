@@ -9,6 +9,8 @@ import { TournamentScheduleWorkspace } from './tools/TournamentScheduleWorkspace
 import { SchoolDataReviewWorkspace }  from './tools/SchoolDataReviewWorkspace'
 import { RosterImportWorkspace }      from './tools/RosterImportWorkspace'
 import { ScheduleIntakeWorkspace }    from './tools/ScheduleIntakeWorkspace'
+import { DualDayWorkspace }           from './tools/DualDayWorkspace'
+import { TournamentDayWorkspace }     from './tools/TournamentDayWorkspace'
 
 function Empty() {
   return (
@@ -21,7 +23,11 @@ function Empty() {
   )
 }
 
-const TOOL_COMPONENTS: Record<string, React.ComponentType> = {
+// the schedule's day tasks get their task (its date) — src/lib/scheduleTasks.ts
+const TOOL_COMPONENTS: Record<string, React.ComponentType<{ task?: Task | null }>> = {
+  dual_day:           DualDayWorkspace,
+  tournament_seed:    ({ task }) => <TournamentDayWorkspace task={task} mode="seed" />,
+  tournament_results: ({ task }) => <TournamentDayWorkspace task={task} mode="results" />,
   roster_rollover:    RosterRolloverWorkspace,
   transfers:          TransfersWorkspace,
   coaches_import:     CoachesImportWorkspace,
@@ -44,5 +50,5 @@ export function Workspace({ task, defaultContent }: { task: Task | null; default
     )
   }
 
-  return <Tool />
+  return <Tool key={task.id} task={task} />
 }

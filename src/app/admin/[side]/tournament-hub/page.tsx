@@ -6,7 +6,9 @@ import { HubShell } from '../dashboards/HubShell'
 import { TournamentHubHeader } from './TournamentHubHeader'
 import { TournamentHubClient } from './TournamentHubClient'
 import { HistoryTab } from './HistoryTab'
-import { HubTabs, HUB_TABS, type HubTab } from './HubTabs'
+import { HubTabs, HUB_TABS, STEPS, StepTabs, type HubTab } from './HubTabs'
+import { TournamentDayWorkspace } from '../dashboards/tools/TournamentDayWorkspace'
+import { easternDate } from '@/lib/challenge'
 import { MemorialsClient } from '../memorials/MemorialsClient'
 import { DistrictsSection } from '../districts/DistrictsSection'
 import { RegionsSection } from '../region-seeds/RegionsSection'
@@ -20,7 +22,7 @@ export const dynamic = 'force-dynamic'
 // Five tabs (Kyle 2026-11-26): In-season tournaments · Team postseason · District · Region · State — the separate
 // postseason hubs live here now (their old URLs forward). ?tab=…&history=1 shows past seasons.
 // Older links: ?tab=history (the old History tab) → In-season, History.
-export default async function TournamentHubPage({ params, searchParams }: { params: Promise<{ side: string }>; searchParams: Promise<{ tab?: string; history?: string }> }) {
+export default async function TournamentHubPage({ params, searchParams }: { params: Promise<{ side: string }>; searchParams: Promise<{ tab?: string; history?: string; step?: string }> }) {
   const { side } = await params
   const sp = await searchParams
   const tab: HubTab = HUB_TABS.some(t => t.id === sp.tab) ? (sp.tab as HubTab) : 'inseason'
@@ -29,7 +31,16 @@ export default async function TournamentHubPage({ params, searchParams }: { para
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/admin/login')
 
-  const tabs = <HubTabs side={side} tab={tab} history={history} />
+  const steps = STEPS[tab]
+  const step = steps?.some(s => s.id === sp.step) ? sp.step! : steps?.[0]?.id ?? ''
+  const tabs = <><HubTabs side={side} tab={tab} history={history} />{!history && <StepTabs side={side} tab={tab} step={step} />}</>
+  // Seed / Results (Kyle 2026-12-03): in-season — the week's tournaments to seed (a week back to a week ahead) and the
+  // last two weeks' to load results; each opens its tournament page. Postseason: the same steps come with that build.
+  if (!history && (step === 'seed' || step === 'results')) {
+    const t = easternDate(), shift = (n: number) => { const d = new Date(t + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+    if (tab === 'inseason') return <>{tabs}<TournamentDayWorkspace mode={step} range={step === 'seed' ? { from: shift(-7), to: shift(7) } : { from: shift(-14), to: t }} /></>
+    return <>{tabs}<div className="p-6 text-sm text-slate-500">{step === 'seed' ? 'Seeding' : 'Results'} for {tab} tournaments use the same bracket PDF and results CSV steps as in-season; they open here when the postseason is set up.</div></>
+  }
   if (tab === 'memorials') return <>{tabs}<div className="p-4 max-w-5xl"><p className="mb-3 text-sm text-slate-500">Who each memorial tournament honors: a write-up and a photo, kept for every season of the tournament. Review each, edit, then Go live to put it on the tournament page. Amber = my draft, not checked yet.</p><MemorialsClient gender={side === 'girls' ? 'F' : 'M'} /></div></>
   if (tab === 'team') return <>{tabs}<TeamPostseasonSection params={params} /></>
   if (history && tab !== 'inseason') return <>{tabs}<div className="p-4"><PlayoffHistoryClient /></div></>

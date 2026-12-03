@@ -35,3 +35,23 @@ export function HubTabs({ side, tab, history }: { side: string; tab: HubTab; his
     </div>
   )
 }
+
+// steps inside a tab (Kyle 2026-12-03): In-season → Create · Seed · Results; District / Region / State → Setup · Seed · Results
+export const STEPS: Record<string, { id: string; label: string }[]> = {
+  inseason: [{ id: 'create', label: 'Create' }, { id: 'seed', label: 'Seed' }, { id: 'results', label: 'Results' }],
+  district: [{ id: 'setup', label: 'Setup' }, { id: 'seed', label: 'Seed' }, { id: 'results', label: 'Results' }],
+  region: [{ id: 'setup', label: 'Setup' }, { id: 'seed', label: 'Seed' }, { id: 'results', label: 'Results' }],
+  state: [{ id: 'setup', label: 'Setup' }, { id: 'seed', label: 'Seed' }, { id: 'results', label: 'Results' }],
+}
+export function StepTabs({ side, tab, step }: { side: string; tab: string; step: string }) {
+  const steps = STEPS[tab]
+  if (!steps) return null
+  return (
+    <div className="px-4 pt-3 flex gap-1">
+      {steps.map(s => (
+        <Link key={s.id} href={`/admin/${side}/tournament-hub?tab=${tab}&step=${s.id}`}
+          className={`px-3 py-1 text-xs font-semibold border ${s.id === step ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-300 hover:border-slate-600'}`}>{s.label}</Link>
+      ))}
+    </div>
+  )
+}

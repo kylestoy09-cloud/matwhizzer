@@ -1107,7 +1107,7 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
                       </td>
                       <td className="px-3 py-2 max-w-[220px] truncate">
                         <Link
-                          href={`/admin/tournament-hub/${r.registry_id}`}
+                          href={`/admin/${gender === 'F' ? 'girls' : 'boys'}/tournament-hub/${r.registry_id}`}
                           className="font-medium text-slate-900 hover:text-blue-700 hover:underline transition-colors"
                         >
                           {r.name}
