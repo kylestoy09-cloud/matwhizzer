@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   if (!DATE.test(String(b.date ?? ''))) return NextResponse.json({ error: 'date needed' }, { status: 400 })
   const db = createSupabaseAdmin()
   const rows = await tournamentDay(g, b.date, b.mode === 'results' ? 'results' : 'seed', db)
-  const open = rows.filter(r => (b.mode === 'results' ? r.bouts === 0 : r.kind === 'tournament' && r.seeds === 0))
+  const open = rows.filter(r => (b.mode === 'results' ? r.bouts === 0 : r.kind === 'tournament' ? r.seeds === 0 : r.ranked === 0))
   if (open.length && !b.force) return NextResponse.json({ error: `${open.length} still to do: ${open.map(r => r.name).join(', ')}` }, { status: 409 })
   const { error } = await db.from('admin_tasks').update({ completed_at: new Date().toISOString(), completed_by: user.email ?? null }).eq('id', b.task_id).eq('gender', g)
   return error ? NextResponse.json({ error: error.message }, { status: 500 }) : NextResponse.json({ ok: true })

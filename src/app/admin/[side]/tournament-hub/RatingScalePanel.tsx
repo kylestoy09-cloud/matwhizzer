@@ -11,7 +11,7 @@ type Sort = 'date' | 'name' | 'rated' | 'scale' | 'sq' | 'teams'
 
 export function RatingScalePanel() {
   const { gender, side } = useAdminGender()
-  const [d, setD] = useState<{ season: string; cutoffs: Cutoffs; saved: boolean; rows: RatingRow[] } | null>(null)
+  const [d, setD] = useState<{ season: string; cutoffs: Cutoffs; saved: boolean; rows: RatingRow[]; unlinked?: { id: string; name: string; kind: string; date: string; teams: number }[] } | null>(null)
   const [edit, setEdit] = useState<Cutoffs | null>(null)
   const [open, setOpen] = useState(true)
   const [show, setShow] = useState<'flags' | 'all'>('flags')
@@ -48,6 +48,14 @@ export function RatingScalePanel() {
         <span className="text-xs text-slate-500">{unrated.length} in-state not rated · {off.length} rated off the scale · {d.rows.filter(r => r.flags.some(f => f.tone === 'red')).length} red flags · {d.rows.filter(r => r.oos).length} out of state (by hand)</span>
         {!d.saved && <span className="text-xs text-amber-700">Scale not saved yet: run docs/migrations/20261203_tournament_rating_scale.sql to keep changes.</span>}
       </div>
+      {!!d.unlinked?.length && (
+        // on the schedule as a tournament but not in the Hub: it shows on Scores with no tournament page
+        <div className="border-b border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+          <b>On the schedule as a tournament, not in the Hub ({d.unlinked.length}):</b>{' '}
+          {d.unlinked.map(u => `${u.date.slice(5)} ${u.name} (${u.teams} teams)`).join(' · ')}.{' '}
+          Set each up here (New tournament / last season&apos;s), or change it to a dual / tri / quad in the <a href={`/admin/${side}/schedule-intake`} className="underline">Schedule Import</a>.
+        </div>
+      )}
       {open && (
         <div className="space-y-3 p-3">
           <div className="flex flex-wrap items-end gap-3 text-xs">

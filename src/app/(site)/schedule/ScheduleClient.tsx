@@ -77,8 +77,12 @@ function SectionHeader({ label, count }: { label: string; count: number }) {
 // ── Main component ─────────────────────────────────────────────────────────────
 
 // preview.splitTables (Kyle 2026-12-03, Aesthetic mock first): one table per kind of event
-export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; preview?: { splitTables?: boolean } }) {
+// preview.groups (Kyle 2026-12-03, mock first): a Dual Tournaments table, and each dual tournament / quad / tri drops down
+// to its duals — results once in (from Duals), else each pairing's match card
+export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; preview?: { splitTables?: boolean; groups?: boolean } }) {
   const split = !!preview?.splitTables
+  const groupsOn = split && !!preview?.groups
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
   const supabase = useMemo(() => createSupabaseBrowser(), [])
 
   const [date, setDate]           = useState(todayLocal)
@@ -332,7 +336,11 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
   const wrestledPairs = new Set([...dualMeets, ...playoffMeets].map(m => [m.team1?.id ?? 0, m.team2?.id ?? 0].sort((a, b) => a - b).join('|')))
   const schedDuals = scheduled.filter(e => e.kind === 'dual' && !(e.teams.length === 2 && wrestledPairs.has(e.teams.map(t => t.id).sort((a, b) => a - b).join('|'))))
   const schedMulti = scheduled.filter(e => e.kind === 'tri' || e.kind === 'quad' || e.kind === 'jamboree')
-  const schedTourneys = scheduled.filter(e => (e.kind === 'tournament' || e.kind === 'dual_tournament') && !(e.tournament_id && tournaments.some(t => t.id === e.tournament_id)))
+  const schedTourneys = scheduled.filter(e => (e.kind === 'tournament' || (e.kind === 'dual_tournament' && !groupsOn)) && !(e.tournament_id && tournaments.some(t => t.id === e.tournament_id)))
+  // the groups (dual tournaments, quads, tris) and the wrestled duals inside each: both schools among its teams
+  const groupEvents = groupsOn ? scheduled.filter(e => e.kind === 'dual_tournament' || e.kind === 'tri' || e.kind === 'quad') : []
+  const meetsOf = (e: ScheduledEvent) => { const ids = new Set(e.teams.map(t => t.id)); return dualMeets.filter(m => m.team1 && m.team2 && ids.has(m.team1.id) && ids.has(m.team2.id)) }
+  const inGroup = new Set(groupEvents.flatMap(e => meetsOf(e).map(m => m.id)))
   const hasAnyContent = postseasonTourneys.length > 0 || playoffMeets.length > 0 || tournaments.length > 0 || dualMeets.length > 0 || schedDuals.length > 0 || schedMulti.length > 0 || schedTourneys.length > 0
 
   return (
@@ -537,15 +545,60 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
               </tr>
             )
           }
-          const dualRows = [...dualMeets.map(meetRow), ...schedDuals.map((e, i) => schedDualRow(e, dualMeets.length + i))]
+          const looseMeets = dualMeets.filter(m => !inGroup.has(m.id))
+          const dualRows = [...looseMeets.map(meetRow), ...schedDuals.map((e, i) => schedDualRow(e, looseMeets.length + i))]
+          // a group's row and, dropped down, its duals (Kyle 2026-12-03)
+          const groupRow = (e: ScheduledEvent, i: number) => {
+            const open = openGroups.has(e.id)
+            const meets = meetsOf(e)
+            const word = e.kind === 'quad' ? 'Quad' : e.kind === 'tri' ? 'Tri' : ''
+            const host = e.teams.find(t => t.id === e.host_school_id)
+            const label = e.kind === 'dual_tournament' ? e.name : e.title ?? (host ? `${host.display_name} ${word}` : `${word} · host TBD`)
+            const names = [...e.teams.map(t => t.display_name), ...e.other_teams]
+            // not wrestled yet: each pairing's match card (a tri / quad); a dual tournament's pairings come as it's wrestled
+            const done = new Set(meets.map(m => [m.team1!.id, m.team2!.id].sort((a, b) => a - b).join('|')))
+            const nm = new Map(e.teams.map(t => [t.id, t.display_name]))
+            const left = (e.pairs ?? []).filter(p => !done.has([p.a, p.b].sort((a, b) => a - b).join('|')))
+            const total = e.kind === 'dual_tournament' ? null : (e.pairs ?? []).length
+            return [
+              <tr key={e.id} onClick={() => setOpenGroups(s => { const n = new Set(s); if (n.has(e.id)) n.delete(e.id); else n.add(e.id); return n })}
+                className={`border-t border-slate-100 cursor-pointer hover:bg-slate-100 ${stripe(i)}`}>
+                <td className="px-3 py-1 whitespace-nowrap">
+                  <span className="mr-1 text-[10px] text-slate-400">{open ? '▾' : '▸'}</span>
+                  {e.kind === 'dual_tournament' && e.tournament_id ? <Link href={`/tournaments/${e.tournament_id}`} onClick={ev => ev.stopPropagation()} className="font-medium text-slate-800 hover:underline">{label}</Link> : <span className="font-medium text-slate-800">{label}</span>}
+                  <div className="pl-4 text-xs text-slate-500">{names.filter(n => n !== host?.display_name).join(', ')}{host ? ` @ ${host.display_name}` : ''}</div>
+                </td>
+                <td className="px-3 py-1 text-right text-xs text-slate-500 whitespace-nowrap">{meets.length ? `${meets.length}${total ? ` of ${total}` : ''} dual${meets.length === 1 ? '' : 's'} in` : e.meet_time ?? 'Scheduled'}</td>
+                <td className="px-3 py-1 text-right text-slate-300 text-xs">{open ? '▴' : '▾'}</td>
+              </tr>,
+              ...(open ? [
+                ...meets.map(m => (
+                  <tr key={`${e.id}-${m.id}`} onClick={() => router.push(`/meets/${m.id}`)} className="cursor-pointer bg-slate-50 hover:bg-slate-100">
+                    <td className="py-0.5 pl-8 pr-3 text-[12px] whitespace-nowrap"><Link href={`/meets/${m.id}`} onClick={ev => ev.stopPropagation()} className="hover:underline">{m.team1?.display_name} <span className="text-slate-400">vs</span> {m.team2?.display_name}</Link></td>
+                    <td className="px-3 py-0.5 text-right font-mono text-[12px] text-slate-600 tabular-nums">{m.team1_score != null ? `${m.team1_score}–${m.team2_score}` : '—'}</td>
+                    <td className="px-3 py-0.5 text-right text-xs text-slate-300">→</td>
+                  </tr>
+                )),
+                ...left.map(p => (
+                  <tr key={`${e.id}-${p.id}`} onClick={() => router.push(`/meets/${p.id}`)} className="cursor-pointer bg-slate-50 hover:bg-slate-100">
+                    <td className="py-0.5 pl-8 pr-3 text-[12px] whitespace-nowrap"><Link href={`/meets/${p.id}`} onClick={ev => ev.stopPropagation()} className="hover:underline">{nm.get(p.a) ?? 'TBD'} <span className="text-slate-400">vs</span> {nm.get(p.b) ?? 'TBD'}</Link></td>
+                    <td className="px-3 py-0.5 text-right text-[11px] text-slate-400">match card</td>
+                    <td className="px-3 py-0.5 text-right text-xs text-slate-300">→</td>
+                  </tr>
+                )),
+                ...(!meets.length && !left.length ? [<tr key={`${e.id}-none`} className="bg-slate-50"><td colSpan={3} className="py-0.5 pl-8 text-[12px] text-slate-400">{e.kind === 'dual_tournament' ? 'Its duals show here as they come in.' : 'No pairings set yet.'}</td></tr>] : []),
+              ] : []),
+            ]
+          }
           const tris = schedMulti.filter(e => e.kind === 'tri'), quads = schedMulti.filter(e => e.kind === 'quad'), jams = schedMulti.filter(e => e.kind === 'jamboree')
-          const sections: { label: string; rows: ReactNode[] }[] = split ? [
+          const sections: { label: string; rows: ReactNode[]; n?: number }[] = split ? [
             { label: 'Post Season Tournaments', rows: psRows },
             { label: 'Team Playoffs', rows: playoffRows },
             { label: 'Tournaments', rows: tournRows },
+            ...(groupsOn ? [{ label: 'Dual Tournaments', rows: groupEvents.filter(e => e.kind === 'dual_tournament').flatMap(groupRow), n: groupEvents.filter(e => e.kind === 'dual_tournament').length }] : []),
             { label: 'Jamborees', rows: jams.map(multiRow) },
-            { label: 'Quads', rows: quads.map(multiRow) },
-            { label: 'Tris', rows: tris.map(multiRow) },
+            { label: 'Quads', rows: groupsOn ? quads.flatMap(groupRow) : quads.map(multiRow), n: quads.length },
+            { label: 'Tris', rows: groupsOn ? tris.flatMap(groupRow) : tris.map(multiRow), n: tris.length },
             { label: 'Duals', rows: dualRows },
           ] : [
             { label: 'Post Season Tournaments', rows: psRows },
@@ -568,7 +621,7 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
             <div className="space-y-4">
               {shown.map(x => (
                 <div key={x.label} className="border border-black rounded-none overflow-x-auto">
-                  <table className="min-w-max w-full text-[13px]">{head(x.label, x.rows.length)}<tbody>{x.rows}</tbody></table>
+                  <table className="min-w-max w-full text-[13px]">{head(x.label, x.n ?? x.rows.length)}<tbody>{x.rows}</tbody></table>
                 </div>
               ))}
             </div>

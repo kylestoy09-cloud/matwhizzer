@@ -15,6 +15,7 @@ export type ScheduledEvent = {
   date_start: string; date_end: string | null; meet_time: string | null
   home_school_id: number | null; host_school_id: number | null; tournament_id: string | null
   teams: ScheduledSchool[]; other_teams: string[]
+  pairs?: { id: string; a: number; b: number }[]   // a tri / quad's duals (its matchups): each one's match card
 }
 
 export async function GET(req: NextRequest) {
@@ -35,6 +36,10 @@ export async function GET(req: NextRequest) {
     const { data: s } = await db.from('schools').select('id, display_name, logo_url, header_background').in('id', ids.slice(i, i + 300))
     for (const r of s ?? []) schools.set(r.id, r as ScheduledSchool)
   }
-  const events: ScheduledEvent[] = (data ?? []).map(e => ({ ...e, teams: ((e.teams ?? []) as number[]).map(id => schools.get(id)).filter((x): x is ScheduledSchool => !!x), other_teams: (e.other_teams ?? []) as string[] }) as ScheduledEvent)
+  // a tri / quad's pairings (Kyle 2026-12-03: drop one down to see its duals)
+  const groupIds = (data ?? []).filter(e => e.kind === 'tri' || e.kind === 'quad').map(e => e.id)
+  const { data: mu } = groupIds.length ? await db.from(`${side}_schedule_matchups`).select('id, event_id, school_a, school_b').in('event_id', groupIds).neq('status', 'didnt_happen') : { data: [] }
+  const events: ScheduledEvent[] = (data ?? []).map(e => ({ ...e, teams: ((e.teams ?? []) as number[]).map(id => schools.get(id)).filter((x): x is ScheduledSchool => !!x), other_teams: (e.other_teams ?? []) as string[],
+    pairs: (mu ?? []).filter(m => m.event_id === e.id).map(m => ({ id: m.id, a: m.school_a, b: m.school_b })) }) as ScheduledEvent)
   return NextResponse.json({ events }, { headers: PUBLIC_CDN_HEADERS })
 }

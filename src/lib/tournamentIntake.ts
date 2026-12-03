@@ -293,3 +293,23 @@ export async function saveTeamScores(tid: string, rows: { school_id: number | nu
   if (!e && out.length) e = (await db.from('in_season_tournament_team_scores').insert(out)).error
   return e ? { error: e.message } : { saved: out.length }
 }
+
+// ── dual tournaments: the teams ranked (Kyle 2026-12-03) ──────────────────────────────────────────────────────────
+export async function teamSeeds(g: G, tid: string, db: Db = createSupabaseAdmin()) {
+  const { data, error } = await db.from(T(g).parts).select('school_id, team_seed').eq('in_season_tournament_id', tid)
+  if (error) return { error: /team_seed/.test(error.message) ? 'Run docs/migrations/20261203_dual_tournament_team_seeds.sql first' : error.message, teams: [] }
+  const ids = (data ?? []).map(r => r.school_id as number)
+  const { data: s } = ids.length ? await db.from('schools').select('id, display_name').in('id', ids) : { data: [] }
+  const nm = new Map((s ?? []).map(x => [x.id as number, x.display_name as string]))
+  return { teams: (data ?? []).map(r => ({ school_id: r.school_id as number, name: nm.get(r.school_id) ?? `school ${r.school_id}`, seed: (r.team_seed as number | null) ?? null })) }
+}
+export async function saveTeamSeeds(g: G, tid: string, order: number[], db: Db = createSupabaseAdmin()) {
+  const t = T(g)
+  const e0 = (await db.from(t.parts).update({ team_seed: null }).eq('in_season_tournament_id', tid)).error
+  if (e0) return { error: /team_seed/.test(e0.message) ? 'Run docs/migrations/20261203_dual_tournament_team_seeds.sql first' : e0.message }
+  for (const [i, school_id] of order.entries()) {
+    const e = (await db.from(t.parts).update({ team_seed: i + 1 }).eq('in_season_tournament_id', tid).eq('school_id', school_id)).error
+    if (e) return { error: e.message }
+  }
+  return { ranked: order.length }
+}

@@ -8,6 +8,7 @@ export type DayTournament = {
   eventId: string; name: string; kind: 'tournament' | 'dual_tournament'; dateStart: string; dateEnd: string | null
   tournamentId: string | null; registryId: string | null
   seeds: number; bouts: number; placements: number; teamScores: number
+  ranked: number   // a dual tournament's teams ranked (its seeding)
 }
 
 // one day (the tasks), or a span of days (the Hub's Seed / Results tabs: dateTo)
@@ -32,7 +33,14 @@ export async function tournamentDay(g: 'M' | 'F', date: string, mode: 'seed' | '
     count('tournament_placements', 'in_season_tournament_id'),
     count('in_season_tournament_team_scores', 'tournament_id'),
   ]) : [new Map<string, string>(), new Map<string, number>(), new Map<string, number>(), new Map<string, number>(), new Map<string, number>()]
+  // a dual tournament is seeded by ranking its teams (team_seed; missing before its migration → 0)
+  const ranked = new Map<string, number>()
+  for (const e of (evs ?? []).filter(x => x.kind === 'dual_tournament' && x.tournament_id)) {
+    const { count } = await db.from(g === 'F' ? 'in_season_tournament_participants_girls' : 'in_season_tournament_participants').select('*', { count: 'exact', head: true }).eq('in_season_tournament_id', e.tournament_id).not('team_seed', 'is', null)
+    ranked.set(e.tournament_id, count ?? 0)
+  }
   return (evs ?? []).map(e => ({
+    ranked: e.tournament_id ? ranked.get(e.tournament_id) ?? 0 : 0,
     eventId: e.id, name: e.name, kind: e.kind, dateStart: e.date_start, dateEnd: e.date_end, tournamentId: e.tournament_id,
     registryId: e.tournament_id ? regs.get(e.tournament_id) ?? null : null,
     seeds: e.tournament_id ? seeds.get(e.tournament_id) ?? 0 : 0, bouts: e.tournament_id ? bouts.get(e.tournament_id) ?? 0 : 0,

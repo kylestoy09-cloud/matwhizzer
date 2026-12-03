@@ -2,9 +2,17 @@
 
 ---
 
+## 2026-12-03 — Dual tournament team seeds
+
+**Tables affected:** `in_season_tournament_participants`, `in_season_tournament_participants_girls`: new `team_seed` (the team's rank, 1..N). Migration: `docs/migrations/20261203_dual_tournament_team_seeds.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+
+**Why:** Kyle: a dual tournament's seeding "can just be a ranking thing where i rank the teams." Set on the tournament page's Seed step (the Seed Tournaments task); results come in through the Dual Result Import.
+
+Same day, data fixes (no schema): three pushed schedule tournaments had no Hub record — BR/Hackettstown/Vernon/Pennsville → quad, Westfield vs Mechanicsburg (PA) → dual, Minuteman Classic set up for 2026-27 from last season's (its 19 teams merged in); Doc Buchanan (CA), Howdy Duncan (DE) and Howdy Duncan Ladies Classic marked out of state. `scripts/fix_unlinked_schedule_tournaments_20261203.mts`, backup `docs/migrations/backups/schedule_unlinked_tournaments_and_oos_before_fix_20261203.json`.
+
 ## 2026-12-03 — Tournament rating scale
 
-**Tables affected:** new `tournament_rating_scale` (one row per side: the expected-state-qualifier cutoffs for each point value). Migration: `docs/migrations/20261203_tournament_rating_scale.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+**Tables affected:** new `tournament_rating_scale` (one row per side: the expected-state-qualifier cutoffs for each point value). Migration: `docs/migrations/20261203_tournament_rating_scale.sql`. **APPLIED 2026-12-03** (verify: M and F rows, cutoffs 4 / 11 / 31 / 96).
 
 **Why:** Kyle: "set a scale to automatically rate tournaments ... be able to change, set the new tournaments according to the scale, raise any red flags." Starting cutoffs fit to the 2025-26 in-state ratings measured the same way (each entered team's returning state qualifiers): 5 from 4, 10 from 11, 15 from 31, 20 from 96 — 40 of 62 exact, one two steps off. Out-of-state tournaments stay rated by hand.
 

@@ -3,12 +3,13 @@
 //   GET  ?gender&tid&draw=1             → the saved draw (for the results fit in the browser)
 //   POST { gender, tid, action: 'seed', draws, codes }     → saves the draw, seeds, teams
 //   POST { gender, tid, action: 'results', bouts }        → saves bouts + placements (profiles made for first bouts)
+//   GET  ?gender&tid&team_seeds=1 / POST { action: 'team_seeds', order: [school ids] } → a dual tournament's team ranking
 //   POST { gender, tid, action: 'score' }                 → our calculation (not saved) — the preview
 //   POST { gender, tid, action: 'team_scores', rows, source } → saves standings ('official' pasted, or 'calculated')
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { guessCodes, loadDraws, saveDraw, saveResults, saveTeamScores, scoreTournament } from '@/lib/tournamentIntake'
+import { guessCodes, loadDraws, saveDraw, saveResults, saveTeamScores, scoreTournament, teamSeeds, saveTeamSeeds } from '@/lib/tournamentIntake'
 import { logAdmin } from '@/lib/adminLog'
 
 export const dynamic = 'force-dynamic'
@@ -21,6 +22,7 @@ export async function GET(req: NextRequest) {
   const g = sp.get('gender') === 'F' ? 'F' : 'M', tid = sp.get('tid') ?? ''
   if (!UUID.test(tid)) return NextResponse.json({ error: 'tid needed' }, { status: 400 })
   if (sp.get('draw')) return NextResponse.json(await loadDraws(g, tid))
+  if (sp.get('team_seeds')) return NextResponse.json(await teamSeeds(g, tid))
   return NextResponse.json({ codes: await guessCodes(g, tid, (sp.get('codes') ?? '').split(',')) })
 }
 

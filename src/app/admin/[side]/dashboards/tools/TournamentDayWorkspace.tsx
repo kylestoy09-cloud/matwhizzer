@@ -25,7 +25,7 @@ export function TournamentDayWorkspace({ task, mode, range }: { task?: Task | nu
     setMsg(d.error ?? 'Task cleared')
   }
   if (!date) return <p className="p-6 text-sm text-slate-500">This task has no date.</p>
-  const done = (r: DayTournament) => (mode === 'seed' ? r.kind === 'dual_tournament' || r.seeds > 0 : r.bouts > 0)
+  const done = (r: DayTournament) => (mode === 'seed' ? (r.kind === 'dual_tournament' ? r.ranked > 0 : r.seeds > 0) : r.bouts > 0)
   const open = (rows ?? []).filter(r => !done(r)).length
   const val = (r: DayTournament, k: SortKey): string | number => k === 'date' ? (mode === 'results' ? r.dateEnd ?? r.dateStart : r.dateStart) : k === 'name' ? r.name : k === 'kind' ? r.kind : k === 'status' ? (done(r) ? 1 : 0) : r[k]
   const shown = sort ? [...(rows ?? [])].sort((a, b) => { const x = val(a, sort.k), y = val(b, sort.k); return (x < y ? -1 : x > y ? 1 : 0) * sort.dir }) : rows ?? []
@@ -51,8 +51,8 @@ export function TournamentDayWorkspace({ task, mode, range }: { task?: Task | nu
             <tr key={r.eventId} className={`border-t border-slate-100 ${done(r) ? '' : 'bg-amber-50'}`}>
               {to && <td className="px-3 py-1 text-xs text-slate-500 whitespace-nowrap">{mode === 'results' ? r.dateEnd ?? r.dateStart : r.dateStart}</td>}
               <td className="px-3 py-1 font-medium">{r.name}</td>
-              <td className="px-3 py-1 text-xs text-slate-500">{r.kind === 'dual_tournament' ? 'Dual tournament · team bracket' : 'Tournament'}</td>
-              <td className="px-3 py-1 text-right tabular-nums">{r.seeds || '—'}</td>
+              <td className="px-3 py-1 text-xs text-slate-500">{r.kind === 'dual_tournament' ? 'Dual tournament · rank teams' : 'Tournament'}</td>
+              <td className="px-3 py-1 text-right tabular-nums">{r.kind === 'dual_tournament' ? (r.ranked ? `${r.ranked} ranked` : '—') : r.seeds || '—'}</td>
               <td className="px-3 py-1 text-right tabular-nums">{r.bouts || '—'}</td>
               <td className="px-3 py-1 text-right tabular-nums">{r.placements || '—'}</td>
               <td className="px-3 py-1 text-right tabular-nums">{r.teamScores || '—'}</td>

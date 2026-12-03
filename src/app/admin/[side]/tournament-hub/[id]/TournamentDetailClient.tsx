@@ -4,7 +4,7 @@ import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { BracketBuilderView } from '@/app/admin/[side]/bracket/BracketBuilderView'
-import { SeedPanel, ResultsPanel } from './IntakePanels'
+import { SeedPanel, ResultsPanel, TeamRankPanel } from './IntakePanels'
 import { MemorialsClient } from '@/app/admin/[side]/memorials/MemorialsClient'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -1126,7 +1126,7 @@ export function TournamentDetailClient({ registryId }: { registryId: string }) {
     { id: 'schools',  label: 'Schools',  count: data.participants.length },
     { id: 'memorial', label: 'Memorial' },
     // the in-season steps (Kyle 2026-12-03): the bracket PDF before, the results CSV after
-    { id: 'seed',     label: 'Seed (bracket PDF)' },
+    { id: 'seed',     label: reg.event_type === 'dual_tournament' ? 'Seed (rank the teams)' : 'Seed (bracket PDF)' },
     { id: 'results',  label: 'Results (CSV) + team scores' },
     { id: 'seeds',    label: 'Seeds list', count: data.seeds.length },
     { id: 'bracket',  label: 'Bracket' },
@@ -1208,7 +1208,7 @@ export function TournamentDetailClient({ registryId }: { registryId: string }) {
         {tab === 'overview' && <OverviewTab data={data} onRefresh={load} />}
         {tab === 'schools'  && <SchoolsTab  data={data} onRefresh={load} />}
         {tab === 'memorial' && (tid ? <MemorialsClient gender={gender} tid={tid} /> : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
-        {tab === 'seed'     && (tid ? <SeedPanel gender={gender} tid={tid} onSaved={load} /> : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
+        {tab === 'seed'     && (tid ? (reg.event_type === 'dual_tournament' ? <TeamRankPanel gender={gender} tid={tid} onSaved={load} /> : <SeedPanel gender={gender} tid={tid} onSaved={load} />) : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
         {tab === 'results'  && (tid ? <ResultsPanel gender={gender} tid={tid} onSaved={load} /> : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
         {tab === 'seeds'    && <SeedsTab    data={data} onRefresh={load} />}
         {tab === 'bracket'  && <BracketTab  data={data} />}

@@ -189,3 +189,45 @@ function TeamScores({ gender, tid }: { gender: 'M' | 'F'; tid: string }) {
     </div>
   )
 }
+
+// ── Dual tournament: rank the teams (Kyle 2026-12-03: "this can just be a ranking thing where i rank the teams") ────
+export function TeamRankPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: string; onSaved: () => void }) {
+  const [teams, setTeams] = useState<{ school_id: number; name: string; seed: number | null }[] | null>(null)
+  const [order, setOrder] = useState<number[]>([])
+  const [msg, setMsg] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    fetch(`/api/admin/tournament-intake?gender=${gender}&tid=${tid}&team_seeds=1`).then(r => r.json()).then(d => {
+      if (d.error) setMsg(d.error)
+      const t = (d.teams ?? []) as { school_id: number; name: string; seed: number | null }[]
+      setTeams(t)
+      setOrder([...t].sort((a, b) => (a.seed ?? 999) - (b.seed ?? 999) || a.name.localeCompare(b.name)).map(x => x.school_id))
+    })
+  }, [gender, tid])
+  if (!teams) return <p className="text-sm text-slate-400">Loading…</p>
+  if (!teams.length) return <p className="text-sm text-amber-800">No teams yet: add them in the Schools tab, then rank them here.</p>
+  const nm = new Map(teams.map(t => [t.school_id, t.name]))
+  const move = (i: number, d: -1 | 1) => setOrder(o => { const n = [...o]; const j = i + d; if (j < 0 || j >= n.length) return o; [n[i], n[j]] = [n[j], n[i]]; return n })
+  const ranked = teams.every(t => t.seed != null)
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-slate-600">A dual tournament is seeded by ranking its teams, best first. Its results come in dual by dual through the Dual Result Import.{ranked && <span className="ml-1 font-semibold text-emerald-700">Ranked already. Saving again replaces it.</span>}</p>
+      <ol className="max-w-md border border-slate-200">
+        {order.map((id, i) => (
+          <li key={id} className="flex items-center gap-2 border-t border-slate-100 px-3 py-1 first:border-t-0">
+            <span className="w-6 text-right tabular-nums font-semibold">{i + 1}</span>
+            <span className="flex-1">{nm.get(id)}</span>
+            <button onClick={() => move(i, -1)} disabled={i === 0} className="px-1 text-slate-500 disabled:opacity-20">▲</button>
+            <button onClick={() => move(i, 1)} disabled={i === order.length - 1} className="px-1 text-slate-500 disabled:opacity-20">▼</button>
+          </li>
+        ))}
+      </ol>
+      <button disabled={busy} className={btn} onClick={async () => {
+        setBusy(true)
+        try { const d = await (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, action: 'team_seeds', order }) })).json(); setMsg(d.error ?? `Ranked ${d.ranked} teams`); if (!d.error) onSaved() }
+        finally { setBusy(false) }
+      }}>Save the ranking</button>
+      {msg && <span className="ml-2 text-xs text-slate-700">{msg}</span>}
+    </div>
+  )
+}

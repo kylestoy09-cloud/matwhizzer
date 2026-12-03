@@ -16,7 +16,10 @@ export async function GET(req: NextRequest) {
   if (!await getAdminUser()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const g = req.nextUrl.searchParams.get('gender') === 'F' ? 'F' : 'M'
   const season = req.nextUrl.searchParams.get('season') ?? (await getWorkingSeason(g)).label
-  return NextResponse.json({ season, ...(await ratingReport(g, season)) })
+  // pushed schedule tournaments with no Hub record (Kyle 2026-12-03: they showed on Scores but not in the Hub)
+  const { data: unlinked } = await createSupabaseAdmin().from(g === 'F' ? 'girls_schedule_events' : 'boys_schedule_events').select('id, name, kind, date_start, teams')
+    .eq('status', 'pushed').in('kind', ['tournament', 'dual_tournament']).is('tournament_id', null).order('date_start')
+  return NextResponse.json({ season, ...(await ratingReport(g, season)), unlinked: (unlinked ?? []).map(e => ({ id: e.id, name: e.name, kind: e.kind, date: e.date_start, teams: (e.teams ?? []).length })) })
 }
 
 export async function POST(req: NextRequest) {
