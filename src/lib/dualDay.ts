@@ -3,6 +3,7 @@
 // results we need to review"). A scheduled dual / tri-quad pairing / dual tournament is matched to the wrestled duals of
 // that date by its two schools (either order). Server key: the schedule is service-role only.
 import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { classifyPlayoff, playoffDates, playoffGroups } from '@/lib/teamPlayoffs'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
 export type DayItem = {
@@ -13,14 +14,16 @@ export type DayItem = {
   results?: { id: string; label: string }[]      // a dual tournament: the duals among its teams that day
   closed: 'didnt_happen' | null
 }
-export type DayReport = { date: string; items: DayItem[]; extra: { id: string; label: string; score: string }[]; open: number }
+// extra: duals that came in but aren't on the schedule — a team playoff dual (Kyle 2026-12-03) says which, and whether
+// it's marked is_playoff yet (the task marks them itself)
+export type DayReport = { date: string; items: DayItem[]; extra: { id: string; label: string; score: string; playoff: string | null; marked: boolean }[]; open: number; playoffDay: boolean }
 
 export async function dualDay(g: 'M' | 'F', date: string, db: Db = createSupabaseAdmin()): Promise<DayReport> {
   const side = g === 'F' ? 'girls' : 'boys'
   const [{ data: evs }, { data: dms }] = await Promise.all([
     db.from(`${side}_schedule_events`).select('id, kind, name, title, status, reason, teams, home_school_id, host_school_id')
       .eq('date_start', date).in('kind', ['dual', 'tri', 'quad', 'dual_tournament']).in('status', ['pushed', 'hidden']),
-    db.from(g === 'F' ? 'dual_meets_girls' : 'dual_meets').select('id, team1_school_id, team2_school_id, team1_score, team2_score').eq('meet_date', date),
+    db.from(g === 'F' ? 'dual_meets_girls' : 'dual_meets').select('id, season_id, team1_school_id, team2_school_id, team1_score, team2_score, is_playoff').eq('meet_date', date),
   ])
   // a dual marked "didn't happen" here is hidden with that reason; other hidden events aren't the day's
   const events = (evs ?? []).filter(e => e.status === 'pushed' || /^didn't happen/.test(e.reason ?? ''))
@@ -64,6 +67,13 @@ export async function dualDay(g: 'M' | 'F', date: string, db: Db = createSupabas
       }
     }
   }
-  const extra = (dms ?? []).filter(d => !used.has(d.id)).map(d => ({ id: d.id, label: `${name(d.team1_school_id)} vs ${name(d.team2_school_id)}`, score: score(d) }))
-  return { date, items, extra, open: items.filter(i => !i.result && !i.closed).length }
+  // the team playoffs: on a playoff date, a dual between two seeded teams of one bracket (src/lib/teamPlayoffs.ts)
+  const seasonId = (dms ?? []).find(d => d.season_id)?.season_id ?? null
+  const [brackets, pDates] = seasonId ? await Promise.all([playoffGroups(g, seasonId, db), playoffDates(g, seasonId, db)]) : [new Map(), [] as string[]]
+  const playoffDay = pDates.includes(date)
+  const extra = (dms ?? []).filter(d => !used.has(d.id)).map(d => {
+    const c = playoffDay && d.team1_school_id && d.team2_school_id ? classifyPlayoff(brackets, d.team1_school_id, d.team2_school_id) : null
+    return { id: d.id, label: `${name(d.team1_school_id)} vs ${name(d.team2_school_id)}`, score: score(d), playoff: c ? `${c.group.label} ${c.round}` : null, marked: !!d.is_playoff }
+  })
+  return { date, items, extra, open: items.filter(i => !i.result && !i.closed).length, playoffDay }
 }

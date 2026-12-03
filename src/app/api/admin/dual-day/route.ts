@@ -6,6 +6,7 @@
 //     reopen { key }              undo that
 //     postpone { key, to }        a scheduled dual moved to another date (a dual only)
 //     add_to_schedule { dual_meet_id }  a dual that came in but wasn't on the schedule: add it (pushed)
+//     mark_playoffs               mark the day's team playoff duals (two seeded teams of a bracket, on a playoff date)
 //     clear { task_id }           complete the day's task — only when nothing is open
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
@@ -61,6 +62,11 @@ export async function POST(req: NextRequest) {
       teams: [d.team2_school_id, d.team1_school_id], other_teams: [], status: 'pushed', reason: 'added from Dual Result Import',
       decided_by: who, decided_at: now, pushed_at: now,
     })).error?.message ?? null
+  } else if (b.action === 'mark_playoffs') {
+    // the day's team playoff duals (found by date + seeds) marked is_playoff
+    const r = await dualDay(g, date, db)
+    const ids = r.extra.filter(x => x.playoff && !x.marked).map(x => x.id)
+    if (ids.length) err = (await db.from(g === 'F' ? 'dual_meets_girls' : 'dual_meets').update({ is_playoff: true }).in('id', ids)).error?.message ?? null
   } else if (b.action === 'clear') {
     const r = await dualDay(g, date, db)
     if (r.open) return NextResponse.json({ error: `${r.open} dual${r.open === 1 ? ' is' : 's are'} still open` }, { status: 409 })

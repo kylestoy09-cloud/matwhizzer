@@ -36,12 +36,13 @@ export function HubTabs({ side, tab, history }: { side: string; tab: HubTab; his
   )
 }
 
-// steps inside a tab (Kyle 2026-12-03): In-season → Create · Seed · Results; District / Region / State → Setup · Seed · Results
+// steps inside a tab (Kyle 2026-12-03): Set up · Seed · Results — in-season, team postseason, district, region, state
 export const STEPS: Record<string, { id: string; label: string }[]> = {
-  inseason: [{ id: 'create', label: 'Create' }, { id: 'seed', label: 'Seed' }, { id: 'results', label: 'Results' }],
-  district: [{ id: 'setup', label: 'Setup' }, { id: 'seed', label: 'Seed' }, { id: 'results', label: 'Results' }],
-  region: [{ id: 'setup', label: 'Setup' }, { id: 'seed', label: 'Seed' }, { id: 'results', label: 'Results' }],
-  state: [{ id: 'setup', label: 'Setup' }, { id: 'seed', label: 'Seed' }, { id: 'results', label: 'Results' }],
+  inseason: [{ id: 'setup', label: 'Set up' }, { id: 'seed', label: 'Seed' }, { id: 'results', label: 'Results' }],
+  team: [{ id: 'setup', label: 'Set up' }, { id: 'seed', label: 'Seed' }, { id: 'results', label: 'Results' }],
+  district: [{ id: 'setup', label: 'Set up' }, { id: 'seed', label: 'Seed' }, { id: 'results', label: 'Results' }],
+  region: [{ id: 'setup', label: 'Set up' }, { id: 'seed', label: 'Seed' }, { id: 'results', label: 'Results' }],
+  state: [{ id: 'setup', label: 'Set up' }, { id: 'seed', label: 'Seed' }, { id: 'results', label: 'Results' }],
 }
 export function StepTabs({ side, tab, step }: { side: string; tab: string; step: string }) {
   const steps = STEPS[tab]

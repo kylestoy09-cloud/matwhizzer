@@ -2,9 +2,15 @@
 
 ---
 
+## 2026-12-03 — Tournament rating scale
+
+**Tables affected:** new `tournament_rating_scale` (one row per side: the expected-state-qualifier cutoffs for each point value). Migration: `docs/migrations/20261203_tournament_rating_scale.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+
+**Why:** Kyle: "set a scale to automatically rate tournaments ... be able to change, set the new tournaments according to the scale, raise any red flags." Starting cutoffs fit to the 2025-26 in-state ratings measured the same way (each entered team's returning state qualifiers): 5 from 4, 10 from 11, 15 from 31, 20 from 96 — 40 of 62 exact, one two steps off. Out-of-state tournaments stay rated by hand.
+
 ## 2026-12-03 — In-season tournament draws (seed from the bracket PDF)
 
-**Tables affected:** new `in_season_tournament_draws`, `in_season_tournament_draws_girls` (each weight's bracket lines: seed, wrestler, school); `in_season_tournament_team_scores` gets `source` ('official' pasted standings, or 'calculated'). Migration: `docs/migrations/20261203_tournament_draws.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+**Tables affected:** new `in_season_tournament_draws`, `in_season_tournament_draws_girls` (each weight's bracket lines: seed, wrestler, school); `in_season_tournament_team_scores` gets `source` ('official' pasted standings, or 'calculated'). Migration: `docs/migrations/20261203_tournament_draws.sql`. **APPLIED 2026-12-03** (verify: both tables, 0 rows, 2327 team scores official; rehearsal on a throwaway tournament wrote and removed 145 draw lines, 213 bouts, 84 placements, 9 team scores).
 
 **Why:** Kyle: "brackets need to seed the bracket and results move the wrestlers along their path." The Seed Tournaments task loads each tournament's FloWrestling bracket PDF into its draw; the results CSV is placed on it (src/lib/bracketIntake/fit.ts) and saved as bouts, placements and team scores. Raw names stay admin-only.
 

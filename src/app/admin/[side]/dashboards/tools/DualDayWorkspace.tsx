@@ -19,6 +19,10 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
   const [moveTo, setMoveTo] = useState<Record<string, string>>({})
   const load = useCallback(() => { if (date) fetch(`/api/admin/dual-day?gender=${gender}&date=${date}`).then(x => x.json()).then(d => (d.error ? setMsg(d.error) : setR(d))) }, [date, gender])
   useEffect(() => { load() }, [load])
+  // team playoff duals are marked as such by themselves (Kyle 2026-12-03: "that intelligence needs to exist")
+  useEffect(() => {
+    if (r?.extra.some(x => x.playoff && !x.marked)) fetch('/api/admin/dual-day', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, date, action: 'mark_playoffs' }) }).then(x => x.json()).then(d => { if (!d.error) setR(d) })
+  }, [r, gender, date])
   const act = async (body: Record<string, unknown>) => {
     setBusy(true); setMsg(null)
     try {
@@ -35,7 +39,7 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
     <div className="space-y-4 p-4 text-sm">
       <section className="border border-slate-200">
         <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2">
-          <span className="font-semibold text-slate-800">Scheduled duals · {date}</span>
+          <span className="font-semibold text-slate-800">Scheduled duals · {date}</span>{r?.playoffDay && <span className="bg-emerald-100 px-1.5 text-xs font-semibold text-emerald-800">team playoff day</span>}
           {r && <span className="text-xs text-slate-500">{r.items.length - r.open} of {r.items.length} done · {r.open} open{r.extra.length ? ` · ${r.extra.length} not on the schedule` : ''}</span>}
           <button onClick={load} className="text-xs text-sky-700 underline">refresh</button>
           <button disabled={busy || !r || r.open > 0 || !!task?.completed_at} onClick={() => act({ action: 'clear', task_id: task?.id })}
@@ -69,8 +73,16 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
                   ))}
                 </Fragment>
               ))}
-              {r.extra.length > 0 && <tr className="bg-sky-50"><td colSpan={3} className="px-3 py-1 text-xs font-bold uppercase tracking-wide text-sky-800">Came in, not on the schedule — review</td></tr>}
-              {r.extra.map(x => (
+              {r.extra.some(x => x.playoff) && <tr className="bg-emerald-50"><td colSpan={3} className="px-3 py-1 text-xs font-bold uppercase tracking-wide text-emerald-800">Team playoffs</td></tr>}
+              {r.extra.filter(x => x.playoff).map(x => (
+                <tr key={x.id} className="border-t border-slate-100">
+                  <td className="px-3 py-1"><a href={`/meets/${x.id}`} target="_blank" rel="noreferrer" className="hover:underline">{x.label}</a></td>
+                  <td className="px-3 py-1 text-slate-600">{x.score}</td>
+                  <td className="px-3 py-1 text-right text-xs text-emerald-800">{x.playoff}{x.marked ? ' ✓' : ' · marking…'}</td>
+                </tr>
+              ))}
+              {r.extra.some(x => !x.playoff) && <tr className="bg-sky-50"><td colSpan={3} className="px-3 py-1 text-xs font-bold uppercase tracking-wide text-sky-800">Came in, not on the schedule — review</td></tr>}
+              {r.extra.filter(x => !x.playoff).map(x => (
                 <tr key={x.id} className="border-t border-slate-100 bg-sky-50/40">
                   <td className="px-3 py-1"><a href={`/meets/${x.id}`} target="_blank" rel="noreferrer" className="hover:underline">{x.label}</a></td>
                   <td className="px-3 py-1 text-slate-600">{x.score}</td>

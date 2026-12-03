@@ -10,6 +10,7 @@
 // cron and whenever the Season dashboard opens. A task already made is never remade or reopened.
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { easternDate } from '@/lib/challenge'
+import { playoffDates } from '@/lib/teamPlayoffs'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
 export const DUAL_KINDS = ['dual', 'tri', 'quad', 'dual_tournament'] as const
@@ -37,6 +38,10 @@ export async function syncScheduleTasks(db: Db, g: 'M' | 'F', today = easternDat
     const last = e.date_end ?? e.date_start
     if (e.kind === 'tournament' && last <= today && last >= from) bump('results', last)
   }
+  // team playoff days (season_calendar): the playoff duals aren't on the schedule, so the day gets its task from the
+  // calendar (Kyle 2026-12-03: the team postseason's results come in through the Dual Result Import)
+  const { data: season } = await db.from('seasons').select('id').lte('start_date', today).order('start_date', { ascending: false }).limit(1).maybeSingle()
+  if (season) for (const d of await playoffDates(g, season.id, db)) if (d <= today && d >= from && !want.has(`dual_import:${d}`)) want.set(`dual_import:${d}`, { kind: 'dual_import', date: d, n: 0 })
   if (!want.size) return { made: 0 }
   const { data: have } = await db.from('admin_tasks').select('process_key').eq('gender', g).in('process_key', [...want.keys()])
   const exists = new Set((have ?? []).map(t => t.process_key))
@@ -46,7 +51,7 @@ export async function syncScheduleTasks(db: Db, g: 'M' | 'F', today = easternDat
     due_date: w.kind === 'seed' ? addDays(w.date, -1) : w.date,
     workspace_tool: w.kind === 'dual_import' ? 'dual_day' : w.kind === 'seed' ? 'tournament_seed' : 'tournament_results',
     title: w.kind === 'dual_import' ? `Dual Result Import · ${nice(w.date)}` : w.kind === 'seed' ? `Seed Tournaments · ${nice(w.date)}` : `Tournament Results · ${nice(w.date)}`,
-    description: w.kind === 'dual_import' ? `${w.n} scheduled dual event${w.n === 1 ? '' : 's'} (duals, tris, quads, dual tournaments): paste the day's TrackWrestling results and review.`
+    description: w.kind === 'dual_import' ? (w.n ? `${w.n} scheduled dual event${w.n === 1 ? '' : 's'} (duals, tris, quads, dual tournaments): paste the day's TrackWrestling results and review.` : `Team playoff day: paste the day's TrackWrestling results; playoff duals are recognized by their seeds.`)
       : w.kind === 'seed' ? `${w.n} tournament${w.n === 1 ? '' : 's'} on ${nice(w.date)}: load each bracket (dual tournaments: the team bracket).`
       : `${w.n} tournament${w.n === 1 ? '' : 's'} ending ${nice(w.date)}: load each results CSV and review.`,
   }))

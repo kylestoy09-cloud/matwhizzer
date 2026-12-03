@@ -5,6 +5,8 @@ import { getWorkingSeason } from '@/lib/season-context'
 import { HubShell } from '../dashboards/HubShell'
 import { TournamentHubHeader } from './TournamentHubHeader'
 import { TournamentHubClient } from './TournamentHubClient'
+import { RatingScalePanel } from './RatingScalePanel'
+import { TeamPostseasonSteps } from './TeamPostseasonSteps'
 import { HistoryTab } from './HistoryTab'
 import { HubTabs, HUB_TABS, STEPS, StepTabs, type HubTab } from './HubTabs'
 import { TournamentDayWorkspace } from '../dashboards/tools/TournamentDayWorkspace'
@@ -39,6 +41,8 @@ export default async function TournamentHubPage({ params, searchParams }: { para
   if (!history && (step === 'seed' || step === 'results')) {
     const t = easternDate(), shift = (n: number) => { const d = new Date(t + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
     if (tab === 'inseason') return <>{tabs}<TournamentDayWorkspace mode={step} range={step === 'seed' ? { from: shift(-7), to: shift(7) } : { from: shift(-14), to: t }} /></>
+    // team postseason (Kyle 2026-12-03): seeds set per bracket; results come in through the Dual Result Import
+    if (tab === 'team') return <>{tabs}<TeamPostseasonSteps side={side} step={step} /></>
     return <>{tabs}<div className="p-6 text-sm text-slate-500">{step === 'seed' ? 'Seeding' : 'Results'} for {tab} tournaments use the same bracket PDF and results CSV steps as in-season; they open here when the postseason is set up.</div></>
   }
   if (tab === 'memorials') return <>{tabs}<div className="p-4 max-w-5xl"><p className="mb-3 text-sm text-slate-500">Who each memorial tournament honors: a write-up and a photo, kept for every season of the tournament. Review each, edit, then Go live to put it on the tournament page. Amber = my draft, not checked yet.</p><MemorialsClient gender={side === 'girls' ? 'F' : 'M'} /></div></>
@@ -88,6 +92,8 @@ async function InSeasonSection({ side, history }: { side: string; history: boole
         />
       }
     >
+      {/* the rating scale (Kyle 2026-12-03): on Set up, above the list */}
+      {!history && <RatingScalePanel key={side} />}
       {history ? <HistoryTab key={side} gender={genderOfSide(side as AdminSide)} /> : <TournamentHubClient seasonM={seasonM} seasonF={seasonF} />}
     </HubShell>
   )
