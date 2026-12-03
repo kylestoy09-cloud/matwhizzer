@@ -159,7 +159,9 @@ function Actions({ e, busy, post }: { e: Ev; busy: boolean; post: (b: Record<str
 }
 
 function EventCard({ e, busy, post, schools, oos, hub, side }: { e: Ev; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown>; schools: School[]; oos: School[]; hub: Hub; side: Side }) {
-  const buildable = ['dual', 'tri', 'quad'].includes(e.kind)
+  // a tournament line that is really a dual / tri / quad (Kyle 2026-12-03: "riverside dual is just a dual"): rebuilt here
+  const [asKind, setAsKind] = useState<'dual' | 'tri' | 'quad' | null>(null)
+  const buildable = ['dual', 'tri', 'quad'].includes(e.kind) || asKind != null
   const dates = [...new Set((e.reason?.match(/\d{4}-\d\d-\d\d/g) ?? []))]
   return (
     <div className="border border-slate-300 bg-white p-3 text-xs">
@@ -183,8 +185,14 @@ function EventCard({ e, busy, post, schools, oos, hub, side }: { e: Ev; busy: bo
           <button disabled={busy} onClick={() => post({ action: 'name', name: o, ignore: true }, 'name')} className="border border-slate-300 px-1.5 py-0.5 text-slate-500 hover:bg-slate-50">not a team</button>
         </div>
       ))}
-      {buildable ? <Builder key={`${e.id}|${e.kind}|${e.teams.join(',')}|${e.host_school_id}|${e.title ?? ''}`} e={e} busy={busy} post={post} schools={schools} oos={oos} /> : (
+      {buildable ? <Builder key={`${e.id}|${e.kind}|${asKind ?? ''}|${e.teams.join(',')}|${e.host_school_id}|${e.title ?? ''}`} e={e} startKind={asKind ?? undefined} onCancel={asKind ? () => setAsKind(null) : undefined} busy={busy} post={post} schools={schools} oos={oos} /> : (
         <>
+          {e.kind !== 'jv' && !e.hubLink && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <span className="text-slate-500">Not a {KIND[e.kind].toLowerCase()}? It’s really a</span>
+              {(['dual', 'tri', 'quad'] as const).map(k => <button key={k} disabled={busy} onClick={() => setAsKind(k)} className="border border-slate-400 bg-white px-2 py-0.5 hover:bg-slate-50">{KIND[k]}</button>)}
+            </div>
+          )}
           {e.kind !== 'jv' && <HubRow e={e} hub={hub} side={side} busy={busy} post={post} />}
           <TournamentTeams key={`${e.id}|${e.teams.join(',')}`} e={e} busy={busy} post={post} schools={schools} oos={oos} />
         </>
@@ -236,9 +244,9 @@ function Sources({ e, busy, post }: { e: Ev; busy: boolean; post: (b: Record<str
 }
 
 /** the event builder (Kyle 2026-12-01): kind, its own name, the teams (search ours or out of state), the host */
-function Builder({ e, busy, post, schools, oos }: { e: Ev; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown>; schools: School[]; oos: School[] }) {
+function Builder({ e, busy, post, schools, oos, startKind, onCancel }: { e: Ev; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown>; schools: School[]; oos: School[]; startKind?: 'dual' | 'tri' | 'quad'; onCancel?: () => void }) {
   const nameOf = useMemo(() => new Map([...schools, ...oos].map(x => [x.id, x.name])), [schools, oos])
-  const [kind, setKind] = useState(e.kind)
+  const [kind, setKind] = useState(startKind ?? e.kind)
   const [teams, setTeams] = useState<number[]>(e.teams)
   const [host, setHost] = useState<number | null>(e.host_school_id)
   const [title, setTitle] = useState(e.title ?? '')
@@ -284,7 +292,7 @@ function Builder({ e, busy, post, schools, oos }: { e: Ev; busy: boolean; post: 
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <button disabled={busy || !ok} onClick={() => save(true)} className="bg-emerald-700 px-3 py-0.5 font-semibold text-white disabled:opacity-40">{dirty ? 'Save & Ready' : 'Ready'}</button>
         {dirty && <button disabled={busy || !ok} onClick={() => save(false)} className="border border-slate-500 px-2 py-0.5 disabled:opacity-40">Save, keep in review</button>}
-        {dirty && <button disabled={busy} onClick={() => { setKind(e.kind); setTeams(e.teams); setHost(e.host_school_id); setTitle(e.title ?? '') }} className="text-slate-400 underline">undo</button>}
+        {dirty && <button disabled={busy} onClick={() => { if (onCancel) return onCancel(); setKind(e.kind); setTeams(e.teams); setHost(e.host_school_id); setTitle(e.title ?? '') }} className="text-slate-400 underline">{onCancel ? `keep it a ${KIND[e.kind].toLowerCase()}` : 'undo'}</button>}
         <span className="ml-auto"><Actions e={e} busy={busy} post={post} /></span>
       </div>
     </div>

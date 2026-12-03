@@ -289,7 +289,10 @@ export async function POST(req: NextRequest) {
         const { data: e, error: eErr } = await db.from(evT).select('*').eq('id', body.id).single()
         if (eErr || !e) return fail('No such event', 404)
         const kind = body.kind === undefined ? e.kind : String(body.kind)
-        if (!['dual', 'tri', 'quad'].includes(kind) || !['dual', 'tri', 'quad'].includes(e.kind)) return fail('Only a dual, tri or quad can be built here', 400)
+        if (!['dual', 'tri', 'quad'].includes(kind)) return fail('Only a dual, tri or quad can be built here', 400)
+        // a line read as a tournament that is really a dual / tri / quad (Kyle 2026-12-03: "riverside dual is just a dual")
+        if (!['dual', 'tri', 'quad', 'tournament', 'dual_tournament', 'jamboree'].includes(e.kind)) return fail('This event can’t be rebuilt', 400)
+        if (e.tournament_id || e.jamboree_id) return fail('It’s linked to a Tournament Hub record: take it off the Hub first', 400)
         const teams: number[] = Array.isArray(body.teams) ? [...new Set((body.teams as unknown[]).map(Number).filter(Number.isInteger))] : e.teams
         const most = kind === 'dual' ? 2 : kind === 'tri' ? 3 : 4
         if (teams.length < 2) return fail('At least two teams', 400)
