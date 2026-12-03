@@ -2,6 +2,7 @@
 
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 import { HeaderNav } from '@/components/HeaderNav'
 import { LiveScoringPanel } from './LiveScoringPanel'
 import { MeetEditPanel } from '@/components/admin/MeetEditPanel'
@@ -48,7 +49,7 @@ type Match = {
 
 type SideType = { name: string | null; school: string; logo: string | null; school_id: number | null }
 
-type MeetDetail = {
+export type MeetDetail = {
   meet: {
     id: string
     meet_date: string
@@ -760,7 +761,8 @@ function ScorecardPanel({ match, phase, entry, onChange }: {
 
 // ─── BoutRow ──────────────────────────────────────────────────────────────────
 
-function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoolA, schoolB, meetId, meetDate, meetTime, onBoutPrediction, isOpen, onToggle, onComplete, gender, colorA, colorB, dirA, dirB }: {
+function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoolA, schoolB, meetId, meetDate, meetTime, onBoutPrediction, isOpen, onToggle, onComplete, gender, colorA, colorB, dirA, dirB, viewer = false }: {
+  viewer?: boolean   // the public card: head-to-head only (Kyle 2026-12-03: fan scoring off; only admins score, Part 2)
   match: Match
   phase: Phase
   index: number
@@ -782,7 +784,7 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
   dirB?: string | null
 }) {
   // Default to H2H; FAN SCORING tab only unlocks 15 min before match time (or 6 PM default)
-  const isScoringOpen = (() => {
+  const isScoringOpen = !viewer && (() => {
     const timeStr = meetTime ?? '18:00'
     const dt = new Date(`${meetDate}T${timeStr.length === 5 ? timeStr + ':00' : timeStr}`)
     return Date.now() >= dt.getTime() - 60 * 60 * 1000
@@ -797,7 +799,7 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
   const [wrestlersB, setWrestlersB] = useState<WrestlerOption[]>([])
 
   useEffect(() => {
-    if (!isOpen || !match.school_a_id || !match.weight_class) return
+    if (viewer || !isOpen || !match.school_a_id || !match.weight_class) return
     fetch(`/api/admin/wrestlers-at-weight?school_id=${match.school_a_id}&weight_class=${match.weight_class}&gender=${gender}`)
       .then(r => r.json())
       .then(d => setWrestlersA(d.wrestlers ?? []))
@@ -805,7 +807,7 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
   }, [isOpen, match.school_a_id, match.weight_class, gender])
 
   useEffect(() => {
-    if (!isOpen || !match.school_b_id || !match.weight_class) return
+    if (viewer || !isOpen || !match.school_b_id || !match.weight_class) return
     fetch(`/api/admin/wrestlers-at-weight?school_id=${match.school_b_id}&weight_class=${match.weight_class}&gender=${gender}`)
       .then(r => r.json())
       .then(d => setWrestlersB(d.wrestlers ?? []))
@@ -894,8 +896,8 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
           <td colSpan={3} className="px-0 py-0">
             <div className="bg-slate-50 border-t border-slate-200 px-5 py-4 space-y-3">
 
-              {/* ── Wrestler Pickers ── */}
-              <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+              {/* ── Wrestler Pickers ── (the scorer's; not on the public card) */}
+              {!viewer && <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
                 {/* Side A */}
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 9, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 4 }}>{schoolA}</div>
@@ -948,7 +950,7 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
                     <option value="not_listed">Wrestler Not Listed</option>
                   </select>
                 </div>
-              </div>
+              </div>}
 
               {isForfeit ? (
                 /* ── Forfeit confirmation ── */
@@ -1046,8 +1048,8 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
 
 // ─── BoutCard ─────────────────────────────────────────────────────────────────
 
-function BoutCard({ detail, phase, meetId, onBoutPrediction }: {
-  detail: MeetDetail; phase: Phase; meetId: string
+function BoutCard({ detail, phase, meetId, onBoutPrediction, viewer = false }: {
+  detail: MeetDetail; phase: Phase; meetId: string; viewer?: boolean
   onBoutPrediction: (matchId: string, winner: 'a' | 'b' | 'even', label: string) => void
 }) {
   const [scorecard, setScorecard] = useState<ScorecardEntry[]>(() =>
@@ -1179,6 +1181,7 @@ function BoutCard({ detail, phase, meetId, onBoutPrediction }: {
                 isOpen={openIdx === i}
                 onToggle={() => setOpenIdx(prev => prev === i ? null : i)}
                 onComplete={(winner, resultType) => handleBoutComplete(match.id, i, winner, resultType)}
+                viewer={viewer}
               />
             ))}
           </tbody>
@@ -1186,7 +1189,7 @@ function BoutCard({ detail, phase, meetId, onBoutPrediction }: {
       </div>
 
       {/* Mark as Final */}
-      {(phase === 'scoring_soon' || phase === 'live') && (
+      {!viewer && (phase === 'scoring_soon' || phase === 'live') && (
         <div className="border-t border-slate-200 px-4 py-3 flex items-center justify-between">
           {submitted ? (
             <p className="text-xs text-green-700 font-medium">✓ Saved to your profile · {detail.meet.school_a} {scoreA} – {scoreB} {detail.meet.school_b}</p>
@@ -1476,6 +1479,32 @@ export function MatchCardTestClient({ headerLayout = 'proposed' }: { headerLayou
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+// ─── The public card ──────────────────────────────────────────────────────────
+// A scheduled dual or tri / quad pairing on the site (Kyle 2026-12-02/03): the test card as worked out, for viewers — the
+// header (date, tri / quad banner whose dropdown goes to the other duals' cards, Whizzer Prediction, the winner poll) and the
+// bouts with head-to-head. No fan scoring and no lineup changes (admins only, Part 2). Upcoming until the result is in;
+// then the same address shows the result.
+export function PublicMatchCard({ detail, pairHref = '/meets/{id}' }: { detail: MeetDetail; pairHref?: string }) {
+  const router = useRouter()
+  const [boutPredictions, setBoutPredictions] = useState<BoutPredMap>({})
+  const onPred = (matchId: string, winner: 'a' | 'b' | 'even', label: string) => setBoutPredictions(prev => ({ ...prev, [matchId]: { winner, label } }))
+  useEffect(() => {
+    setBoutPredictions({})
+    for (const m of detail.matches.filter(x => x.wrestler_a_id && x.wrestler_b_id)) {
+      fetch(`/api/h2h?a=${m.wrestler_a_id}&b=${m.wrestler_b_id}&gender=${detail.meet.gender === 'F' ? 'F' : 'M'}&exclude_meet=${detail.meet.id}&edge=b${m.weight_class ? `&weight=${m.weight_class}` : ''}`)
+        .then(r => r.json()).then(d => { if (d.prediction) onPred(m.id, d.prediction.favoredWrestler, d.prediction.outcomeLabel) }).catch(() => {})
+    }
+  }, [detail])
+  const homeColor = detail.meet.color_b ?? hashColor(detail.meet.school_b)
+  return (
+    <div className="max-w-3xl mx-auto space-y-4">
+      <MatchHeader meet={detail.meet} phase="future" isPremier={!!detail.meet.premier_label} premierLabel={detail.meet.premier_label ?? ''} homeColor={homeColor}
+        boutPredictions={boutPredictions} group={detail.group} onPickPair={id => router.push(pairHref.replace('{id}', id))} />
+      <BoutCard key={detail.meet.id} detail={detail} phase="future" meetId={detail.meet.id} onBoutPrediction={onPred} viewer />
     </div>
   )
 }

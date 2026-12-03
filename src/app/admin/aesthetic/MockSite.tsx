@@ -33,7 +33,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler' | 'school-grads' | 'turn-school' | 'turn-tournament' | 'turn-wrestler' | 'turn-schedule'
+type Page = 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler' | 'school-grads' | 'turn-school' | 'turn-tournament' | 'turn-wrestler' | 'turn-schedule' | 'card'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -256,6 +256,8 @@ export type MockPreviews = {
   // Season turnover (Kyle 2026-12-02, mock first, boys): school Schedule with upcoming events, tournament teams + region
   // qualifiers, wrestler profile 2026-27 line
   turnover?: { school: ReactNode; tournament: ReactNode; wrestler: ReactNode }
+  // The public match card (2026-12-03, mock first): a scheduled dual / tri-quad pairing, and the day's cards to pick from
+  card?: { page: ReactNode; list: ReactNode }
 }
 
 export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; aboutRows?: CalendarRow[]; previews?: MockPreviews }) {
@@ -263,7 +265,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   // ?page=wrestler (etc.) opens the mock on that page (Kyle 2026-11-29: couldn't find the career board)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('page')
-    if (q && previews && ['wrestler', 'school', 'tournament', 'turn-school', 'turn-tournament', 'turn-wrestler'].includes(q)) setPage(q as Page)
+    if (q && previews && ['wrestler', 'school', 'tournament', 'turn-school', 'turn-tournament', 'turn-wrestler', 'card'].includes(q)) setPage(q as Page)
   }, [previews])
   const [girls, setGirls] = useState(false)
   const [menu, setMenu] = useState<string | null>(null)
@@ -443,6 +445,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     'turn-school': previews?.turnover && !girls ? previews.turnover.school : null,
     'turn-tournament': previews?.turnover && !girls ? previews.turnover.tournament : null,
     'turn-wrestler': previews?.turnover && !girls ? previews.turnover.wrestler : null,
+    card: previews?.card && !girls ? <>{previews.card.list}{previews.card.page}</> : null,
     // the live Scores page with a table per kind of event (Kyle 2026-12-03), both sides
     'turn-schedule': <div className="-my-10"><ScheduleClient key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} preview={{ splitTables: true }} /></div>,
   }
@@ -557,6 +560,13 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           {page === 'turn-tournament' && <span className="text-slate-500">Pick another tournament of this season above the mock (Turnover tournament id).</span>}
           {page === 'turn-schedule' && <span className="text-slate-500">The real Scores page; pick a date in the box (12/19 and 1/2 are busy days).</span>}
           {page === 'turn-wrestler' && <span className="text-slate-500">A returner on this season's roster; pick another above the mock (Turnover wrestler id).</span>}
+        </div>
+      )}
+      {previews?.card && !girls && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
+          <span className="font-semibold text-amber-800">New, not live (12-03):</span>
+          <button onClick={() => setPage('card')} className="underline hover:text-black">Match card · public</button>
+          {page === 'card' && <span className="text-slate-500">The test card for fans: no fan scoring, no lineup changes; head-to-head, prediction and the winner poll. Click any card of the day, or pick a day above the mock (Match card day).</span>}
         </div>
       )}
       <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>

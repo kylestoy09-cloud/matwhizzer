@@ -168,3 +168,27 @@ function textOn(bg: string, candidates: (string | null | undefined)[]) {
   if (best.r >= 4.5) return best.c
   return ratio(bg, '#FFFFFF') >= ratio(bg, '#000000') ? '#FFFFFF' : '#000000'
 }
+
+/** A card's address (Kyle 2026-12-02: the card's address is the dual's result address): a pushed scheduled dual's event id
+ *  or a tri / quad pairing's matchup id, boys or girls. `result` is the wrestled dual (dual_meets / _girls id) once it's in:
+ *  the pairing's own link, else the dual on that date between the two schools. null = not a card. */
+export async function resolveCard(id: string): Promise<{ g: 'M' | 'F'; result: string | null } | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null
+  const db = createSupabaseAdmin()
+  for (const g of ['M', 'F'] as const) {
+    const side = g === 'F' ? 'girls' : 'boys'
+    const { data: m } = await db.from(`${side}_schedule_matchups`).select('event_id, school_a, school_b, dual_meet_id, status').eq('id', id).maybeSingle()
+    const { data: e } = await db.from(`${side}_schedule_events`).select('kind, status, date_start, teams').eq('id', m ? m.event_id : id).maybeSingle()
+    if (!e || e.status !== 'pushed' || (!m && e.kind !== 'dual') || (m && m.status === 'didnt_happen')) continue
+    if (m?.dual_meet_id) return { g, result: m.dual_meet_id }
+    const [a, b] = m ? [m.school_a, m.school_b] : (e.teams as number[])
+    let result: string | null = null
+    if (a != null && b != null) {
+      const { data: dm } = await db.from(g === 'F' ? 'dual_meets_girls' : 'dual_meets').select('id, team1_school_id, team2_school_id')
+        .eq('meet_date', e.date_start).or(`team1_school_id.eq.${a},team2_school_id.eq.${a}`)
+      result = (dm ?? []).find(d => [d.team1_school_id, d.team2_school_id].includes(b))?.id ?? null
+    }
+    return { g, result }
+  }
+  return null
+}

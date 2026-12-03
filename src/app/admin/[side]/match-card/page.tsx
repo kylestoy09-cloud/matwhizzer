@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { HubShell } from '../dashboards/HubShell'
-import { MatchCardTestClient } from './MatchCardTestClient'
+import { MatchCardTestClient } from '@/components/matchcard/MatchCard'
 import { getSiteLook } from '@/lib/siteLookServer'
 
 export const dynamic = 'force-dynamic'
