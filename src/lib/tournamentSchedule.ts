@@ -5,8 +5,10 @@
 //   - The Hub tournament (in_season_tournaments(_girls)) — or a girls jamboree (jamborees_girls) — is the record.
 //   - It has one schedule event ({side}_schedule_events.tournament_id / girls jamboree_id, unique), on the schedule
 //     (pushed) as soon as it's set up. Its name, dates and kind follow the Hub.
-//   - The event's teams are the tournament's team list: the Schedule Import adds each school whose schedule lists it
-//     (src/lib/trackIntake/scheduleReplan.ts), Kyle adds by hand in the review.
+//   - The tournament's team list is the Hub's Schools list (in_season_tournament_participants(_girls), the Schools tab and
+//     the Hub's school count): the Schedule Import adds each school whose schedule lists it (added_via schedule_import,
+//     src/lib/trackIntake/scheduleReplan.ts), Kyle adds by hand in the Hub or the review (manual), results sync from
+//     bouts. The schedule event's teams mirror it. (Girls jamborees have no Schools list: their event holds the teams.)
 // Migration: docs/migrations/20261203_tournament_schedule_link.sql.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any
@@ -17,6 +19,47 @@ export const FIRST_SCHEDULE_SEASON = '2026-27'   // season-literal-ok: the Sched
 
 export const sideOfGender = (g: 'M' | 'F' | string): ScheduleSide => (g === 'F' ? 'girls' : 'boys')
 export const tournamentTableOf = (side: ScheduleSide) => (side === 'girls' ? 'in_season_tournaments_girls' : 'in_season_tournaments')
+export const participantsTableOf = (side: ScheduleSide) => (side === 'girls' ? 'in_season_tournament_participants_girls' : 'in_season_tournament_participants')
+
+/** the tournament's Schools list → its schedule event's teams; returns the list */
+export async function mirrorTournamentTeams(db: Db, side: ScheduleSide, tournamentId: string): Promise<number[]> {
+  const { data, error } = await db.from(participantsTableOf(side)).select('school_id').eq('in_season_tournament_id', tournamentId)
+  if (error) throw new Error(`${participantsTableOf(side)}: ${error.message}`)
+  const teams = [...new Set<number>((data ?? []).map((r: { school_id: number }) => r.school_id))].sort((a, b) => a - b)
+  const evT = `${side}_schedule_events`
+  const { data: ev } = await db.from(evT).select('id, teams').eq('tournament_id', tournamentId).maybeSingle()
+  if (ev && JSON.stringify([...ev.teams].sort((a: number, b: number) => a - b)) !== JSON.stringify(teams)) {
+    const { error: uErr } = await db.from(evT).update({ teams, updated_at: new Date().toISOString() }).eq('id', ev.id)
+    if (uErr) throw new Error(`${evT}: ${uErr.message}`)
+  }
+  return teams
+}
+
+/** the schools whose schedules list the tournament join its Schools list (schedule_import); a school a schedule added
+ *  that no schedule lists any more leaves; schools Kyle added (manual, rollover) always stay */
+export async function tournamentTeamsFromSchedules(db: Db, side: ScheduleSide, tournamentId: string, listed: number[]): Promise<number[]> {
+  const T = participantsTableOf(side)
+  const { data, error } = await db.from(T).select('school_id, added_via').eq('in_season_tournament_id', tournamentId)
+  if (error) throw new Error(`${T}: ${error.message}`)
+  const have = new Map<number, string>((data ?? []).map((r: { school_id: number; added_via: string }) => [r.school_id, r.added_via]))
+  const add = [...new Set(listed)].filter(t => !have.has(t))
+  const drop = [...have].filter(([t, via]) => via === 'schedule_import' && !listed.includes(t)).map(([t]) => t)
+  if (add.length) { const { error: e } = await db.from(T).upsert(add.map(school_id => ({ in_season_tournament_id: tournamentId, school_id, added_via: 'schedule_import' })), { onConflict: 'in_season_tournament_id,school_id', ignoreDuplicates: true }); if (e) throw new Error(`${T}: ${e.message}`) }
+  if (drop.length) { const { error: e } = await db.from(T).delete().eq('in_season_tournament_id', tournamentId).in('school_id', drop); if (e) throw new Error(`${T}: ${e.message}`) }
+  return mirrorTournamentTeams(db, side, tournamentId)
+}
+
+/** Kyle's team list from the review: new schools are his (manual), schools he took off leave */
+export async function setTournamentTeams(db: Db, side: ScheduleSide, tournamentId: string, teams: number[]): Promise<number[]> {
+  const T = participantsTableOf(side)
+  const { data, error } = await db.from(T).select('school_id').eq('in_season_tournament_id', tournamentId)
+  if (error) throw new Error(`${T}: ${error.message}`)
+  const have = new Set<number>((data ?? []).map((r: { school_id: number }) => r.school_id))
+  const add = teams.filter(t => !have.has(t)), drop = [...have].filter(t => !teams.includes(t))
+  if (add.length) { const { error: e } = await db.from(T).upsert(add.map(school_id => ({ in_season_tournament_id: tournamentId, school_id, added_via: 'manual' })), { onConflict: 'in_season_tournament_id,school_id', ignoreDuplicates: true }); if (e) throw new Error(`${T}: ${e.message}`) }
+  if (drop.length) { const { error: e } = await db.from(T).delete().eq('in_season_tournament_id', tournamentId).in('school_id', drop); if (e) throw new Error(`${T}: ${e.message}`) }
+  return mirrorTournamentTeams(db, side, tournamentId)
+}
 
 async function seasonIdOf(db: Db, label: string): Promise<number | null> {
   const { data } = await db.from('seasons').select('id').eq('year_label', label).maybeSingle()
@@ -45,6 +88,7 @@ async function ensure(db: Db, side: ScheduleSide, rec: Rec, link: 'tournament_id
       const { error: uErr } = await db.from(evT).update({ ...patch, updated_at: now }).eq('id', ev.id)
       if (uErr) throw new Error(`${evT}: ${uErr.message}`)
     }
+    if (link === 'tournament_id') await mirrorTournamentTeams(db, side, rec.id)
     return { id: ev.id, created: false }
   }
   const { data: ins, error: iErr } = await db.from(evT).insert({
@@ -52,6 +96,7 @@ async function ensure(db: Db, side: ScheduleSide, rec: Rec, link: 'tournament_id
     out_of_state: !!rec.is_oos, status: 'pushed', pushed_at: now, decided_by: who, decided_at: now,
   }).select('id').single()
   if (iErr) throw new Error(`${evT}: ${iErr.message}`)
+  if (link === 'tournament_id') await mirrorTournamentTeams(db, side, rec.id)
   return { id: ins.id, created: true }
 }
 
@@ -108,4 +153,12 @@ export async function mergeScheduleEvents(db: Db, side: ScheduleSide, keepId: st
   if (uErr) throw new Error(`${evT}: ${uErr.message}`)
   const { error: dErr } = await db.from(evT).delete().in('id', fromIds)
   if (dErr) throw new Error(`${evT}: ${dErr.message}`)
+  // a Hub tournament's event: the teams that came over join its Schools list
+  const { data: k } = await db.from(evT).select('tournament_id, teams').eq('id', keepId).single()
+  if (k?.tournament_id) {
+    const T = participantsTableOf(side)
+    const rows = (k.teams as number[]).map(school_id => ({ in_season_tournament_id: k.tournament_id, school_id, added_via: 'schedule_import' }))
+    if (rows.length) { const { error: pErr } = await db.from(T).upsert(rows, { onConflict: 'in_season_tournament_id,school_id', ignoreDuplicates: true }); if (pErr) throw new Error(`${T}: ${pErr.message}`) }
+    await mirrorTournamentTeams(db, side, k.tournament_id)
+  }
 }

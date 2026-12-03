@@ -21,7 +21,7 @@ console.log(`Schedule tournaments not linked to the Hub: ${before.filter(e => !e
 if (!APPLY) { console.log('\nDry run. --apply to write.'); process.exit(0) }
 
 const all = (await db.from('boys_schedule_events').select('*').eq('season_id', SEASON.id).limit(10000)).data
-writeFileSync('docs/migrations/backups/boys_schedule_events_before_hub_link_20261203.json', JSON.stringify(all))
+writeFileSync('docs/migrations/backups/boys_schedule_events_before_hub_link_20261203b.json', JSON.stringify(all))
 await replan(db, 'boys', SEASON, 'script:link_tournaments_schedule_20261203')   // syncs the Hub first, then feeds the events
 const after = await evs()
 const aT = new Map(after.filter(e => e.tournament_id).map(e => [e.tournament_id, e]))

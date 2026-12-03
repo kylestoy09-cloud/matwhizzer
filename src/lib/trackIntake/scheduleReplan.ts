@@ -6,7 +6,7 @@ import { fetchAllRows } from '@/lib/fetchAllRows'
 import type { TrackSchedule } from '@/lib/trackIntake/schedules'
 import { loadOurData, type Side } from '@/lib/trackIntake/teamReview'
 import { planSchedules, type PlannedEvent, type SlateTournament } from '@/lib/trackIntake/scheduleReview'
-import { syncSeasonEvents } from '@/lib/tournamentSchedule'
+import { syncSeasonEvents, tournamentTeamsFromSchedules } from '@/lib/tournamentSchedule'
 
 export type Ev = {
   id: string; key: string; kind: string; name: string; date_start: string; date_end: string | null; meet_time: string | null
@@ -120,7 +120,9 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
   // date that disagrees with the Hub is noted, never applied
   const feedLinked = async (p: PlannedEvent, ev: Ev) => {
     claimed.add(ev.id)
-    const teams = ev.teams_set_by ? [...ev.teams, ...p.teams.filter(t => !ev.teams.includes(t))] : [...new Set(p.teams)]
+    // a tournament: its teams are the Hub's Schools list (the schedules' schools join it; Kyle's stay) — mirrored below;
+    // a girls jamboree (no Schools list): the schedules' schools, plus any Kyle added
+    const teams = ev.tournament_id ? ev.teams : ev.teams_set_by ? [...ev.teams, ...p.teams.filter(t => !ev.teams.includes(t))] : [...new Set(p.teams)]
     const dates = [...new Set(p.listings.map(l => l.dateStart))].sort()
     const note = dates.some(d => d !== ev.date_start) ? `Schools list ${dates.join(', ')}; the Hub has ${ev.date_start}` : null
     const patch: Record<string, unknown> = {
@@ -132,6 +134,7 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
       const { error } = await db.from(evT).update(patch).eq('id', ev.id)
       if (error) throw new Error(error.message)
     }
+    if (ev.tournament_id) await tournamentTeamsFromSchedules(db, side, ev.tournament_id, p.teams)
     for (const l of p.listings) listingEvent.set(`${l.schoolId}|${l.dateStart}|${l.name}`, ev.id)
     // the event these lines made before the link (same key, no link of its own) is replaced by this one
     const twin = byKey.get(p.key)

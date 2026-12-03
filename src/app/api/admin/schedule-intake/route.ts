@@ -28,7 +28,7 @@ import { loadOurData, type Side } from '@/lib/trackIntake/teamReview'
 import { schoolOfTeam } from '@/lib/trackIntake/rosterReview'
 import { sameText } from '@/lib/trackIntake/scheduleReview'
 import { applySlate, matchSlate, previousSeasonLabel, type Candidate } from '@/lib/tournamentSlate'
-import { ensureJamboreeEvent, ensureTournamentEvent, mergeScheduleEvents, tournamentTableOf } from '@/lib/tournamentSchedule'
+import { ensureJamboreeEvent, ensureTournamentEvent, mergeScheduleEvents, setTournamentTeams, tournamentTableOf } from '@/lib/tournamentSchedule'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -325,12 +325,18 @@ export async function POST(req: NextRequest) {
       // a tournament's teams by hand (Kyle 2026-12-02: "i have a tournament missing a team"): teams its schedule lines
       // don't name can be added (ours or out of state); later rounds keep them and add any new school that lists it
       case 'teams': {
-        const { data: e, error: eErr } = await db.from(evT).select('id, kind, teams').eq('id', body.id).single()
+        const { data: e, error: eErr } = await db.from(evT).select('id, kind, teams, tournament_id').eq('id', body.id).single()
         if (eErr || !e) return fail('No such event', 404)
         if (!['tournament', 'dual_tournament', 'jamboree'].includes(e.kind)) return fail('Only a tournament, dual tournament or jamboree', 400)
         if (!Array.isArray(body.teams)) return fail('teams needed', 400)
         const teams: number[] = [...new Set((body.teams as unknown[]).map(Number).filter(Number.isInteger))]
         if (!teams.length) return fail('At least one team', 400)
+        // a Hub tournament: the list is its Schools list in the Hub (the event mirrors it)
+        if (e.tournament_id) {
+          await setTournamentTeams(db, side, e.tournament_id, teams)
+          await logAdmin(db, { admin_email: who, action: `schedule_teams_${side}`, details: { id: e.id, tournament_id: e.tournament_id, before: e.teams, teams } })
+          return NextResponse.json(await state(db, side, season))
+        }
         const patch: Record<string, unknown> = { teams, teams_set_by: who, updated_at: now, venue_note: null,
           ...(body.ready ? { status: 'ready', reason: null, decided_by: who, decided_at: now } : {}) }
         const { error } = await db.from(evT).update(patch).eq('id', e.id)

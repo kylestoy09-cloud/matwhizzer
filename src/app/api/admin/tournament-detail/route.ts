@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
-import { ensureTournamentEvent } from '@/lib/tournamentSchedule'
+import { ensureTournamentEvent, mirrorTournamentTeams } from '@/lib/tournamentSchedule'
 
 export const dynamic = 'force-dynamic'
 
@@ -222,6 +222,7 @@ export async function POST(req: NextRequest) {
       { onConflict: 'in_season_tournament_id,school_id' }
     )
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    await mirrorTournamentTeams(db, postIsGirls ? 'girls' : 'boys', in_season_tournament_id)   // the schedule shows the Schools list
     return NextResponse.json({ ok: true })
   }
 
@@ -231,6 +232,7 @@ export async function POST(req: NextRequest) {
       .delete()
       .eq('in_season_tournament_id', in_season_tournament_id)
       .eq('school_id', school_id)
+    await mirrorTournamentTeams(db, postIsGirls ? 'girls' : 'boys', in_season_tournament_id)
     return NextResponse.json({ ok: true })
   }
 
@@ -250,6 +252,7 @@ export async function POST(req: NextRequest) {
       const { error } = await db.from(postPartTable).upsert(rows, { onConflict: 'in_season_tournament_id,school_id' })
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     }
+    await mirrorTournamentTeams(db, postIsGirls ? 'girls' : 'boys', in_season_tournament_id)
     return NextResponse.json({ ok: true, synced: schoolIds.size })
   }
 
