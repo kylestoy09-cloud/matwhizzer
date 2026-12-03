@@ -235,6 +235,14 @@ export async function POST(req: NextRequest) {
         }
         if (body.hostId !== undefined) { patch.host_school_id = body.hostId; patch.home_school_id = body.hostId }
         if (body.name) patch.name = String(body.name)
+        // a tri / quad: the re-sort keeps a venue and a name Kyle set only as venue_set_by / title (2026-12-03: the 12-01
+        // re-sort put "Paulsboro Tri" and "Edison Tri" back to the schedules' wording and dropped their host)
+        const { data: k } = await db.from(evT).select('kind').eq('id', body.id).single()
+        if (k && ['tri', 'quad'].includes(k.kind)) {
+          const host = body.hostId !== undefined ? body.hostId : body.homeId
+          if (host !== undefined) { patch.venue_set_by = who; patch.venue_status = host == null ? 'unknown' : 'confirmed' }
+          if (body.name) { delete patch.name; patch.title = String(body.name); patch.title_set_by = who }
+        }
         const { error } = await db.from(evT).update(patch).eq('id', body.id)
         if (error) return fail(error.message)
         await logAdmin(db, { admin_email: who, action: `schedule_decide_${side}`, details: { id: body.id, ...patch } })
