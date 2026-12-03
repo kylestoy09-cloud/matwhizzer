@@ -9,6 +9,7 @@ import { TournamentPageClient } from '../[id]/TournamentPageClient'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { memorialTable, rootsOf } from '@/lib/tournamentMemorials'
 import { SchoolLogoBadge } from '@/components/SchoolLogoBadge'
+import { RegionQualifierTable } from '@/components/site/RegionQualifierTable'
 import { loadTournamentEntrants, type TournamentEntrants } from '@/lib/tournamentEntrants'
 import { personLabel } from '@/lib/personName'
 
@@ -221,7 +222,6 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
 
 // the teams coming and last season's region qualifiers on their rosters (preview: entrants)
 function EntrantsSection({ e, base }: { e: TournamentEntrants; base: string }) {
-  const ord = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`
   return (
     <div className="mt-6 space-y-6">
       <section>
@@ -239,36 +239,7 @@ function EntrantsSection({ e, base }: { e: TournamentEntrants; base: string }) {
         <section>
           <h3 className="text-sm font-semibold text-slate-800">Region Qualifiers Entered <span className="font-normal text-slate-400">({e.qualifiers.length})</span></h3>
           <p className="text-xs text-slate-500 mb-2">{e.lastSeasonLabel} region qualifiers on these teams&apos; rosters this season, at their roster weight</p>
-          <div className="border border-black overflow-x-auto">
-            <table className="min-w-max w-full text-[13px]">
-              <thead>
-                <tr className="bg-slate-900 text-white">
-                  <th className="text-right px-3 py-1 text-xs font-bold uppercase tracking-wide">Wt</th>
-                  <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide">Wrestler</th>
-                  <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide">School</th>
-                  <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide">{e.lastSeasonLabel}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {e.qualifiers.map((q, i) => (
-                  <tr key={q.wrestler_id} className={`border-t border-slate-100 ${i % 2 ? 'bg-slate-50' : 'bg-white'}`}>
-                    <td className="px-3 py-1 text-right tabular-nums text-slate-500">{q.weight ?? '—'}</td>
-                    <td className="px-3 py-1 font-medium"><Link href={`${base}/wrestler/${q.wrestler_id}`} className="text-slate-800 hover:underline">{q.name}</Link></td>
-                    <td className="px-3 py-1">
-                      <Link href={`${base}/schools/${q.school.id}`} className="inline-flex items-center gap-1.5 text-slate-600 hover:underline">
-                        <SchoolLogoBadge logoUrl={q.school.logo_url} bgColor={q.school.header_background} placeholder />{q.school.display_name}
-                      </Link>
-                    </td>
-                    <td className="px-3 py-1 text-xs text-slate-600 whitespace-nowrap">
-                      {q.region}{q.regionPlace ? ` · ${ord(q.regionPlace)}` : ''}
-                      {q.statePlace ? <span className="ml-1.5 font-semibold text-amber-700">State {ord(q.statePlace)}</span> : q.stateQualifier ? <span className="ml-1.5 text-slate-500">State qualifier</span> : null}
-                      {q.lastWeight && q.weight && q.lastWeight !== q.weight ? <span className="ml-1.5 text-slate-400">(at {q.lastWeight})</span> : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <RegionQualifierTable rows={e.qualifiers} lastSeason={e.lastSeasonLabel} base={base} />
         </section>
       )}
     </div>

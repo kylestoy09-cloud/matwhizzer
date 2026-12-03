@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, Fragment, type ReactNode } from 'react'
 import Link from 'next/link'
 import { SchoolTagView, badgeOfSchool } from '@/components/SchoolTagView'
 import { useRouter } from 'next/navigation'
@@ -76,7 +76,9 @@ function SectionHeader({ label, count }: { label: string; count: number }) {
 
 // ── Main component ─────────────────────────────────────────────────────────────
 
-export function ScheduleClient({ gender = 'M' }: { gender?: 'M' | 'F' }) {
+// preview.splitTables (Kyle 2026-12-03, Aesthetic mock first): one table per kind of event
+export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; preview?: { splitTables?: boolean } }) {
+  const split = !!preview?.splitTables
   const supabase = useMemo(() => createSupabaseBrowser(), [])
 
   const [date, setDate]           = useState(todayLocal)
@@ -426,186 +428,161 @@ export function ScheduleClient({ gender = 'M' }: { gender?: 'M' | 'F' }) {
           No events on this date.
         </div>
       ) : (
-        <div className="border border-black rounded-none overflow-x-auto">
-          <table className="min-w-max w-full text-[13px]">
+        (() => {
+          // each section's rows, as before; one table per kind (preview.splitTables, Kyle 2026-12-03: "a table to
+          // tournaments a table to tris a table to quads and a table to duals. if a table is empty for a given day, don't
+          // list it"), else the one table with section rows
+          const stripe = (i: number) => (i % 2 === 0 ? 'bg-white' : 'bg-slate-50')
+          const psRows = postseasonTourneys.map((t, i) => (
+            <tr key={t.id} className={`border-t border-slate-100 ${stripe(i)}`}>
+              <td className="px-3 py-1 font-medium text-slate-800 whitespace-nowrap">{t.name}</td>
+              <td className="px-3 py-1 text-right text-slate-300">—</td>
+              <td className="px-3 py-1"></td>
+            </tr>
+          ))
+          const meetRow = (m: typeof dualMeets[number], i: number) => {
+            const t1 = m.team1?.display_name ?? 'TBD'
+            const t2 = m.team2?.display_name ?? 'TBD'
+            const hasScore = m.team1_score != null && m.team2_score != null
+            return (
+              <tr key={m.id} onClick={() => router.push(`/meets/${m.id}`)}
+                className={`border-t border-slate-100 cursor-pointer hover:bg-slate-100 transition-colors ${stripe(i)}`}>
+                <td className="px-3 py-1 whitespace-nowrap">
+                  <Link href={`/meets/${m.id}`} className="font-medium text-slate-800 hover:underline" onClick={e => e.stopPropagation()}>
+                    <SchoolTagView id={m.team1?.id} name={t1} badge={badgeOfSchool(m.team1)} className="" />
+                  </Link>
+                  <span className="text-slate-400 mx-1.5 text-xs">vs</span>
+                  <Link href={`/meets/${m.id}`} className="font-medium text-slate-800 hover:underline" onClick={e => e.stopPropagation()}>
+                    <SchoolTagView id={m.team2?.id} name={t2} badge={badgeOfSchool(m.team2)} className="" />
+                  </Link>
+                </td>
+                <td className="px-3 py-1 text-right font-mono text-slate-500 whitespace-nowrap tabular-nums">
+                  {hasScore ? `${m.team1_score}–${m.team2_score}` : '—'}
+                </td>
+                <td className="px-3 py-1 text-right text-slate-300 text-xs">→</td>
+              </tr>
+            )
+          }
+          const playoffRows = playoffMeets.map(meetRow)
+          const tournRows = [
+            ...tournaments.map((t, i) => (
+              <tr key={t.id} onClick={() => router.push(`/tournaments/${t.id}`)}
+                className={`border-t border-slate-100 cursor-pointer hover:bg-slate-100 transition-colors ${stripe(i)}`}>
+                <td className="px-3 py-1 font-medium text-slate-800 whitespace-nowrap">
+                  <Link href={`/tournaments/${t.id}`} className="hover:underline" onClick={e => e.stopPropagation()}>{t.name}</Link>
+                </td>
+                <td className="px-3 py-1 text-right text-slate-600 whitespace-nowrap">
+                  {tournWinners.get(t.id)
+                    ? <SchoolTagView id={tournWinners.get(t.id)!.id} name={tournWinners.get(t.id)!.display_name} badge={badgeOfSchool(tournWinners.get(t.id))} className="" />
+                    : <span className="text-slate-300">—</span>}
+                </td>
+                <td className="px-3 py-1 text-right text-slate-300 text-xs">→</td>
+              </tr>
+            )),
+            ...schedTourneys.map((e, i) => (
+              <tr key={e.id} className={`border-t border-slate-100 ${stripe(tournaments.length + i)}`}>
+                <td className="px-3 py-1 font-medium text-slate-800 whitespace-nowrap">
+                  {e.tournament_id ? <Link href={`/tournaments/${e.tournament_id}`} className="hover:underline">{e.name}</Link> : e.name}
+                  {split && e.kind === 'dual_tournament' && <span className="ml-2 border border-slate-300 px-1 text-[10px] uppercase text-slate-500">Duals</span>}
+                </td>
+                <td className="px-3 py-1 text-right text-xs text-slate-400 whitespace-nowrap">{split ? (e.meet_time ?? 'Scheduled') : 'Scheduled'}</td>
+                <td className="px-3 py-1"></td>
+              </tr>
+            )),
+          ]
+          const multiRow = (e: ScheduledEvent, i: number) => {
+            const names = [...e.teams.map(t => t.display_name), ...e.other_teams]
+            // the split tables name a tri / quad as the match card will (Kyle 2026-12-02): its own name, else "<Host> Quad",
+            // no host yet "Quad · host TBD"; its teams under it
+            const word = e.kind === 'quad' ? 'Quad' : e.kind === 'tri' ? 'Tri' : 'Jamboree'
+            const host = e.teams.find(t => t.id === e.host_school_id)
+            const label = e.title ?? (host ? `${host.display_name} ${word}` : `${word} · host TBD`)
+            return (
+              <tr key={e.id} title={names.join(', ')} className={`border-t border-slate-100 ${stripe(i)}`}>
+                <td className="px-3 py-1 whitespace-nowrap">
+                  {split ? (
+                    <><span className="font-medium text-slate-800">{label}</span><div className="text-xs text-slate-500">{names.filter(n => n !== host?.display_name).join(', ')}{host ? ` @ ${host.display_name}` : ''}</div></>
+                  ) : (<>
+                    <span className="mr-2 border border-slate-300 px-1 text-[10px] uppercase text-slate-500">{e.kind === 'quad' ? 'Quad' : e.kind === 'tri' ? 'Tri' : 'Multi'}</span>
+                    {/* a named one: its name, the teams under it (Kyle 2026-12-01: "yes to first option") */}
+                    {e.title ? <><span className="font-medium text-slate-800">{e.title}</span><div className="text-xs text-slate-500">{e.name}</div></> : <span className="font-medium text-slate-800">{e.name}</span>}
+                  </>)}
+                </td>
+                <td className="px-3 py-1 text-right text-xs text-slate-400 whitespace-nowrap">{e.host_school_id == null && !split ? 'Venue TBD · ' : ''}{e.meet_time ?? 'Scheduled'}</td>
+                <td className="px-3 py-1"></td>
+              </tr>
+            )
+          }
+          const schedDualRow = (e: ScheduledEvent, i: number) => {
+            // the home team: stored, else the team named after "@" ("St. Joseph Metuchen @ Monsignor Farrell (NY)")
+            const atName = (e.name.split(' @ ')[1] ?? '').toLowerCase().replace(/,\s*[a-z]{2}$/, '').trim()
+            const home = e.teams.find(t => t.id === e.home_school_id)
+              ?? (atName ? e.teams.find(t => t.display_name.toLowerCase().replace(/\s*\([a-z]{2}\)$/, '').trim() === atName) : undefined) ?? null
+            const away = e.teams.filter(t => t.id !== home?.id)
+            const side = (t: ScheduledEvent['teams'][number]) => <SchoolTagView key={t.id} id={t.id} name={t.display_name} badge={badgeOfSchool(t)} className="" />
+            const others = e.other_teams.map(n => <span key={n} className="font-medium text-slate-700">{n}</span>)
+            // an out-of-state host ("St. Joseph Metuchen @ Monsignor Farrell"): ours @ theirs
+            const oosHome = !home && e.other_teams.find(n => e.name.endsWith(`@ ${n}`))
+            const left = home ? [...away.map(side), ...others] : oosHome ? e.teams.map(side) : [...e.teams.slice(0, 1).map(side)]
+            const right = home ? [side(home)] : oosHome ? others : [...e.teams.slice(1).map(side), ...others]
+            return (
+              <tr key={e.id} className={`border-t border-slate-100 ${stripe(i)}`}>
+                <td className="px-3 py-1 whitespace-nowrap font-medium text-slate-800">
+                  {left}
+                  <span className="text-slate-400 mx-1.5 text-xs">{home || oosHome ? '@' : 'vs'}</span>
+                  {right}
+                </td>
+                <td className="px-3 py-1 text-right text-xs text-slate-400 whitespace-nowrap">{e.meet_time ?? 'Scheduled'}</td>
+                <td className="px-3 py-1"></td>
+              </tr>
+            )
+          }
+          const dualRows = [...dualMeets.map(meetRow), ...schedDuals.map((e, i) => schedDualRow(e, dualMeets.length + i))]
+          const tris = schedMulti.filter(e => e.kind === 'tri'), quads = schedMulti.filter(e => e.kind === 'quad'), jams = schedMulti.filter(e => e.kind === 'jamboree')
+          const sections: { label: string; rows: ReactNode[] }[] = split ? [
+            { label: 'Post Season Tournaments', rows: psRows },
+            { label: 'Team Playoffs', rows: playoffRows },
+            { label: 'Tournaments', rows: tournRows },
+            { label: 'Jamborees', rows: jams.map(multiRow) },
+            { label: 'Quads', rows: quads.map(multiRow) },
+            { label: 'Tris', rows: tris.map(multiRow) },
+            { label: 'Duals', rows: dualRows },
+          ] : [
+            { label: 'Post Season Tournaments', rows: psRows },
+            { label: 'Team Playoffs', rows: playoffRows },
+            { label: 'Tournaments', rows: tournRows },
+            { label: 'Tri / Quad Meets', rows: schedMulti.map(multiRow) },
+            { label: 'Dual Meets', rows: dualRows },
+          ]
+          const shown = sections.filter(x => x.rows.length > 0)
+          const head = (label: string, n?: number) => (
             <thead>
               <tr className="bg-slate-900 text-white">
-                <th className="px-3 py-1 text-left text-xs font-bold uppercase tracking-wide whitespace-nowrap">Event / Match</th>
+                <th className="px-3 py-1 text-left text-xs font-bold uppercase tracking-wide whitespace-nowrap">{label}{n != null ? <span className="ml-1.5 font-normal text-slate-400">{n}</span> : null}</th>
                 <th className="px-3 py-1 text-right text-xs font-bold uppercase tracking-wide whitespace-nowrap">Score</th>
                 <th className="px-3 py-1 w-6"></th>
               </tr>
             </thead>
-            <tbody>
-
-              {/* ── Post Season Tournaments ── */}
-              {postseasonTourneys.length > 0 && (
-                <>
-                  <SectionHeader label="Post Season Tournaments" count={postseasonTourneys.length} />
-                  {postseasonTourneys.map((t, i) => (
-                    <tr
-                      key={t.id}
-                      className={`border-t border-slate-100 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}
-                    >
-                      <td className="px-3 py-1 font-medium text-slate-800 whitespace-nowrap">
-                        {t.name}
-                      </td>
-                      <td className="px-3 py-1 text-right text-slate-300">—</td>
-                      <td className="px-3 py-1"></td>
-                    </tr>
-                  ))}
-                </>
-              )}
-
-              {/* ── Team Playoffs ── */}
-              {playoffMeets.length > 0 && (
-                <>
-                  <SectionHeader label="Team Playoffs" count={playoffMeets.length} />
-                  {playoffMeets.map((m, i) => {
-                    const t1 = m.team1?.display_name ?? 'TBD'
-                    const t2 = m.team2?.display_name ?? 'TBD'
-                    const hasScore = m.team1_score != null && m.team2_score != null
-                    return (
-                      <tr
-                        key={m.id}
-                        onClick={() => router.push(`/meets/${m.id}`)}
-                        className={`border-t border-slate-100 cursor-pointer hover:bg-slate-100 transition-colors ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}
-                      >
-                        <td className="px-3 py-1 whitespace-nowrap">
-                          <Link href={`/meets/${m.id}`} className="font-medium text-slate-800 hover:underline" onClick={e => e.stopPropagation()}>
-                            <SchoolTagView id={m.team1?.id} name={t1} badge={badgeOfSchool(m.team1)} className="" />
-                          </Link>
-                          <span className="text-slate-400 mx-1.5 text-xs">vs</span>
-                          <Link href={`/meets/${m.id}`} className="font-medium text-slate-800 hover:underline" onClick={e => e.stopPropagation()}>
-                            <SchoolTagView id={m.team2?.id} name={t2} badge={badgeOfSchool(m.team2)} className="" />
-                          </Link>
-                        </td>
-                        <td className="px-3 py-1 text-right font-mono text-slate-500 whitespace-nowrap tabular-nums">
-                          {hasScore ? `${m.team1_score}–${m.team2_score}` : '—'}
-                        </td>
-                        <td className="px-3 py-1 text-right text-slate-300 text-xs">→</td>
-                      </tr>
-                    )
-                  })}
-                </>
-              )}
-
-              {/* ── Tournaments (in-season) ── */}
-              {(tournaments.length > 0 || schedTourneys.length > 0) && (
-                <>
-                  <SectionHeader label="Tournaments" count={tournaments.length + schedTourneys.length} />
-                  {tournaments.map((t, i) => (
-                    <tr
-                      key={t.id}
-                      onClick={() => router.push(`/tournaments/${t.id}`)}
-                      className={`border-t border-slate-100 cursor-pointer hover:bg-slate-100 transition-colors ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}
-                    >
-                      <td className="px-3 py-1 font-medium text-slate-800 whitespace-nowrap">
-                        <Link href={`/tournaments/${t.id}`} className="hover:underline" onClick={e => e.stopPropagation()}>
-                          {t.name}
-                        </Link>
-                      </td>
-                      <td className="px-3 py-1 text-right text-slate-600 whitespace-nowrap">
-                        {tournWinners.get(t.id)
-                          ? <SchoolTagView id={tournWinners.get(t.id)!.id} name={tournWinners.get(t.id)!.display_name} badge={badgeOfSchool(tournWinners.get(t.id))} className="" />
-                          : <span className="text-slate-300">—</span>}
-                      </td>
-                      <td className="px-3 py-1 text-right text-slate-300 text-xs">→</td>
-                    </tr>
-                  ))}
-                  {schedTourneys.map((e, i) => (
-                    <tr key={e.id} className={`border-t border-slate-100 ${(tournaments.length + i) % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
-                      <td className="px-3 py-1 font-medium text-slate-800 whitespace-nowrap">
-                        {e.tournament_id ? <Link href={`/tournaments/${e.tournament_id}`} className="hover:underline">{e.name}</Link> : e.name}
-                      </td>
-                      <td className="px-3 py-1 text-right text-xs text-slate-400 whitespace-nowrap">Scheduled</td>
-                      <td className="px-3 py-1"></td>
-                    </tr>
-                  ))}
-                </>
-              )}
-
-              {/* ── Tri / Quad meets (the master schedule, Kyle 2026-11-28: the event's name, its schools on hover) ── */}
-              {schedMulti.length > 0 && (
-                <>
-                  <SectionHeader label="Tri / Quad Meets" count={schedMulti.length} />
-                  {schedMulti.map((e, i) => {
-                    const names = [...e.teams.map(t => t.display_name), ...e.other_teams]
-                    return (
-                      <tr key={e.id} title={names.join(', ')} className={`border-t border-slate-100 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
-                        <td className="px-3 py-1 whitespace-nowrap">
-                          <span className="mr-2 border border-slate-300 px-1 text-[10px] uppercase text-slate-500">{e.kind === 'quad' ? 'Quad' : e.kind === 'tri' ? 'Tri' : 'Multi'}</span>
-                          {/* a named one: its name, the teams under it (Kyle 2026-12-01: "yes to first option") */}
-                          {e.title ? <><span className="font-medium text-slate-800">{e.title}</span><div className="text-xs text-slate-500">{e.name}</div></> : <span className="font-medium text-slate-800">{e.name}</span>}
-                        </td>
-                        <td className="px-3 py-1 text-right text-xs text-slate-400 whitespace-nowrap">{e.host_school_id == null ? 'Venue TBD · ' : ''}{e.meet_time ?? 'Scheduled'}</td>
-                        <td className="px-3 py-1"></td>
-                      </tr>
-                    )
-                  })}
-                </>
-              )}
-
-              {/* ── Dual Meets ── */}
-              {(dualMeets.length > 0 || schedDuals.length > 0) && (
-                <>
-                  <SectionHeader label="Dual Meets" count={dualMeets.length + schedDuals.length} />
-                  {dualMeets.map((m, i) => {
-                    const t1 = m.team1?.display_name ?? 'TBD'
-                    const t2 = m.team2?.display_name ?? 'TBD'
-                    const hasScore = m.team1_score != null && m.team2_score != null
-                    return (
-                      <tr
-                        key={m.id}
-                        onClick={() => router.push(`/meets/${m.id}`)}
-                        className={`border-t border-slate-100 cursor-pointer hover:bg-slate-100 transition-colors ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}
-                      >
-                        <td className="px-3 py-1 whitespace-nowrap">
-                          <Link href={`/meets/${m.id}`} className="font-medium text-slate-800 hover:underline" onClick={e => e.stopPropagation()}>
-                            <SchoolTagView id={m.team1?.id} name={t1} badge={badgeOfSchool(m.team1)} className="" />
-                          </Link>
-                          <span className="text-slate-400 mx-1.5 text-xs">vs</span>
-                          <Link href={`/meets/${m.id}`} className="font-medium text-slate-800 hover:underline" onClick={e => e.stopPropagation()}>
-                            <SchoolTagView id={m.team2?.id} name={t2} badge={badgeOfSchool(m.team2)} className="" />
-                          </Link>
-                        </td>
-                        <td className="px-3 py-1 text-right font-mono text-slate-500 whitespace-nowrap tabular-nums">
-                          {hasScore ? `${m.team1_score}–${m.team2_score}` : '—'}
-                        </td>
-                        <td className="px-3 py-1 text-right text-slate-300 text-xs">→</td>
-                      </tr>
-                    )
-                  })}
-                  {/* scheduled, not wrestled yet: away @ home when the home team is known; an out-of-state opponent by name */}
-                  {schedDuals.map((e, i) => {
-                    // the home team: stored, else the team named after "@" ("St. Joseph Metuchen @ Monsignor Farrell (NY)")
-                    const atName = (e.name.split(' @ ')[1] ?? '').toLowerCase().replace(/,\s*[a-z]{2}$/, '').trim()
-                    const home = e.teams.find(t => t.id === e.home_school_id)
-                      ?? (atName ? e.teams.find(t => t.display_name.toLowerCase().replace(/\s*\([a-z]{2}\)$/, '').trim() === atName) : undefined) ?? null
-                    const away = e.teams.filter(t => t.id !== home?.id)
-                    const side = (t: ScheduledEvent['teams'][number]) => <SchoolTagView id={t.id} name={t.display_name} badge={badgeOfSchool(t)} className="" />
-                    const others = e.other_teams.map(n => <span key={n} className="font-medium text-slate-700">{n}</span>)
-                    // an out-of-state host ("St. Joseph Metuchen @ Monsignor Farrell"): ours @ theirs
-                    const oosHome = !home && e.other_teams.find(n => e.name.endsWith(`@ ${n}`))
-                    const left = home ? [...away.map(side), ...others] : oosHome ? e.teams.map(side) : [...e.teams.slice(0, 1).map(side)]
-                    const right = home ? [side(home)] : oosHome ? others : [...e.teams.slice(1).map(side), ...others]
-                    return (
-                      <tr key={e.id} className={`border-t border-slate-100 ${(dualMeets.length + i) % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
-                        <td className="px-3 py-1 whitespace-nowrap font-medium text-slate-800">
-                          {left}
-                          <span className="text-slate-400 mx-1.5 text-xs">{home || oosHome ? '@' : 'vs'}</span>
-                          {right}
-                        </td>
-                        <td className="px-3 py-1 text-right text-xs text-slate-400 whitespace-nowrap">{e.meet_time ?? 'Scheduled'}</td>
-                        <td className="px-3 py-1"></td>
-                      </tr>
-                    )
-                  })}
-                </>
-              )}
-
-            </tbody>
-          </table>
-        </div>
+          )
+          return split ? (
+            <div className="space-y-4">
+              {shown.map(x => (
+                <div key={x.label} className="border border-black rounded-none overflow-x-auto">
+                  <table className="min-w-max w-full text-[13px]">{head(x.label, x.rows.length)}<tbody>{x.rows}</tbody></table>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="border border-black rounded-none overflow-x-auto">
+              <table className="min-w-max w-full text-[13px]">
+                {head('Event / Match')}
+                <tbody>
+                  {shown.map(x => <Fragment key={x.label}><SectionHeader label={x.label} count={x.rows.length} />{x.rows}</Fragment>)}
+                </tbody>
+              </table>
+            </div>
+          )
+        })()
       )}
     </div>
   )

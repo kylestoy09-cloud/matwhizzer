@@ -4,6 +4,7 @@
 // season picker, summary, tabs), tabs, buttons and tables (Kyle, 2026-11-06). Sample content only.
 // The schedule keeps its own page (calendars work differently).
 
+import { ScheduleClient } from '@/app/(site)/schedule/ScheduleClient'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { SitePageHeader } from '@/components/site/SitePageHeader'
 import { SiteTabs } from '@/components/site/SiteTabs'
@@ -32,7 +33,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler' | 'school-grads' | 'turn-school' | 'turn-tournament' | 'turn-wrestler'
+type Page = 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler' | 'school-grads' | 'turn-school' | 'turn-tournament' | 'turn-wrestler' | 'turn-schedule'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -442,6 +443,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     'turn-school': previews?.turnover && !girls ? previews.turnover.school : null,
     'turn-tournament': previews?.turnover && !girls ? previews.turnover.tournament : null,
     'turn-wrestler': previews?.turnover && !girls ? previews.turnover.wrestler : null,
+    // the live Scores page with a table per kind of event (Kyle 2026-12-03), both sides
+    'turn-schedule': <div className="-my-10"><ScheduleClient key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} preview={{ splitTables: true }} /></div>,
   }
 
   const proposed = look.headerLayout === 'proposed'
@@ -548,9 +551,11 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           <span className="font-semibold text-amber-800">New, not live (2026-12-03) · season turnover:</span>
           <button onClick={() => setPage('turn-school')} className="underline hover:text-black">School profile · Schedule with upcoming events</button>
           <button onClick={() => setPage('turn-tournament')} className="underline hover:text-black">Tournament page · teams + region qualifiers</button>
+          <button onClick={() => setPage('turn-schedule')} className="underline hover:text-black">Scores · a table per event type</button>
           <button onClick={() => setPage('turn-wrestler')} className="underline hover:text-black">Wrestler profile · new season line</button>
           {page === 'turn-school' && <span className="text-slate-500">Pick another school above the mock (Boys school id).</span>}
           {page === 'turn-tournament' && <span className="text-slate-500">Pick another tournament of this season above the mock (Turnover tournament id).</span>}
+          {page === 'turn-schedule' && <span className="text-slate-500">The real Scores page; pick a date in the box (12/19 and 1/2 are busy days).</span>}
           {page === 'turn-wrestler' && <span className="text-slate-500">A returner on this season's roster; pick another above the mock (Turnover wrestler id).</span>}
         </div>
       )}
