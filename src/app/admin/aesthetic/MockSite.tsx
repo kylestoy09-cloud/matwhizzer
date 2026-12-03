@@ -546,9 +546,9 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         </div>
       )}
       {previews?.turnover && !girls && (
-        // not live: waiting for Kyle's OK (season turnover, 2026-12-02)
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
-          <span className="font-semibold text-amber-800">New, not live (2026-12-03) · season turnover:</span>
+        // live 2026-12-03 (Kyle: "the mocks look good, push them live"); the mock still opens them for a look
+        <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
+          <span className="font-semibold text-emerald-800">Live on the site (12-03) · season turnover:</span>
           <button onClick={() => setPage('turn-school')} className="underline hover:text-black">School profile · Schedule with upcoming events</button>
           <button onClick={() => setPage('turn-tournament')} className="underline hover:text-black">Tournament page · teams + region qualifiers</button>
           <button onClick={() => setPage('turn-schedule')} className="underline hover:text-black">Scores · a table per event type</button>

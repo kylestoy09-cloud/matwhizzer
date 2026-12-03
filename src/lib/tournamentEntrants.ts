@@ -7,7 +7,7 @@
 // Server key: the roster tables are service-role only.
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { getSeasons } from '@/lib/seasons-server'
-import { previousSeason } from '@/lib/seasons'
+import { previousSeason, liveSeasonId } from '@/lib/seasons'
 import { regionLabels } from '@/lib/postseasonSeason'
 
 export type EntrantSchool = { id: number; display_name: string; logo_url: string | null; header_background: string | null }
@@ -30,6 +30,8 @@ export async function loadTournamentEntrants(tid: string, g: 'M' | 'F'): Promise
   const seasons = await getSeasons()
   const season = seasons.find(s => s.label === t?.season)
   if (!season) return null
+  // only this season's tournaments (the live season): a past edition has its results
+  if (season.id !== liveSeasonId(seasons, g)) return null
   const prev = previousSeason(seasons, season)
 
   const { data: parts } = await db.from(g === 'F' ? 'in_season_tournament_participants_girls' : 'in_season_tournament_participants')

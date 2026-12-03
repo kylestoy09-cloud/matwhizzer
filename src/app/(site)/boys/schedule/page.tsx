@@ -1,5 +1,5 @@
 import { ScheduleClient } from '@/app/(site)/schedule/ScheduleClient'
 
 export default function BoysSchedulePage() {
-  return <ScheduleClient gender="M" />
+  return <ScheduleClient gender="M" preview={{ splitTables: true }} />
 }
