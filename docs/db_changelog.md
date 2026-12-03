@@ -4,7 +4,7 @@
 
 ## 2026-12-03 — Match card winner poll: real votes (match_poll_votes)
 
-**Tables affected:** new `match_poll_votes` (one vote per account per match card). Migration: `docs/migrations/20261203_match_poll_votes.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+**Tables affected:** new `match_poll_votes` (one vote per account per match card). Migration: `docs/migrations/20261203_match_poll_votes.sql`. **APPLIED 2026-12-03** (Kyle ran it; verify: table true, RLS on, 0 votes. Test vote in + duplicate ignored + removed; anon read denied).
 
 **What changed:**
 - Kyle 2026-12-03: keep the winner poll on the match card; "work on the poll infrastructure". The test card's poll was a stand-in (fixed 47–31, the vote kept only in the voter's browser).
