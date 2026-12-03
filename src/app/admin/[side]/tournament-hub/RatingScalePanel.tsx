@@ -60,7 +60,7 @@ export function RatingScalePanel() {
             ))}
             <button disabled={busy || !dirty} onClick={() => post({ action: 'scale', cutoffs: edit })} className="bg-slate-900 px-3 py-1 font-semibold text-white disabled:opacity-40">Save the scale</button>
             {dirty && <button onClick={() => setEdit(d.cutoffs)} className="underline text-slate-500">reset</button>}
-            <span className="text-slate-400">Fit to the 2025-26 ratings: 40 of 62 exact, one two steps off.</span>
+            <span className="text-slate-400">Starting scale fit to last season's ratings: 40 of 62 exact, one two steps off.</span>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <button disabled={busy || !unrated.length || dirty} onClick={() => post({ action: 'apply', registry_ids: unrated.map(r => r.registry_id) }).then(r => r && !r.error && setMsg(`Rated ${r.set} by the scale.`))}
