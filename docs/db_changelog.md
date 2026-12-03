@@ -2,6 +2,22 @@
 
 ---
 
+## 2026-12-03 — Match card winner poll: real votes (match_poll_votes)
+
+**Tables affected:** new `match_poll_votes` (one vote per account per match card). Migration: `docs/migrations/20261203_match_poll_votes.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+
+**What changed:**
+- Kyle 2026-12-03: keep the winner poll on the match card; "work on the poll infrastructure". The test card's poll was a stand-in (fixed 47–31, the vote kept only in the voter's browser).
+- Votes are counted on the server, one per account per card, as the daily polls are: sign in to vote; the split shows once you've voted, or once the poll locks.
+- A card is a scheduled dual, a tri / quad pairing, or a wrestled dual. `card_id` is that card's own id; `gender` keeps the sides apart.
+- The poll locks at the meet's start time. With no time listed, it locks at the end of the meet day; it is locked once a result is in.
+- Service role only: RLS on, no policies; the API (`/api/match-poll`) checks the account and the lock.
+
+**Reversible?** Yes (drop the table; the card shows no poll counts).
+**Verified?** After it runs: the migration's last query (table, RLS on, 0 rows); then one test vote and its removal.
+
+---
+
 ## 2026-12-03 — Tournament Hub ↔ Schedule Import linked; dual tournaments in the Hub; no boys jamborees
 
 **Migration file:** `docs/migrations/20261203_tournament_schedule_link.sql` — **APPLIED** 2026-12-03 (verify: 0 doubles, no boys jamborees table / column, 2 kind columns). Backup of the rows it changes: `docs/migrations/backups/20261203_tournament_schedule_link_before.json` (2 doubled tournament events; 0 boys jamborees; 0 boys dual meets linked to one).

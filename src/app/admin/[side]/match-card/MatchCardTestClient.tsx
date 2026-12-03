@@ -177,28 +177,36 @@ function initials(s: string) {
 
 // ─── WinnerPoll ───────────────────────────────────────────────────────────────
 
-function WinnerPoll({ schoolA, schoolB, phase, meetId }: {
-  schoolA: string; schoolB: string; phase: Phase; meetId: string
+function WinnerPoll({ schoolA, schoolB, phase, meetId, gender }: {
+  schoolA: string; schoolB: string; phase: Phase; meetId: string; gender: string
 }) {
-  const key = `poll_${meetId}`
-  const [vote, setVote] = useState<'a' | 'b' | null>(null)
-  const [counts, setCounts] = useState({ a: 47, b: 31 })
-
+  // real votes (Kyle 2026-12-03, /api/match-poll): one per account, the split once you've voted or the poll locks
+  type Poll = { signedIn: boolean; locked: boolean; voted: 'a' | 'b' | null; total: number | null; pct: [number, number] | null }
+  const g = gender === 'F' ? 'F' : 'M'
+  const [poll, setPoll] = useState<Poll | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
   useEffect(() => {
-    try { const v = localStorage.getItem(key); if (v === 'a' || v === 'b') setVote(v) } catch {}
-  }, [key])
+    let off = false
+    setPoll(null); setMsg(null)
+    fetch(`/api/match-poll?card=${meetId}&gender=${g}`).then(r => (r.ok ? r.json() : null)).then(d => { if (!off) setPoll(d) }).catch(() => {})
+    return () => { off = true }
+  }, [meetId, g])
 
-  const locked = phase === 'live' || phase === 'final'
-  const total = counts.a + counts.b
-  const pctA = Math.round(counts.a / total * 100)
-  const pctB = 100 - pctA
-  const revealed = vote !== null || locked
+  const vote = poll?.voted ?? null
+  // the test tool's phase override locks it too
+  const locked = !!poll?.locked || phase === 'live' || phase === 'final'
+  const revealed = !!poll?.pct && (vote !== null || locked)
+  const pctA = poll?.pct?.[0] ?? 0
+  const pctB = poll?.pct?.[1] ?? 0
 
-  function handleVote(side: 'a' | 'b') {
+  async function handleVote(side: 'a' | 'b') {
     if (locked || vote !== null) return
-    setVote(side)
-    setCounts(c => ({ ...c, [side]: c[side] + 1 }))
-    try { localStorage.setItem(key, side) } catch {}
+    if (poll && !poll.signedIn) { setMsg('signin'); return }
+    const r = await fetch('/api/match-poll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ card: meetId, gender: g, choice: side }) })
+    const d = await r.json().catch(() => null)
+    if (r.status === 401) { setMsg('signin'); return }
+    if (!r.ok) { setMsg(d?.error ?? 'Couldn’t save your vote'); if (d?.locked) setPoll(d); return }
+    setPoll(d)
   }
 
   return (
@@ -245,7 +253,10 @@ function WinnerPoll({ schoolA, schoolB, phase, meetId }: {
             )
           })}
         </div>
-        {locked && <p className="text-[10px] text-center text-amber-600">Poll locked · match is {phase}</p>}
+        {revealed && poll?.total != null && <p className="text-[10px] text-center text-slate-400 tabular-nums">{poll.total} vote{poll.total === 1 ? '' : 's'}</p>}
+        {msg === 'signin' ? <p className="text-[10px] text-center text-slate-600"><a href="/signin" className="underline font-semibold">Sign in</a> to vote</p>
+          : msg ? <p className="text-[10px] text-center text-red-600">{msg}</p> : null}
+        {locked && <p className="text-[10px] text-center text-amber-600">Voting closed</p>}
       </div>
     </div>
   )
@@ -442,7 +453,7 @@ function MatchHeader({ meet, phase, isPremier, premierLabel, homeColor, boutPred
 
         {/* Fan Vote inner card */}
         {phase !== 'final' && (
-          <WinnerPoll schoolA={meet.school_a} schoolB={meet.school_b} phase={phase} meetId={meet.id} />
+          <WinnerPoll schoolA={meet.school_a} schoolB={meet.school_b} phase={phase} meetId={meet.id} gender={meet.gender} />
         )}
       </div>
     </div>
