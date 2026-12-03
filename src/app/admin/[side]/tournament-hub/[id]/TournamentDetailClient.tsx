@@ -79,6 +79,7 @@ type DetailData = {
   placements: Placement[]
   team_scores: TeamScore[]
   bout_count: number
+  data_line?: { teams: number; wrestlers: number; district_champs: number; region_top4: number; state_qualifiers: number; state_placers: number | null; projected: boolean } | null
 }
 
 type Tab = 'overview' | 'schools' | 'memorial' | 'seed' | 'results' | 'seeds' | 'bracket' | 'scores' | 'winners'
@@ -263,6 +264,20 @@ function OverviewTab({ data, onRefresh }: { data: DetailData; onRefresh: () => v
             <option value="">— none —</option>
             {[1, 5, 10, 15, 20].map(v => <option key={v} value={v}>{v} pts</option>)}
           </select>
+        </div>
+        {/* the data line (Kyle 2026-12-03): what the point value is judged on */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1">Data {data.data_line?.projected && <span className="font-normal text-slate-400">· projected from its teams (not wrestled yet)</span>}</label>
+          {data.data_line ? (
+            <div className={`flex flex-wrap gap-x-3 gap-y-1 border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs ${data.data_line.projected ? 'italic' : ''}`}>
+              <span><b>{data.data_line.teams}</b> teams</span>
+              <span><b>{data.data_line.wrestlers}</b> NJ wrestlers</span>
+              <span><b>{data.data_line.district_champs}</b> district champs</span>
+              <span><b>{data.data_line.region_top4}</b> region top 4</span>
+              <span><b>{data.data_line.state_qualifiers}</b> state qualifiers</span>
+              {data.data_line.state_placers != null && <span><b>{data.data_line.state_placers}</b> state placers</span>}
+            </div>
+          ) : <p className="text-xs text-slate-400">No data yet (add its teams).</p>}
         </div>
         <div>
           <label className="block text-xs font-semibold text-slate-600 mb-1">Event Type</label>

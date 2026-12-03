@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { projectTournaments } from '@/lib/tournamentProjection'
 import { getWorkingSeason } from '@/lib/season-context'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -135,11 +136,17 @@ export async function GET(req: NextRequest) {
   for (let i = 0; i < teamIds.length; i += 300) for (const r of (await db.from('schools').select('id, display_name').in('id', teamIds.slice(i, i + 300))).data ?? []) teamName.set(r.id, r.display_name)
   const scheduleOf = (e: { status: string; teams: number[] } | undefined) => (e ? { status: e.status, teams: e.teams.map(t => teamName.get(t) ?? `school ${t}`).sort((x, y) => x.localeCompare(y)) } : null)
 
+  // the data line before a tournament is wrestled (Kyle 2026-12-03): projected from its teams (src/lib/tournamentProjection.ts)
+  const unwrestled = tournamentIds.filter(t => !(boutCounts.get(t) ?? 0))
+  const projected = unwrestled.length ? await projectTournaments(gender, currentSeasonId, unwrestled, db).catch(() => new Map()) : new Map()
+
   const rows = (registryRes.data ?? []).map(reg => {
     const s   = reg.in_season_tournament_id ? (strengthMap.get(reg.in_season_tournament_id) ?? null) : null
     const tid = reg.in_season_tournament_id ?? null
     const m   = tid ? memorials.get(roots.get(tid) ?? tid) ?? null : null
+    const pj  = tid ? projected.get(tid) ?? null : null
     return {
+      projection:              pj,
       memorial:                m ? { on: m.is_memorial, guessed: m.guessed, honoree: m.honoree } : null,
       registry_id:             reg.id,
       slate:                   tid ? (priorOf.get(tid) ? 'active' : 'new') : null,
@@ -156,10 +163,11 @@ export async function GET(req: NextRequest) {
       has_3rd_place:           s?.has_3rd_place    ?? null,
       has_5th_place:           s?.has_5th_place    ?? null,
       has_7th_place:           s?.has_7th_place    ?? null,
-      district_champs:         s?.district_champs  ?? null,
-      region_top4:             s?.region_top4      ?? null,
-      state_qualifiers:        s?.state_qualifiers ?? null,
-      total_nj_wrestlers:      s?.total_nj_wrestlers ?? null,
+      // wrestled: who wrestled in it; not yet: the projection from its teams (marked projected)
+      district_champs:         pj ? pj.district_champs  : s?.district_champs  ?? null,
+      region_top4:             pj ? pj.region_top4      : s?.region_top4      ?? null,
+      state_qualifiers:        pj ? pj.state_qualifiers : s?.state_qualifiers ?? null,
+      total_nj_wrestlers:      pj ? pj.wrestlers        : s?.total_nj_wrestlers ?? null,
       school_count:            tid ? (schoolCounts.get(tid)    ?? 0) : null,
       bout_count:              tid ? (boutCounts.get(tid)      ?? 0) : null,
       placement_count:         tid ? (placementCounts.get(tid) ?? 0) : null,

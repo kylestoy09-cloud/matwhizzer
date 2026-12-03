@@ -3,6 +3,7 @@ import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
 import { ensureTournamentEvent, mirrorTournamentTeams } from '@/lib/tournamentSchedule'
+import { projectTournaments } from '@/lib/tournamentProjection'
 
 export const dynamic = 'force-dynamic'
 
@@ -76,6 +77,21 @@ export async function GET(req: NextRequest) {
       .eq('in_season_tournament_id', tid),
   ])
 
+  // the data line (Kyle 2026-12-03: on the Overview under point value): who wrestled in it once it has bouts (the
+  // Hub's tournament_strength_report), else projected from its teams (src/lib/tournamentProjection.ts)
+  const g: 'M' | 'F' = isGirls ? 'F' : 'M'
+  const seasonLabel = (tourRes.data as { season?: string } | null)?.season ?? null
+  const { data: seasonRow } = seasonLabel ? await db.from('seasons').select('id').eq('year_label', seasonLabel).maybeSingle() : { data: null }
+  let data_line: Record<string, unknown> | null = null
+  if (seasonRow) {
+    if (!(boutsRes.count ?? 0)) data_line = (await projectTournaments(g, seasonRow.id, [tid], db).catch(() => new Map())).get(tid) ?? null
+    else {
+      const { data: st } = await db.rpc('tournament_strength_report', { p_season: seasonLabel, p_postseason_season_id: seasonRow.id - 1, p_gender: g })
+      const r = ((st ?? []) as { tournament_id: string; district_champs: number; region_top4: number; state_qualifiers: number; total_nj_wrestlers: number }[]).find(x => x.tournament_id === tid)
+      if (r) data_line = { teams: (participantsRes.data ?? []).length, wrestlers: r.total_nj_wrestlers, district_champs: r.district_champs, region_top4: r.region_top4, state_qualifiers: r.state_qualifiers, state_placers: null, projected: false }
+    }
+  }
+
   return NextResponse.json({
     registry: reg,
     tournament: tourRes.data ?? null,
@@ -84,6 +100,7 @@ export async function GET(req: NextRequest) {
     placements: placementsRes.data ?? [],
     team_scores: scoresRes.data ?? [],
     bout_count: boutsRes.count ?? 0,
+    data_line,
   })
 }
 

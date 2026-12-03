@@ -29,6 +29,8 @@ export type HubRow = {
   region_top4:             number | null
   state_qualifiers:        number | null
   total_nj_wrestlers:      number | null
+  // before it's wrestled: the data line projected from its teams (src/lib/tournamentProjection.ts)
+  projection?:             { teams: number; wrestlers: number; district_champs: number; region_top4: number; state_qualifiers: number; state_placers: number } | null
   school_count:            number | null
   bout_count:              number | null
   placement_count:         number | null
@@ -1123,7 +1125,15 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
                       </td>
                       <td className="px-3 py-2"><BracketChips row={r} /></td>
                       <td className="px-3 py-2 tabular-nums text-slate-500 whitespace-nowrap">
-                        {r.in_season_tournament_id ? (
+                        {r.projection ? (
+                          // not wrestled yet: what its teams bring (Kyle 2026-12-03: "so that i can properly rank new ones")
+                          <span className="flex items-center gap-1.5 text-[11px] italic" title="Projected from its teams' rosters and last season's postseason (district champs · region top 4 · state qualifiers · state placers)">
+                            <span>{r.projection.teams} <span className="text-slate-400">teams</span></span><span className="text-slate-200">·</span>
+                            <span>{r.projection.district_champs} <span className="text-slate-400">DC</span></span><span className="text-slate-200">·</span>
+                            <span>{r.projection.state_qualifiers} <span className="text-slate-400">SQ</span></span><span className="text-slate-200">·</span>
+                            <span>{r.projection.state_placers} <span className="text-slate-400">SP</span></span>
+                          </span>
+                        ) : r.in_season_tournament_id ? (
                           <span className="flex items-center gap-1.5 text-[11px]">
                             <span title="Bouts">{r.bout_count ?? '—'} <span className="text-slate-400">bo</span></span>
                             <span className="text-slate-200">·</span>
@@ -1135,9 +1145,9 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
                           <span className="text-slate-300 text-[11px]">—</span>
                         )}
                       </td>
-                      <td className="px-3 py-2 tabular-nums text-right"><Num n={r.region_top4} /></td>
-                      <td className="px-3 py-2 tabular-nums text-right"><Num n={r.state_qualifiers} /></td>
-                      <td className="px-3 py-2 tabular-nums text-right"><Num n={r.total_nj_wrestlers} /></td>
+                      <td className={`px-3 py-2 tabular-nums text-right ${r.projection ? 'italic' : ''}`}><Num n={r.region_top4} /></td>
+                      <td className={`px-3 py-2 tabular-nums text-right ${r.projection ? 'italic' : ''}`}><Num n={r.state_qualifiers} /></td>
+                      <td className={`px-3 py-2 tabular-nums text-right ${r.projection ? 'italic' : ''}`}><Num n={r.total_nj_wrestlers} /></td>
                       <td className="px-3 py-2">
                         <div className="flex items-center gap-2">
                           {/* Expand toggle — always visible */}
