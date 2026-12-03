@@ -2,6 +2,19 @@
 
 ---
 
+## 2026-12-03 — Tournament Hub ↔ Schedule Import linked; dual tournaments in the Hub; no boys jamborees
+
+**Migration file:** `docs/migrations/20261203_tournament_schedule_link.sql` — **PENDING** (Kyle runs it). Backup of the rows it changes: `docs/migrations/backups/20261203_tournament_schedule_link_before.json` (2 doubled tournament events; 0 boys jamborees; 0 boys dual meets linked to one).
+- Kyle 2026-12-02: "the hub should create a tournament on the schedule and the schedule import should feed into the schedule and tournament as well whether it be by creating or adding schools to an existing tournament … we need to establish the proper plumbing". Answers: set-up confirmations from the review are his (1); a tournament set up for the new season in the Hub goes on the schedule, and imports add teams to it (2); dual tournaments weren't in the Hub (checked: registry 159 tournaments / 36 jamborees, none dual) — they become Hub tournaments; jamborees girls only ("should jamborees even exist" on boys: no — drop).
+- The Hub tournament is the record; its one schedule event (`{side}_schedule_events.tournament_id`: now a real link, unique; girls `jamboree_id` → `jamborees_girls`) holds the team list. Mustang Invitational and Union County Conference each had two events: merged.
+- `in_season_tournaments(_girls).kind` tournament | dual_tournament; `tournament_registry.event_type` + dual_tournament.
+- Boys: `jamborees` table and `dual_meets.jamboree_id` dropped (empty; the site reads jamborees girls-only since the 12-02 deploy); a boys schedule event can't be a jamboree.
+
+**Reversible?** The columns, indexes and constraints yes; the two merged events and the dropped (empty) table only from the backup.
+**Verified?** The migration's last query: 0 doubles, no boys jamborees table or column, 2 kind columns.
+
+---
+
 ## 2026-12-01 — Schedule Import: the review becomes an event builder
 
 **Migration file:** `docs/migrations/20261202_schedule_event_builder.sql` — **APPLIED** 2026-12-01 (8 columns); deployed; re-sorted (review 153, ready 1,098; Joe Dimario one quad).
