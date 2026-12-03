@@ -4,6 +4,8 @@ import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { BracketBuilderView } from '@/app/admin/[side]/bracket/BracketBuilderView'
+import { SeedPanel, ResultsPanel } from './IntakePanels'
+import { MemorialsClient } from '@/app/admin/[side]/memorials/MemorialsClient'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -79,7 +81,7 @@ type DetailData = {
   bout_count: number
 }
 
-type Tab = 'overview' | 'schools' | 'seeds' | 'bracket' | 'scores' | 'winners'
+type Tab = 'overview' | 'schools' | 'memorial' | 'seed' | 'results' | 'seeds' | 'bracket' | 'scores' | 'winners'
 
 const WEIGHT_CLASSES = [106, 113, 120, 126, 132, 138, 144, 150, 157, 165, 175, 190, 215, 285]
 
@@ -1071,11 +1073,15 @@ function WinnersTab({ data, onRefresh }: { data: DetailData; onRefresh: () => vo
 // ── Main Component ────────────────────────────────────────────────────────────
 
 export function TournamentDetailClient({ registryId }: { registryId: string }) {
-  const { gender } = useAdminGender()
+  const { gender, side } = useAdminGender()
   const [data, setData]     = useState<DetailData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError]   = useState<string | null>(null)
-  const [tab, setTab]       = useState<Tab>('overview')
+  // ?tab=seed / results opens that step (the Seed Tournaments / Tournament Results tasks link here)
+  const [tab, setTab]       = useState<Tab>(() => {
+    const q = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null
+    return q === 'seeds' ? 'seed' : (['overview', 'schools', 'memorial', 'seed', 'results', 'seeds', 'bracket', 'scores', 'winners'] as const).find(t => t === q) ?? 'overview'
+  })
 
   const load = useCallback(async () => {
     setLoading(true); setError(null)
@@ -1103,7 +1109,11 @@ export function TournamentDetailClient({ registryId }: { registryId: string }) {
   const TABS: { id: Tab; label: string; count?: number }[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'schools',  label: 'Schools',  count: data.participants.length },
-    { id: 'seeds',    label: 'Seeds',    count: data.seeds.length },
+    { id: 'memorial', label: 'Memorial' },
+    // the in-season steps (Kyle 2026-12-03): the bracket PDF before, the results CSV after
+    { id: 'seed',     label: 'Seed (bracket PDF)' },
+    { id: 'results',  label: 'Results (CSV) + team scores' },
+    { id: 'seeds',    label: 'Seeds list', count: data.seeds.length },
     { id: 'bracket',  label: 'Bracket' },
     { id: 'scores',   label: 'Scores',   count: data.team_scores.filter(s => s.school_id !== null).length || data.team_scores.length },
     { id: 'winners',  label: 'Winners',  count: data.placements.filter(p => p.school_id !== null).length || data.placements.length },
@@ -1113,7 +1123,7 @@ export function TournamentDetailClient({ registryId }: { registryId: string }) {
     <div className="space-y-0">
       {/* Back nav + header */}
       <div className="mb-4">
-        <Link href="/admin/tournament-hub" className="text-xs text-slate-400 hover:text-slate-700 transition-colors">
+        <Link href={`/admin/${side}/tournament-hub`} className="text-xs text-slate-400 hover:text-slate-700 transition-colors">
           ← Tournament Hub
         </Link>
       </div>
@@ -1182,6 +1192,9 @@ export function TournamentDetailClient({ registryId }: { registryId: string }) {
       <div>
         {tab === 'overview' && <OverviewTab data={data} onRefresh={load} />}
         {tab === 'schools'  && <SchoolsTab  data={data} onRefresh={load} />}
+        {tab === 'memorial' && (tid ? <MemorialsClient gender={gender} tid={tid} /> : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
+        {tab === 'seed'     && (tid ? <SeedPanel gender={gender} tid={tid} onSaved={load} /> : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
+        {tab === 'results'  && (tid ? <ResultsPanel gender={gender} tid={tid} onSaved={load} /> : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
         {tab === 'seeds'    && <SeedsTab    data={data} onRefresh={load} />}
         {tab === 'bracket'  && <BracketTab  data={data} />}
         {tab === 'scores'   && <ScoresTab   data={data} onRefresh={load} />}

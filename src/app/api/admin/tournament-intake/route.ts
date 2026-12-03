@@ -1,0 +1,47 @@
+// In-season tournament intake (Kyle 2026-12-03: seed → results → team scores). Admin only. src/lib/tournamentIntake.ts
+//   GET  ?gender&tid&codes=A,B,C        → each PDF school code's school (guess) and the tournament's teams to pick from
+//   GET  ?gender&tid&draw=1             → the saved draw (for the results fit in the browser)
+//   POST { gender, tid, action: 'seed', draws, codes }     → saves the draw, seeds, teams
+//   POST { gender, tid, action: 'results', bouts }        → saves bouts + placements (profiles made for first bouts)
+//   POST { gender, tid, action: 'score' }                 → our calculation (not saved) — the preview
+//   POST { gender, tid, action: 'team_scores', rows, source } → saves standings ('official' pasted, or 'calculated')
+import { NextRequest, NextResponse } from 'next/server'
+import { getAdminUser } from '@/lib/auth/isAdminUser'
+import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { guessCodes, loadDraws, saveDraw, saveResults, saveTeamScores, scoreTournament } from '@/lib/tournamentIntake'
+import { logAdmin } from '@/lib/adminLog'
+
+export const dynamic = 'force-dynamic'
+export const maxDuration = 300
+const UUID = /^[0-9a-f-]{36}$/i
+
+export async function GET(req: NextRequest) {
+  if (!await getAdminUser()) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const sp = req.nextUrl.searchParams
+  const g = sp.get('gender') === 'F' ? 'F' : 'M', tid = sp.get('tid') ?? ''
+  if (!UUID.test(tid)) return NextResponse.json({ error: 'tid needed' }, { status: 400 })
+  if (sp.get('draw')) return NextResponse.json(await loadDraws(g, tid))
+  return NextResponse.json({ codes: await guessCodes(g, tid, (sp.get('codes') ?? '').split(',')) })
+}
+
+export async function POST(req: NextRequest) {
+  const user = await getAdminUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const b = await req.json().catch(() => ({}))
+  const g = b.gender === 'F' ? 'F' : 'M', tid = String(b.tid ?? '')
+  if (!UUID.test(tid)) return NextResponse.json({ error: 'tid needed' }, { status: 400 })
+  const db = createSupabaseAdmin(), who = user.email ?? null
+  let out: Record<string, unknown>
+  if (b.action === 'seed') out = await saveDraw(g, tid, b.draws ?? [], b.codes ?? {}, who, db)
+  else if (b.action === 'results') out = await saveResults(g, tid, b.bouts ?? [], who, db)
+  else if (b.action === 'score') {
+    const rows = await scoreTournament(g, tid, db)
+    const { data: s } = rows.length ? await db.from('schools').select('id, display_name').in('id', rows.map(r => r.school_id)) : { data: [] }
+    const nm = new Map((s ?? []).map(x => [x.id, x.display_name]))
+    return NextResponse.json({ rows: rows.map(r => ({ ...r, school_name: nm.get(r.school_id) ?? '' })) })
+  } else if (b.action === 'team_scores') out = await saveTeamScores(tid, b.rows ?? [], b.source === 'calculated' ? 'calculated' : 'official', db)
+  else return NextResponse.json({ error: 'unknown action' }, { status: 400 })
+  if (out.error) return NextResponse.json(out, { status: 500 })
+  await logAdmin(db, { admin_email: who, action: `tournament_${b.action}`, entity_type: g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments', entity_id: tid, details: out })
+  return NextResponse.json(out)
+}

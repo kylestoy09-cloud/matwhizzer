@@ -31,7 +31,8 @@ export function readFloDraws(pages: PageText[]): WeightDraw[] {
     if (pageNo && pageNo[1] !== '1') return                       // a weight's first page holds the first round
     // the event and weight: top right (newer PDFs), else the first lines (2013: no page numbers, top left)
     const head = all.filter(p => p.top < 150 && !p.text.includes('Page'))
-    const right = head.filter(p => p.x > W * 0.75 && p.top > 40).map(p => p.text)
+    // the weight sits top right: x > 0.75W on Flo's own brackets, ~0.74W on a TrackWrestling event shown on Flo
+    const right = head.filter(p => p.x > W * 0.7 && p.top > 40).map(p => p.text)
     const pool_ = right.length ? right : head.map(p => p.text)
     let weight: number | null = null
     for (const t of pool_) { const m = /^(\d{2,3})(?:\s*lbs\b.*)?$/.exec(t); if (m) { weight = Number(m[1]); break } }   // "106" or "106 lbs - Pool A"
@@ -39,15 +40,19 @@ export function readFloDraws(pages: PageText[]): WeightDraw[] {
     const event = pool_.find(t => /^[A-Z][A-Za-z].*[A-Za-z0-9]$/.test(t) && !t.includes('(')) ?? ''
     const pool = (/lbs\s*-\s*(.+)$/.exec(pool_.join(' '))?.[1] ?? '').split(' Page')[0].trim()
     // the first column: the left-most entry lines (later rounds' boxes sit further right)
-    const left = rows(pg, { xMax: W * 0.32 }).filter(p => p.top > 40)
-    const cand = left.filter(p => EMPTY.test(p.text) || (p.text.includes('(') && /\([^()]*\)?$/.test(p.text)))
+    // (a 32-man TrackWrestling-on-Flo bracket starts its first line at ~38, under the round titles)
+    const left = rows(pg, { xMax: W * 0.32 }).filter(p => p.top > 20)
+    // an entry: "Name (CODE)"; or a seeded name cut off before its code ("2Quinton Richardson-Wright" — TrackWrestling
+    // events on Flo cut long lines), never a bout number, result or round title
+    const cut = (t: string) => /^\d{1,2}\s?[A-Z][A-Za-z'.-]*\s+[A-Z]/.test(t) && !t.includes('(') && !/\d:\d\d|\d-\d/.test(t)
+    const cand = left.filter(p => EMPTY.test(p.text) || (p.text.includes('(') && /\([^()]*\)?$/.test(p.text)) || cut(p.text))
     if (!cand.length) return
     const x0 = Math.min(...cand.map(p => p.x))
     const lines: DrawLine[] = [], tops: (number | null)[] = []
     for (const p of cand) {
       if (Math.abs(p.x - x0) > 25) continue
       if (EMPTY.test(p.text)) { lines.push(null); tops.push(p.top); continue }
-      const m = ENTRY.exec(p.text)
+      const m = ENTRY.exec(p.text) ?? (cut(p.text) ? /^(\d+)?\s*(\D.*?)()$/.exec(p.text) : null)
       if (m) { lines.push({ seed: m[1] ? Number(m[1]) : null, name: m[2].trim(), code: m[3].trim() }); tops.push(p.top) }
     }
     found.push({ page: n + 1, event, weight, pool, paged: !!pageNo, lines, tops, x: x0 })

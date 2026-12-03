@@ -1,0 +1,249 @@
+// In-season tournament intake, the database side (Kyle 2026-12-03: create → seed → results). The browser reads the
+// FloWrestling files (src/lib/bracketIntake: the bracket PDF's draw, the results CSV, the fit); this file saves them.
+//   seed:    each weight's draw → in_season_tournament_draws(_girls) (every line: seed, wrestler, school), the seeds
+//            (seeded lines) → in_season_tournament_seeds(_girls), the schools → the tournament's participants.
+//   results: the placed bouts → tournament_bouts(_girls) (round codes as the site reads them), the place matches →
+//            tournament_placements; a wrestler with no profile gets one at their first bout (Kyle 2026-12-02).
+//   team scores: the official standings when pasted (the truth); otherwise calculated (scoreTournament) and marked so.
+// Server key only. Raw names stay in the draw rows (admin); the site shows profiles and schools by id.
+import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { norm } from '@/lib/bracketIntake/fit'
+import type { WeightDraw } from '@/lib/bracketIntake/flo'
+
+type Db = ReturnType<typeof createSupabaseAdmin>
+export type G = 'M' | 'F'
+const T = (g: G) => ({
+  tourn: g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments',
+  draws: g === 'F' ? 'in_season_tournament_draws_girls' : 'in_season_tournament_draws',
+  seeds: g === 'F' ? 'in_season_tournament_seeds_girls' : 'in_season_tournament_seeds',
+  parts: g === 'F' ? 'in_season_tournament_participants_girls' : 'in_season_tournament_participants',
+  bouts: g === 'F' ? 'tournament_bouts_girls' : 'tournament_bouts',
+  rosters: g === 'F' ? 'girls_season_rosters' : 'boys_season_rosters',
+})
+
+// ── seeding ───────────────────────────────────────────────────────────────────────────────────────────────────────
+export type CodeGuess = { code: string; school_id: number | null; name: string | null; options: { id: number; name: string }[] }
+
+/** each school code on the PDF → its school: the code's abbreviation alias, the tournament's teams first */
+export async function guessCodes(g: G, tid: string, codes: string[], db: Db = createSupabaseAdmin()): Promise<CodeGuess[]> {
+  const { data: parts } = await db.from(T(g).parts).select('school_id').eq('in_season_tournament_id', tid)
+  const teamIds = new Set((parts ?? []).map(p => p.school_id as number))
+  const { data: teamRows } = teamIds.size ? await db.from('schools').select('id, display_name').in('id', [...teamIds]) : { data: [] }
+  const teams = (teamRows ?? []).map(s => ({ id: s.id as number, name: s.display_name as string })).sort((a, b) => a.name.localeCompare(b.name))
+  const uniq = [...new Set(codes.map(c => c.trim()).filter(Boolean))]
+  const { data: al } = uniq.length ? await db.from('school_aliases').select('school_id, alias').in('alias', uniq) : { data: [] }
+  const ids = [...new Set((al ?? []).map(a => a.school_id as number))]
+  const { data: sch } = ids.length ? await db.from('schools').select('id, display_name').in('id', ids) : { data: [] }
+  const nm = new Map((sch ?? []).map(s => [s.id as number, s.display_name as string]))
+  return uniq.map(code => {
+    const hits = [...new Set((al ?? []).filter(a => a.alias === code).map(a => a.school_id as number))]
+    const pick = hits.length === 1 ? hits[0] : hits.find(h => teamIds.has(h)) ?? null
+    // a team whose name's initials are the code, when nothing else says
+    const byInitials = pick == null ? teams.filter(t => (t.name.match(/[A-Za-z]+/g) ?? []).map(w => w[0]).join('').toUpperCase() === code.toUpperCase()) : []
+    const id = pick ?? (byInitials.length === 1 ? byInitials[0].id : null)
+    return { code, school_id: id, name: id != null ? nm.get(id) ?? teams.find(t => t.id === id)?.name ?? null : null, options: teams }
+  })
+}
+
+type Season = { id: number; label: string }
+async function seasonOf(db: Db, g: G, tid: string): Promise<Season | null> {
+  const { data: t } = await db.from(T(g).tourn).select('season').eq('id', tid).maybeSingle()
+  if (!t) return null
+  const { data: s } = await db.from('seasons').select('id, year_label').eq('year_label', t.season).maybeSingle()
+  return s ? { id: s.id as number, label: s.year_label as string } : null
+}
+
+/** a line's wrestler at its school: the season's roster, then anyone at the school with that name */
+async function matchWrestlers(db: Db, g: G, seasonId: number | null, lines: { name: string; school_id: number | null }[]) {
+  const schools = [...new Set(lines.map(l => l.school_id).filter((x): x is number => x != null))]
+  const bySchool = new Map<number, { id: string; full: string; last: string; first: string }[]>()
+  const add = (sid: number, w: { id: string; first_name: string | null; last_name: string | null }) => {
+    const list = bySchool.get(sid) ?? []
+    if (!list.some(x => x.id === w.id)) list.push({ id: w.id, full: norm(`${w.first_name ?? ''} ${w.last_name ?? ''}`), last: norm(w.last_name ?? ''), first: norm(w.first_name ?? '') })
+    bySchool.set(sid, list)
+  }
+  if (schools.length) {
+    if (seasonId != null) {
+      const { data: ro } = await db.from(T(g).rosters).select('school_id, wrestler_id').eq('season_id', seasonId).in('school_id', schools).not('wrestler_id', 'is', null).limit(20000)
+      const ids = [...new Set((ro ?? []).map(r => r.wrestler_id as string))]
+      for (let i = 0; i < ids.length; i += 300) {
+        const { data: ws } = await db.from('wrestlers').select('id, first_name, last_name').in('id', ids.slice(i, i + 300))
+        const by = new Map((ws ?? []).map(w => [w.id, w]))
+        for (const r of ro ?? []) { const w = by.get(r.wrestler_id); if (w) add(r.school_id, w) }
+      }
+    }
+    const { data: ws2 } = await db.from('wrestlers').select('id, first_name, last_name, school_id').in('school_id', schools).eq('gender', g).limit(20000)
+    for (const w of ws2 ?? []) if (w.school_id != null) add(w.school_id, w)
+  }
+  return lines.map(l => {
+    if (l.school_id == null) return null
+    const c = bySchool.get(l.school_id) ?? [], n = norm(l.name)
+    const exact = c.filter(w => w.full === n)
+    if (exact.length === 1) return exact[0].id
+    // "Mike Smith" vs "Michael Smith": the same last name and first initial, only one at the school
+    const parts = l.name.trim().split(/\s+/), last = norm(parts.slice(1).join(' ')), fi = norm(parts[0] ?? '').slice(0, 1)
+    const loose = c.filter(w => w.last === last && w.first.slice(0, 1) === fi)
+    return loose.length === 1 ? loose[0].id : null
+  })
+}
+
+export type SeedInput = { weight: number; pool: string; lines: ({ seed: number | null; name: string; code: string } | null)[] }[]
+
+export async function saveDraw(g: G, tid: string, draws: SeedInput, codeSchool: Record<string, number | null>, who: string | null, db: Db = createSupabaseAdmin()) {
+  const season = await seasonOf(db, g, tid)
+  const flat = draws.flatMap(d => d.lines.map((l, line) => (l ? { weight: d.weight, size: d.lines.length, line, pool: d.pool, seed: l.seed, name: l.name, code: l.code, school_id: codeSchool[l.code] ?? null } : null)).filter((x): x is NonNullable<typeof x> => !!x))
+  const wid = await matchWrestlers(db, g, season?.id ?? null, flat)
+  const rows = flat.map((r, i) => ({ in_season_tournament_id: tid, weight: r.weight, size: r.size, line: r.line, seed: r.seed, name_raw: r.name, code: r.code, school_id: r.school_id, wrestler_id: wid[i], pool: r.pool, created_by: who }))
+  const t = T(g)
+  let e = (await db.from(t.draws).delete().eq('in_season_tournament_id', tid)).error
+  if (e) return { error: /draws/.test(e.message) ? 'Run docs/migrations/20261203_tournament_draws.sql first' : e.message }
+  for (let i = 0; i < rows.length; i += 500) { e = (await db.from(t.draws).insert(rows.slice(i, i + 500))).error; if (e) return { error: e.message } }
+  // the seeds list (seeded lines) — replaces any typed seeds
+  e = (await db.from(t.seeds).delete().eq('in_season_tournament_id', tid)).error
+  if (e) return { error: e.message }
+  const seeds = rows.filter(r => r.seed != null).map(r => ({ in_season_tournament_id: tid, weight_class: r.weight, seed: r.seed, wrestler_name_raw: r.name_raw, school_name_raw: r.code, wrestler_id: r.wrestler_id, school_id: r.school_id }))
+  if (seeds.length) { e = (await db.from(t.seeds).insert(seeds)).error; if (e) return { error: e.message } }
+  // the schools on the brackets are the tournament's teams
+  const schoolIds = [...new Set(rows.map(r => r.school_id).filter((x): x is number => x != null))]
+  const { data: have } = await db.from(t.parts).select('school_id').eq('in_season_tournament_id', tid)
+  const add = schoolIds.filter(s => !(have ?? []).some(h => h.school_id === s)).map(s => ({ in_season_tournament_id: tid, school_id: s, added_via: 'bracket' }))
+  if (add.length) await db.from(t.parts).insert(add)
+  // a confirmed code is kept for next time
+  const { data: known } = await db.from('school_aliases').select('alias, school_id').in('alias', Object.keys(codeSchool))
+  const newAl = Object.entries(codeSchool).filter(([c, s]) => s != null && c.length <= 8 && !(known ?? []).some(k => k.alias === c && k.school_id === s)).map(([alias, school_id]) => ({ alias, school_id, alias_type: 'abbreviation', notes: `Flo bracket code (tournament ${tid})` }))
+  if (newAl.length) await db.from('school_aliases').insert(newAl)
+  return { lines: rows.length, seeds: seeds.length, matched: rows.filter(r => r.wrestler_id).length, newWrestlers: rows.filter(r => !r.wrestler_id).length, schools: schoolIds.length, teamsAdded: add.length }
+}
+
+/** the saved draw, as the fit reads it (a missing line = a bye) */
+export async function loadDraws(g: G, tid: string, db: Db = createSupabaseAdmin()): Promise<{ draws: WeightDraw[]; rows: DrawRow[] }> {
+  const { data, error } = await db.from(T(g).draws).select('weight, size, line, seed, name_raw, code, school_id, wrestler_id, pool').eq('in_season_tournament_id', tid).order('weight').order('line').limit(5000)
+  if (error) return { draws: [], rows: [] }
+  const rows = (data ?? []) as DrawRow[]
+  const by = new Map<number, DrawRow[]>()
+  for (const r of rows) by.set(r.weight, [...(by.get(r.weight) ?? []), r])
+  const draws: WeightDraw[] = [...by].map(([weight, rs]) => {
+    const lines: WeightDraw['lines'] = Array.from({ length: rs[0].size }, () => null)
+    for (const r of rs) lines[r.line] = { seed: r.seed, name: r.name_raw, code: r.code ?? '' }
+    return { page: 0, event: '', weight, pool: rs[0].pool, paged: true, lines, tops: lines.map(() => null), x: 0 }
+  })
+  return { draws, rows }
+}
+export type DrawRow = { weight: number; size: number; line: number; seed: number | null; name_raw: string; code: string | null; school_id: number | null; wrestler_id: string | null; pool: string }
+
+// ── results ───────────────────────────────────────────────────────────────────────────────────────────────────────
+export type PlacedBout = { weight: number; side: 'champ' | 'cons'; lines: [number, number]; round: string; winType: string; result: string }
+
+const meetCol = (a: number, c: number) => 31 - Math.clz32(a ^ c)
+/** the site's round codes: R1 / R2 / QF / SF / F on the championship side; C1… / CQF / CSF / 3rd/5th/7th_Place */
+export function roundCode(b: PlacedBout, size: number): string {
+  const D = Math.log2(size)
+  if (b.side === 'champ') {
+    const lvl = meetCol(b.lines[0], b.lines[1])
+    return lvl === D - 1 ? 'F' : lvl === D - 2 ? 'SF' : lvl === D - 3 ? 'QF' : `R${lvl + 1}`
+  }
+  // Flo: "Cons. Round 2", "Cons. Semi"; TrackWrestling on Flo: "Consi of 8", "Consi of 4", "Consi-Semis"
+  const l = b.round.trim()
+  const n = /consi?\.?\s*round\s*(\d+)/i.exec(l)
+  if (n) return `C${n[1]}`
+  if (/consi?\.?[\s-]*semi/i.test(l)) return 'CSF'
+  if (/consi?\.?[\s-]*quarter/i.test(l)) return 'CQF'
+  const of = /consi?\.?\s*of\s*(\d+)/i.exec(l)
+  if (of) return of[1] === '4' ? 'CQF' : of[1] === '8' ? 'C2' : 'C1'
+  const p = /(3|5|7)(rd|th)\s*place/i.exec(l)
+  if (p) return `${p[1]}${p[1] === '3' ? 'rd' : 'th'}_Place`
+  return 'C'
+}
+/** Flo's win type and result → the site's result_type / detail / fall time / score */
+export function resultOf(winType: string, result: string) {
+  const t = winType.toUpperCase(), time = /(\d{1,2}):(\d{2})/.exec(result), score = /(\d+)-(\d+)/.exec(result)
+  const secs = time ? Number(time[1]) * 60 + Number(time[2]) : null
+  const base = { result_detail: null as string | null, fall_time_seconds: null as number | null, result_time_estimated: false, winner_score: null as number | null, loser_score: null as number | null }
+  if (t === 'F' || t === 'FALL') return { ...base, result_type: 'Fall', fall_time_seconds: secs ?? 360, result_time_estimated: secs == null }
+  if (t === 'TF') return { ...base, result_type: 'TF', result_detail: score ? score[0] : null, fall_time_seconds: secs ?? 360, result_time_estimated: secs == null, winner_score: score ? Number(score[1]) : null, loser_score: score ? Number(score[2]) : null }
+  if (t === 'MD' || t === 'DEC' || t === 'SV' || t === 'TB' || t === 'UTB') return { ...base, result_type: t === 'MD' ? 'MD' : 'Dec', result_detail: score ? score[0] : null, winner_score: score ? Number(score[1]) : null, loser_score: score ? Number(score[2]) : null }
+  if (t === 'FOR' || t === 'FF') return { ...base, result_type: 'Forfeit' }
+  if (t === 'M FOR' || t === 'MFOR' || t === 'MFF') return { ...base, result_type: 'M. For.' }
+  if (t === 'NC') return { ...base, result_type: 'NC' }
+  if (t === 'DEF' || t === 'INJ') return { ...base, result_type: 'Inj.' }
+  if (t === 'DQ') return { ...base, result_type: 'DQ' }
+  return { ...base, result_type: winType || 'Unknown', result_detail: result || null }
+}
+
+export async function saveResults(g: G, tid: string, bouts: PlacedBout[], who: string | null, db: Db = createSupabaseAdmin()) {
+  const t = T(g)
+  const { rows } = await loadDraws(g, tid, db)
+  if (!rows.length) return { error: 'Seed the tournament first (its bracket PDF).' }
+  const at = new Map(rows.map(r => [`${r.weight}|${r.line}`, r]))
+  // profiles for wrestlers with none yet: made now, at their first bout (Kyle 2026-12-02)
+  const need = new Map<string, DrawRow>()
+  for (const b of bouts) for (const l of b.lines) { const r = at.get(`${b.weight}|${l}`); if (r && !r.wrestler_id && r.school_id != null) need.set(`${r.weight}|${r.line}`, r) }
+  let made = 0
+  if (need.size) {
+    const { data: sch } = await db.from('schools').select('id, is_nj').in('id', [...new Set([...need.values()].map(r => r.school_id!))])
+    const oos = new Set((sch ?? []).filter(s => s.is_nj === false).map(s => s.id))
+    for (const r of need.values()) {
+      const parts = r.name_raw.trim().split(/\s+/)
+      const { data: w, error } = await db.from('wrestlers').insert({ first_name: parts[0], last_name: parts.slice(1).join(' ') || parts[0], gender: g, school_id: r.school_id, is_oos: oos.has(r.school_id!) }).select('id').single()
+      if (error || !w) return { error: `Couldn't make a profile for ${r.name_raw}: ${error?.message}` }
+      r.wrestler_id = w.id; made++
+      await db.from(t.draws).update({ wrestler_id: w.id }).eq('in_season_tournament_id', tid).eq('weight', r.weight).eq('line', r.line)
+    }
+  }
+  const boutRows = bouts.map(b => {
+    const w = at.get(`${b.weight}|${b.lines[0]}`), l = at.get(`${b.weight}|${b.lines[1]}`)
+    return {
+      in_season_tournament_id: tid, weight_class: b.weight, round: roundCode(b, w?.size ?? 16), winner: 1,
+      wrestler1_id: w?.wrestler_id ?? null, wrestler1_name_raw: w?.name_raw ?? null, wrestler1_school_id: w?.school_id ?? null, wrestler1_school_raw: w?.code ?? null,
+      wrestler2_id: l?.wrestler_id ?? null, wrestler2_name_raw: l?.name_raw ?? null, wrestler2_school_id: l?.school_id ?? null, wrestler2_school_raw: l?.code ?? null,
+      source_format: 'flo_csv', ...resultOf(b.winType, b.result),
+    }
+  })
+  let e = (await db.from(t.bouts).delete().eq('in_season_tournament_id', tid)).error
+  if (e) return { error: e.message }
+  for (let i = 0; i < boutRows.length; i += 500) { e = (await db.from(t.bouts).insert(boutRows.slice(i, i + 500))).error; if (e) return { error: e.message } }
+  // placements from the place matches: the final → 1st / 2nd, 3rd / 5th / 7th place matches → the pair
+  const place: Record<string, number> = { F: 1, '3rd_Place': 3, '5th_Place': 5, '7th_Place': 7 }
+  const pl = boutRows.filter(b => place[b.round]).flatMap(b => [
+    { in_season_tournament_id: tid, weight_class: b.weight_class, place: place[b.round], wrestler_id: b.wrestler1_id, wrestler_name_raw: b.wrestler1_name_raw, school_id: b.wrestler1_school_id, school_name_raw: b.wrestler1_school_raw, bracket: '' },
+    { in_season_tournament_id: tid, weight_class: b.weight_class, place: place[b.round] + 1, wrestler_id: b.wrestler2_id, wrestler_name_raw: b.wrestler2_name_raw, school_id: b.wrestler2_school_id, school_name_raw: b.wrestler2_school_raw, bracket: '' },
+  ])
+  // one placements table for both sides (tournament ids are unique across them)
+  e = (await db.from('tournament_placements').delete().eq('in_season_tournament_id', tid)).error
+  if (!e && pl.length) e = (await db.from('tournament_placements').insert(pl)).error
+  if (e) return { error: e.message }
+  return { bouts: boutRows.length, placements: pl.length, profilesMade: made, by: who }
+}
+
+// ── team scores ───────────────────────────────────────────────────────────────────────────────────────────────────
+// Kyle 2026-12-03: "same as post season". NJSIAA individual tournament scoring: advancement 2 per championship win,
+// 1 per consolation win; bonus 2 for a fall / forfeit / default / DQ, 1.5 for a tech fall, 1 for a major; placement
+// points by place (8 places: 16-12-9-7-5-3-2-1). Byes earn nothing here. Calculated totals are marked so on the site.
+export const PLACE_POINTS = [16, 12, 9, 7, 5, 3, 2, 1]
+const BONUS: Record<string, number> = { Fall: 2, Forfeit: 2, 'M. For.': 2, 'Inj.': 2, DQ: 2, TF: 1.5, MD: 1 }
+
+export async function scoreTournament(g: G, tid: string, db: Db = createSupabaseAdmin()) {
+  const { data: bouts } = await db.from(T(g).bouts).select('round, winner, result_type, wrestler1_school_id, wrestler2_school_id').eq('in_season_tournament_id', tid).limit(5000)
+  const pts = new Map<number, number>()
+  const add = (s: number | null, n: number) => { if (s != null) pts.set(s, (pts.get(s) ?? 0) + n) }
+  const placeOf: Record<string, number> = { F: 1, '3rd_Place': 3, '5th_Place': 5, '7th_Place': 7 }
+  for (const b of bouts ?? []) {
+    const win = b.winner === 2 ? b.wrestler2_school_id : b.wrestler1_school_id, lose = b.winner === 2 ? b.wrestler1_school_id : b.wrestler2_school_id
+    const champ = /^(R\d+|QF|SF)$/.test(b.round), cons = /^(C\d*|CQF|CSF)$/.test(b.round)
+    if (champ) add(win, 2); else if (cons) add(win, 1)
+    add(win, BONUS[b.result_type] ?? 0)
+    const p = placeOf[b.round]
+    if (p) { add(win, PLACE_POINTS[p - 1] ?? 0); add(lose, PLACE_POINTS[p] ?? 0) }
+  }
+  return [...pts].map(([school_id, score]) => ({ school_id, score })).sort((a, b) => b.score - a.score)
+}
+
+/** save team standings: the official ones (pasted) or the calculation; replaces the tournament's */
+export async function saveTeamScores(tid: string, rows: { school_id: number | null; school_name: string; score: number }[], source: 'official' | 'calculated', db: Db = createSupabaseAdmin()) {
+  const sorted = [...rows].sort((a, b) => b.score - a.score)
+  let place = 0, prev: number | null = null
+  const out = sorted.map((r, i) => { if (r.score !== prev) place = i + 1; prev = r.score; return { tournament_id: tid, place, school_id: r.school_id, school_name: r.school_name, score: r.score, source } })
+  let e = (await db.from('in_season_tournament_team_scores').delete().eq('tournament_id', tid)).error
+  if (!e && out.length) e = (await db.from('in_season_tournament_team_scores').insert(out)).error
+  return e ? { error: e.message } : { saved: out.length }
+}

@@ -6,25 +6,26 @@ import { useEffect, useMemo, useState } from 'react'
 type Mem = { root_id: string; is_memorial: boolean; guessed: boolean; honoree: string | null; story: string | null; photo_url: string | null; sources: string | null; live?: boolean; live_at?: string | null }
 type Row = { root_id: string; name: string; season: string; seasons: string[]; newest: string; memorial: Mem | null }
 
-export function MemorialsClient({ gender }: { gender: 'M' | 'F' }) {
+// tid: one tournament only (its Hub page's Memorial tab)
+export function MemorialsClient({ gender, tid }: { gender: 'M' | 'F'; tid?: string }) {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [show, setShow] = useState<'review' | 'live' | 'marked' | 'all'>('review')
-  const load = () => fetch(`/api/admin/memorials?gender=${gender}`).then(r => r.json()).then(d => (d.error ? setErr(d.error) : setRows(d.rows)))
-  useEffect(() => { load() }, [gender]) // eslint-disable-line react-hooks/exhaustive-deps
+  const load = () => fetch(`/api/admin/memorials?gender=${gender}${tid ? `&tid=${tid}` : ''}`).then(r => r.json()).then(d => (d.error ? setErr(d.error) : setRows(d.rows)))
+  useEffect(() => { load() }, [gender, tid]) // eslint-disable-line react-hooks/exhaustive-deps
   // Kyle 2026-12-03: review each write-up, edit it, then Go live. "To review" = a memorial not live yet
-  const list = useMemo(() => (rows ?? []).filter(r => show === 'all' || (show === 'live' ? !!r.memorial?.live : show === 'review' ? !!r.memorial?.is_memorial && !r.memorial?.live : !!r.memorial?.is_memorial)), [rows, show])
+  const list = useMemo(() => (rows ?? []).filter(r => !!tid || show === 'all' || (show === 'live' ? !!r.memorial?.live : show === 'review' ? !!r.memorial?.is_memorial && !r.memorial?.live : !!r.memorial?.is_memorial)), [rows, show])
   if (err) return <p className="text-sm text-red-700">{err}</p>
   if (!rows) return <p className="text-sm text-slate-500">Loading…</p>
   const n = (f: (r: Row) => boolean) => rows.filter(f).length
   return (
     <div className="space-y-3 text-sm">
-      <div className="flex flex-wrap items-center gap-1">
+      {!tid && <div className="flex flex-wrap items-center gap-1">
         {([['review', `To review · ${n(r => !!r.memorial?.is_memorial && !r.memorial?.live)}`], ['live', `Live · ${n(r => !!r.memorial?.live)}`], ['marked', `All memorials · ${n(r => !!r.memorial?.is_memorial)}`], ['all', `All tournaments · ${rows.length}`]] as const).map(([k, l]) => (
           <button key={k} onClick={() => setShow(k)} className={`border px-2 py-1 text-xs ${show === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>
         ))}
         <span className="ml-auto text-xs text-slate-500">Go live puts it on the tournament page (every season of it). Needs a write-up or a photo.</span>
-      </div>
+      </div>}
       {list.map(r => <Card key={r.root_id} row={r} gender={gender} onSaved={load} />)}
     </div>
   )

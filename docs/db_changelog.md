@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-03 — In-season tournament draws (seed from the bracket PDF)
+
+**Tables affected:** new `in_season_tournament_draws`, `in_season_tournament_draws_girls` (each weight's bracket lines: seed, wrestler, school); `in_season_tournament_team_scores` gets `source` ('official' pasted standings, or 'calculated'). Migration: `docs/migrations/20261203_tournament_draws.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+
+**Why:** Kyle: "brackets need to seed the bracket and results move the wrestlers along their path." The Seed Tournaments task loads each tournament's FloWrestling bracket PDF into its draw; the results CSV is placed on it (src/lib/bracketIntake/fit.ts) and saved as bouts, placements and team scores. Raw names stay admin-only.
+
 ## 2026-12-03 — Memorial write-ups: a Go live switch per tournament
 
 **Tables affected:** `boys_tournament_memorials`, `girls_tournament_memorials`: new `live` (default false), `live_at`, `live_by`. Migration: `docs/migrations/20261203_tournament_memorials_live.sql`. **APPLIED 2026-12-03** (verify: boys_live 0, girls_live 0; a live on/off write on one row each side worked and was put back).

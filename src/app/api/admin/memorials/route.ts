@@ -26,6 +26,9 @@ export async function GET(req: NextRequest) {
     else { cur.seasons.push(e.season); if (e.season > cur.season) Object.assign(cur, { name: e.name, season: e.season, newest: e.id }) }
   }
   const rows = [...by.values()].map(t => ({ ...t, seasons: [...new Set(t.seasons)].sort(), memorial: mem.get(t.root_id) ?? null })).sort((a, b) => a.name.localeCompare(b.name))
+  // one tournament's (the tournament page's Memorial tab): ?tid=<any edition>
+  const tid = req.nextUrl.searchParams.get('tid')
+  if (tid) return NextResponse.json({ rows: rows.filter(r => r.root_id === (roots.get(tid) ?? tid)) })
   return NextResponse.json({ rows })
 }
 
