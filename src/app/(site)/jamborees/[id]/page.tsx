@@ -18,16 +18,12 @@ function formatDate(start: string, end: string | null): string {
 
 export default async function JamboreePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const [{ data: girls }, { data: boys }] = await Promise.all([
-    supabase.from('jamborees_girls').select('id, name, start_date, end_date, season').eq('id', id).maybeSingle(),
-    supabase.from('jamborees').select('id, name, start_date, end_date, season').eq('id', id).maybeSingle(),
-  ])
-  const jam = girls ?? boys
+  // girls only: boys have no jamborees (Kyle 2026-12-02; the boys table was dropped)
+  const { data: jam } = await supabase.from('jamborees_girls').select('id, name, start_date, end_date, season').eq('id', id).maybeSingle()
   if (!jam) notFound()
-  const isGirls = !!girls
-  const side = isGirls ? 'girls' : 'boys'
+  const side = 'girls'
 
-  const { data: pairingsData } = await supabase.from(isGirls ? 'dual_meets_girls' : 'dual_meets')
+  const { data: pairingsData } = await supabase.from('dual_meets_girls')
     .select('id, team1_school_id, team2_school_id, team1_score, team2_score')
     .eq('jamboree_id', id).order('id').range(0, 4999)
   const pairings = pairingsData ?? []
@@ -49,7 +45,7 @@ export default async function JamboreePage({ params }: { params: Promise<{ id: s
         ← All Jamborees
       </Link>
       <h1 className="text-2xl font-bold text-slate-900">{jam.name}</h1>
-      <p className="text-sm text-slate-500 mb-6">{formatDate(jam.start_date, jam.end_date)} · {isGirls ? 'Girls' : 'Boys'} · {jam.season}</p>
+      <p className="text-sm text-slate-500 mb-6">{formatDate(jam.start_date, jam.end_date)} · Girls · {jam.season}</p>
 
       <h2 className="mb-2 text-lg font-bold text-slate-900">Team Results</h2>
       <p className="mb-2 text-xs text-slate-500">Team points by standard dual scoring across each team&apos;s pairings. Record is pairings won-lost-tied.</p>

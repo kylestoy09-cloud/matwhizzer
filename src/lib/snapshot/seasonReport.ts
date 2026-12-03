@@ -98,7 +98,8 @@ export async function buildSeasonReport(db: Db, gender: 'M' | 'F', seasonId: num
   }
   const seen = (s: (number | null)[], w: (string | null)[]) => { for (const x of s) if (x) schools.add(x); for (const x of w) if (x) wrestlers.add(x) }
 
-  const meets = await all(db, girls ? 'dual_meets_girls' : 'dual_meets', 'id, jamboree_id', q => q.eq('season_id', seasonId))
+  // boys have no jamborees (dual_meets.jamboree_id dropped 2026-12-03)
+  const meets = await all(db, girls ? 'dual_meets_girls' : 'dual_meets', girls ? 'id, jamboree_id' : 'id', q => q.eq('season_id', seasonId))
   const meetIds = new Set(meets.map(m => m.id))
   const jamboreeOf = new Map(meets.map(m => [m.id, m.jamboree_id as number | null]))
   const meetsWrestled = new Set<number>(), tournamentsWrestled = new Set<number>(), postseasonWrestled = new Set<number>()

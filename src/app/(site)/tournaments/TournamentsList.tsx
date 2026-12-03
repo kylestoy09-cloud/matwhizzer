@@ -51,7 +51,7 @@ export async function TournamentsList({ gender, month, kind }: { gender: 'M' | '
 
   const isJam = gender === 'F' && kind === 'jamborees'   // jamborees are girls only (Kyle 2026-11-11)
   const { data: jamsData } = isJam
-    ? await supabase.from(gender === 'F' ? 'jamborees_girls' : 'jamborees')
+    ? await supabase.from('jamborees_girls')
         .select('id, name, start_date, end_date').eq('season', label ?? '').order('start_date', { ascending: false })
     : { data: null }
   const rows = (isJam ? jamsData ?? [] : tournsData ?? []) as { id: string; name: string; start_date: string; end_date: string | null; tournament_type?: string | null }[]
@@ -73,7 +73,7 @@ export async function TournamentsList({ gender, month, kind }: { gender: 'M' | '
   const jamTeams = new Map<string, JamboreeTeam[]>()
   const schoolNames = new Map<number, string>()
   if (isJam && shown.length) {
-    const { data: pairings } = await supabase.from(gender === 'F' ? 'dual_meets_girls' : 'dual_meets')
+    const { data: pairings } = await supabase.from('dual_meets_girls')
       .select('id, jamboree_id, team1_school_id, team2_school_id, team1_score, team2_score')
       .in('jamboree_id', shown.map(r => r.id)).order('id').range(0, 4999)
     for (const r of shown) jamTeams.set(r.id, jamboreeTeams((pairings ?? []).filter(p => p.jamboree_id === r.id)))
