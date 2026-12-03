@@ -16,10 +16,15 @@ type Ev = {
   check?: ('listed' | 'missing' | 'not_in' | 'oos')[]
   venue_status?: 'confirmed' | 'assumed' | 'unknown'; venue_note?: string | null; venue_set_by?: string | null
   matchups?: { id: string; a: string | null; b: string | null; status: 'scheduled' | 'wrestled' | 'didnt_happen'; dual_meet_id: string | null }[]   // per team: its own schedule lists it / doesn't / isn't loaded yet
+  jamboree_id?: string | null
+  hubLink?: HubRec | null                                  // the Tournament Hub record it is
+  hubSuggest?: (HubRec & { link: 'current' | 'prior' })[]  // the Hub's best guesses, when not linked
 }
+type HubRec = { id: string; name: string; start: string | null; kind: 'tournament' | 'dual_tournament' | 'jamboree'; priorId: string | null }
+type Hub = { current: HubRec[]; prior: HubRec[] }
 type Tracker = { schoolId: number; name: string; district: number | null; schedule: { round: number; lines: number; at: string } | null; roster: { round: number; listed: number } | null; events: number }
 type School = { id: number; name: string }
-type Data = { season?: { label: string }; events?: Ev[]; unknown?: { name: string; count: number }[]; tracker?: Tracker[]; schools?: School[]; oosSchools?: School[]; migrationPending?: boolean; error?: string }
+type Data = { season?: { label: string }; events?: Ev[]; unknown?: { name: string; count: number }[]; tracker?: Tracker[]; schools?: School[]; oosSchools?: School[]; hub?: Hub; migrationPending?: boolean; error?: string }
 type Tab = 'label' | 'check' | 'venues' | 'names' | 'ready' | 'pushed' | 'held' | 'hidden' | 'tournaments' | 'schools'
 
 const fmt = (d: string) => { const [y, m, dd] = d.split('-'); return `${Number(m)}/${Number(dd)}/${y.slice(2)}` }
@@ -94,14 +99,14 @@ export function ScheduleIntakeClient({ side }: { side: Side }) {
       {tab === 'label' && (
         <div className="space-y-2">
           <p className="text-xs text-slate-600">Step 1 · Say who’s in it. For each name we couldn’t place, pick the school (saved for every event and later round) or mark it not a team; for a tri / quad with no host, pick the host. Each event then re-checks itself and moves to Ready or Step 2.</p>
-          {labelList.map(e => <EventCard key={e.id} e={e} busy={!!busy} post={post} schools={data.schools ?? []} oos={data.oosSchools ?? []} />)}
+          {labelList.map(e => <EventCard key={e.id} e={e} busy={!!busy} post={post} schools={data.schools ?? []} oos={data.oosSchools ?? []} hub={data.hub ?? { current: [], prior: [] }} side={side} />)}
           {labelList.length === 0 && <p className="text-xs text-slate-500">Nothing to label.</p>}
         </div>
       )}
       {tab === 'check' && (
         <div className="space-y-2">
           <p className="text-xs text-slate-600">Step 2 · Check the teams. Each team shows whether its own schedule lists the event: <span className="text-emerald-700">✓ lists it</span> · <span className="text-red-700">✗ its schedule doesn’t</span> · <span className="text-slate-500">… schedule not in yet</span>. Fix the date or home if they disagree, Push it if you know it’s on, or Hold it for the next round.</p>
-          {checkList.map(e => <EventCard key={e.id} e={e} busy={!!busy} post={post} schools={data.schools ?? []} oos={data.oosSchools ?? []} />)}
+          {checkList.map(e => <EventCard key={e.id} e={e} busy={!!busy} post={post} schools={data.schools ?? []} oos={data.oosSchools ?? []} hub={data.hub ?? { current: [], prior: [] }} side={side} />)}
           {checkList.length === 0 && <p className="text-xs text-slate-500">Nothing to check.</p>}
         </div>
       )}
@@ -153,7 +158,7 @@ function Actions({ e, busy, post }: { e: Ev; busy: boolean; post: (b: Record<str
   )
 }
 
-function EventCard({ e, busy, post, schools, oos }: { e: Ev; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown>; schools: School[]; oos: School[] }) {
+function EventCard({ e, busy, post, schools, oos, hub, side }: { e: Ev; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown>; schools: School[]; oos: School[]; hub: Hub; side: Side }) {
   const buildable = ['dual', 'tri', 'quad'].includes(e.kind)
   const dates = [...new Set((e.reason?.match(/\d{4}-\d\d-\d\d/g) ?? []))]
   return (
@@ -179,7 +184,10 @@ function EventCard({ e, busy, post, schools, oos }: { e: Ev; busy: boolean; post
         </div>
       ))}
       {buildable ? <Builder key={`${e.id}|${e.kind}|${e.teams.join(',')}|${e.host_school_id}|${e.title ?? ''}`} e={e} busy={busy} post={post} schools={schools} oos={oos} /> : (
-        <TournamentTeams key={`${e.id}|${e.teams.join(',')}`} e={e} busy={busy} post={post} schools={schools} oos={oos} />
+        <>
+          {e.kind !== 'jv' && <HubRow e={e} hub={hub} side={side} busy={busy} post={post} />}
+          <TournamentTeams key={`${e.id}|${e.teams.join(',')}`} e={e} busy={busy} post={post} schools={schools} oos={oos} />
+        </>
       )}
       {buildable && e.kind === 'dual' && dates.length > 1 && (
         <div className="mt-1 flex flex-wrap gap-1">{dates.map(d => <button key={d} disabled={busy} onClick={() => post({ action: 'decide', id: e.id, status: 'ready', date: d }, 'decide')} className="border border-sky-600 px-2 py-0.5 text-sky-900 hover:bg-sky-50">It’s on {fmt(d)}</button>)}</div>
@@ -278,6 +286,50 @@ function Builder({ e, busy, post, schools, oos }: { e: Ev; busy: boolean; post: 
         {dirty && <button disabled={busy || !ok} onClick={() => save(false)} className="border border-slate-500 px-2 py-0.5 disabled:opacity-40">Save, keep in review</button>}
         {dirty && <button disabled={busy} onClick={() => { setKind(e.kind); setTeams(e.teams); setHost(e.host_school_id); setTitle(e.title ?? '') }} className="text-slate-400 underline">undo</button>}
         <span className="ml-auto"><Actions e={e} busy={busy} post={post} /></span>
+      </div>
+    </div>
+  )
+}
+
+/** a tournament and the Tournament Hub (Kyle 2026-12-02: "the hub should create a tournament on the schedule and the
+ *  schedule import should feed into the schedule and tournament as well"): the Hub record it is, or — confirmed here,
+ *  never automatically — this season's tournament it is, last season's to set up again, or a new one */
+function HubRow({ e, hub, side, busy, post }: { e: Ev; hub: Hub; side: Side; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown> }) {
+  const [q, setQ] = useState('')
+  const KINDNAME = { tournament: 'tournament', dual_tournament: 'dual tournament', jamboree: 'jamboree' } as const
+  const link = (mode: 'current' | 'prior' | 'new', recId?: string, kind?: string) => post({ action: 'hub-link', id: e.id, mode, recId, kind }, 'hub-link')
+  if (e.hubLink) return (
+    <p className="mt-2 text-[11px] text-emerald-800">Tournament Hub: <b>{e.hubLink.name}</b> ({KINDNAME[e.hubLink.kind]}{e.hubLink.start ? `, ${fmt(e.hubLink.start)}` : ''}) · its name and dates come from the Hub; each school whose schedule lists it joins its teams</p>
+  )
+  const t = q.trim().toLowerCase()
+  const hits = t.length >= 2 ? [
+    ...hub.current.filter(h => h.name.toLowerCase().includes(t)).slice(0, 6).map(h => ({ ...h, link: 'current' as const })),
+    ...hub.prior.filter(h => h.name.toLowerCase().includes(t) && !hub.current.some(c => c.priorId === h.id)).slice(0, 4).map(h => ({ ...h, link: 'prior' as const })),
+  ] : []
+  const btn = (h: HubRec & { link: 'current' | 'prior' }) => (
+    <button key={`${h.link}|${h.id}`} disabled={busy} onClick={() => { if (h.link === 'current' || confirm(`Set up “${h.name}” in the Tournament Hub for this season (its settings copied from last season), with this event as its schedule entry?`)) link(h.link, h.id) }}
+      className="border border-sky-600 px-2 py-0.5 text-left text-sky-900 hover:bg-sky-50">
+      {h.link === 'current' ? <>It’s <b>{h.name}</b>{h.start ? ` (${fmt(h.start)})` : ''}</> : <>Set up last season’s <b>{h.name}</b>{h.start ? ` (${fmt(h.start)})` : ''} for this season</>}
+    </button>
+  )
+  return (
+    <div className="mt-2 space-y-1 border border-amber-200 bg-amber-50/40 p-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="font-semibold text-amber-900">Tournament Hub:</span><span className="text-slate-600">not linked.</span>
+        {(e.hubSuggest ?? []).map(btn)}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="relative inline-block">
+          <input value={q} onChange={ev => setQ(ev.target.value)} disabled={busy} placeholder="find it in the Hub (this season or last)" className="w-64 border border-sky-600 bg-white px-1 py-0.5" />
+          {hits.length > 0 && <span className="absolute left-0 top-full z-10 flex w-96 flex-col border border-slate-300 bg-white shadow">{hits.map(h => (
+            <button key={`${h.link}|${h.id}`} onClick={() => { setQ(''); if (h.link === 'current' || confirm(`Set up “${h.name}” in the Tournament Hub for this season, with this event as its schedule entry?`)) link(h.link, h.id) }} className="px-2 py-0.5 text-left hover:bg-sky-50">
+              {h.name}<span className="ml-1 text-[10px] text-slate-500">{h.link === 'current' ? 'this season' : 'last season: set up again'}{h.start ? ` · ${fmt(h.start)}` : ''}{h.kind !== 'tournament' ? ` · ${KINDNAME[h.kind]}` : ''}</span>
+            </button>))}</span>}
+        </span>
+        <span className="text-slate-500">or new in the Hub as a</span>
+        {(['tournament', 'dual_tournament', ...(side === 'girls' ? ['jamboree'] : [])] as ('tournament' | 'dual_tournament' | 'jamboree')[]).map(k => (
+          <button key={k} disabled={busy} onClick={() => { if (confirm(`Create “${e.name}” in the Tournament Hub as a new ${KINDNAME[k]} for this season?`)) link('new', undefined, k) }} className="border border-slate-400 bg-white px-2 py-0.5 hover:bg-slate-50">{KINDNAME[k]}</button>
+        ))}
       </div>
     </div>
   )

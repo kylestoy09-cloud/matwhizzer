@@ -5,7 +5,8 @@ import { logAdmin } from '@/lib/adminLog'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 import type { TrackSchedule } from '@/lib/trackIntake/schedules'
 import { loadOurData, type Side } from '@/lib/trackIntake/teamReview'
-import { planSchedules, type PlannedEvent } from '@/lib/trackIntake/scheduleReview'
+import { planSchedules, type PlannedEvent, type SlateTournament } from '@/lib/trackIntake/scheduleReview'
+import { syncSeasonEvents } from '@/lib/tournamentSchedule'
 
 export type Ev = {
   id: string; key: string; kind: string; name: string; date_start: string; date_end: string | null; meet_time: string | null
@@ -14,6 +15,7 @@ export type Ev = {
   pushed_at: string | null; first_round: number; changed_round: number | null
   venue_status?: string; venue_set_by?: string | null; teams_set_by?: string | null; venue_note?: string | null
   title?: string | null; title_set_by?: string | null; kind_set_by?: string | null
+  jamboree_id?: string | null   // girls
 }
 export type ListingRow = { id: string; school_id: number; date_start: string; date_end: string | null; raw_name: string; meet_time: string | null; level: string | null; stream: string | null; event_id: string | null; first_round: number; pinned_event_id?: string | null }
 
@@ -22,6 +24,8 @@ export type Db = any
 
 export async function replan(db: Db, side: Side, season: { id: number; label: string }, who: string | null) {
   const evT = `${side}_schedule_events`, liT = `${side}_schedule_listings`
+  // every tournament (girls: and jamboree) set up in the Hub is on the schedule first: the lines below feed its event
+  await syncSeasonEvents(db, side, season.label, 'schedule-import')
   const [li, loads, have] = await Promise.all([
     fetchAllRows<ListingRow>((f, t) => db.from(liT).select('*').eq('season_id', season.id).order('id').range(f, t)),
     fetchAllRows<{ school_id: number; round: number; track_team: string }>((f, t) => db.from(`${side}_schedule_loads`).select('school_id, round, track_team').eq('season_id', season.id).order('id').range(f, t)),
@@ -38,14 +42,26 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
   const oos = { schools: oosS.data.map(s => ({ id: s.id, name: s.display_name })), aliases: oosA.data.map(a => ({ alias: a.alias, id: a.school_id as number })) }
   const oosNames = new Map(oos.schools.map(s => [s.id, s.name]))
   const nameOfId = (id: number) => our.schools.get(id)?.name ?? oosNames.get(id) ?? `school ${id}`
-  const { data: slate } = await db.from(side === 'boys' ? 'in_season_tournaments' : 'in_season_tournaments_girls').select('id, name, season, start_date').in('season', [season.label, prevLabel(season.label)]).limit(5000)
+  // the Hub's records the lines can be: tournaments (and dual tournaments), girls jamborees — each under its own name,
+  // then the ways schedules wrote it on its linked event (a link Kyle made in the review holds every round)
+  const { data: tSlate } = await db.from(side === 'boys' ? 'in_season_tournaments' : 'in_season_tournaments_girls').select('id, name, season, start_date, kind').in('season', [season.label, prevLabel(season.label)]).limit(5000)
+  const { data: jSlate } = side === 'girls' ? await db.from('jamborees_girls').select('id, name, season, start_date').in('season', [season.label, prevLabel(season.label)]).limit(5000) : { data: [] }
+  const slateList: SlateTournament[] = [
+    ...(tSlate ?? []).map((t: { id: string; name: string; season: string; start_date: string | null; kind: string | null }) => ({ id: t.id, name: t.name, season: t.season, start: t.start_date, kind: (t.kind ?? 'tournament') as 'tournament' | 'dual_tournament' })),
+    ...(jSlate ?? []).map((j: { id: string; name: string; season: string; start_date: string | null }) => ({ id: j.id, name: j.name, season: j.season, start: j.start_date, kind: 'jamboree' as const })),
+  ]
+  const recOf = new Map(slateList.map(t => [t.id, t]))
+  for (const e of have.data as Ev[]) {
+    const rec = recOf.get(e.tournament_id ?? e.jamboree_id ?? '')
+    if (rec) for (const a of e.aliases) if (a !== rec.name) slateList.push({ ...rec, name: a })
+  }
   const bySchool = new Map<number, TrackSchedule>()
   for (const l of li.data) {
     const s = bySchool.get(l.school_id) ?? { team: '', listings: [] }
     s.listings.push({ dateStart: l.date_start, dateEnd: l.date_end, name: l.raw_name, time: l.meet_time ?? '', level: l.level ?? '', stream: l.stream ?? '' })
     bySchool.set(l.school_id, s)
   }
-  const plan = planSchedules([...bySchool].map(([schoolId, schedule]) => ({ schoolId, schedule })), our, (slate ?? []).map((t: { id: string; name: string; season: string; start_date: string | null }) => ({ id: t.id, name: t.name, season: t.season, start: t.start_date })), season.label, new Set(loads.data.map((l: { school_id: number }) => l.school_id)), oos)
+  const plan = planSchedules([...bySchool].map(([schoolId, schedule]) => ({ schoolId, schedule })), our, slateList, season.label, new Set(loads.data.map((l: { school_id: number }) => l.school_id)), oos, { jamborees: side === 'girls' })
 
   const now = new Date().toISOString()
   const byKey = new Map<string, Ev>(have.data.map((e: Ev) => [e.key, e]))
@@ -84,8 +100,48 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
     const note = `The schedules also list ${[...extra].map(nameOfId).join(', ')} at it`
     if (evById.get(id)?.venue_note !== note) await db.from(evT).update({ venue_note: note }).eq('id', id)
   }
+  // one event per Hub tournament / jamboree: planned groups that are the same record become one
+  const linkOf = (p: PlannedEvent) => (p.tournamentId ? `t:${p.tournamentId}` : p.jamboreeId ? `j:${p.jamboreeId}` : null)
+  const evLink = (e: Ev) => (e.tournament_id ? `t:${e.tournament_id}` : e.jamboree_id ? `j:${e.jamboree_id}` : null)
+  for (let i = planned.length - 1; i >= 0; i--) {
+    const lk = linkOf(planned[i]); if (!lk) continue
+    const first = planned.findIndex(q => linkOf(q) === lk)
+    if (first === i) continue
+    const a = planned[first], b = planned[i]
+    a.listings.push(...b.listings); a.teams = [...new Set([...a.teams, ...b.teams])]; a.otherTeams = [...new Set([...a.otherTeams, ...b.otherTeams])]
+    a.aliases = [...new Set([...a.aliases, ...b.aliases])]; a.outOfState ||= b.outOfState; if (b.dateStart < a.dateStart) a.dateStart = b.dateStart
+    planned.splice(i, 1)
+  }
+  const byLink = new Map<string, Ev>()
+  for (const e of have.data as Ev[]) { const lk = evLink(e); if (lk) byLink.set(lk, e) }
+  const mergedAway: string[] = []
+  // a Hub tournament's event (Kyle 2026-12-02): the Hub sets its name, dates and kind (src/lib/tournamentSchedule.ts);
+  // the schedules add their schools to its teams; it's on the schedule (a hold or hide Kyle chose stays); a schedule
+  // date that disagrees with the Hub is noted, never applied
+  const feedLinked = async (p: PlannedEvent, ev: Ev) => {
+    claimed.add(ev.id)
+    const teams = ev.teams_set_by ? [...ev.teams, ...p.teams.filter(t => !ev.teams.includes(t))] : [...new Set(p.teams)]
+    const dates = [...new Set(p.listings.map(l => l.dateStart))].sort()
+    const note = dates.some(d => d !== ev.date_start) ? `Schools list ${dates.join(', ')}; the Hub has ${ev.date_start}` : null
+    const patch: Record<string, unknown> = {
+      teams, other_teams: p.otherTeams, aliases: [...new Set([...ev.aliases, ...p.aliases])], meet_time: p.time ?? ev.meet_time,
+      out_of_state: ev.out_of_state || p.outOfState, venue_note: note, updated_at: now,
+      ...(ev.status === 'review' || ev.status === 'ready' ? { status: 'pushed', pushed_at: ev.pushed_at ?? now, reason: null } : {}),
+    }
+    if (differs(ev, patch)) {
+      const { error } = await db.from(evT).update(patch).eq('id', ev.id)
+      if (error) throw new Error(error.message)
+    }
+    for (const l of p.listings) listingEvent.set(`${l.schoolId}|${l.dateStart}|${l.name}`, ev.id)
+    // the event these lines made before the link (same key, no link of its own) is replaced by this one
+    const twin = byKey.get(p.key)
+    if (twin && twin.id !== ev.id && !evLink(twin) && !claimed.has(twin.id)) { claimed.add(twin.id); mergedAway.push(twin.id) }
+  }
   for (const p of planned) {
+    const lk = linkOf(p), linkedEv = lk ? byLink.get(lk) : undefined
+    if (linkedEv && !claimed.has(linkedEv.id)) { await feedLinked(p, linkedEv); continue }
     let old = byKey.get(p.key)
+    if (old && !claimed.has(old.id) && evLink(old) && !lk) { await feedLinked(p, old); continue }
     // its key belongs to an event Kyle tied lines to (claimed above): this is another event — a key of its own
     for (let n = 2; old && claimed.has(old.id); n++) { p.key = `${p.key.replace(/#p\d+$/, '')}#p${n}`; old = byKey.get(p.key) }
     // a dual whose date moved in a later round is the same dual (same two schools, within two weeks)
@@ -99,7 +155,7 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
     }
     const fields = {
       key: p.key, kind: old?.kind_set_by ? old.kind : p.kind, ...(old?.title_set_by ? {} : { title: p.title ?? null }), teams: p.teams, other_teams: p.otherTeams, out_of_state: p.outOfState, aliases: p.aliases, date_end: p.dateEnd,
-      meet_time: p.time, tournament_id: p.tournamentId, updated_at: now,
+      meet_time: p.time, tournament_id: p.tournamentId, ...(side === 'girls' ? { jamboree_id: p.jamboreeId ?? null } : {}), updated_at: now,
     }
     const plannedVals = { name: p.name, date_start: p.dateStart, host_school_id: p.hostId, home_school_id: p.homeId, away_school_id: p.awayId }
     let id: string
@@ -176,10 +232,12 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
   }
   // events no schedule makes any more: off the list, unless pushed (then back to review)
   const plannedKeys = new Set(planned.map(p => p.key))
-  const gone = (have.data as Ev[]).filter(e => !claimed.has(e.id) && !plannedKeys.has(e.key))
+  // (a Hub tournament's event stays whether or not a schedule lists it: the Hub owns it)
+  const gone = (have.data as Ev[]).filter(e => !claimed.has(e.id) && !plannedKeys.has(e.key) && !evLink(e))
   const gonePushed = gone.filter(e => e.status === 'pushed').map(e => e.id), goneOther = gone.filter(e => e.status !== 'pushed').map(e => e.id)
   for (let i = 0; i < gonePushed.length; i += 300) await db.from(evT).update({ status: 'review', reason: `No schedule lists it any more (round ${round})`, changed_round: round, updated_at: now }).in('id', gonePushed.slice(i, i + 300))
   // the lines of an event about to go are let go first (their event_id is set again below)
+  goneOther.push(...mergedAway)
   for (let i = 0; i < goneOther.length; i += 300) { await db.from(liT).update({ event_id: null }).in('event_id', goneOther.slice(i, i + 300)); await db.from(evT).delete().in('id', goneOther.slice(i, i + 300)) }
   // each line → its event
   // in batches: every line whose event changed, sent whole (id: an upsert updates it)

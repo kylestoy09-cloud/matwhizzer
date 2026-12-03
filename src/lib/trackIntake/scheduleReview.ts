@@ -18,12 +18,15 @@ export type PlannedEvent = {
   name: string; dateStart: string; dateEnd: string | null; time: string | null
   hostId: number | null; homeId: number | null; awayId: number | null
   teams: number[]; otherTeams: string[]; outOfState: boolean; tournamentId: string | null
+  jamboreeId?: string | null   // girls: the jamboree (jamborees_girls) it is
   aliases: string[]; status: 'ready' | 'review' | 'hidden'; reason: string | null
   listings: Listing[]
   title?: string | null   // a named tri / quad's own name ("Joe Dimario Quad"); the site shows it with the teams under it
   venueStatus?: 'confirmed' | 'unknown'   // tris / quads: the schedules name the host, or not (a soft hold: pushed, venue TBD)
 }
-export type SlateTournament = { id: string; name: string; season: string; start: string | null }
+/** a Hub tournament (or girls jamboree) the schedule lines can be — under its own name or a way a schedule wrote it
+ *  (an alias of its linked event: Kyle linked it in the review, so the link holds every round) */
+export type SlateTournament = { id: string; name: string; season: string; start: string | null; kind?: 'tournament' | 'dual_tournament' | 'jamboree' }
 
 // ── school names inside event text ───────────────────────────────────────────
 const STOP = new Set(['quad', 'tri', 'meet', 'match', 'triangular', 'double', 'dual', 'w', 'with', 'and', 'vs', 'v', 'at', 'the', 'tbd', 'tba', 'nj'])
@@ -150,7 +153,7 @@ function hostPhrase(text: string): string | null {
 
 // ── the plan ─────────────────────────────────────────────────────────────────
 export type OosSchools = { schools: { id: number; name: string }[]; aliases: { alias: string; id: number }[] }
-export function planSchedules(schedules: { schoolId: number; schedule: TrackSchedule }[], our: OurData, slate: SlateTournament[], seasonLabel: string, loadedSchools: Set<number>, oos?: OosSchools): { events: PlannedEvent[]; listings: Listing[] } {
+export function planSchedules(schedules: { schoolId: number; schedule: TrackSchedule }[], our: OurData, slate: SlateTournament[], seasonLabel: string, loadedSchools: Set<number>, oos?: OosSchools, opts?: { jamborees?: boolean }): { events: PlannedEvent[]; listings: Listing[] } {
   const { resolve, scan, initialsOf, fuzzy } = makeResolver(our)
   const nameOf = (id: number | null) => (id == null ? '?' : our.schools.get(id)?.name ?? `school ${id}`)
   const listings: Listing[] = []
@@ -166,6 +169,8 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
     const { text, state } = stateOf(l.name)
     const samePosters = posters.get(`${l.dateStart}|${sameText(text)}`) ?? []
     let kind = kindOf(l)
+    // boys have no jamborees (Kyle 2026-12-02): a boys line that says jamboree is a tournament
+    if (kind === 'jamboree' && !opts?.jamborees) kind = 'tournament'
     // "A vs B": a dual, home not given
     const vs = /^(.+?)\s+vs\.?\s+(.+)$/i.exec(text)
     if (kind === 'tournament' && vs && !/,/.test(vs[2])) {
@@ -388,24 +393,29 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
     let candidates = kind === 'jv' ? [] : slateByKey.get(tk) ?? []
     let fuzzy = false
     if (!candidates.length && kind !== 'jv') { candidates = closeTournaments(tk, dates[0], slate); fuzzy = candidates.length > 0 }
-    const thisSeason = candidates.filter(t => t.season === seasonLabel)
-    const lastSeason = candidates.filter(t => t.season !== seasonLabel)
+    const one = (ts: SlateTournament[]) => ts.filter((t, i) => ts.findIndex(x => x.id === t.id) === i)   // a name and its aliases: one tournament
+    const thisSeason = one(candidates.filter(t => t.season === seasonLabel))
+    const lastSeason = one(candidates.filter(t => t.season !== seasonLabel))
     const reasons: string[] = []
     if (thisSeason.length > 1) reasons.push(`Could be ${thisSeason.map(t => t.name).join(' or ')}`)
     if (kind !== 'jv') {
       if (thisSeason.length === 1 && fuzzy) reasons.push(`Matched to ${thisSeason[0].name}`)
-      if (!thisSeason.length) reasons.push(lastSeason.length ? `On last season’s list (${lastSeason[0].name}), not set up for ${seasonLabel} in the Tournament Hub` : 'Not in our tournaments: new?')
+      if (!thisSeason.length) reasons.push(lastSeason.length ? `On last season’s list (${lastSeason[0].name}), not set up for ${seasonLabel} in the Tournament Hub` : 'Not in the Tournament Hub: new?')
       if (dates.length > 1) reasons.push(`Schools list different dates: ${dates.join(', ')}`)
       if (blankOnly(ls)) reasons.push('No school lists it as Varsity (greyed out on Track)')
-      if (kind === 'jamboree') reasons.push('A jamboree (jamborees have their own list)')
     }
     const counts = new Map<string, number>(); for (const l of ls) counts.set(l.text, (counts.get(l.text) ?? 0) + 1)
-    const display = thisSeason[0]?.name ?? [...counts].sort((a, b) => b[1] - a[1])[0][0]
     if (thisSeason.length > 1) thisSeason.length = 0
+    // the Hub's record decides what it is: a tournament, a dual tournament or (girls) a jamboree
+    const pick = thisSeason[0] ?? null
+    // the Hub's own name (the slate lists each record under its name first, then the ways schedules wrote it)
+    const hubName = pick ? slate.find(t => t.id === pick.id)?.name ?? pick.name : null
+    const display = hubName ?? [...counts].sort((a, b) => b[1] - a[1])[0][0]
+    const linkedKind = pick?.kind ?? null
     events.push({
-      key: `${kind === 'jv' ? 'jv' : 'tournament'}|${tk}|${dates[0].slice(0, 4)}`, kind, name: display, dateStart: dates[0], dateEnd: ls.find(l => l.dateEnd)?.dateEnd ?? null,
+      key: `${kind === 'jv' ? 'jv' : 'tournament'}|${tk}|${dates[0].slice(0, 4)}`, kind: linkedKind && kind !== 'jv' ? linkedKind : kind, name: display, dateStart: dates[0], dateEnd: ls.find(l => l.dateEnd)?.dateEnd ?? null,
       time: ls.find(l => l.time)?.time ?? null, hostId: null, homeId: null, awayId: null, teams: [...new Set(ls.map(l => l.schoolId))], otherTeams: [],
-      outOfState: oos, tournamentId: thisSeason[0]?.id ?? null, aliases: [...counts.keys()],
+      outOfState: oos, tournamentId: pick && pick.kind !== 'jamboree' ? pick.id : null, jamboreeId: pick?.kind === 'jamboree' ? pick.id : null, aliases: [...counts.keys()],
       status: kind === 'jv' ? 'hidden' : reasons.filter(r => !r.startsWith('Matched to')).length ? 'review' : 'ready', reason: kind === 'jv' ? 'JV: not needed (kept)' : reasons.join(' · ') || null, listings: ls,
     })
   }

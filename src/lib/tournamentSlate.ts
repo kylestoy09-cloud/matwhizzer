@@ -3,15 +3,17 @@
 // are created. A matched event becomes this season's edition of last season's tournament (same name, its settings
 // copied, prior_id pointing back), so it reads as Active in the Tournament Hub; an unmatched one is New. Last
 // season's tournaments with no edition this season are "Not set up". Per side: in_season_tournaments(_girls).
-// Girls jamborees are their own tables (not tournaments): they go on the registry only.
+// Girls jamborees are their own tables (not tournaments): a jamboree on the slate gets its jamborees_girls record.
+// Every tournament / jamboree set up here goes on the schedule (src/lib/tournamentSchedule.ts, Kyle 2026-12-02).
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { ensureJamboreeEvent, ensureTournamentEvent, sideOfGender } from '@/lib/tournamentSchedule'
 import { scoreNames } from '@/lib/matchTournaments'
 import { cleanEventName } from '@/lib/eventName'
 
 export type Side = 'M' | 'F'
 export const tournamentTable = (g: Side) => (g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments')
 
-export type SlateEvent = { name: string; date_start: string | null; date_end: string | null; state: string; event_type: 'tournament' | 'jamboree' }
+export type SlateEvent = { name: string; date_start: string | null; date_end: string | null; state: string; event_type: 'tournament' | 'dual_tournament' | 'jamboree' }
 export type Candidate = { id: string; name: string; start_date: string | null }
 /** A pick for one pasted event: this season's tournament, last season's (continue it), or a new one */
 export type SlateLink = { kind: 'current' | 'prior'; id: string } | { kind: 'new' }
@@ -82,15 +84,15 @@ export async function seasonTournaments(db: SupabaseClient, g: Side, season: str
 }
 
 // settings a new edition takes from last season's
-const COPY = ['name', 'location', 'source_format', 'tournament_type', 'venue_name', 'venue_address', 'location_school_id',
+const COPY = ['name', 'kind', 'location', 'source_format', 'tournament_type', 'venue_name', 'venue_address', 'location_school_id',
   'banner_bg', 'banner_fg', 'is_oos', 'podium_depth', 'point_value'] as const
 
-export type SlateResult = { created: number; linked: number; registryOnly: number; skipped: number; errors: string[] }
+export type SlateResult = { created: number; linked: number; registryOnly: number; skipped: number; errors: string[]; tournamentIds: string[]; jamboreeIds: string[] }
 
 /** Save the slate: each event onto the registry, linked to its tournament this season (created when needed) */
 export async function applySlate(db: SupabaseClient, g: Side, season: string, rows: { event: SlateEvent; link: SlateLink }[]): Promise<SlateResult> {
   const T = tournamentTable(g)
-  const res: SlateResult = { created: 0, linked: 0, registryOnly: 0, skipped: 0, errors: [] }
+  const res: SlateResult = { created: 0, linked: 0, registryOnly: 0, skipped: 0, errors: [], tournamentIds: [], jamboreeIds: [] }
   const current = await seasonTournaments(db, g, season)
   const byName = new Map(current.map(t => [t.name.trim().toLowerCase(), t]))
   const { data: reg, error: rErr } = await db.from('tournament_registry').select('id, name, date_start, in_season_tournament_id').eq('season', season).eq('gender', g)
@@ -101,8 +103,8 @@ export async function applySlate(db: SupabaseClient, g: Side, season: string, ro
 
   for (const { event: e, link } of rows) {
     try {
-      let tid: string | null = null, name = cleanEventName(e.name), point: number | null = null
-      if (e.event_type === 'tournament') {
+      let tid: string | null = null, jid: string | null = null, name = cleanEventName(e.name), point: number | null = null
+      if (e.event_type === 'tournament' || e.event_type === 'dual_tournament') {
         if (link.kind === 'current') {
           const t = current.find(x => x.id === link.id)
           if (!t) throw new Error('that tournament is not in this season')
@@ -124,7 +126,8 @@ export async function applySlate(db: SupabaseClient, g: Side, season: string, ro
             if (prior && !have.prior_id) await db.from(T).update({ prior_id: prior.id }).eq('id', have.id)
             res.linked++
           } else {
-            const row: Record<string, unknown> = prior ? Object.fromEntries(COPY.map(k => [k, prior![k] ?? null])) : { name, tournament_type: e.state !== 'NJ' ? 'outside' : 'inside', source_format: null }
+            const row: Record<string, unknown> = prior ? Object.fromEntries(COPY.map(k => [k, prior![k] ?? null])) : { name, kind: e.event_type, tournament_type: e.state !== 'NJ' ? 'outside' : 'inside', source_format: null }
+            if (!row.kind) row.kind = 'tournament'
             Object.assign(row, { season, start_date: e.date_start, end_date: e.date_end, is_oos: e.state !== 'NJ', prior_id: prior?.id ?? null })
             const { data, error } = await db.from(T).insert(row).select('*').single()
             if (error) throw new Error(error.message)
@@ -134,11 +137,24 @@ export async function applySlate(db: SupabaseClient, g: Side, season: string, ro
             res.created++
           }
         }
+      } else if (g === 'F') {
+        // a girls jamboree: its record (the results import finds it by name and date), then the schedule event
+        const { data: found } = await db.from('jamborees_girls').select('id').eq('season', season).ilike('name', name).maybeSingle()
+        if (found) jid = found.id as string
+        else {
+          const { data: j, error: jErr } = await db.from('jamborees_girls').insert({ season, name, start_date: e.date_start, end_date: e.date_end, source_name: e.name }).select('id').single()
+          if (jErr) throw new Error(jErr.message)
+          jid = j.id as string
+        }
+        res.registryOnly++
       } else res.registryOnly++
+      if (tid && !res.tournamentIds.includes(tid)) res.tournamentIds.push(tid)
+      if (jid && !res.jamboreeIds.includes(jid)) res.jamboreeIds.push(jid)
 
       // the registry row: one per event; an existing one gets the link
       const existing = regByKey.get(regKey(name, e.date_start)) ?? regByKey.get(regKey(e.name, e.date_start))
       if (existing) {
+        if (jid) await db.from('tournament_registry').update({ jamboree_id: jid }).eq('id', existing.id).is('jamboree_id', null)
         if (tid && !existing.in_season_tournament_id) await db.from('tournament_registry').update({ in_season_tournament_id: tid, name }).eq('id', existing.id)
         else res.skipped++
         continue
@@ -146,7 +162,7 @@ export async function applySlate(db: SupabaseClient, g: Side, season: string, ro
       if (tid && regByTid.has(tid)) { res.skipped++; continue }
       const { data: ins, error: iErr } = await db.from('tournament_registry').insert({
         season, gender: g, name, date_start: e.date_start, date_end: e.date_end, state: e.state, event_type: e.event_type,
-        point_value: point, imported: false, in_season_tournament_id: tid,
+        point_value: point, imported: false, in_season_tournament_id: tid, ...(jid ? { jamboree_id: jid } : {}),
       }).select('id, name, date_start, in_season_tournament_id').single()
       if (iErr) throw new Error(iErr.message)
       regByKey.set(regKey(name, e.date_start), ins)
@@ -155,6 +171,9 @@ export async function applySlate(db: SupabaseClient, g: Side, season: string, ro
       res.errors.push(`${e.name}: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
+  // set up = on the schedule
+  for (const id of res.tournamentIds) try { await ensureTournamentEvent(db, sideOfGender(g), id) } catch (err) { res.errors.push(`schedule: ${err instanceof Error ? err.message : String(err)}`) }
+  for (const id of res.jamboreeIds) try { await ensureJamboreeEvent(db, id) } catch (err) { res.errors.push(`schedule: ${err instanceof Error ? err.message : String(err)}`) }
   return res
 }
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
+import { ensureTournamentEvent } from '@/lib/tournamentSchedule'
 
 export const dynamic = 'force-dynamic'
 
@@ -105,12 +106,14 @@ export async function PATCH(req: NextRequest) {
   const tourFields: Record<string, unknown> = {}
 
   const REG_COLS = ['name', 'date_start', 'date_end', 'point_value', 'event_type', 'notes', 'imported']
-  const TOUR_COLS = ['name', 'start_date', 'end_date', 'location', 'tournament_type', 'source_format', 'point_value']
+  const TOUR_COLS = ['name', 'start_date', 'end_date', 'location', 'tournament_type', 'source_format', 'point_value', 'kind']
 
   for (const [k, v] of Object.entries(fields)) {
     if (REG_COLS.includes(k)) regFields[k] = v
     if (TOUR_COLS.includes(k)) tourFields[k] = v
   }
+  // a dual tournament is a tournament of that kind (Kyle 2026-12-02)
+  if (fields.event_type === 'tournament' || fields.event_type === 'dual_tournament') tourFields.kind = fields.event_type
 
   const saves: PromiseLike<unknown>[] = []
 
@@ -131,6 +134,8 @@ export async function PATCH(req: NextRequest) {
   }
 
   await Promise.all(saves.map(s => Promise.resolve(s)))
+  // the schedule follows the Hub's name, dates and kind
+  if (in_season_tournament_id && ['name', 'start_date', 'end_date', 'kind'].some(k => k in tourFields)) await ensureTournamentEvent(db, patchGender === 'F' ? 'girls' : 'boys', in_season_tournament_id)
   return NextResponse.json({ ok: true })
 }
 
@@ -173,6 +178,7 @@ export async function POST(req: NextRequest) {
       .update({ in_season_tournament_id: created.id, imported: true })
       .eq('id', registry_id)
     if (linkErr) return NextResponse.json({ error: linkErr.message }, { status: 500 })
+    await ensureTournamentEvent(db, (reg as { gender?: string }).gender === 'F' ? 'girls' : 'boys', created.id)   // set up = on the schedule
 
     return NextResponse.json({ ok: true, in_season_tournament_id: created.id })
   }

@@ -12,7 +12,7 @@ type Registry = {
   name: string
   date_start: string | null
   date_end: string | null
-  event_type: 'tournament' | 'jamboree'
+  event_type: 'tournament' | 'dual_tournament' | 'jamboree'
   point_value: number | null
   imported: boolean
   in_season_tournament_id: string | null
@@ -112,7 +112,7 @@ function OverviewTab({ data, onRefresh }: { data: DetailData; onRefresh: () => v
   const [dateEnd, setDateEnd]       = useState(reg.date_end ?? '')
   const [location, setLocation]     = useState(tour?.location ?? '')
   const [pointValue, setPointValue] = useState<string>(reg.point_value?.toString() ?? '')
-  const [eventType, setEventType]   = useState<'tournament' | 'jamboree'>(reg.event_type)
+  const [eventType, setEventType]   = useState<'tournament' | 'dual_tournament' | 'jamboree'>(reg.event_type)
   const [notes, setNotes]           = useState(reg.notes ?? '')
   const [saving, setSaving]         = useState(false)
   const [saved, setSaved]           = useState(false)
@@ -262,13 +262,14 @@ function OverviewTab({ data, onRefresh }: { data: DetailData; onRefresh: () => v
             {[1, 5, 10, 15, 20].map(v => <option key={v} value={v}>{v} pts</option>)}
           </select>
         </div>
-        {gender === 'F' && <div>{/* boys have no jamborees */}
+        <div>
           <label className="block text-xs font-semibold text-slate-600 mb-1">Event Type</label>
-          <select className={field} value={eventType} onChange={e => setEventType(e.target.value as 'tournament' | 'jamboree')}>
+          <select className={field} value={eventType} onChange={e => setEventType(e.target.value as 'tournament' | 'dual_tournament' | 'jamboree')}>
             <option value="tournament">Tournament</option>
-            <option value="jamboree">Jamboree</option>
+            <option value="dual_tournament">Dual tournament</option>
+            {gender === 'F' && <option value="jamboree">Jamboree</option>}{/* boys have no jamborees */}
           </select>
-        </div>}
+        </div>
         <div>
           <label className="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
           <textarea className={`${field} h-20 resize-y`} value={notes} onChange={e => setNotes(e.target.value)} />

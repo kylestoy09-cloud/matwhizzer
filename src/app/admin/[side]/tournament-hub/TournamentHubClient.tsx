@@ -15,7 +15,8 @@ export type HubRow = {
   name:                    string
   date_start:              string | null
   date_end:                string | null
-  event_type:              'tournament' | 'jamboree'
+  event_type:              'tournament' | 'dual_tournament' | 'jamboree'
+  schedule:                { status: string; teams: string[] } | null   // its schedule event (src/lib/tournamentSchedule.ts)
   point_value:             number | null
   imported:                boolean
   in_season_tournament_id: string | null
@@ -87,7 +88,7 @@ function MergePopup({ row, options, priorSeason, onClose, onMerge }: { row: HubR
 type SortCol      = 'date_start' | 'name' | 'point_value' | 'region_top4' | 'state_qualifiers' | 'total_nj_wrestlers'
 
 const POINT_OPTIONS = [20, 15, 10, 5, 1] as const
-const COL_COUNT = 12
+const COL_COUNT = 14
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -157,14 +158,20 @@ function parseScores(text: string): ScoreRow[] {
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
-function TypeBadge({ type }: { type: 'tournament' | 'jamboree' }) {
+function TypeBadge({ type }: { type: 'tournament' | 'dual_tournament' | 'jamboree' }) {
   return (
-    <span className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 ${
-      type === 'tournament' ? 'bg-indigo-100 text-indigo-700' : 'bg-teal-100 text-teal-700'
+    <span title={type === 'tournament' ? 'Tournament' : type === 'dual_tournament' ? 'Dual tournament' : 'Jamboree'} className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 ${
+      type === 'tournament' ? 'bg-indigo-100 text-indigo-700' : type === 'dual_tournament' ? 'bg-amber-100 text-amber-800' : 'bg-teal-100 text-teal-700'
     }`}>
-      {type === 'tournament' ? 'T' : 'J'}
+      {type === 'tournament' ? 'T' : type === 'dual_tournament' ? 'DT' : 'J'}
     </span>
   )
+}
+
+/** on the schedule: its teams so far (schedules add them as they're imported) */
+function ScheduleCell({ s }: { s: HubRow['schedule'] }) {
+  if (!s) return <span className="text-[11px] text-slate-400">not on it</span>
+  return <span title={s.teams.join(', ') || 'no teams yet'} className={`text-[11px] ${s.status === 'pushed' ? 'text-emerald-700' : 'text-amber-700'}`}>{s.status === 'pushed' ? 'on' : s.status} · {s.teams.length} team{s.teams.length === 1 ? '' : 's'}</span>
 }
 
 function StatusBadge({ imported, linked }: { imported: boolean; linked: boolean }) {
@@ -1073,7 +1080,8 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
                 <ColHd col="date_start"         label="Date" />
                 <ColHd col="name"               label="Name" />
                 <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap">{season}</th>
-                {gender === 'F' && <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap">Type</th>}
+                <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap">Type</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap" title="Its event on the schedule and the teams the schedules list so far">Schedule</th>
                 <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap" title="A memorial tournament: its honoree goes on the About page">Memorial</th>
                 <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap">Points</th>
                 <th className="px-3 py-2 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap">Status</th>
@@ -1106,7 +1114,8 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
                         </Link>
                       </td>
                       <td className="px-3 py-2"><SlateBadge slate={r.slate} onNew={r.in_season_tournament_id ? () => setMerging(r) : undefined} /></td>
-                      {gender === 'F' && <td className="px-3 py-2"><TypeBadge type={r.event_type} /></td>}
+                      <td className="px-3 py-2"><TypeBadge type={r.event_type} /></td>
+                      <td className="px-3 py-2 whitespace-nowrap"><ScheduleCell s={r.schedule} /></td>
                       <td className="px-3 py-2"><MemorialMark row={r} gender={gender} onSaved={m => setRows(rs => rs.map(x => (x.registry_id === r.registry_id ? { ...x, memorial: m } : x)))} /></td>
                       <td className="px-3 py-2"><PointDropdown row={r} onSaved={handleSaved} /></td>
                       <td className="px-3 py-2">

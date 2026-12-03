@@ -5,6 +5,7 @@ import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 import { applySlate, previousSeasonLabel, rolloverStatus, seasonTournaments, tournamentTable } from '@/lib/tournamentSlate'
 import { memorialTable, memorialsByRoot, rootsOf } from '@/lib/tournamentMemorials'
+import { ensureTournamentEvent } from '@/lib/tournamentSchedule'
 
 export const dynamic = 'force-dynamic'
 
@@ -123,6 +124,17 @@ export async function GET(req: NextRequest) {
 
   // the memorial mark, kept against each tournament's first edition (src/lib/tournamentMemorials.ts)
   const [roots, memorials] = await Promise.all([rootsOf(db, gender), memorialsByRoot(db, gender)])
+  // each tournament's schedule event and its teams so far (src/lib/tournamentSchedule.ts)
+  const evT = gender === 'F' ? 'girls_schedule_events' : 'boys_schedule_events'
+  const jamIds = (registryRes.data ?? []).map(r => r.jamboree_id).filter(Boolean) as string[]
+  const [evByT, evByJ] = [new Map<string, { status: string; teams: number[] }>(), new Map<string, { status: string; teams: number[] }>()]
+  for (let i = 0; i < tournamentIds.length; i += 200) for (const e of (await db.from(evT).select('tournament_id, status, teams').in('tournament_id', tournamentIds.slice(i, i + 200))).data ?? []) evByT.set(e.tournament_id, e)
+  if (gender === 'F') for (let i = 0; i < jamIds.length; i += 200) for (const e of (await db.from(evT).select('jamboree_id, status, teams').in('jamboree_id', jamIds.slice(i, i + 200))).data ?? []) evByJ.set(e.jamboree_id, e)
+  const teamIds = [...new Set([...evByT.values(), ...evByJ.values()].flatMap(e => e.teams))]
+  const teamName = new Map<number, string>()
+  for (let i = 0; i < teamIds.length; i += 300) for (const r of (await db.from('schools').select('id, display_name').in('id', teamIds.slice(i, i + 300))).data ?? []) teamName.set(r.id, r.display_name)
+  const scheduleOf = (e: { status: string; teams: number[] } | undefined) => (e ? { status: e.status, teams: e.teams.map(t => teamName.get(t) ?? `school ${t}`).sort((x, y) => x.localeCompare(y)) } : null)
+
   const rows = (registryRes.data ?? []).map(reg => {
     const s   = reg.in_season_tournament_id ? (strengthMap.get(reg.in_season_tournament_id) ?? null) : null
     const tid = reg.in_season_tournament_id ?? null
@@ -135,6 +147,7 @@ export async function GET(req: NextRequest) {
       date_start:              reg.date_start,
       date_end:                reg.date_end,
       event_type:              reg.event_type,
+      schedule:                scheduleOf(tid ? evByT.get(tid) : reg.jamboree_id ? evByJ.get(reg.jamboree_id) : undefined),
       point_value:             reg.point_value,
       imported:                reg.imported,
       in_season_tournament_id: tid,
@@ -226,6 +239,7 @@ export async function PATCH(req: NextRequest) {
     const { error } = await db.from(T).update(patch).eq('id', tournament_id)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     if (p.point_value != null) await db.from('tournament_registry').update({ point_value: p.point_value }).eq('in_season_tournament_id', tournament_id).is('point_value', null)
+    await ensureTournamentEvent(db, g === 'F' ? 'girls' : 'boys', tournament_id)
     return NextResponse.json({ ok: true })
   }
 
@@ -249,6 +263,7 @@ export async function PATCH(req: NextRequest) {
     if (ins.error) return NextResponse.json({ error: ins.error.message }, { status: 500 })
     const tid = ins.data.id
     await db.from('tournament_registry').update({ in_season_tournament_id: tid }).eq('id', registry_id)
+    await ensureTournamentEvent(db, gender === 'F' ? 'girls' : 'boys', tid)   // set up = on the schedule
     return NextResponse.json({ ok: true, in_season_tournament_id: tid })
   }
 

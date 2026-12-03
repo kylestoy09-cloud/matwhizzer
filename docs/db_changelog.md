@@ -4,7 +4,7 @@
 
 ## 2026-12-03 — Tournament Hub ↔ Schedule Import linked; dual tournaments in the Hub; no boys jamborees
 
-**Migration file:** `docs/migrations/20261203_tournament_schedule_link.sql` — **PENDING** (Kyle runs it). Backup of the rows it changes: `docs/migrations/backups/20261203_tournament_schedule_link_before.json` (2 doubled tournament events; 0 boys jamborees; 0 boys dual meets linked to one).
+**Migration file:** `docs/migrations/20261203_tournament_schedule_link.sql` — **APPLIED** 2026-12-03 (verify: 0 doubles, no boys jamborees table / column, 2 kind columns). Backup of the rows it changes: `docs/migrations/backups/20261203_tournament_schedule_link_before.json` (2 doubled tournament events; 0 boys jamborees; 0 boys dual meets linked to one).
 - Kyle 2026-12-02: "the hub should create a tournament on the schedule and the schedule import should feed into the schedule and tournament as well whether it be by creating or adding schools to an existing tournament … we need to establish the proper plumbing". Answers: set-up confirmations from the review are his (1); a tournament set up for the new season in the Hub goes on the schedule, and imports add teams to it (2); dual tournaments weren't in the Hub (checked: registry 159 tournaments / 36 jamborees, none dual) — they become Hub tournaments; jamborees girls only ("should jamborees even exist" on boys: no — drop).
 - The Hub tournament is the record; its one schedule event (`{side}_schedule_events.tournament_id`: now a real link, unique; girls `jamboree_id` → `jamborees_girls`) holds the team list. Mustang Invitational and Union County Conference each had two events: merged.
 - `in_season_tournaments(_girls).kind` tournament | dual_tournament; `tournament_registry.event_type` + dual_tournament.
@@ -12,6 +12,7 @@
 
 **Reversible?** The columns, indexes and constraints yes; the two merged events and the dropped (empty) table only from the backup.
 **Verified?** The migration's last query: 0 doubles, no boys jamborees table or column, 2 kind columns.
+**Code + catch-up (deployed 2026-12-03):** src/lib/tournamentSchedule.ts (Hub → schedule event; the Registry paste, Set up, create, merge and detail edits call it; every re-sort syncs it), the re-sort feeds linked events, review cards link / set up / create in the Hub (Kyle confirms), Hub list Schedule column. `scripts/link_tournaments_schedule_20261203.mts --apply` (backup `docs/migrations/backups/boys_schedule_events_before_hub_link_20261203.json`): 50/50 boys Hub tournaments on the schedule (47 existing events pushed, 3 created: Marinelli EHT, Schulman Scuffle, Escape Gloucester County Cell Block); 0 duals / tris / quads changed; 38 unlinked tournaments wait in the review.
 
 ---
 

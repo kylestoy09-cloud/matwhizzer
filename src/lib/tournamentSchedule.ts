@@ -1,0 +1,111 @@
+// The Tournament Hub ↔ the schedule (Kyle 2026-12-02: "the hub should create a tournament on the schedule and the
+// schedule import should feed into the schedule and tournament as well whether it be by creating or adding schools to
+// an existing tournament"; "when tournaments are set up and confirmed for a new season on the tournament hub, that
+// should create the tournament on the schedule too").
+//   - The Hub tournament (in_season_tournaments(_girls)) — or a girls jamboree (jamborees_girls) — is the record.
+//   - It has one schedule event ({side}_schedule_events.tournament_id / girls jamboree_id, unique), on the schedule
+//     (pushed) as soon as it's set up. Its name, dates and kind follow the Hub.
+//   - The event's teams are the tournament's team list: the Schedule Import adds each school whose schedule lists it
+//     (src/lib/trackIntake/scheduleReplan.ts), Kyle adds by hand in the review.
+// Migration: docs/migrations/20261203_tournament_schedule_link.sql.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Db = any
+export type ScheduleSide = 'boys' | 'girls'
+
+/** the first season with a Schedule Import: earlier seasons' tournaments never get schedule events */
+export const FIRST_SCHEDULE_SEASON = '2026-27'   // season-literal-ok: the Schedule Import began this season (a fixed fact)
+
+export const sideOfGender = (g: 'M' | 'F' | string): ScheduleSide => (g === 'F' ? 'girls' : 'boys')
+export const tournamentTableOf = (side: ScheduleSide) => (side === 'girls' ? 'in_season_tournaments_girls' : 'in_season_tournaments')
+
+async function seasonIdOf(db: Db, label: string): Promise<number | null> {
+  const { data } = await db.from('seasons').select('id').eq('year_label', label).maybeSingle()
+  return (data?.id as number | undefined) ?? null
+}
+
+type Rec = { id: string; name: string; season: string; start_date: string | null; end_date: string | null; kind: 'tournament' | 'dual_tournament' | 'jamboree'; is_oos?: boolean | null }
+
+async function ensure(db: Db, side: ScheduleSide, rec: Rec, link: 'tournament_id' | 'jamboree_id', who: string): Promise<{ id: string; created: boolean } | null> {
+  if (rec.season < FIRST_SCHEDULE_SEASON || !rec.start_date) return null
+  const seasonId = await seasonIdOf(db, rec.season)
+  if (seasonId == null) return null
+  const evT = `${side}_schedule_events`
+  const now = new Date().toISOString()
+  const { data: ev, error } = await db.from(evT).select('id, name, kind, date_start, date_end, status, aliases, season_id').eq(link, rec.id).maybeSingle()
+  if (error) throw new Error(`${evT}: ${error.message}`)
+  const hub = { name: rec.name, kind: rec.kind, date_start: rec.start_date, date_end: rec.end_date && rec.end_date !== rec.start_date ? rec.end_date : null }
+  if (ev) {
+    const patch: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(hub)) if ((ev as Record<string, unknown>)[k] !== v) patch[k] = v
+    if (!(ev.aliases ?? []).includes(rec.name)) patch.aliases = [...(ev.aliases ?? []), rec.name]
+    // set up in the Hub = on the schedule; a tournament Kyle hid or held in the review stays that way
+    if (ev.status === 'review' || ev.status === 'ready') Object.assign(patch, { status: 'pushed', pushed_at: now, reason: null, decided_by: ev.status === 'review' ? who : undefined, decided_at: ev.status === 'review' ? now : undefined })
+    for (const k of Object.keys(patch)) if (patch[k] === undefined) delete patch[k]
+    if (Object.keys(patch).length) {
+      const { error: uErr } = await db.from(evT).update({ ...patch, updated_at: now }).eq('id', ev.id)
+      if (uErr) throw new Error(`${evT}: ${uErr.message}`)
+    }
+    return { id: ev.id, created: false }
+  }
+  const { data: ins, error: iErr } = await db.from(evT).insert({
+    season_id: seasonId, key: `hub|${rec.id}`, ...hub, [link]: rec.id, teams: [], other_teams: [], aliases: [rec.name],
+    out_of_state: !!rec.is_oos, status: 'pushed', pushed_at: now, decided_by: who, decided_at: now,
+  }).select('id').single()
+  if (iErr) throw new Error(`${evT}: ${iErr.message}`)
+  return { id: ins.id, created: true }
+}
+
+/** a Hub tournament's schedule event: created (on the schedule) or brought in line with the Hub */
+export async function ensureTournamentEvent(db: Db, side: ScheduleSide, tournamentId: string, who = 'tournament-hub') {
+  const { data: t, error } = await db.from(tournamentTableOf(side)).select('id, name, season, start_date, end_date, kind, is_oos').eq('id', tournamentId).maybeSingle()
+  if (error) throw new Error(`${tournamentTableOf(side)}: ${error.message}`)
+  if (!t) return null
+  return ensure(db, side, { ...t, kind: t.kind ?? 'tournament' }, 'tournament_id', who)
+}
+
+/** a girls jamboree's schedule event */
+export async function ensureJamboreeEvent(db: Db, jamboreeId: string, who = 'tournament-hub') {
+  const { data: j, error } = await db.from('jamborees_girls').select('id, name, season, start_date, end_date').eq('id', jamboreeId).maybeSingle()
+  if (error) throw new Error(`jamborees_girls: ${error.message}`)
+  if (!j) return null
+  return ensure(db, 'girls', { ...j, kind: 'jamboree' }, 'jamboree_id', who)
+}
+
+/** every tournament (and girls jamboree) set up for this season has its schedule event — the safety net the Schedule
+ *  Import runs on each re-sort, so a tournament made anywhere (the Hub, a results import) lands on the schedule */
+export async function syncSeasonEvents(db: Db, side: ScheduleSide, season: string, who = 'tournament-hub') {
+  if (season < FIRST_SCHEDULE_SEASON) return { created: 0 }
+  let created = 0
+  const { data: ts, error } = await db.from(tournamentTableOf(side)).select('id, name, season, start_date, end_date, kind, is_oos').eq('season', season)
+  if (error) throw new Error(`${tournamentTableOf(side)}: ${error.message}`)
+  for (const t of ts ?? []) if ((await ensure(db, side, { ...t, kind: t.kind ?? 'tournament' }, 'tournament_id', who))?.created) created++
+  if (side === 'girls') {
+    const { data: js, error: jErr } = await db.from('jamborees_girls').select('id, name, season, start_date, end_date').eq('season', season)
+    if (jErr) throw new Error(`jamborees_girls: ${jErr.message}`)
+    for (const j of js ?? []) if ((await ensure(db, 'girls', { ...j, kind: 'jamboree' }, 'jamboree_id', who))?.created) created++
+  }
+  return { created }
+}
+
+/** one schedule event joins another (the same tournament written two ways): its lines, teams and ways of writing it
+ *  move over, and it goes */
+export async function mergeScheduleEvents(db: Db, side: ScheduleSide, keepId: string, fromIds: string[]) {
+  const evT = `${side}_schedule_events`, liT = `${side}_schedule_listings`
+  if (!fromIds.length) return
+  const { data: all, error } = await db.from(evT).select('id, teams, aliases, other_teams').in('id', [keepId, ...fromIds])
+  if (error) throw new Error(`${evT}: ${error.message}`)
+  const keep = (all ?? []).find((e: { id: string }) => e.id === keepId)
+  if (!keep) throw new Error('No such event')
+  const src = (all ?? []).filter((e: { id: string }) => e.id !== keepId)
+  const u = <T,>(a: T[], b: T[][]) => [...new Set([...a, ...b.flat()])]
+  const { error: lErr } = await db.from(liT).update({ event_id: keepId }).in('event_id', fromIds)
+  if (lErr) throw new Error(`${liT}: ${lErr.message}`)
+  await db.from(liT).update({ pinned_event_id: keepId }).in('pinned_event_id', fromIds)
+  const { error: uErr } = await db.from(evT).update({
+    teams: u(keep.teams, src.map((e: { teams: number[] }) => e.teams)), aliases: u(keep.aliases, src.map((e: { aliases: string[] }) => e.aliases)),
+    other_teams: u(keep.other_teams, src.map((e: { other_teams: string[] }) => e.other_teams)), updated_at: new Date().toISOString(),
+  }).eq('id', keepId)
+  if (uErr) throw new Error(`${evT}: ${uErr.message}`)
+  const { error: dErr } = await db.from(evT).delete().in('id', fromIds)
+  if (dErr) throw new Error(`${evT}: ${dErr.message}`)
+}

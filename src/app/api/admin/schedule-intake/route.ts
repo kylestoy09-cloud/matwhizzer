@@ -27,6 +27,8 @@ import type { TrackSchedule } from '@/lib/trackIntake/schedules'
 import { loadOurData, type Side } from '@/lib/trackIntake/teamReview'
 import { schoolOfTeam } from '@/lib/trackIntake/rosterReview'
 import { sameText } from '@/lib/trackIntake/scheduleReview'
+import { applySlate, matchSlate, previousSeasonLabel, type Candidate } from '@/lib/tournamentSlate'
+import { ensureJamboreeEvent, ensureTournamentEvent, mergeScheduleEvents, tournamentTableOf } from '@/lib/tournamentSchedule'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -74,7 +76,25 @@ async function state(db: Db, side: Side, season: { id: number; label: string }) 
   const texts = (e: Ev) => new Set(e.aliases.map(sameText))
   const maybeSame = (e: Ev) => ['dual', 'tri', 'quad'].includes(e.kind) ? (sameDay.get(e.date_start) ?? []).filter(o => o.id !== e.id && (o.teams.some(t => e.teams.includes(t)) || [...texts(o)].some(t => texts(e).has(t))))
     .map(o => ({ id: o.id, kind: o.kind, name: o.name, title: o.title ?? null, status: o.status, teamNames: o.teams.map(name), sharedName: [...texts(o)].some(t => texts(e).has(t)) })) : []
-  const events = ev.data.map(e => ({ ...e, maybeSame: maybeSame(e), matchups: (matchupsOf.get(e.id) ?? []).map(m => ({ id: m.id, a: name(m.ids[0]), b: name(m.ids[1]), status: m.status, dual_meet_id: m.dual_meet_id })), teamNames: e.teams.map(name), homeName: name(e.home_school_id), hostName: name(e.host_school_id), listings: listingsOf.get(e.id) ?? [],
+  // the Tournament Hub (Kyle 2026-12-02): this season's tournaments (girls: and jamborees) a tournament line can be, and
+  // last season's it could continue; each unlinked tournament gets the Hub's best guesses
+  const hub = await hubRecords(db, side, season.label)
+  const named = (e: Ev) => ['tournament', 'dual_tournament', 'jamboree'].includes(e.kind)
+  const hubOf = new Map([...hub.current, ...hub.prior].map(h => [h.id, h]))
+  const hubSuggest = (e: Ev) => {
+    if (!named(e) || e.tournament_id || e.jamboree_id) return []
+    const ev1 = [{ name: e.name, date_start: e.date_start, date_end: e.date_end, state: 'NJ', event_type: 'tournament' as const }]
+    const asC = (hs: HubRec[]): Candidate[] => hs.map(h => ({ id: h.id, name: h.name, start_date: h.start }))
+    const out: (HubRec & { link: 'current' | 'prior' })[] = []
+    for (const [pool, link] of [[hub.current, 'current'], [hub.prior, 'prior']] as const) {
+      const m = matchSlate(ev1, asC(pool), [])[0]
+      const best = m.pick ?? m.suggestion
+      if (best && best.link.kind !== 'new') { const h = hubOf.get(best.link.id); if (h) out.push({ ...h, link }) }
+    }
+    // last season's only when this season's edition isn't set up yet
+    return out.filter(o => o.link === 'current' || !hub.current.some(c => c.priorId === o.id))
+  }
+  const events = ev.data.map(e => ({ ...e, maybeSame: maybeSame(e), hubSuggest: hubSuggest(e), hubLink: hubOf.get(e.tournament_id ?? e.jamboree_id ?? '') ?? null, matchups: (matchupsOf.get(e.id) ?? []).map(m => ({ id: m.id, a: name(m.ids[0]), b: name(m.ids[1]), status: m.status, dual_meet_id: m.dual_meet_id })), teamNames: e.teams.map(name), homeName: name(e.home_school_id), hostName: name(e.host_school_id), listings: listingsOf.get(e.id) ?? [],
     check: e.teams.map(t => (listedBy.get(e.id)?.has(t) ? 'listed' : !our.schools.has(t) ? 'oos' : loadedIds.has(t) ? 'missing' : 'not_in') as 'listed' | 'missing' | 'not_in' | 'oos') }))
   // names in the schedules we couldn't place, with how often
   const unknown = new Map<string, number>()
@@ -93,7 +113,33 @@ async function state(db: Db, side: Side, season: { id: number; label: string }) 
   // the builder's team search: our schools, and out-of-state profiles (results land on them)
   const { data: oosAll } = await fetchAllRows<{ id: number; display_name: string }>((f, t) => db.from('schools').select('id, display_name').eq('is_nj', false).order('id').range(f, t))
   return { events, unknown: [...unknown].sort((a, b) => b[1] - a[1]).map(([n, c]) => ({ name: n, count: c })), tracker, schools: [...our.schools.values()].map(s => ({ id: s.id, name: s.name })).sort((a, b) => a.name.localeCompare(b.name)),
-    oosSchools: oosAll.map(s => ({ id: s.id, name: s.display_name })).sort((a, b) => a.name.localeCompare(b.name)) }
+    oosSchools: oosAll.map(s => ({ id: s.id, name: s.display_name })).sort((a, b) => a.name.localeCompare(b.name)), hub }
+}
+
+type HubRec = { id: string; name: string; start: string | null; kind: 'tournament' | 'dual_tournament' | 'jamboree'; priorId: string | null }
+/** this season's and last season's Hub records for one side: tournaments (and dual tournaments), girls jamborees */
+async function hubRecords(db: Db, side: Side, label: string): Promise<{ current: HubRec[]; prior: HubRec[] }> {
+  const prev = previousSeasonLabel(label)
+  const { data: ts } = await db.from(tournamentTableOf(side)).select('id, name, season, start_date, kind, prior_id').in('season', [label, prev]).order('start_date')
+  const { data: js } = side === 'girls' ? await db.from('jamborees_girls').select('id, name, season, start_date').in('season', [label, prev]).order('start_date') : { data: [] }
+  const all = [
+    ...(ts ?? []).map((t: { id: string; name: string; season: string; start_date: string | null; kind: string | null; prior_id: string | null }) => ({ season: t.season, rec: { id: t.id, name: t.name, start: t.start_date, kind: (t.kind ?? 'tournament') as HubRec['kind'], priorId: t.prior_id } })),
+    ...(js ?? []).map((j: { id: string; name: string; season: string; start_date: string | null }) => ({ season: j.season, rec: { id: j.id, name: j.name, start: j.start_date, kind: 'jamboree' as const, priorId: null } })),
+  ]
+  return { current: all.filter(x => x.season === label).map(x => x.rec), prior: all.filter(x => x.season === prev).map(x => x.rec) }
+}
+
+/** a schedule event becomes a Hub record's event: the record's own event (made when it was set up) takes its lines,
+ *  teams and the ways the schedules wrote it — that writing then finds the record every round */
+async function linkToHub(db: Db, side: Side, eventId: string, rec: { id: string; kind: HubRec['kind'] }, who: string | null) {
+  const target = rec.kind === 'jamboree' ? await ensureJamboreeEvent(db, rec.id, who ?? 'review') : await ensureTournamentEvent(db, side, rec.id, who ?? 'review')
+  const evT = `${side}_schedule_events`
+  if (target && target.id !== eventId) await mergeScheduleEvents(db, side, target.id, [eventId])
+  else {
+    // no date in the Hub yet (no event of its own): this event carries the link
+    const { error } = await db.from(evT).update(rec.kind === 'jamboree' ? { jamboree_id: rec.id } : { tournament_id: rec.id }).eq('id', eventId)
+    if (error) throw new Error(error.message)
+  }
 }
 
 export async function GET(req: NextRequest) {
@@ -289,8 +335,35 @@ export async function POST(req: NextRequest) {
           ...(body.ready ? { status: 'ready', reason: null, decided_by: who, decided_at: now } : {}) }
         const { error } = await db.from(evT).update(patch).eq('id', e.id)
         if (error) return fail(error.message)
-        await db.from(`${side}_schedule_listings`).update({ pinned_event_id: e.id }).eq('event_id', e.id)
         await logAdmin(db, { admin_email: who, action: `schedule_teams_${side}`, details: { id: e.id, before: e.teams, ...patch } })
+        return NextResponse.json(await state(db, side, season))
+      }
+      // a tournament line and the Tournament Hub (Kyle 2026-12-02; set-ups are his to confirm): link it to this season's
+      // tournament, set up last season's for this season, or create it new — then it's that tournament's event
+      case 'hub-link': {
+        const { data: e } = await db.from(evT).select('id, kind, tournament_id, name, date_start, date_end, out_of_state').eq('id', body.id).single()
+        if (!e || !['tournament', 'dual_tournament', 'jamboree'].includes(e.kind)) return fail('Only a tournament, dual tournament or jamboree', 400)
+        const hub = await hubRecords(db, side, season.label)
+        const g = side === 'girls' ? 'F' : 'M'
+        let rec: { id: string; kind: HubRec['kind'] } | null = null
+        if (body.mode === 'current') {
+          const h = hub.current.find(x => x.id === body.recId)
+          if (!h) return fail(`Not one of ${season.label}'s tournaments`, 400)
+          rec = h
+        } else if (body.mode === 'prior' || body.mode === 'new') {
+          const p = body.mode === 'prior' ? hub.prior.find(x => x.id === body.recId) : null
+          if (body.mode === 'prior' && !p) return fail(`Not one of ${previousSeasonLabel(season.label)}'s tournaments`, 400)
+          const kind: HubRec['kind'] = p ? p.kind : body.kind === 'dual_tournament' ? 'dual_tournament' : body.kind === 'jamboree' && side === 'girls' ? 'jamboree' : 'tournament'
+          const name = String(p?.name ?? body.name ?? e.name).trim()
+          if (!name) return fail('A name is needed', 400)
+          const r = await applySlate(db, g, season.label, [{ event: { name, date_start: e.date_start, date_end: e.date_end, state: e.out_of_state ? 'OOS' : 'NJ', event_type: kind }, link: p && kind !== 'jamboree' ? { kind: 'prior', id: p.id } : { kind: 'new' } }])
+          if (r.errors.length) return fail(r.errors.join('; '))
+          const id = kind === 'jamboree' ? r.jamboreeIds[0] : r.tournamentIds[0]
+          if (!id) return fail('The Hub did not set it up')
+          rec = { id, kind }
+        } else return fail('mode must be current, prior or new', 400)
+        await linkToHub(db, side, e.id, rec, who)
+        await logAdmin(db, { admin_email: who, action: `schedule_hub_link_${side}`, details: { event: e.id, name: e.name, mode: body.mode, rec } })
         return NextResponse.json(await state(db, side, season))
       }
       case 'merge': {
