@@ -77,7 +77,7 @@ function SectionHeader({ label, count }: { label: string; count: number }) {
 // ── Main component ─────────────────────────────────────────────────────────────
 
 // preview.splitTables (Kyle 2026-12-03, Aesthetic mock first): one table per kind of event
-// preview.groups (Kyle 2026-12-03, mock first): a Dual Tournaments table, and each dual tournament / quad / tri drops down
+// preview.groups (Kyle 2026-12-03, live the same day): a Dual Tournaments table, and each dual tournament / quad / tri drops down
 // to its duals — results once in (from Duals), else each pairing's match card
 export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; preview?: { splitTables?: boolean; groups?: boolean } }) {
   const split = !!preview?.splitTables

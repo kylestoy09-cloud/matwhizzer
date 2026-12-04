@@ -4,7 +4,7 @@
 
 ## 2026-12-03 — Dual tournament team seeds
 
-**Tables affected:** `in_season_tournament_participants`, `in_season_tournament_participants_girls`: new `team_seed` (the team's rank, 1..N). Migration: `docs/migrations/20261203_dual_tournament_team_seeds.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+**Tables affected:** `in_season_tournament_participants`, `in_season_tournament_participants_girls`: new `team_seed` (the team's rank, 1..N). Migration: `docs/migrations/20261203_dual_tournament_team_seeds.sql`. **APPLIED 2026-12-03** (verify: 0 ranked each side).
 
 **Why:** Kyle: a dual tournament's seeding "can just be a ranking thing where i rank the teams." Set on the tournament page's Seed step (the Seed Tournaments task); results come in through the Dual Result Import.
 

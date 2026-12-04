@@ -11,7 +11,6 @@ import { NumberTileGrid, type NumberTile } from '@/components/site/NumberTileGri
 import { boysRegionOfDistrict, girlsRegionOfDistrict, type TileColors } from '@/lib/siteTheme'
 
 import { SUMMARY_DEFAULTS, type SummaryKey } from '@/lib/siteLook'
-import { ScheduleClient } from '@/app/(site)/schedule/ScheduleClient'
 import { AboutClient, type CalendarRow } from '@/app/(site)/about/AboutClient'
 import { MockHomeVideo } from './MockHomeVideo'
 import { OffseasonBoard } from '@/components/site/OffseasonBoard'
@@ -33,7 +32,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'scores-groups' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
+type Page = 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -258,7 +257,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   // ?page=wrestler (etc.) opens the mock on that page (Kyle 2026-11-29: couldn't find the career board)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('page')
-    if (q && previews && ['tournament', 'scores-groups'].includes(q)) setPage(q as Page)
+    if (q && previews && ['tournament'].includes(q)) setPage(q as Page)
   }, [previews])
   const [girls, setGirls] = useState(false)
   const [menu, setMenu] = useState<string | null>(null)
@@ -431,8 +430,6 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     wrestler: previews ? (girls ? previews.wrestler.F : previews.wrestler.M) : null,
     colleges: previews?.college ? <div className="-my-10">{girls ? previews.college.girlsList : previews.college.list}</div> : null,
     college: previews?.college && !girls ? <div className="-my-10">{previews.college.page}</div> : null,
-    // the Scores page with a Dual Tournaments table and drop-downs (Kyle 2026-12-03, not live)
-    'scores-groups': <div className="-my-10"><ScheduleClient key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} preview={{ splitTables: true, groups: true }} /></div>,
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
@@ -504,8 +501,6 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         // time from the Tournament Hub's Memorials tab; this shows any tournament's section, live or not, for a look
         <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
           <span className="font-semibold text-amber-800">Not live yet:</span>
-          <button onClick={() => setPage('scores-groups')} className="underline hover:text-black">Scores · Dual Tournaments table + drop-downs</button>
-          {page === 'scores-groups' && <span className="text-slate-500">Click a dual tournament, quad or tri to drop down its duals (results once in, else each pairing&apos;s match card). Pick a date in the box: 12/12 and 12/19 are busy.</span>}
           <button onClick={() => setPage('tournament')} className="underline hover:text-black">Tournament page · memorial section</button>
           {page === 'tournament' && <span className="text-slate-500">Shows the write-up whether or not it&apos;s live; each goes live from the Tournament Hub&apos;s Memorials tab. Pick another tournament above the mock (Boys / Girls tournament id).</span>}
         </div>

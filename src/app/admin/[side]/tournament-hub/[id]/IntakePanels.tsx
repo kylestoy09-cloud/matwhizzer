@@ -192,16 +192,19 @@ function TeamScores({ gender, tid }: { gender: 'M' | 'F'; tid: string }) {
 
 // ── Dual tournament: rank the teams (Kyle 2026-12-03: "this can just be a ranking thing where i rank the teams") ────
 export function TeamRankPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: string; onSaved: () => void }) {
-  const [teams, setTeams] = useState<{ school_id: number; name: string; seed: number | null }[] | null>(null)
+  const [teams, setTeams] = useState<{ school_id: number; name: string; seed: number | null; strength: number | null }[] | null>(null)
+  const [suggested, setSuggested] = useState<{ order: number[]; basis: string } | null>(null)
   const [order, setOrder] = useState<number[]>([])
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     fetch(`/api/admin/tournament-intake?gender=${gender}&tid=${tid}&team_seeds=1`).then(r => r.json()).then(d => {
       if (d.error) setMsg(d.error)
-      const t = (d.teams ?? []) as { school_id: number; name: string; seed: number | null }[]
+      const t = (d.teams ?? []) as { school_id: number; name: string; seed: number | null; strength: number | null }[]
       setTeams(t)
-      setOrder([...t].sort((a, b) => (a.seed ?? 999) - (b.seed ?? 999) || a.name.localeCompare(b.name)).map(x => x.school_id))
+      if (d.suggested) setSuggested({ order: d.suggested, basis: d.basis })
+      // a saved ranking stays; none yet → the team Whizzer ranking order to start from (Kyle 2026-12-03)
+      setOrder(t.some(x => x.seed != null) ? [...t].sort((a, b) => (a.seed ?? 999) - (b.seed ?? 999) || a.name.localeCompare(b.name)).map(x => x.school_id) : d.suggested ?? t.map(x => x.school_id))
     })
   }, [gender, tid])
   if (!teams) return <p className="text-sm text-slate-400">Loading…</p>
@@ -212,11 +215,13 @@ export function TeamRankPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid
   return (
     <div className="space-y-3 text-sm">
       <p className="text-slate-600">A dual tournament is seeded by ranking its teams, best first. Its results come in dual by dual through the Dual Result Import.{ranked && <span className="ml-1 font-semibold text-emerald-700">Ranked already. Saving again replaces it.</span>}</p>
+      {suggested && <p className="text-xs text-slate-500">{ranked ? 'Your saved ranking.' : 'Starting order:'} by {suggested.basis}. <button onClick={() => setOrder(suggested.order)} className="underline text-sky-700">order by it</button></p>}
       <ol className="max-w-md border border-slate-200">
         {order.map((id, i) => (
           <li key={id} className="flex items-center gap-2 border-t border-slate-100 px-3 py-1 first:border-t-0">
             <span className="w-6 text-right tabular-nums font-semibold">{i + 1}</span>
             <span className="flex-1">{nm.get(id)}</span>
+            <span className="text-[11px] tabular-nums text-slate-400">{teams.find(t => t.school_id === id)?.strength ?? ''}</span>
             <button onClick={() => move(i, -1)} disabled={i === 0} className="px-1 text-slate-500 disabled:opacity-20">▲</button>
             <button onClick={() => move(i, 1)} disabled={i === order.length - 1} className="px-1 text-slate-500 disabled:opacity-20">▼</button>
           </li>

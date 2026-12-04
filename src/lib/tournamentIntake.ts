@@ -301,7 +301,36 @@ export async function teamSeeds(g: G, tid: string, db: Db = createSupabaseAdmin(
   const ids = (data ?? []).map(r => r.school_id as number)
   const { data: s } = ids.length ? await db.from('schools').select('id, display_name').in('id', ids) : { data: [] }
   const nm = new Map((s ?? []).map(x => [x.id as number, x.display_name as string]))
-  return { teams: (data ?? []).map(r => ({ school_id: r.school_id as number, name: nm.get(r.school_id) ?? `school ${r.school_id}`, seed: (r.team_seed as number | null) ?? null })) }
+  const w = await whizzerOrder(g, tid, ids, db)
+  return { teams: (data ?? []).map(r => ({ school_id: r.school_id as number, name: nm.get(r.school_id) ?? `school ${r.school_id}`, seed: (r.team_seed as number | null) ?? null, strength: w.score.get(r.school_id as number) ?? null })), suggested: w.order, basis: w.basis }
+}
+
+/** the teams in team Whizzer ranking order (Kyle 2026-12-03: "can the initial seeding be based on team whizzer
+ *  rankings?"): the newest published state team ranking when there is one; until then its measure — the team's
+ *  returning strength, the sum of its roster's Whizzer Resume Ratings (this season's confirmed roster; seniors gone) */
+async function whizzerOrder(g: G, tid: string, ids: number[], db: Db) {
+  const score = new Map<number, number>()
+  const { data: pub } = await db.from('ranking_published').select('results, period_end').eq('ranking_type', 'team').eq('scope', 'state').eq('gender', g).order('period_end', { ascending: false }).limit(1).maybeSingle()
+  const ranks = new Map<number, number>()
+  for (const r of ((pub?.results ?? []) as { rank: number; school_id?: number }[])) if (r.school_id != null) ranks.set(r.school_id, r.rank)
+  if (ranks.size && ids.some(i => ranks.has(i))) {
+    const order = [...ids].sort((a, b) => (ranks.get(a) ?? 9999) - (ranks.get(b) ?? 9999))
+    for (const i of ids) if (ranks.has(i)) score.set(i, ranks.get(i)!)
+    return { order, score, basis: `the team Whizzer ranking of ${pub!.period_end}` }
+  }
+  const season = await seasonOf(db, g, tid)
+  if (season && ids.length) {
+    const { data: ro } = await db.from(T(g).rosters).select('school_id, wrestler_id').eq('season_id', season.id).eq('status', 'confirmed').in('school_id', ids).not('wrestler_id', 'is', null).limit(10000)
+    const wids = [...new Set((ro ?? []).map(r => r.wrestler_id as string))]
+    const best = new Map<string, { season: string; v: number }>()
+    for (let i = 0; i < wids.length; i += 300) {
+      const { data: hs } = await db.from('wrestler_hammer_scores').select('wrestler_id, season, hammer_score').in('wrestler_id', wids.slice(i, i + 300))
+      for (const h of hs ?? []) { const c = best.get(h.wrestler_id); if (!c || h.season > c.season) best.set(h.wrestler_id, { season: h.season, v: Number(h.hammer_score) || 0 }) }
+    }
+    for (const r of ro ?? []) score.set(r.school_id, (score.get(r.school_id) ?? 0) + (best.get(r.wrestler_id)?.v ?? 0))
+    for (const [k, v] of score) score.set(k, Math.round(v * 10) / 10)
+  }
+  return { order: [...ids].sort((a, b) => (score.get(b) ?? 0) - (score.get(a) ?? 0)), score, basis: 'returning strength (the team ranking isn\'t published yet): each roster\'s Whizzer Resume Ratings added up' }
 }
 export async function saveTeamSeeds(g: G, tid: string, order: number[], db: Db = createSupabaseAdmin()) {
   const t = T(g)
