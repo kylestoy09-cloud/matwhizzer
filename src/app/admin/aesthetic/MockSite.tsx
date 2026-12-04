@@ -11,6 +11,7 @@ import { NumberTileGrid, type NumberTile } from '@/components/site/NumberTileGri
 import { boysRegionOfDistrict, girlsRegionOfDistrict, type TileColors } from '@/lib/siteTheme'
 
 import { SUMMARY_DEFAULTS, type SummaryKey } from '@/lib/siteLook'
+import { ScoreTicker } from '@/components/site/ScoreTicker'
 import { AboutClient, type CalendarRow } from '@/app/(site)/about/AboutClient'
 import { MockHomeVideo } from './MockHomeVideo'
 import { OffseasonBoard } from '@/components/site/OffseasonBoard'
@@ -32,7 +33,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
+type Page = 'ticker' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -257,7 +258,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   // ?page=wrestler (etc.) opens the mock on that page (Kyle 2026-11-29: couldn't find the career board)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('page')
-    if (q && previews && ['tournament'].includes(q)) setPage(q as Page)
+    if (q && previews && ['tournament', 'ticker'].includes(q)) setPage(q as Page)
   }, [previews])
   const [girls, setGirls] = useState(false)
   const [menu, setMenu] = useState<string | null>(null)
@@ -432,6 +433,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     college: previews?.college && !girls ? <div className="-my-10">{previews.college.page}</div> : null,
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
+    // the home page score ticker (Kyle 2026-12-04, Concept A's bar with real data), over a slice of the page
+    ticker: <div className="-mx-4 sm:-mx-8 -mt-8"><ScoreTicker key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} /><div className="px-8 py-10 text-center text-sm text-slate-400">The rest of the home page (Concept A) sits below the ticker.</div></div>,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
   }
 
@@ -496,7 +499,14 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           </div>
         </div>
       </header>
-      {/* nothing waiting: live items come off the mock (Kyle 2026-12-03); a new not-live item brings its bar back */}
+      {previews && (
+        // live items come off the mock (Kyle 2026-12-03); only what isn't live shows here
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
+          <span className="font-semibold text-amber-800">Not live yet:</span>
+          <button onClick={() => setPage('ticker')} className="underline hover:text-black">Home page · Concept A score ticker</button>
+          {page === 'ticker' && <span className="text-slate-500">Real data. The filter opens on your school&apos;s section (else Top 25); ‹ › move between days that have duals; it opens on the day the 3 PM rule picks. Boys / Girls above switches sides.</span>}
+        </div>
+      )}
       <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>
     </div>
   )

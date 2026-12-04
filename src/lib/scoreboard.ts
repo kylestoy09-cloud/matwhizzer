@@ -1,0 +1,115 @@
+// The home page score ticker (Kyle 2026-12-04, Concept A): one day's duals — each scheduled dual and tri / quad
+// pairing, its score once the result is in — filtered to the Top 25 or a section.
+//   The day shown: Kyle's rule — a day's duals show from 3 PM (Eastern) the day before (its matchups), through the
+//   import of its scores, until 3 PM the day after; a day with no duals moves on to the next day that has them.
+//   Top 25: the newest published state team Whizzer ranking; until there is one, the same measure it starts from —
+//   each school's roster Whizzer Resume Ratings added up (src/lib/rolledRoster.ts), cached an hour.
+import { unstable_cache } from 'next/cache'
+import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { getWorkingSeason } from '@/lib/season-context'
+import { seasonRosters } from '@/lib/rolledRoster'
+
+type Db = ReturnType<typeof createSupabaseAdmin>
+export const FILTERS = ['top25', 'North I', 'North II', 'Central', 'South'] as const
+export type ScoreFilter = (typeof FILTERS)[number]
+export type Tile = { id: string; href: string; away: { id: number | null; name: string; score: number | null }; home: { id: number | null; name: string; score: number | null }; status: string; section: string | null; final: boolean }
+export type Scoreboard = { date: string; prev: string | null; next: string | null; filter: ScoreFilter; total: number; tiles: Tile[] }
+
+const easternNow = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]))
+  return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) }
+}
+const addDays = (d: string, n: number) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10) }
+
+/** every date with duals this season (scheduled or wrestled) */
+async function dualDates(g: 'M' | 'F', db: Db): Promise<string[]> {
+  const side = g === 'F' ? 'girls' : 'boys'
+  const season = await getWorkingSeason(g)
+  const { data: s } = await db.from('seasons').select('id').eq('year_label', season.label).maybeSingle()
+  const [{ data: ev }, { data: dm }] = await Promise.all([
+    db.from(`${side}_schedule_events`).select('date_start').eq('status', 'pushed').in('kind', ['dual', 'tri', 'quad']).limit(5000),
+    s ? db.from(g === 'F' ? 'dual_meets_girls' : 'dual_meets').select('meet_date').eq('season_id', s.id).limit(10000) : Promise.resolve({ data: [] }),
+  ])
+  return [...new Set([...(ev ?? []).map(e => e.date_start as string), ...((dm ?? []) as { meet_date: string }[]).map(d => d.meet_date)])].sort()
+}
+
+/** the day to open on (Kyle's 3 PM rule), else the next day with duals, else the last one */
+export function defaultDay(dates: string[]) {
+  const now = easternNow()
+  const base = now.hour >= 15 ? now.date : addDays(now.date, -1)
+  return dates.find(d => d >= base) ?? dates[dates.length - 1] ?? base
+}
+
+async function buildTop25(g: 'M' | 'F'): Promise<number[]> {
+  const db = createSupabaseAdmin()
+  const { data: pub } = await db.from('ranking_published').select('results').eq('ranking_type', 'team').eq('scope', 'state').eq('gender', g).order('period_end', { ascending: false }).limit(1).maybeSingle()
+  const ranked = ((pub?.results ?? []) as { rank: number; school_id?: number }[]).filter(r => r.school_id != null).sort((a, b) => a.rank - b.rank).map(r => r.school_id!)
+  if (ranked.length) return ranked.slice(0, 25)
+  const season = await getWorkingSeason(g)
+  const { data: s } = await db.from('seasons').select('id').eq('year_label', season.label).maybeSingle()
+  if (!s) return []
+  const rosters = await seasonRosters(g, s.id, null, db)
+  const { data: nj } = await db.from('schools').select('id').eq('is_nj', true).limit(2000)
+  const njIds = new Set((nj ?? []).map(x => x.id as number))
+  const wids = [...new Set([...rosters.values()].flatMap(r => [...r.wrestlers]))]
+  const best = new Map<string, { season: string; v: number }>()
+  for (let i = 0; i < wids.length; i += 300) {
+    const { data: hs } = await db.from('wrestler_hammer_scores').select('wrestler_id, season, hammer_score').in('wrestler_id', wids.slice(i, i + 300))
+    for (const h of hs ?? []) { const c = best.get(h.wrestler_id); if (!c || h.season > c.season) best.set(h.wrestler_id, { season: h.season, v: Number(h.hammer_score) || 0 }) }
+  }
+  return [...rosters].filter(([sid]) => njIds.has(sid)).map(([sid, r]) => ({ sid, v: [...r.wrestlers].reduce((n, w) => n + (best.get(w)?.v ?? 0), 0) }))
+    .sort((a, b) => b.v - a.v).slice(0, 25).map(x => x.sid)
+}
+const top25 = (g: 'M' | 'F') => unstable_cache(() => buildTop25(g), ['scoreboard-top25', g], { revalidate: 3600 })().catch(() => buildTop25(g))
+
+export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string | null, db: Db = createSupabaseAdmin()): Promise<Scoreboard> {
+  const side = g === 'F' ? 'girls' : 'boys'
+  const dates = await dualDates(g, db)
+  const day = date && /^\d{4}-\d\d-\d\d$/.test(date) ? date : defaultDay(dates)
+  const prev = [...dates].reverse().find(d => d < day) ?? null, next = dates.find(d => d > day) ?? null
+  const [{ data: evs }, { data: dms }] = await Promise.all([
+    db.from(`${side}_schedule_events`).select('id, kind, teams, home_school_id, host_school_id, meet_time').eq('status', 'pushed').eq('date_start', day).in('kind', ['dual', 'tri', 'quad']),
+    db.from(g === 'F' ? 'dual_meets_girls' : 'dual_meets').select('id, team1_school_id, team2_school_id, team1_score, team2_score').eq('meet_date', day),
+  ])
+  const groups = (evs ?? []).filter(e => e.kind !== 'dual')
+  const { data: mus } = groups.length ? await db.from(`${side}_schedule_matchups`).select('id, event_id, school_a, school_b').in('event_id', groups.map(e => e.id)).neq('status', 'didnt_happen') : { data: [] }
+  // [away, home] — the home team (the host of a tri / quad) second
+  const order = (a: number | null, b: number | null, home: number | null): [number | null, number | null] => (home != null && a === home ? [b, a] : [a, b])
+  const sched: { id: string; away: number | null; home: number | null; time: string | null }[] = []
+  for (const e of evs ?? []) {
+    if (e.kind === 'dual') { const t = (e.teams ?? []) as number[]; const [a, h] = order(t[0] ?? null, t[1] ?? null, e.home_school_id); sched.push({ id: e.id, away: a, home: h, time: e.meet_time }) }
+    else for (const m of (mus ?? []).filter(x => x.event_id === e.id)) { const [a, h] = order(m.school_a, m.school_b, e.host_school_id); sched.push({ id: m.id, away: a, home: h, time: e.meet_time }) }
+  }
+  const ids = new Set<number>()
+  for (const x of sched) { if (x.away) ids.add(x.away); if (x.home) ids.add(x.home) }
+  for (const d of dms ?? []) { if (d.team1_school_id) ids.add(d.team1_school_id); if (d.team2_school_id) ids.add(d.team2_school_id) }
+  const { data: sch } = ids.size ? await db.from('schools').select('id, display_name, section').in('id', [...ids]) : { data: [] }
+  const info = new Map((sch ?? []).map(s => [s.id as number, { name: s.display_name as string, section: (s.section as string | null) ?? null }]))
+  const nm = (id: number | null) => (id != null ? info.get(id)?.name : null) ?? 'TBD'
+  const pair = (a: number | null, b: number | null) => [a ?? 0, b ?? 0].sort((x, y) => x - y).join('|')
+  // a wrestled dual replaces its scheduled tile; one not on the schedule shows too (team1 = home)
+  const done = new Map((dms ?? []).map(d => [pair(d.team1_school_id, d.team2_school_id), d]))
+  const tiles: Tile[] = []
+  const used = new Set<string>()
+  for (const x of sched) {
+    const d = done.get(pair(x.away, x.home))
+    if (d) used.add(d.id)
+    const sAway = d ? (d.team1_school_id === x.away ? d.team1_score : d.team2_score) : null, sHome = d ? (d.team1_school_id === x.home ? d.team1_score : d.team2_score) : null
+    const final = !!d && d.team1_score != null
+    tiles.push({ id: d?.id ?? x.id, href: `/meets/${d?.id ?? x.id}`, away: { id: x.away, name: nm(x.away), score: final ? sAway : null }, home: { id: x.home, name: nm(x.home), score: final ? sHome : null },
+      status: final ? 'Final' : x.time ?? 'Scheduled', section: x.home != null ? info.get(x.home)?.section ?? null : null, final })
+  }
+  for (const d of (dms ?? []).filter(x => !used.has(x.id))) {
+    const final = d.team1_score != null
+    tiles.push({ id: d.id, href: `/meets/${d.id}`, away: { id: d.team2_school_id, name: nm(d.team2_school_id), score: final ? d.team2_score : null }, home: { id: d.team1_school_id, name: nm(d.team1_school_id), score: final ? d.team1_score : null },
+      status: final ? 'Final' : 'Scheduled', section: d.team1_school_id ? info.get(d.team1_school_id)?.section ?? null : null, final })
+  }
+  const total = tiles.length
+  let shown = tiles
+  if (filter === 'top25') { const t = new Set(await top25(g)); shown = tiles.filter(x => (x.away.id != null && t.has(x.away.id)) || (x.home.id != null && t.has(x.home.id))) }
+  else shown = tiles.filter(x => [x.away.id, x.home.id].some(id => id != null && info.get(id)?.section === filter))
+  // finals first, then by start time
+  const mins = (t: string) => { const m = /(\d{1,2})(?::(\d{2}))?\s*([ap])/i.exec(t); return m ? (Number(m[1]) % 12 + (m[3].toLowerCase() === 'p' ? 12 : 0)) * 60 + Number(m[2] ?? 0) : 9999 }
+  shown.sort((a, b) => Number(b.final) - Number(a.final) || mins(a.status) - mins(b.status) || a.home.name.localeCompare(b.home.name))
+  return { date: day, prev, next, filter, total, tiles: shown }
+}

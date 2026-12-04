@@ -1,0 +1,14 @@
+// The home page score ticker (Kyle 2026-12-04): GET ?gender=M|F&filter=top25|North I|North II|Central|South[&date=]
+// → one day's duals (src/lib/scoreboard.ts). No date = the day Kyle's 3 PM rule opens on. Public, CDN-cached 2 minutes.
+import { NextRequest, NextResponse } from 'next/server'
+import { FILTERS, scoreboard, type ScoreFilter } from '@/lib/scoreboard'
+
+export const dynamic = 'force-dynamic'
+
+export async function GET(req: NextRequest) {
+  const sp = req.nextUrl.searchParams
+  const g = sp.get('gender') === 'F' ? 'F' : 'M'
+  const f = (FILTERS as readonly string[]).includes(sp.get('filter') ?? '') ? (sp.get('filter') as ScoreFilter) : 'top25'
+  const date = sp.get('date')
+  return NextResponse.json(await scoreboard(g, f, date && /^\d{4}-\d\d-\d\d$/.test(date) ? date : null), { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=60' } })
+}
