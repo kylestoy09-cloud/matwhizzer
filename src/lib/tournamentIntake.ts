@@ -9,6 +9,7 @@
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { norm } from '@/lib/bracketIntake/fit'
 import { seasonRosters } from '@/lib/rolledRoster'
+import { logAdmin } from '@/lib/adminLog'
 import type { WeightDraw } from '@/lib/bracketIntake/flo'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
@@ -140,8 +141,13 @@ export async function saveDraw(g: G, tid: string, draws: SeedInput, codeSchool: 
   const season = await seasonOf(db, g, tid)
   const flat = draws.flatMap(d => d.lines.map((l, line) => (l ? { weight: d.weight, size: d.lines.length, line, pool: d.pool, seed: l.seed, name: l.name, code: l.code, school_id: codeSchool[l.code] ?? null } : null)).filter((x): x is NonNullable<typeof x> => !!x))
   const wid = await matchWrestlers(db, g, season?.id ?? null, flat)
-  const rows = flat.map((r, i) => ({ in_season_tournament_id: tid, weight: r.weight, size: r.size, line: r.line, seed: r.seed, name_raw: r.name, code: r.code, school_id: r.school_id, wrestler_id: wid[i], pool: r.pool, created_by: who }))
   const t = T(g)
+  // seeding again keeps the profiles this tournament already linked (made at a first bout): same weight, name and
+  // school — so a reload never makes a second profile for the same kid (code review 2026-12-03)
+  const { data: before } = await db.from(t.draws).select('weight, name_raw, school_id, wrestler_id').eq('in_season_tournament_id', tid).not('wrestler_id', 'is', null)
+  const kept = new Map((before ?? []).map(b => [`${b.weight}|${norm(b.name_raw)}|${b.school_id}`, b.wrestler_id as string]))
+  const rows = flat.map((r, i) => ({ in_season_tournament_id: tid, weight: r.weight, size: r.size, line: r.line, seed: r.seed, name_raw: r.name, code: r.code, school_id: r.school_id,
+    wrestler_id: wid[i] ?? kept.get(`${r.weight}|${norm(r.name)}|${r.school_id}`) ?? null, pool: r.pool, created_by: who }))
   let e = (await db.from(t.draws).delete().eq('in_season_tournament_id', tid)).error
   if (e) return { error: /draws/.test(e.message) ? 'Run docs/migrations/20261203_tournament_draws.sql first' : e.message }
   for (let i = 0; i < rows.length; i += 500) { e = (await db.from(t.draws).insert(rows.slice(i, i + 500))).error; if (e) return { error: e.message } }
@@ -157,7 +163,7 @@ export async function saveDraw(g: G, tid: string, draws: SeedInput, codeSchool: 
   if (add.length) await db.from(t.parts).insert(add)
   // a confirmed code is kept for next time
   const { data: known } = await db.from('school_aliases').select('alias, school_id').in('alias', Object.keys(codeSchool))
-  const newAl = Object.entries(codeSchool).filter(([c, s]) => s != null && c.length <= 8 && !(known ?? []).some(k => k.alias === c && k.school_id === s)).map(([alias, school_id]) => ({ alias, school_id, alias_type: 'abbreviation', notes: `Flo bracket code (tournament ${tid})` }))
+  const newAl = Object.entries(codeSchool).filter(([c, s]) => s != null && c.length <= 8 && !c.startsWith('?') && !(known ?? []).some(k => k.alias === c && k.school_id === s)).map(([alias, school_id]) => ({ alias, school_id, alias_type: 'abbreviation', notes: `Flo bracket code (tournament ${tid})` }))
   if (newAl.length && !opts.dryRun) await db.from('school_aliases').insert(newAl)
   return { lines: rows.length, seeds: seeds.length, matched: rows.filter(r => r.wrestler_id).length, newWrestlers: rows.filter(r => !r.wrestler_id).length, schools: schoolIds.length, teamsAdded: add.length }
 }
@@ -217,10 +223,22 @@ export function resultOf(winType: string, result: string) {
   return { ...base, result_type: winType || 'Unknown', result_detail: result || null }
 }
 
-export async function saveResults(g: G, tid: string, bouts: PlacedBout[], who: string | null, db: Db = createSupabaseAdmin(), opts: { dryRun?: boolean } = {}) {
+// opts.replace: the tournament already has bouts / placements — replace them (asked first with the counts: the
+// CLAUDE.md delete rule; the old rows are kept in the activity log). New rows go in before the old come out, so a
+// failed save leaves the tournament as it was (code review 2026-12-03).
+export async function saveResults(g: G, tid: string, bouts: PlacedBout[], who: string | null, db: Db = createSupabaseAdmin(), opts: { dryRun?: boolean; replace?: boolean } = {}) {
   const t = T(g)
   const { rows } = await loadDraws(g, tid, db)
   if (!rows.length) return { error: 'Seed the tournament first (its bracket PDF).' }
+  const [{ data: oldBouts }, { data: oldPl }] = await Promise.all([
+    db.from(t.bouts).select('*').eq('in_season_tournament_id', tid).limit(10000),
+    db.from('tournament_placements').select('*').eq('in_season_tournament_id', tid).limit(5000),
+  ])
+  if ((oldBouts?.length || oldPl?.length) && !opts.replace) {
+    const kinds = [...new Set((oldBouts ?? []).map(b => b.source_format ?? 'unknown'))].join(', ')
+    return { error: 'confirm', confirm: `This tournament already has ${oldBouts?.length ?? 0} bouts${kinds ? ` (from ${kinds})` : ''} and ${oldPl?.length ?? 0} placements. Replace them with this file? The old ones are kept in the activity log.`, bouts: oldBouts?.length ?? 0, placements: oldPl?.length ?? 0 }
+  }
+  if (oldBouts?.length || oldPl?.length) await logAdmin(db, { admin_email: who, action: 'tournament_results_replaced_backup', entity_type: t.bouts, entity_id: tid, details: { bouts: oldBouts, placements: oldPl } })
   const at = new Map(rows.map(r => [`${r.weight}|${r.line}`, r]))
   // profiles for wrestlers with none yet: made now, at their first bout (Kyle 2026-12-02)
   const need = new Map<string, DrawRow>()
@@ -246,20 +264,36 @@ export async function saveResults(g: G, tid: string, bouts: PlacedBout[], who: s
       source_format: 'csv', ...resultOf(b.winType, b.result),
     }
   })
-  let e = (await db.from(t.bouts).delete().eq('in_season_tournament_id', tid)).error
-  if (e) return { error: e.message }
-  for (let i = 0; i < boutRows.length; i += 500) { e = (await db.from(t.bouts).insert(boutRows.slice(i, i + 500))).error; if (e) return { error: e.message } }
+  // the new bouts in first; any failure takes back what went in and leaves the old ones untouched
+  const newIds: string[] = []
+  for (let i = 0; i < boutRows.length; i += 500) {
+    const r = await db.from(t.bouts).insert(boutRows.slice(i, i + 500)).select('id')
+    if (r.error) { await undo(db, t.bouts, newIds); return { error: r.error.message } }
+    newIds.push(...(r.data ?? []).map(x => x.id as string))
+  }
   // placements from the place matches: the final → 1st / 2nd, 3rd / 5th / 7th place matches → the pair
   const place: Record<string, number> = { F: 1, '3rd_Place': 3, '5th_Place': 5, '7th_Place': 7 }
   const pl = boutRows.filter(b => place[b.round]).flatMap(b => [
     { in_season_tournament_id: tid, weight_class: b.weight_class, place: place[b.round], wrestler_id: b.wrestler1_id, wrestler_name_raw: b.wrestler1_name_raw, school_id: b.wrestler1_school_id, school_name_raw: b.wrestler1_school_raw, bracket: '' },
     { in_season_tournament_id: tid, weight_class: b.weight_class, place: place[b.round] + 1, wrestler_id: b.wrestler2_id, wrestler_name_raw: b.wrestler2_name_raw, school_id: b.wrestler2_school_id, school_name_raw: b.wrestler2_school_raw, bracket: '' },
   ])
-  // one placements table for both sides (tournament ids are unique across them)
-  e = (await db.from('tournament_placements').delete().eq('in_season_tournament_id', tid)).error
-  if (!e && pl.length) e = (await db.from('tournament_placements').insert(pl)).error
-  if (e) return { error: e.message }
+  // placements are unique per weight and place, so the old come out first; if the new ones fail, the old go back
+  // (one placements table for both sides: tournament ids are unique across them)
+  await undo(db, 'tournament_placements', (oldPl ?? []).map(p => p.id as string))
+  const plIns = pl.length ? await db.from('tournament_placements').insert(pl).select('id') : { data: [], error: null }
+  if (plIns.error) {
+    await undo(db, t.bouts, newIds)
+    if (oldPl?.length) await db.from('tournament_placements').insert(oldPl)
+    return { error: plIns.error.message }
+  }
+  // then the old bouts out
+  await undo(db, t.bouts, (oldBouts ?? []).map(b => b.id as string))
   return { bouts: boutRows.length, placements: pl.length, profilesMade: made, by: who }
+}
+
+/** delete rows by id, in chunks */
+async function undo(db: Db, table: string, ids: string[]) {
+  for (let i = 0; i < ids.length; i += 300) await db.from(table).delete().in('id', ids.slice(i, i + 300))
 }
 
 // ── team scores ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -290,6 +324,11 @@ export async function saveTeamScores(tid: string, rows: { school_id: number | nu
   const sorted = [...rows].sort((a, b) => b.score - a.score)
   let place = 0, prev: number | null = null
   const out = sorted.map((r, i) => { if (r.score !== prev) place = i + 1; prev = r.score; return { tournament_id: tid, place, school_id: r.school_id, school_name: r.school_name, score: r.score, source } })
+  // the tournament's own standings are the truth (CLAUDE.md): our calculation never replaces them (code review 2026-12-03)
+  if (source === 'calculated') {
+    const { count } = await db.from('in_season_tournament_team_scores').select('*', { count: 'exact', head: true }).eq('tournament_id', tid).eq('source', 'official')
+    if (count) return { error: `The tournament's official standings are saved (${count} teams). The calculation never replaces them.` }
+  }
   let e = (await db.from('in_season_tournament_team_scores').delete().eq('tournament_id', tid)).error
   if (!e && out.length) e = (await db.from('in_season_tournament_team_scores').insert(out)).error
   return e ? { error: e.message } : { saved: out.length }

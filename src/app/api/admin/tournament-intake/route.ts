@@ -35,13 +35,17 @@ export async function POST(req: NextRequest) {
   const db = createSupabaseAdmin(), who = user.email ?? null
   let out: Record<string, unknown>
   if (b.action === 'seed') out = await saveDraw(g, tid, b.draws ?? [], b.codes ?? {}, who, db)
-  else if (b.action === 'results') out = await saveResults(g, tid, b.bouts ?? [], who, db)
+  else if (b.action === 'results') {
+    out = await saveResults(g, tid, b.bouts ?? [], who, db, { replace: b.replace === true })
+    if (out.error === 'confirm') return NextResponse.json(out, { status: 409 })
+  }
   else if (b.action === 'score') {
     const rows = await scoreTournament(g, tid, db)
     const { data: s } = rows.length ? await db.from('schools').select('id, display_name').in('id', rows.map(r => r.school_id)) : { data: [] }
     const nm = new Map((s ?? []).map(x => [x.id, x.display_name]))
     return NextResponse.json({ rows: rows.map(r => ({ ...r, school_name: nm.get(r.school_id) ?? '' })) })
-  } else if (b.action === 'team_scores') out = await saveTeamScores(tid, b.rows ?? [], b.source === 'calculated' ? 'calculated' : 'official', db)
+  } else if (b.action === 'team_seeds') out = await saveTeamSeeds(g, tid, Array.isArray(b.order) ? b.order.map(Number) : [], db)
+  else if (b.action === 'team_scores') out = await saveTeamScores(tid, b.rows ?? [], b.source === 'calculated' ? 'calculated' : 'official', db)
   else return NextResponse.json({ error: 'unknown action' }, { status: 400 })
   if (out.error) return NextResponse.json(out, { status: 500 })
   await logAdmin(db, { admin_email: who, action: `tournament_${b.action}`, entity_type: g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments', entity_id: tid, details: out })

@@ -137,7 +137,10 @@ export async function GET(req: NextRequest) {
   const scheduleOf = (e: { status: string; teams: number[] } | undefined) => (e ? { status: e.status, teams: e.teams.map(t => teamName.get(t) ?? `school ${t}`).sort((x, y) => x.localeCompare(y)) } : null)
 
   // the data line before a tournament is wrestled (Kyle 2026-12-03): projected from its teams (src/lib/tournamentProjection.ts)
-  const unwrestled = tournamentIds.filter(t => !(boutCounts.get(t) ?? 0))
+  // projected only for the working season's tournaments with no bouts and no placements; past seasons and
+  // placements-only events keep what was wrestled (code review 2026-12-03)
+  const working = season === (await getWorkingSeason(gender)).label
+  const unwrestled = working ? tournamentIds.filter(t => !(boutCounts.get(t) ?? 0) && !(placementCounts.get(t) ?? 0)) : []
   const projected = unwrestled.length ? await projectTournaments(gender, currentSeasonId, unwrestled, db).catch(() => new Map()) : new Map()
 
   const rows = (registryRes.data ?? []).map(reg => {

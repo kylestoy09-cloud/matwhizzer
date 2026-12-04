@@ -30,9 +30,21 @@ try {
   console.log('fit on the saved draw:', placed.length, 'placed,', rep.items.length, 'to settle')
   const res = await saveResults('M', tid, placed as never, 'rehearsal', db, { dryRun: true })
   console.log('results', JSON.stringify(res))
+  // the code review's guards (2026-12-03): a second load asks first; a replace keeps the same counts
+  const again = await saveResults('M', tid, placed as never, 'rehearsal', db, { dryRun: true })
+  console.log('load again without replace →', (again as any).error, '·', ((again as any).confirm ?? '').slice(0, 60))
+  const replaced = await saveResults('M', tid, placed as never, 'rehearsal', db, { dryRun: true, replace: true })
+  const { count: nb } = await D.from('tournament_bouts').select('*', { count: 'exact', head: true }).eq('in_season_tournament_id', tid)
+  console.log('replace →', JSON.stringify(replaced), '· bouts now', nb)
+  // re-seed keeps no duplicates (dryRun makes no profiles, so check the draw round-trips)
+  const reseed = await saveDraw('M', tid, draws.map(d => ({ weight: d.weight, pool: d.pool, lines: d.lines })), Object.fromEntries(codes.map(c => [c.code, c.school_id])), 'rehearsal', db, { dryRun: true })
+  console.log('re-seed', JSON.stringify(reseed))
+  // official standings first, then the calculation: refused
   const calc = await scoreTournament('M', tid, db)
-  const ts = await saveTeamScores(tid, calc.map(c => ({ ...c, school_name: '' })), 'calculated', db)
-  console.log('team scores', JSON.stringify(ts), 'top', calc.slice(0, 3).map(c => `${c.school_id}:${c.score}`).join(' '))
+  const off = await saveTeamScores(tid, calc.map(c => ({ ...c, school_name: 'x' })), 'official', db)
+  const calcSave = await saveTeamScores(tid, calc.map(c => ({ ...c, school_name: '' })), 'calculated', db)
+  const { count: offLeft } = await D.from('in_season_tournament_team_scores').select('*', { count: 'exact', head: true }).eq('tournament_id', tid).eq('source', 'official')
+  console.log('official saved', JSON.stringify(off), '· calculation after it →', JSON.stringify(calcSave), '· official rows still', offLeft)
   const { data: b } = await D.from('tournament_bouts').select('round, winner, result_type, wrestler1_id, wrestler2_id').eq('in_season_tournament_id', tid)
   const byRound: Record<string, number> = {}; for (const x of b ?? []) byRound[x.round] = (byRound[x.round] ?? 0) + 1
   console.log('bouts by round', JSON.stringify(byRound), '· both wrestlers linked', (b ?? []).filter((x: any) => x.wrestler1_id && x.wrestler2_id).length)

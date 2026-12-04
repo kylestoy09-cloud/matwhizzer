@@ -54,11 +54,20 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
   }
   const bad = draws?.filter(d => !Number.isInteger(Math.log2(d.lines.length))) ?? []
   const unmatched = codes.filter(c => pick[c.code] == null)
+  // a line cut off before its school code (TrackWrestling events on Flo cut long names): its school and full name
+  // are needed here, or the wrestler would be saved with no school and no profile (code review 2026-12-03)
+  const cut = (draws ?? []).flatMap(d => d.lines.flatMap((l, i) => (l && !l.code ? [{ key: `${d.weight}-${i}`, weight: d.weight, line: i, name: l.name, seed: l.seed }] : [])))
+  const [cutFix, setCutFix] = useState<Record<string, { name: string; school: number | null }>>({})
+  const cutOpen = cut.filter(c => !cutFix[c.key]?.school || !cutFix[c.key]?.name.trim())
+  const teamOptions = codes[0]?.options ?? []
   const save = async () => {
     setBusy(true); setMsg(null)
     try {
       const d = await (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ gender, tid, action: 'seed', codes: pick, draws: draws!.map(x => ({ weight: x.weight, pool: x.pool, lines: x.lines })) }) })).json()
+        // a cut-off line goes in with its full name and a code of its own ("?weight-line") that points at the school picked
+        body: JSON.stringify({ gender, tid, action: 'seed',
+          codes: { ...pick, ...Object.fromEntries(cut.map(c => [`?${c.key}`, cutFix[c.key]?.school ?? null])) },
+          draws: draws!.map(x => ({ weight: x.weight, pool: x.pool, lines: x.lines.map((l, i) => (l && !l.code ? { ...l, name: cutFix[`${x.weight}-${i}`]?.name.trim() || l.name, code: `?${x.weight}-${i}` } : l)) })) }) })).json()
       if (d.error) setMsg(d.error)
       else { setMsg(`Seeded: ${d.lines} wrestlers on ${draws!.length} brackets · ${d.seeds} seeds · ${d.matched} matched to profiles, ${d.newWrestlers} new (profiles made at their first bout) · ${d.schools} schools${d.teamsAdded ? ` (${d.teamsAdded} added to the teams)` : ''}`); setSaved({ weights: draws!.length, lines: d.lines }); onSaved() }
     } finally { setBusy(false) }
@@ -90,8 +99,25 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
             </div>
             {codes.some(c => !c.options.length) && <p className="px-3 pb-2 text-[11px] text-slate-500">The pick lists are the tournament&apos;s teams (Schools tab): add a missing school there, then drop the PDF again.</p>}
           </div>
-          <button disabled={busy || !!bad.length || unmatched.length > 0} onClick={save} className={btn}>Save the seeds ({draws.reduce((n, d) => n + d.lines.filter(Boolean).length, 0)} wrestlers)</button>
-          {unmatched.length > 0 && <span className="ml-2 text-xs text-amber-700">Pick a school for every code first.</span>}
+          {cut.length > 0 && (
+            <div className="border border-amber-300 bg-amber-50">
+              <div className="border-b border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-900">Names cut off before their school ({cut.length}): give each its full name and school</div>
+              <div className="space-y-1 p-3 text-xs">
+                {cut.map(c => (
+                  <div key={c.key} className="flex flex-wrap items-center gap-2">
+                    <span className="w-24 text-slate-500">{c.weight} · line {c.line + 1}{c.seed ? ` · #${c.seed}` : ''}</span>
+                    <input value={cutFix[c.key]?.name ?? c.name} onChange={e => setCutFix(f => ({ ...f, [c.key]: { name: e.target.value, school: f[c.key]?.school ?? null } }))} className="w-56 border border-slate-300 px-1 py-0.5" />
+                    <select value={cutFix[c.key]?.school ?? ''} onChange={e => setCutFix(f => ({ ...f, [c.key]: { name: f[c.key]?.name ?? c.name, school: e.target.value ? Number(e.target.value) : null } }))} className="border border-slate-300 px-1 py-0.5">
+                      <option value="">— pick the school —</option>
+                      {teamOptions.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <button disabled={busy || !!bad.length || unmatched.length > 0 || cutOpen.length > 0} onClick={save} className={btn}>Save the seeds ({draws.reduce((n, d) => n + d.lines.filter(Boolean).length, 0)} wrestlers)</button>
+          {(unmatched.length > 0 || cutOpen.length > 0) && <span className="ml-2 text-xs text-amber-700">Pick a school for every code{cut.length ? ' and every cut-off name' : ''} first.</span>}
         </>
       )}
     </div>
@@ -119,7 +145,10 @@ export function ResultsPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid:
   const save = async () => {
     setBusy(true); setMsg(null)
     try {
-      const d = await (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, action: 'results', bouts: placed }) })).json()
+      const send = async (replace: boolean) => (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, action: 'results', bouts: placed, replace }) })).json()
+      let d = await send(false)
+      // it already has bouts / placements: replace only with a yes, the counts in front of you
+      if (d.error === 'confirm') { if (!window.confirm(d.confirm)) { setMsg('Nothing saved.'); return } d = await send(true) }
       setMsg(d.error ?? `Saved: ${d.bouts} bouts · ${d.placements} placements${d.profilesMade ? ` · ${d.profilesMade} new profiles` : ''}. Now the team scores below.`)
       if (!d.error) onSaved()
     } finally { setBusy(false) }

@@ -8,6 +8,7 @@
 //   and this year's projection usually means last year's field was senior-heavy (or the team list isn't complete yet).
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { projectTournaments } from '@/lib/tournamentProjection'
+import { getWorkingSeason } from '@/lib/season-context'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
 export const VALUES = [1, 5, 10, 15, 20] as const
@@ -46,7 +47,13 @@ export async function ratingReport(g: 'M' | 'F', season: string, db: Db = create
   const actual = new Map(((st ?? []) as St[]).map(r => [r.tournament_id, r]))
   const { data: bouted } = await db.rpc('tournament_hub_counts', { p_tournament_ids: (reg ?? []).map(r => r.in_season_tournament_id), p_gender: g })
   const bouts = new Map(((bouted ?? []) as { tournament_id: string; bout_count: number; participant_count: number }[]).map(r => [r.tournament_id, r]))
-  const unwrestled = (reg ?? []).map(r => r.in_season_tournament_id as string).filter(t => !(bouts.get(t)?.bout_count ?? 0))
+  // projected only for the working season's tournaments with no bouts and no placements; past seasons and
+  // placements-only events keep what was wrestled (code review 2026-12-03)
+  const tidsAll = (reg ?? []).map(r => r.in_season_tournament_id as string)
+  const placed = new Set<string>()
+  for (let i = 0; i < tidsAll.length; i += 200) for (const p of (await db.from('tournament_placements').select('in_season_tournament_id').in('in_season_tournament_id', tidsAll.slice(i, i + 200)).limit(5000)).data ?? []) placed.add(p.in_season_tournament_id)
+  const working = season === (await getWorkingSeason(g)).label
+  const unwrestled = working ? tidsAll.filter(t => !(bouts.get(t)?.bout_count ?? 0) && !placed.has(t)) : []
   const proj = await projectTournaments(g, s.id, unwrestled, db).catch(() => new Map())
   // last season's edition of each (prior_id), as wrestled
   const [y1, y2] = season.split('-').map(Number)

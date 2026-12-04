@@ -39,25 +39,44 @@ export async function POST(req: NextRequest) {
   const ev = `${side}_schedule_events`, mu = `${side}_schedule_matchups`
   let err: string | null = null
 
+  // every day action is held to the task's date: a stale page can't touch another day (code review 2026-12-03)
   if (b.action === 'didnt_happen' || b.action === 'reopen') {
     const off = b.action === 'didnt_happen'
-    const { data: m } = await db.from(mu).select('id').eq('id', b.key).maybeSingle()
-    if (m) err = (await db.from(mu).update({ status: off ? 'didnt_happen' : 'scheduled', decided_by: who, decided_at: now }).eq('id', b.key)).error?.message ?? null
-    else err = (await db.from(ev).update(off ? { status: 'hidden', reason: `didn't happen (Dual Result Import ${date})`, decided_by: who, decided_at: now } : { status: 'pushed', reason: null, decided_by: who, decided_at: now }).eq('id', b.key).eq('date_start', date)).error?.message ?? null
+    const { data: m } = await db.from(mu).select('id, event_id').eq('id', b.key).maybeSingle()
+    if (m) {
+      const { data: parent } = await db.from(ev).select('date_start').eq('id', m.event_id).maybeSingle()
+      if (parent?.date_start !== date) return NextResponse.json({ error: `That pairing isn't on ${date}.` }, { status: 409 })
+      err = (await db.from(mu).update({ status: off ? 'didnt_happen' : 'scheduled', decided_by: who, decided_at: now }).eq('id', b.key)).error?.message ?? null
+    } else {
+      // undo puts back only a dual this task hid ("didn't happen"), never another status
+      const q = db.from(ev).update(off ? { status: 'hidden', reason: `didn't happen (Dual Result Import ${date})`, decided_by: who, decided_at: now } : { status: 'pushed', reason: null, decided_by: who, decided_at: now })
+        .eq('id', b.key).eq('date_start', date)
+      const r = await (off ? q.eq('status', 'pushed') : q.eq('status', 'hidden').like('reason', "didn't happen%")).select('id')
+      err = r.error?.message ?? (!(r.data ?? []).length ? `That dual isn't open on ${date}.` : null)
+    }
   } else if (b.action === 'postpone') {
     if (!DATE.test(String(b.to ?? ''))) return NextResponse.json({ error: 'a new date is needed' }, { status: 400 })
-    const { data: e } = await db.from(ev).select('id, kind, key').eq('id', b.key).maybeSingle()
+    const { data: e } = await db.from(ev).select('id, kind, key, date_start').eq('id', b.key).maybeSingle()
     if (!e || e.kind !== 'dual') return NextResponse.json({ error: 'only a scheduled dual can be moved here' }, { status: 400 })
-    err = (await db.from(ev).update({ date_start: b.to, key: String(e.key).replace(date, b.to), changed_round: null, decided_by: who, decided_at: now, updated_at: now }).eq('id', e.id)).error?.message ?? null
+    if (e.date_start !== date) return NextResponse.json({ error: `That dual isn't on ${date} any more.` }, { status: 409 })
+    const key = String(e.key).replace(`|${date}|`, `|${b.to}|`)
+    const { data: clash } = await db.from(ev).select('id').eq('key', key).neq('id', e.id).maybeSingle()
+    if (clash) return NextResponse.json({ error: `These two already have a dual on ${b.to}.` }, { status: 409 })
+    err = (await db.from(ev).update({ date_start: b.to, key, changed_round: null, decided_by: who, decided_at: now, updated_at: now }).eq('id', e.id).eq('date_start', date)).error?.message ?? null
   } else if (b.action === 'add_to_schedule') {
     const { data: d } = await db.from(g === 'F' ? 'dual_meets_girls' : 'dual_meets').select('id, season_id, meet_date, team1_school_id, team2_school_id').eq('id', b.dual_meet_id).maybeSingle()
     if (!d?.team1_school_id || !d.team2_school_id) return NextResponse.json({ error: 'that dual has no two schools' }, { status: 400 })
+    if (d.meet_date !== date) return NextResponse.json({ error: `That dual isn't on ${date}.` }, { status: 409 })
     const { data: s } = await db.from('schools').select('id, display_name').in('id', [d.team1_school_id, d.team2_school_id])
     const nm = new Map((s ?? []).map(x => [x.id, x.display_name]))
     const [lo, hi] = [d.team1_school_id, d.team2_school_id].sort((x, y) => x - y)
+    const key = `dual|${d.meet_date}|${lo}|${hi}`
+    // already there (hidden as "didn't happen", or added a moment ago): put that one back on, never a second
+    const { data: have } = await db.from(ev).select('id, status').eq('key', key).maybeSingle()
+    if (have) err = have.status === 'pushed' ? null : (await db.from(ev).update({ status: 'pushed', reason: 'back on from Dual Result Import', decided_by: who, decided_at: now, pushed_at: now }).eq('id', have.id)).error?.message ?? null
     // team1 is the home team on dual_meets
-    err = (await db.from(ev).insert({
-      season_id: d.season_id, key: `dual|${d.meet_date}|${lo}|${hi}`, kind: 'dual', name: `${nm.get(d.team2_school_id)} @ ${nm.get(d.team1_school_id)}`,
+    else err = (await db.from(ev).insert({
+      season_id: d.season_id, key, kind: 'dual', name: `${nm.get(d.team2_school_id) ?? 'TBD'} @ ${nm.get(d.team1_school_id) ?? 'TBD'}`,
       date_start: d.meet_date, home_school_id: d.team1_school_id, host_school_id: d.team1_school_id, away_school_id: d.team2_school_id,
       teams: [d.team2_school_id, d.team1_school_id], other_teams: [], status: 'pushed', reason: 'added from Dual Result Import',
       decided_by: who, decided_at: now, pushed_at: now,

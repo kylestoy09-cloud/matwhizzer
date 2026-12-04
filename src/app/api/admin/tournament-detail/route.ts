@@ -4,6 +4,7 @@ import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
 import { ensureTournamentEvent, mirrorTournamentTeams } from '@/lib/tournamentSchedule'
 import { projectTournaments } from '@/lib/tournamentProjection'
+import { getWorkingSeason } from '@/lib/season-context'
 
 export const dynamic = 'force-dynamic'
 
@@ -84,7 +85,10 @@ export async function GET(req: NextRequest) {
   const { data: seasonRow } = seasonLabel ? await db.from('seasons').select('id').eq('year_label', seasonLabel).maybeSingle() : { data: null }
   let data_line: Record<string, unknown> | null = null
   if (seasonRow) {
-    if (!(boutsRes.count ?? 0)) data_line = (await projectTournaments(g, seasonRow.id, [tid], db).catch(() => new Map())).get(tid) ?? null
+    // projected only for the working season's tournaments with no bouts and no placements; past seasons and
+    // placements-only events keep what was wrestled (code review 2026-12-03)
+    const working = seasonLabel === (await getWorkingSeason(g)).label
+    if (working && !(boutsRes.count ?? 0) && !(placementsRes.data ?? []).length) data_line = (await projectTournaments(g, seasonRow.id, [tid], db).catch(() => new Map())).get(tid) ?? null
     else {
       const { data: st } = await db.rpc('tournament_strength_report', { p_season: seasonLabel, p_postseason_season_id: seasonRow.id - 1, p_gender: g })
       const r = ((st ?? []) as { tournament_id: string; district_champs: number; region_top4: number; state_qualifiers: number; total_nj_wrestlers: number }[]).find(x => x.tournament_id === tid)

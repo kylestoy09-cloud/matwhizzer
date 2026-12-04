@@ -29,31 +29,66 @@ function clock(t: string | null): string | null {
   return `${String(h).padStart(2, '0')}:${m[2] ?? '00'}`
 }
 
-/** The card's lock: its date / time, or a result. null = no such card. */
-async function lockOf(db: Db, g: 'M' | 'F', card: string): Promise<boolean | null> {
+/** The card: its lock (date / time, or a result) and every id its votes sit under — a scheduled card and the dual it
+ *  became share one poll (code review 2026-12-03: votes cast on the card showed 0 on the result page). Only a public
+ *  card takes votes: a pushed dual, a pushed tri / quad's pairing (not "didn't happen"), or a wrestled dual.
+ *  null = no such card. */
+// each id with the school its 'a' (left) side stands for: a scheduled card lists the away team first, a wrestled dual
+// its team1 (home) — the votes are pooled by the school picked, not by side
+type Linked = { id: string; aSchool: number | null }
+const awayOf = (teams: (number | null)[], home: number | null) => (home != null && teams[0] === home ? teams[1] : teams[0]) ?? null
+async function cardOf(db: Db, g: 'M' | 'F', card: string): Promise<{ locked: boolean; ids: Linked[] } | null> {
   const side = g === 'F' ? 'girls' : 'boys'
-  const { data: mu } = await db.from(`${side}_schedule_matchups`).select('event_id, dual_meet_id, status').eq('id', card).maybeSingle()
-  const { data: ev } = await db.from(`${side}_schedule_events`).select('date_start, meet_time').eq('id', mu ? mu.event_id : card).maybeSingle()
+  const dmT = g === 'F' ? 'dual_meets_girls' : 'dual_meets'
+  const { data: mu } = await db.from(`${side}_schedule_matchups`).select('event_id, school_a, school_b, dual_meet_id, status').eq('id', card).maybeSingle()
+  const { data: ev } = await db.from(`${side}_schedule_events`).select('kind, status, date_start, meet_time, teams, home_school_id, host_school_id').eq('id', mu ? mu.event_id : card).maybeSingle()
   if (ev) {
-    if (mu && (mu.dual_meet_id || mu.status === 'wrestled')) return true
-    const at = `${ev.date_start} ${clock(ev.meet_time) ?? '23:59'}`
-    return easternNow() >= at
+    if (ev.status !== 'pushed' || (mu ? !['tri', 'quad'].includes(ev.kind) || mu.status === 'didnt_happen' : ev.kind !== 'dual')) return null
+    // the dual it became: the pairing's link, else that date's dual between the two schools
+    let dual: string | null = mu?.dual_meet_id ?? null
+    const [a, b] = mu ? [mu.school_a, mu.school_b] : ((ev.teams ?? []) as number[])
+    if (!dual && a != null && b != null) {
+      const { data: dm } = await db.from(dmT).select('id, team1_school_id, team2_school_id').eq('meet_date', ev.date_start).or(`team1_school_id.eq.${a},team2_school_id.eq.${a}`)
+      dual = (dm ?? []).find(d => [d.team1_school_id, d.team2_school_id].includes(b))?.id ?? null
+    }
+    const locked = !!dual || mu?.status === 'wrestled' || easternNow() >= `${ev.date_start} ${clock(ev.meet_time) ?? '23:59'}`
+    const me = { id: card, aSchool: awayOf([a ?? null, b ?? null], mu ? ev.host_school_id : ev.home_school_id) }
+    if (!dual) return { locked, ids: [me] }
+    const { data: d } = await db.from(dmT).select('team1_school_id').eq('id', dual).maybeSingle()
+    return { locked, ids: [me, { id: dual, aSchool: d?.team1_school_id ?? null }] }
   }
-  const { data: dm } = await db.from(g === 'F' ? 'dual_meets_girls' : 'dual_meets').select('meet_date, team1_score, team2_score').eq('id', card).maybeSingle()
+  const { data: dm } = await db.from(dmT).select('meet_date, team1_school_id, team2_school_id, team1_score, team2_score').eq('id', card).maybeSingle()
   if (!dm) return null
-  return dm.team1_score != null || dm.team2_score != null || easternNow() >= `${dm.meet_date} 23:59`
+  // the scheduled card it came from (its pre-meet votes): a pairing linked to it, or that date's dual event between the two
+  const ids: Linked[] = [{ id: card, aSchool: dm.team1_school_id }]
+  const both = (x: number | null, y: number | null) => [x, y].includes(dm.team1_school_id) && [x, y].includes(dm.team2_school_id)
+  if (dm.team1_school_id && dm.team2_school_id) {
+    const { data: evs } = await db.from(`${side}_schedule_events`).select('id, teams, home_school_id').eq('kind', 'dual').eq('date_start', dm.meet_date).contains('teams', [dm.team1_school_id, dm.team2_school_id])
+    for (const e of evs ?? []) ids.push({ id: e.id, aSchool: awayOf(e.teams as number[], e.home_school_id) })
+    const { data: grp } = await db.from(`${side}_schedule_events`).select('id, host_school_id').in('kind', ['tri', 'quad']).eq('date_start', dm.meet_date).contains('teams', [dm.team1_school_id, dm.team2_school_id])
+    if (grp?.length) {
+      const { data: pm } = await db.from(`${side}_schedule_matchups`).select('id, event_id, school_a, school_b').in('event_id', grp.map(x => x.id))
+      for (const p of (pm ?? []).filter(p => both(p.school_a, p.school_b))) ids.push({ id: p.id, aSchool: awayOf([p.school_a, p.school_b], grp.find(x => x.id === p.event_id)?.host_school_id ?? null) })
+    }
+  }
+  const { data: linked } = await db.from(`${side}_schedule_matchups`).select('id').eq('dual_meet_id', card)
+  for (const l of linked ?? []) if (!ids.some(x => x.id === l.id)) ids.push({ id: l.id, aSchool: null })
+  return { locked: dm.team1_score != null || dm.team2_score != null || easternNow() >= `${dm.meet_date} 23:59`, ids }
 }
 
 async function state(db: Db, g: 'M' | 'F', card: string) {
-  const locked = await lockOf(db, g, card)
-  if (locked === null) return null
-  const count = async (choice?: 'a') => {
-    let q = db.from('match_poll_votes').select('*', { count: 'exact', head: true }).eq('card_id', card).eq('gender', g)
-    if (choice) q = q.eq('choice', choice)
-    return (await q).count ?? 0
+  const c = await cardOf(db, g, card)
+  if (!c) return null
+  const n = async (id: string, choice: 'a' | 'b') => (await db.from('match_poll_votes').select('*', { count: 'exact', head: true }).eq('card_id', id).eq('gender', g).eq('choice', choice)).count ?? 0
+  // every linked id's votes, turned to this card's sides by the school picked (an id whose side isn't known: as is)
+  const mine = c.ids[0].aSchool
+  let a = 0, total = 0
+  for (const x of c.ids) {
+    const [va, vb] = await Promise.all([n(x.id, 'a'), n(x.id, 'b')])
+    const same = x.aSchool == null || mine == null || x.aSchool === mine
+    a += same ? va : vb; total += va + vb
   }
-  const [total, a] = await Promise.all([count(), count('a')])
-  return { locked, total, pct: total ? [Math.round((a / total) * 100), 100 - Math.round((a / total) * 100)] : null }
+  return { locked: c.locked, total, pct: total ? [Math.round((a / total) * 100), 100 - Math.round((a / total) * 100)] : null }
 }
 
 async function who() {
