@@ -33,6 +33,8 @@ const monthName = (ym: string) => new Date(`${ym}-15T12:00:00`).toLocaleDateStri
 
 // preview.stars (Kyle 2026-12-03, mock first): the month's tournaments grouped by star rating, from the point value —
 // 20 = 5 stars, 15 = 4, 10 = 3, 5 = 2, below 5 (and not rated yet) = 1; dual tournaments a group of their own
+// the weekend a date falls in: its week's Sunday (Monday through Sunday count as one weekend)
+const weekendOf = (d: string) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + ((7 - t.getUTCDay()) % 7)); return t.toISOString().slice(0, 10) }
 const starsOf = (pv: number | null) => (pv == null ? 1 : pv >= 20 ? 5 : pv >= 15 ? 4 : pv >= 10 ? 3 : pv >= 5 ? 2 : 1)
 export async function TournamentsList({ gender, month, kind, preview }: { gender: 'M' | 'F'; month: string | undefined; kind: 'tournaments' | 'jamborees'; preview?: { stars?: boolean } }) {
   const side = gender === 'F' ? 'girls' : 'boys'
@@ -87,7 +89,8 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
     }
   }
 
-  const tournTable = (list: typeof shown, title?: React.ReactNode) => (
+  // weekendLines: a darker line where a new weekend starts (Kyle 2026-12-03; the star groups, earliest first)
+  const tournTable = (list: typeof shown, title?: React.ReactNode, weekendLines = false) => (
         <div className="border border-black rounded-none overflow-x-auto">
           <table className="min-w-max w-full text-[13px]">
             <thead>
@@ -107,7 +110,7 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
               {list.map((t, i) => {
                 const winner = winnersMap.get(t.id)
                 return (
-                  <tr key={t.id} className={`border-t border-slate-100 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
+                  <tr key={t.id} className={`border-t ${weekendLines && i > 0 && weekendOf(t.start_date) !== weekendOf(list[i - 1].start_date) ? 'border-t-2 border-slate-500' : 'border-slate-100'} ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
                     <td className="px-3 py-1">
                       <Link href={`/tournaments/${t.id}`} className="font-medium text-slate-800 hover:underline">
                         {t.name}
@@ -185,10 +188,10 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
           {[5, 4, 3, 2, 1].map(n => {
             // earliest first (Kyle 2026-12-03)
             const list = shown.filter(t => t.kind !== 'dual_tournament' && starsOf(t.point_value ?? null) === n).sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name))
-            return list.length ? <div key={n}>{tournTable(list, <span className="inline-flex items-center gap-2"><span className="text-lg leading-none tracking-tight"><span className="text-amber-300">{'★'.repeat(n)}</span><span className="text-slate-600">{'★'.repeat(5 - n)}</span></span><span className="uppercase tracking-wide">{n}-Star</span><span className="text-xs font-normal text-slate-400">{list.length}</span></span>)}</div> : null
+            return list.length ? <div key={n}>{tournTable(list, <span className="inline-flex items-center gap-2"><span className="text-lg leading-none tracking-tight"><span className="text-amber-300">{'★'.repeat(n)}</span><span className="text-slate-600">{'★'.repeat(5 - n)}</span></span><span className="uppercase tracking-wide">{n}-Star</span><span className="text-xs font-normal text-slate-400">{list.length}</span></span>, true)}</div> : null
           })}
           {/* dual tournaments by date, earliest first (Kyle 2026-12-03) */}
-          {shown.some(t => t.kind === 'dual_tournament') && <div>{tournTable(shown.filter(t => t.kind === 'dual_tournament').sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name)), <span className="inline-flex items-center gap-2"><span className="uppercase tracking-wide">Dual Tournaments</span> <span className="text-xs font-normal text-slate-400">{shown.filter(t => t.kind === 'dual_tournament').length}</span></span>)}</div>}
+          {shown.some(t => t.kind === 'dual_tournament') && <div>{tournTable(shown.filter(t => t.kind === 'dual_tournament').sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name)), <span className="inline-flex items-center gap-2"><span className="uppercase tracking-wide">Dual Tournaments</span> <span className="text-xs font-normal text-slate-400">{shown.filter(t => t.kind === 'dual_tournament').length}</span></span>, true)}</div>}
         </div>
       ) : tournTable(shown)}
     </div>
