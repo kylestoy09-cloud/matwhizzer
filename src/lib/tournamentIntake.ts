@@ -8,6 +8,7 @@
 // Server key only. Raw names stay in the draw rows (admin); the site shows profiles and schools by id.
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { norm } from '@/lib/bracketIntake/fit'
+import { seasonRosters } from '@/lib/rolledRoster'
 import type { WeightDraw } from '@/lib/bracketIntake/flo'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
@@ -320,14 +321,16 @@ async function whizzerOrder(g: G, tid: string, ids: number[], db: Db) {
   }
   const season = await seasonOf(db, g, tid)
   if (season && ids.length) {
-    const { data: ro } = await db.from(T(g).rosters).select('school_id, wrestler_id').eq('season_id', season.id).eq('status', 'confirmed').in('school_id', ids).not('wrestler_id', 'is', null).limit(10000)
-    const wids = [...new Set((ro ?? []).map(r => r.wrestler_id as string))]
+    // the season's roster, or last season's rolled over with the logged transfers (src/lib/rolledRoster.ts)
+    const rosters = await seasonRosters(g, season.id, ids, db)
+    const ro = [...rosters].flatMap(([school_id, r]) => [...r.wrestlers].map(wrestler_id => ({ school_id, wrestler_id })))
+    const wids = [...new Set(ro.map(r => r.wrestler_id))]
     const best = new Map<string, { season: string; v: number }>()
     for (let i = 0; i < wids.length; i += 300) {
       const { data: hs } = await db.from('wrestler_hammer_scores').select('wrestler_id, season, hammer_score').in('wrestler_id', wids.slice(i, i + 300))
       for (const h of hs ?? []) { const c = best.get(h.wrestler_id); if (!c || h.season > c.season) best.set(h.wrestler_id, { season: h.season, v: Number(h.hammer_score) || 0 }) }
     }
-    for (const r of ro ?? []) score.set(r.school_id, (score.get(r.school_id) ?? 0) + (best.get(r.wrestler_id)?.v ?? 0))
+    for (const r of ro) score.set(r.school_id, (score.get(r.school_id) ?? 0) + (best.get(r.wrestler_id)?.v ?? 0))
     for (const [k, v] of score) score.set(k, Math.round(v * 10) / 10)
   }
   return { order: [...ids].sort((a, b) => (score.get(b) ?? 0) - (score.get(a) ?? 0)), score, basis: 'returning strength (the team ranking isn\'t published yet): each roster\'s Whizzer Resume Ratings added up' }

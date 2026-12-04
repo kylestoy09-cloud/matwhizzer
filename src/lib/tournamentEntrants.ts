@@ -6,6 +6,7 @@
 //                they placed, state place / state qualifier)
 // Server key: the roster tables are service-role only.
 import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { seasonRosters } from '@/lib/rolledRoster'
 import { getSeasons } from '@/lib/seasons-server'
 import { previousSeason, liveSeasonId } from '@/lib/seasons'
 import { regionLabels } from '@/lib/postseasonSeason'
@@ -55,6 +56,10 @@ export async function loadTournamentEntrants(tid: string, g: 'M' | 'F'): Promise
       if (!data || data.length < 1000) break
     }
   }
+  // a team with no roster this season yet: last season's rolled over with the logged transfers (src/lib/rolledRoster.ts)
+  const withRoster = new Set([...roster.values()].map(r => r.school_id))
+  const missing = teamIds.filter(t => !withRoster.has(t))
+  if (missing.length) for (const [school_id, r] of await seasonRosters(g, season.id, missing, db)) for (const w of r.wrestlers) if (!roster.has(w)) roster.set(w, { school_id, weight: null, last_weight: null })
   if (!roster.size) return { teams, qualifiers: [], lastSeasonLabel: prev.label }
 
   // last season's region and state tournaments

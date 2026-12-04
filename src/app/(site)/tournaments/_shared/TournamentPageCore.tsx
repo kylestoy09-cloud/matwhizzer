@@ -239,7 +239,7 @@ function EntrantsSection({ e, base }: { e: TournamentEntrants; base: string }) {
       </section>
       {e.qualifiers.length > 0 && (
         <section>
-          <h3 className="text-sm font-semibold text-slate-800">Region Qualifiers Entered <span className="font-normal text-slate-400">({e.qualifiers.length})</span></h3>
+          <h3 className="text-sm font-semibold text-slate-800">Potential Region Qualifiers <span className="font-normal text-slate-400">({e.qualifiers.length})</span></h3>
           <p className="text-xs text-slate-500 mb-2">{e.lastSeasonLabel} region qualifiers on these teams&apos; rosters this season, at their roster weight</p>
           <RegionQualifierTable rows={e.qualifiers} lastSeason={e.lastSeasonLabel} base={base} />
         </section>

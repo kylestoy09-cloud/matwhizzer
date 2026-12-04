@@ -5,6 +5,7 @@
 // postseason (the same measures). Each school's counts are worked out once a season and cached for an hour.
 import { unstable_cache } from 'next/cache'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { seasonRosters } from '@/lib/rolledRoster'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
 export type DataLine = { teams: number; wrestlers: number; district_champs: number; region_top4: number; state_qualifiers: number; state_placers: number; projected: boolean }
@@ -19,7 +20,9 @@ async function pages<T>(q: (from: number, to: number) => PromiseLike<{ data: T[]
 async function buildSchoolLines(g: 'M' | 'F', seasonId: number): Promise<Record<number, SchoolLine>> {
   const db: Db = createSupabaseAdmin()
   const side = g === 'F' ? 'girls' : 'boys'
-  const roster = await pages<{ wrestler_id: string; school_id: number }>((f, t) => db.from(`${side}_season_rosters`).select('wrestler_id, school_id').eq('season_id', seasonId).eq('status', 'confirmed').not('wrestler_id', 'is', null).order('id').range(f, t))
+  // the season's rosters; a school without one yet: last season's rolled over with the logged transfers
+  void side
+  const roster = [...await seasonRosters(g, seasonId, null, db)].flatMap(([school_id, r]) => [...r.wrestlers].map(wrestler_id => ({ wrestler_id, school_id })))
   const types = g === 'F' ? ['girls_regions', 'girls_state'] : ['districts', 'regions', 'boys_state']
   const { data: pts } = await db.from('tournaments').select('id, tournament_type').eq('season_id', seasonId - 1).eq('gender', g).in('tournament_type', types)
   const tt = new Map((pts ?? []).map(t => [t.id as number, String(t.tournament_type)]))
