@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { rateTournament } from '@/lib/tournamentRating'
 import { getWorkingSeason } from '@/lib/season-context'
 import { type SeasonInfo } from '@/lib/seasons'
 import { createSupabaseServer } from '@/lib/supabase/server'
@@ -406,6 +407,8 @@ async function handleCommit(
       if (!error) tournamentLinked++
       // ignore 23505 unique constraint violations silently
     }
+    // teams added: each tournament rated by the scale now (Kyle 2026-12-04)
+    for (const tid of new Set(newLinks.map(l => l.tournament_id as string))) await rateTournament('M', tid)
   }
 
   try {

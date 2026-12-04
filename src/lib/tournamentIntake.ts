@@ -10,6 +10,7 @@ import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { norm } from '@/lib/bracketIntake/fit'
 import { seasonRosters } from '@/lib/rolledRoster'
 import { logAdmin } from '@/lib/adminLog'
+import { rateTournament } from '@/lib/tournamentRating'
 import type { WeightDraw } from '@/lib/bracketIntake/flo'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
@@ -160,7 +161,7 @@ export async function saveDraw(g: G, tid: string, draws: SeedInput, codeSchool: 
   const schoolIds = [...new Set(rows.map(r => r.school_id).filter((x): x is number => x != null))]
   const { data: have } = await db.from(t.parts).select('school_id').eq('in_season_tournament_id', tid)
   const add = schoolIds.filter(s => !(have ?? []).some(h => h.school_id === s)).map(s => ({ in_season_tournament_id: tid, school_id: s, added_via: 'manual' }))
-  if (add.length) await db.from(t.parts).insert(add)
+  if (add.length) { await db.from(t.parts).insert(add); if (!opts.dryRun) await rateTournament(g, tid, db) }
   // a confirmed code is kept for next time
   const { data: known } = await db.from('school_aliases').select('alias, school_id').in('alias', Object.keys(codeSchool))
   const newAl = Object.entries(codeSchool).filter(([c, s]) => s != null && c.length <= 8 && !c.startsWith('?') && !(known ?? []).some(k => k.alias === c && k.school_id === s)).map(([alias, school_id]) => ({ alias, school_id, alias_type: 'abbreviation', notes: `Flo bracket code (tournament ${tid})` }))

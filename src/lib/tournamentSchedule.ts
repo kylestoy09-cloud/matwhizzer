@@ -17,6 +17,7 @@ export type ScheduleSide = 'boys' | 'girls'
 /** the first season with a Schedule Import: earlier seasons' tournaments never get schedule events */
 export const FIRST_SCHEDULE_SEASON = '2026-27'   // season-literal-ok: the Schedule Import began this season (a fixed fact)
 
+import { rateTournament } from '@/lib/tournamentRating'
 export const sideOfGender = (g: 'M' | 'F' | string): ScheduleSide => (g === 'F' ? 'girls' : 'boys')
 export const tournamentTableOf = (side: ScheduleSide) => (side === 'girls' ? 'in_season_tournaments_girls' : 'in_season_tournaments')
 export const participantsTableOf = (side: ScheduleSide) => (side === 'girls' ? 'in_season_tournament_participants_girls' : 'in_season_tournament_participants')
@@ -32,6 +33,8 @@ export async function mirrorTournamentTeams(db: Db, side: ScheduleSide, tourname
     const { error: uErr } = await db.from(evT).update({ teams, updated_at: new Date().toISOString() }).eq('id', ev.id)
     if (uErr) throw new Error(`${evT}: ${uErr.message}`)
   }
+  // its teams changed (or were looked at): rate it by the scale now (Kyle 2026-12-04: ratings follow imports, not a clock)
+  await rateTournament(side === 'girls' ? 'F' : 'M', tournamentId, db as never)
   return teams
 }
 

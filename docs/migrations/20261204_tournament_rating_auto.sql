@@ -2,8 +2,8 @@
 --
 -- Individual tournaments rated by the scale automatically (Kyle 2026-12-04: "please rate individual tournaments
 -- automatically and i'll make changes as i see fit"; dual tournaments get no rating — "they operate differently").
--- point_value_auto marks a rating the scale set: the hourly job keeps it in step with the scale as the tournament's
--- teams fill in. Kyle setting a rating (the Hub's point value) clears the mark, and the job never touches it again.
+-- point_value_auto marks a rating the scale set: it follows the scale each time the tournament's
+-- teams change. Kyle setting a rating (the Hub's point value) clears the mark, and it is never touched again.
 -- Marks the 5 individual tournaments the scale rated on 2026-12-04 (the 12 dual tournaments it rated were cleared).
 -- Run in the Supabase SQL editor.
 

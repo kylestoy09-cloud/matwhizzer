@@ -4,7 +4,8 @@
 //   The measure: expected returning state qualifiers — last season's state qualifiers on the teams entered (the
 //   tournament's data line: projected from its teams until it's wrestled, src/lib/tournamentProjection.ts).
 //   The scale: where each point value starts (tournament_rating_scale; DEFAULT_CUTOFFS below).
-//   History: the same tournament last season — the returning state qualifiers who wrestled in it. A big gap between that
+//   When: each tournament is rated the moment its teams change (rateTournament, below); the panel's button rates
+//   any left over. History: the same tournament last season — the returning state qualifiers who wrestled in it. A big gap between that
 //   and this year's projection usually means last year's field was senior-heavy (or the team list isn't complete yet).
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { projectTournaments } from '@/lib/tournamentProjection'
@@ -108,14 +109,48 @@ export async function applyScale(g: 'M' | 'F', season: string, registryIds: stri
   return { set: n }
 }
 
-/** the hourly job (Kyle 2026-12-04: "rate individual tournaments automatically and i'll make changes as i see fit"):
- *  this season's in-state individual tournaments with no rating get the scale's; the ones the scale rated follow it as
- *  their teams fill in. A rating Kyle set (no auto mark) is never changed; out of state stays by hand. */
-export async function autoRate(g: 'M' | 'F', db: Db = createSupabaseAdmin()) {
-  const season = (await getWorkingSeason(g)).label
-  const { rows } = await ratingReport(g, season, db)
-  const due = rows.filter(r => !r.oos && r.basis !== 'none' && (r.rated == null || (r.auto && r.rated !== r.scale)))
-  if (!due.length) return { set: 0 }
-  const out = await applyScale(g, season, due.map(r => r.registry_id), db)
-  return { ...out, changed: due.map(r => `${r.name}: ${r.rated ?? '—'} → ${r.scale}`) }
+/** one tournament rated by the scale, right when its teams change (Kyle 2026-12-04: "can't it just be based on imports.
+ *  if anything is imported or added to that tournament, it also triggers a rating") — called from
+ *  mirrorTournamentTeams (every team change: the schedule import, the Hub's Schools tab, set-up, merges) and the bracket
+ *  seeding. Only this season's in-state individual tournaments not wrestled yet; a rating Kyle set (no auto mark) is
+ *  never changed; out of state and dual tournaments are left alone. Never throws. */
+export async function rateTournament(g: 'M' | 'F', tid: string, db: Db = createSupabaseAdmin()): Promise<{ set?: number; skipped?: string }> {
+  try {
+    const ist = g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments'
+    const [{ data: reg }, { data: t }] = await Promise.all([
+      db.from('tournament_registry').select('*').eq('in_season_tournament_id', tid).maybeSingle(),
+      db.from(ist).select('season, is_oos, tournament_type, prior_id').eq('id', tid).maybeSingle(),
+    ])
+    if (!reg || !t) return { skipped: 'not in the Hub' }
+    const r = reg as { id: string; event_type: string; state: string | null; point_value: number | null; point_value_auto?: boolean }
+    if (r.event_type !== 'tournament') return { skipped: 'dual tournament' }
+    if (r.state !== 'NJ' || t.tournament_type === 'outside' || t.is_oos) return { skipped: 'out of state' }
+    if (r.point_value != null && !r.point_value_auto) return { skipped: "Kyle's rating" }
+    if (t.season !== (await getWorkingSeason(g)).label) return { skipped: 'not this season' }
+    const bouts = g === 'F' ? 'tournament_bouts_girls' : 'tournament_bouts'
+    const [{ count: nb }, { count: np }] = await Promise.all([
+      db.from(bouts).select('*', { count: 'exact', head: true }).eq('in_season_tournament_id', tid),
+      db.from('tournament_placements').select('*', { count: 'exact', head: true }).eq('in_season_tournament_id', tid),
+    ])
+    if (nb || np) return { skipped: 'wrestled' }
+    const { data: s } = await db.from('seasons').select('id').eq('year_label', t.season).maybeSingle()
+    if (!s) return { skipped: 'no season' }
+    const { cutoffs } = await getScale(g, db)
+    const line = (await projectTournaments(g, s.id, [tid], db)).get(tid)
+    let scale: number | null = null
+    // a thin team list (3 or fewer) with an edition last season: last season's field, as the scale panel does
+    if (line && line.teams > 3) scale = rateOf(line.state_qualifiers, cutoffs)
+    else if (t.prior_id) {
+      const [y1, y2] = t.season.split('-').map(Number)
+      const { data: pst } = await db.rpc('tournament_strength_report', { p_season: `${y1 - 1}-${String(y2 - 1).padStart(2, '0')}`, p_postseason_season_id: s.id - 2, p_gender: g })
+      const prev = ((pst ?? []) as { tournament_id: string; state_qualifiers: number }[]).find(x => x.tournament_id === t.prior_id)
+      scale = prev && (!line || prev.state_qualifiers > line.state_qualifiers) ? rateOf(prev.state_qualifiers, cutoffs) : line?.teams ? rateOf(line.state_qualifiers, cutoffs) : null
+    } else if (line?.teams) scale = rateOf(line.state_qualifiers, cutoffs)
+    if (scale == null) return { skipped: 'nothing to rate from' }
+    if (scale === r.point_value) return { set: 0 }
+    let e = (await db.from('tournament_registry').update({ point_value: scale, point_value_auto: true }).eq('id', r.id)).error
+    if (e && /point_value_auto/.test(e.message)) e = (await db.from('tournament_registry').update({ point_value: scale }).eq('id', r.id)).error
+    if (!e) e = (await db.from(ist).update({ point_value: scale }).eq('id', tid)).error
+    return e ? { skipped: e.message } : { set: 1 }
+  } catch (err) { return { skipped: String(err) } }
 }
