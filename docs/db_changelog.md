@@ -4,7 +4,7 @@
 
 ## 2026-12-04 — Live dual scoring (match card Part 2)
 
-**Tables affected:** new `live_duals`, `live_bouts`, `dual_import_disagreements`; `dual_meets` / `dual_meets_girls` get `live_scored`, `live_card_id`. Migration: `docs/migrations/20261204_live_dual_scoring.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+**Tables affected:** new `live_duals`, `live_bouts`, `dual_import_disagreements`; `dual_meets` / `dual_meets_girls` get `live_scored`, `live_card_id`. Migration: `docs/migrations/20261204_live_dual_scoring.sql`. **APPLIED 2026-12-04** (verify: 3 tables, live_scored on both dual tables, 0 rows).
 
 **Why:** Kyle: only admins score, an admin's scoring goes live for everyone and is the official result; one scorer per dual with a take-over; a later TrackWrestling import never overwrites it — differences are flagged for review.
 

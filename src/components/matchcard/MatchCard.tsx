@@ -493,7 +493,7 @@ function H2HPanel({ match, nameA, nameB, meetId, gender, onPrediction }: {
   }, [match.wrestler_a_id, match.wrestler_b_id, meetId, gender])
 
   if (!match.wrestler_a_id || !match.wrestler_b_id)
-    return <p className="text-xs text-slate-400 py-3 text-center">No wrestler IDs — H2H unavailable</p>
+    return <p className="text-xs text-slate-500 py-3 text-center italic">Hard to say — no data available.</p>
   if (loading) return <p className="text-xs text-slate-400 py-3">Loading H2H data…</p>
   if (err === 'H2H is only available between NJSIAA wrestlers')
     return <p className="text-xs text-slate-400 py-3 text-center italic">H2H inactive — out-of-state wrestler</p>
@@ -817,12 +817,27 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
       .catch(() => {})
   }, [isOpen, match.school_b_id, match.weight_class, gender])
 
+  // the public card: anyone on either school's whole roster can be picked for the head-to-head (Kyle 2026-12-04); a
+  // roster kid with no profile yet has no data ("np:<i>")
+  type RosterOpt = { id: string | null; name: string; weight: number | null; grade: string | null }
+  const [rosterA, setRosterA] = useState<RosterOpt[] | null>(null)
+  const [rosterB, setRosterB] = useState<RosterOpt[] | null>(null)
+  const [pickA, setPickA] = useState('')
+  const [pickB, setPickB] = useState('')
+  useEffect(() => {
+    if (!viewer || !isOpen) return
+    const g = gender === 'F' ? 'F' : 'M'
+    if (!rosterA && match.school_a_id) fetch(`/api/school-roster?school_id=${match.school_a_id}&gender=${g}`).then(r => r.json()).then(d => setRosterA(d.wrestlers ?? [])).catch(() => setRosterA([]))
+    if (!rosterB && match.school_b_id) fetch(`/api/school-roster?school_id=${match.school_b_id}&gender=${g}`).then(r => r.json()).then(d => setRosterB(d.wrestlers ?? [])).catch(() => setRosterB([]))
+  }, [viewer, isOpen, gender, match.school_a_id, match.school_b_id, rosterA, rosterB])
+  const noProfile = viewer && (pickA.startsWith('np:') || pickB.startsWith('np:'))
+
   // Effective wrestler IDs (for H2H re-query)
-  const effectiveAId = overrideA === null ? match.wrestler_a_id
+  const effectiveAId = viewer && pickA ? (pickA.startsWith('np:') ? null : pickA) : overrideA === null ? match.wrestler_a_id
     : (overrideA === 'forfeit' || overrideA === 'not_listed') ? null
     : overrideA
 
-  const effectiveBId = overrideB === null ? match.wrestler_b_id
+  const effectiveBId = viewer && pickB ? (pickB.startsWith('np:') ? null : pickB) : overrideB === null ? match.wrestler_b_id
     : (overrideB === 'forfeit' || overrideB === 'not_listed') ? null
     : overrideB
 
@@ -898,6 +913,25 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
         <tr className={rowBg}>
           <td colSpan={3} className="px-0 py-0">
             <div className="bg-slate-50 border-t border-slate-200 px-5 py-4 space-y-3">
+
+              {/* ── the public card's pickers: anyone on each school's roster, for the head-to-head ── */}
+              {viewer && (
+                <div onClick={e => e.stopPropagation()} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                  {([['a', schoolA, rosterA, pickA, setPickA, match.wrestler_a_id, match.wrestler_a_name], ['b', schoolB, rosterB, pickB, setPickB, match.wrestler_b_id, match.wrestler_b_name]] as const).map(([side, school, roster, pick, setPick, defId, defName]) => (
+                    <div key={side} style={{ flex: 1 }}>
+                      <div style={{ fontSize: 9, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 4, textAlign: side === 'b' ? 'right' : 'left' }}>{school}</div>
+                      <select value={pick || (defId ?? '')} onChange={e => setPick(e.target.value === (defId ?? '') ? '' : e.target.value)}
+                        style={{ width: '100%', fontSize: 11, border: '1px solid #e2e8f0', borderRadius: 4, padding: '3px 6px', background: 'white', color: '#1e293b' }}>
+                        <option value={defId ?? ''}>{defName ?? 'No wrestler listed'}</option>
+                        {roster === null ? <option disabled value="__loading">Loading the roster…</option> : roster.map((w, i) => {
+                          const v = w.id ?? `np:${i}`
+                          return v === defId ? null : <option key={v} value={v}>{w.weight ?? '—'} · {w.name}{w.grade ? ` (${w.grade})` : ''}{w.id ? '' : ' — no data yet'}</option>
+                        })}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* ── Wrestler Pickers ── (the scorer's; not on the public card) */}
               {!viewer && <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
@@ -1014,7 +1048,10 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
                   </div>
 
                   <div onClick={e => e.stopPropagation()}>
-                    {tab === 'h2h' && (
+                    {tab === 'h2h' && noProfile && (
+                      <p className="text-xs text-slate-500 py-3 text-center italic">Hard to say — no data available for {pickA.startsWith('np:') ? rosterA?.[Number(pickA.slice(3))]?.name : rosterB?.[Number(pickB.slice(3))]?.name} yet.</p>
+                    )}
+                    {tab === 'h2h' && !noProfile && (
                       <H2HPanel
                         key={`h2h-${effectiveAId ?? 'none'}-${effectiveBId ?? 'none'}`}
                         match={effectiveMatch}

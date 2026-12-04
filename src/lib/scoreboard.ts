@@ -62,7 +62,8 @@ async function buildTop25(g: 'M' | 'F'): Promise<number[]> {
 }
 const top25 = (g: 'M' | 'F') => unstable_cache(() => buildTop25(g), ['scoreboard-top25', g], { revalidate: 3600 })().catch(() => buildTop25(g))
 
-export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string | null, db: Db = createSupabaseAdmin()): Promise<Scoreboard> {
+// pin: the fan's schools (favorite first, then followed): their duals always show, first (Kyle 2026-12-04)
+export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string | null, db: Db = createSupabaseAdmin(), pin: number[] = []): Promise<Scoreboard> {
   const side = g === 'F' ? 'girls' : 'boys'
   const dates = await dualDates(g, db)
   const day = date && /^\d{4}-\d\d-\d\d$/.test(date) ? date : defaultDay(dates)
@@ -106,10 +107,11 @@ export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string
   }
   const total = tiles.length
   let shown = tiles
-  if (filter === 'top25') { const t = new Set(await top25(g)); shown = tiles.filter(x => (x.away.id != null && t.has(x.away.id)) || (x.home.id != null && t.has(x.home.id))) }
-  else shown = tiles.filter(x => [x.away.id, x.home.id].some(id => id != null && info.get(id)?.section === filter))
+  const pinRank = (x: Tile) => { const r = [x.away.id, x.home.id].map(id => (id == null ? -1 : pin.indexOf(id))).filter(i => i >= 0); return r.length ? Math.min(...r) : Infinity }
+  if (filter === 'top25') { const t = new Set(await top25(g)); shown = tiles.filter(x => pinRank(x) < Infinity || (x.away.id != null && t.has(x.away.id)) || (x.home.id != null && t.has(x.home.id))) }
+  else shown = tiles.filter(x => pinRank(x) < Infinity || [x.away.id, x.home.id].some(id => id != null && info.get(id)?.section === filter))
   // finals first, then by start time
   const mins = (t: string) => { const m = /(\d{1,2})(?::(\d{2}))?\s*([ap])/i.exec(t); return m ? (Number(m[1]) % 12 + (m[3].toLowerCase() === 'p' ? 12 : 0)) * 60 + Number(m[2] ?? 0) : 9999 }
-  shown.sort((a, b) => Number(b.final) - Number(a.final) || mins(a.status) - mins(b.status) || a.home.name.localeCompare(b.home.name))
+  shown.sort((a, b) => pinRank(a) - pinRank(b) || Number(b.final) - Number(a.final) || mins(a.status) - mins(b.status) || a.home.name.localeCompare(b.home.name))
   return { date: day, prev, next, filter, total, tiles: shown }
 }

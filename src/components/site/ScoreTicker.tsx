@@ -17,12 +17,15 @@ export function ScoreTicker({ gender = 'M' }: { gender?: 'M' | 'F' }) {
   const [filter, setFilter] = useState<ScoreFilter | null>(null)
   const [date, setDate] = useState<string | null>(null)
   const [sb, setSb] = useState<Scoreboard | null>(null)
+  // the fan's favorite school, then the ones they follow: their duals always first (Kyle 2026-12-04)
+  const [pin, setPin] = useState<number[]>([])
   // the fan's settings: their school's section, else Top 25
   useEffect(() => {
     const supabase = createSupabaseBrowser()
     supabase.auth.getUser().then(async ({ data }) => {
       if (!data.user) return setFilter('top25')
-      const { data: u } = await supabase.from('users').select('primary_school_id').eq('id', data.user.id).maybeSingle()
+      const { data: u } = await supabase.from('users').select('primary_school_id, followed_school_ids').eq('id', data.user.id).maybeSingle()
+      setPin([...new Set([...(u?.primary_school_id ? [u.primary_school_id as number] : []), ...((u?.followed_school_ids ?? []) as number[])])])
       if (!u?.primary_school_id) return setFilter('top25')
       const { data: s } = await supabase.from('schools').select('section').eq('id', u.primary_school_id).maybeSingle()
       setFilter(OPTIONS.some(o => o.v === s?.section) ? (s!.section as ScoreFilter) : 'top25')
@@ -31,9 +34,9 @@ export function ScoreTicker({ gender = 'M' }: { gender?: 'M' | 'F' }) {
   useEffect(() => {
     if (!filter) return
     let off = false
-    fetch(`/api/scoreboard?gender=${gender}&filter=${encodeURIComponent(filter)}${date ? `&date=${date}` : ''}`).then(r => r.json()).then(d => { if (!off) setSb(d) }).catch(() => {})
+    fetch(`/api/scoreboard?gender=${gender}&filter=${encodeURIComponent(filter)}${date ? `&date=${date}` : ''}${pin.length ? `&pin=${pin.join(',')}` : ''}`).then(r => r.json()).then(d => { if (!off) setSb(d) }).catch(() => {})
     return () => { off = true }
-  }, [filter, date, gender])
+  }, [filter, date, gender, pin])
 
   return (
     <div className="bg-[#0c1729] border-b border-[#1e2d48]">

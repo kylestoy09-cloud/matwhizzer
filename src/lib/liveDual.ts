@@ -120,6 +120,10 @@ export async function finalize(card: string, user: { id: string; email: string |
   if (!s) return { error: 'Start scoring first.' }
   const open = s.bouts.filter(b => !b.winner && b.result_type !== 'DFF')
   if (open.length) return { error: `${open.length} weight${open.length === 1 ? '' : 's'} not scored yet: ${open.map(b => b.weight).join(', ')}` }
+  // every result needs its wrestlers: both for a bout, the winner for a forfeit (rehearsal 2026-12-04: weights with no
+  // projected wrestler could be scored with nobody on the line)
+  const who = s.bouts.filter(b => b.result_type !== 'DFF' && (b.result_type === 'FORFEIT' ? !(b.winner === 'a' ? b.away_wrestler_id : b.home_wrestler_id) : !b.away_wrestler_id || !b.home_wrestler_id))
+  if (who.length) return { error: `Pick the wrestlers first at ${who.map(b => b.weight).join(', ')}.` }
   const { data: d } = await db.from('live_duals').select('*').eq('card_id', card).single()
   const g = d.gender as 'M' | 'F'
   const dmT = g === 'F' ? 'dual_meets_girls' : 'dual_meets', dmmT = g === 'F' ? 'dual_meet_matches_girls' : 'dual_meet_matches'

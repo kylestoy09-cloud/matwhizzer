@@ -10,5 +10,7 @@ export async function GET(req: NextRequest) {
   const g = sp.get('gender') === 'F' ? 'F' : 'M'
   const f = (FILTERS as readonly string[]).includes(sp.get('filter') ?? '') ? (sp.get('filter') as ScoreFilter) : 'top25'
   const date = sp.get('date')
-  return NextResponse.json(await scoreboard(g, f, date && /^\d{4}-\d\d-\d\d$/.test(date) ? date : null), { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=60' } })
+  // pin: the fan's schools (favorite, then followed) — their duals first, whatever the filter
+  const pin = (sp.get('pin') ?? '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0).slice(0, 20)
+  return NextResponse.json(await scoreboard(g, f, date && /^\d{4}-\d\d-\d\d$/.test(date) ? date : null, undefined, pin), { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=60' } })
 }
