@@ -500,14 +500,12 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         </div>
       </header>
       {previews?.tournament && (
-        // Kyle 2026-12-03: live items come off the mock; only what isn't live stays. Memorial write-ups go live one at a
-        // time from the Tournament Hub's Memorials tab; this shows any tournament's section, live or not, for a look
+        // Kyle 2026-12-03: live items come off the mock; only what isn't live stays (the memorial section went live
+        // the same day: each write-up shows once Kyle turns it on in the Tournament Hub's Memorials tab)
         <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
           <span className="font-semibold text-amber-800">Not live yet:</span>
           <button onClick={() => setPage('tourn-stars')} className="underline hover:text-black">Tournaments page · grouped by stars</button>
           {page === 'tourn-stars' && <span className="text-slate-500">20 pts = 5 stars, 15 = 4, 10 = 3, 5 = 2, below 5 or not rated = 1; dual tournaments their own group. Month tabs go to the live page; to see another month in the mock add ?tm=2027-01 (etc.) to this address.</span>}
-          <button onClick={() => setPage('tournament')} className="underline hover:text-black">Tournament page · memorial section</button>
-          {page === 'tournament' && <span className="text-slate-500">Shows the write-up whether or not it&apos;s live; each goes live from the Tournament Hub&apos;s Memorials tab. Pick another tournament above the mock (Boys / Girls tournament id).</span>}
         </div>
       )}
       <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>

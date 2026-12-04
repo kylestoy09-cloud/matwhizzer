@@ -180,7 +180,8 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
             const list = shown.filter(t => t.kind !== 'dual_tournament' && starsOf(t.point_value ?? null) === n)
             return list.length ? <div key={n}>{tournTable(list, <span><span className="text-amber-300 tracking-tight">{'★'.repeat(n)}</span><span className="text-slate-600 tracking-tight">{'★'.repeat(5 - n)}</span> <span className="ml-1">{n}-Star</span> <span className="ml-1 font-normal text-slate-400">{list.length}</span></span>)}</div> : null
           })}
-          {shown.some(t => t.kind === 'dual_tournament') && <div>{tournTable(shown.filter(t => t.kind === 'dual_tournament'), <span>Dual Tournaments <span className="ml-1 font-normal text-slate-400">{shown.filter(t => t.kind === 'dual_tournament').length}</span></span>)}</div>}
+          {/* dual tournaments by date, earliest first (Kyle 2026-12-03) */}
+          {shown.some(t => t.kind === 'dual_tournament') && <div>{tournTable(shown.filter(t => t.kind === 'dual_tournament').sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name)), <span>Dual Tournaments <span className="ml-1 font-normal text-slate-400">{shown.filter(t => t.kind === 'dual_tournament').length}</span></span>)}</div>}
         </div>
       ) : tournTable(shown)}
     </div>
