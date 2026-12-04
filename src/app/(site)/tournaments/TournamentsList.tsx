@@ -107,22 +107,23 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
               </tr>
             </thead>
             <tbody>
+              {/* rows a touch tighter than the standard py-1 (Kyle 2026-12-03: "shave them down a tad") */}
               {list.map((t, i) => {
                 const winner = winnersMap.get(t.id)
                 return (
                   <tr key={t.id} className={`border-t ${weekendLines && i > 0 && weekendOf(t.start_date) !== weekendOf(list[i - 1].start_date) ? 'border-t-2 border-slate-500' : 'border-slate-100'} ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
-                    <td className="px-3 py-1">
+                    <td className="px-3 py-0.5 leading-tight">
                       <Link href={`/tournaments/${t.id}`} className="font-medium text-slate-800 hover:underline">
                         {t.name}
                       </Link>
                       {t.tournament_type === 'outside' && (
-                        <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-blue-900 text-white">Out of State</span>
+                        <span className="ml-2 text-[10px] leading-none px-1.5 py-0.5 rounded-full bg-blue-900 text-white">Out of State</span>
                       )}
                     </td>
-                    <td className="px-3 py-1 text-slate-500 whitespace-nowrap tabular-nums">
+                    <td className="px-3 py-0.5 leading-tight text-slate-500 whitespace-nowrap tabular-nums">
                       {formatDateRange(t.start_date, t.end_date)}
                     </td>
-                    <td className="px-3 py-1 text-slate-700 whitespace-nowrap">
+                    <td className="px-3 py-0.5 leading-tight text-slate-700 whitespace-nowrap">
                       {winner?.school ? <SchoolTag id={winner.school.id} name={winner.school.display_name} className="" /> : <span className="text-slate-300">—</span>}
                     </td>
                   </tr>
