@@ -64,9 +64,19 @@ export async function setStreamingLink(db: Db, gender: 'M' | 'F', schoolId: numb
 }
 
 /** Record the microcheck's pick of the home account */
+// Kyle 2026-12-04: a program whose links are only on an earlier season gets this season's row (those links carried
+// forward) so the pick is never dropped silently; a program with no links at all says so
 export async function setStreamChoice(db: Db, gender: 'M' | 'F', schoolId: number, seasonId: number, choice: StreamChoice, by: string): Promise<string | null> {
-  const { error } = await db.from(streamingTable(gender)).update({ choice, choice_at: new Date().toISOString(), choice_by: by }).eq('school_id', schoolId).eq('season_id', seasonId)
-  return error?.message ?? null
+  const t = streamingTable(gender)
+  const pick = { choice, choice_at: new Date().toISOString(), choice_by: by }
+  const { data, error } = await db.from(t).update(pick).eq('school_id', schoolId).eq('season_id', seasonId).select('school_id')
+  if (error) return error.message
+  if (data?.length) return null
+  const { data: prev } = await db.from(t).select('*').eq('school_id', schoolId).lt('season_id', seasonId).order('season_id', { ascending: false }).limit(1)
+  const l = toLinks(prev?.[0])
+  if (!l) return 'This program has no streaming links on file: add them in the School Directory first.'
+  const { error: e2 } = await db.from(t).insert({ school_id: schoolId, season_id: seasonId, hudl_url: l.hudl, nfhs_url: l.nfhs, updated_at: new Date().toISOString(), ...pick })
+  return e2?.message ?? null
 }
 
 /** A program's links for a season, carried forward like coaches: that season's, else the latest earlier one, else
