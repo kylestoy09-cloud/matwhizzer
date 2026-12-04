@@ -1,0 +1,168 @@
+// Live dual scoring (match card Part 2, Kyle 2026-12-02/03). An admin scores a match card's dual live; everyone sees it
+// as it happens; finalizing writes the official dual (dual_meets(_girls) + its bouts) marked live_scored, which a later
+// TrackWrestling import never overwrites (it only records where it differs). One scorer at a time: a scorer seen in the
+// last 2 minutes holds the dual; anyone else may take it over (on purpose, with a button). Server key only.
+// docs/migrations/20261204_live_dual_scoring.sql
+import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { scheduledCard } from '@/lib/matchCardSchedule'
+
+type Db = ReturnType<typeof createSupabaseAdmin>
+export const HOLD_MS = 2 * 60 * 1000   // a scorer seen this recently still holds the dual
+// team points: NJSIAA dual scoring
+export const POINTS: Record<string, number> = { FALL: 6, FORFEIT: 6, INJ: 6, DQ: 6, TF: 5, MD: 4, DEC: 3, DFF: 0 }
+// the result as dual_meet_matches spells it
+const DB_TYPE: Record<string, string> = { FALL: 'Fall', FORFEIT: 'For', INJ: 'Def.', DQ: 'DQ', TF: 'TF', MD: 'MD', DEC: 'Dec', DFF: 'Double Forfeit' }
+
+export type LiveBout = {
+  weight: number; order_index: number
+  away_wrestler_id: string | null; home_wrestler_id: string | null; away_open: boolean; home_open: boolean
+  winner: 'a' | 'b' | null; result_type: string | null; winner_score: number | null; loser_score: number | null; fall_time_seconds: number | null
+  away_points: number; home_points: number
+}
+export type LiveState = {
+  card_id: string; gender: 'M' | 'F'; status: 'live' | 'final'; away_score: number; home_score: number
+  scorer: { email: string | null; seenAgo: number | null; holding: boolean }; dual_meet_id: string | null
+  bouts: (LiveBout & { away_name: string | null; home_name: string | null })[]
+}
+
+const missing = (msg: string) => /live_duals|live_bouts|live_scored|dual_import_disagreements/.test(msg) ? 'Run docs/migrations/20261204_live_dual_scoring.sql first' : msg
+
+/** the card's live state, for everyone (null: not being scored) */
+export async function liveState(card: string, db: Db = createSupabaseAdmin()): Promise<LiveState | null> {
+  const { data: d, error } = await db.from('live_duals').select('*').eq('card_id', card).maybeSingle()
+  if (error || !d) return null
+  const { data: bouts } = await db.from('live_bouts').select('*').eq('card_id', card).order('order_index')
+  const ids = [...new Set((bouts ?? []).flatMap(b => [b.away_wrestler_id, b.home_wrestler_id]).filter(Boolean))] as string[]
+  const { data: ws } = ids.length ? await db.from('wrestlers').select('id, first_name, last_name').in('id', ids) : { data: [] }
+  const nm = new Map((ws ?? []).map(w => [w.id, `${w.first_name ?? ''} ${w.last_name ?? ''}`.trim()]))
+  const seen = d.heartbeat_at ? Date.now() - Date.parse(d.heartbeat_at) : null
+  return {
+    card_id: card, gender: d.gender, status: d.status, away_score: Number(d.away_score), home_score: Number(d.home_score), dual_meet_id: d.dual_meet_id,
+    scorer: { email: d.scorer_email, seenAgo: seen, holding: d.status === 'live' && seen != null && seen < HOLD_MS },
+    bouts: (bouts ?? []).map(b => ({ ...b, away_points: Number(b.away_points), home_points: Number(b.home_points), away_name: b.away_wrestler_id ? nm.get(b.away_wrestler_id) ?? null : null, home_name: b.home_wrestler_id ? nm.get(b.home_wrestler_id) ?? null : null })),
+  }
+}
+
+/** start scoring (or take over): the dual is created from the card on first use — its lineup the card's projected one */
+export async function claim(card: string, g: 'M' | 'F', user: { id: string; email: string | null }, takeover: boolean, db: Db = createSupabaseAdmin()) {
+  const now = new Date().toISOString()
+  const { data: d, error } = await db.from('live_duals').select('scorer_id, scorer_email, heartbeat_at, status').eq('card_id', card).maybeSingle()
+  if (error) return { error: missing(error.message) }
+  if (d?.status === 'final') return { error: 'This dual is final.' }
+  if (d) {
+    const held = d.scorer_id && d.scorer_id !== user.id && d.heartbeat_at && Date.now() - Date.parse(d.heartbeat_at) < HOLD_MS
+    if (held && !takeover) return { error: 'held', holder: d.scorer_email }
+    const e = (await db.from('live_duals').update({ scorer_id: user.id, scorer_email: user.email, claimed_at: now, heartbeat_at: now, updated_at: now }).eq('card_id', card)).error
+    return e ? { error: e.message } : { ok: true, tookOver: !!held }
+  }
+  const c = await scheduledCard(g, card)
+  if (!c) return { error: 'Not a scheduled dual or tri / quad pairing.' }
+  const m = c.meet as { meet_date: string; season_id: number; school_a_id: number | null; school_b_id: number | null }
+  const ins = await db.from('live_duals').insert({ card_id: card, gender: g, season_id: m.season_id, meet_date: m.meet_date, away_school_id: m.school_a_id, home_school_id: m.school_b_id, scorer_id: user.id, scorer_email: user.email, claimed_at: now, heartbeat_at: now })
+  if (ins.error) return { error: missing(ins.error.message) }
+  const rows = c.matches.map(x => ({ card_id: card, weight: Number(x.weight_class), order_index: x.order_index, away_wrestler_id: x.wrestler_a_id, home_wrestler_id: x.wrestler_b_id }))
+  const e = (await db.from('live_bouts').insert(rows)).error
+  return e ? { error: e.message } : { ok: true, started: true }
+}
+
+/** the scorer's writes check they still hold the dual (a take-over moves it) */
+async function mine(card: string, userId: string, db: Db) {
+  const { data: d } = await db.from('live_duals').select('scorer_id, status').eq('card_id', card).maybeSingle()
+  if (!d) return 'Start scoring first.'
+  if (d.status === 'final') return 'This dual is final.'
+  if (d.scorer_id !== userId) return 'Someone else took over this dual.'
+  return null
+}
+
+async function retotal(card: string, db: Db) {
+  const { data: bouts } = await db.from('live_bouts').select('away_points, home_points').eq('card_id', card)
+  const away = (bouts ?? []).reduce((n, b) => n + Number(b.away_points), 0), home = (bouts ?? []).reduce((n, b) => n + Number(b.home_points), 0)
+  await db.from('live_duals').update({ away_score: away, home_score: home, updated_at: new Date().toISOString() }).eq('card_id', card)
+}
+
+export async function heartbeat(card: string, userId: string, db: Db = createSupabaseAdmin()) {
+  const bad = await mine(card, userId, db)
+  if (bad) return { error: bad }
+  await db.from('live_duals').update({ heartbeat_at: new Date().toISOString() }).eq('card_id', card)
+  return { ok: true }
+}
+
+/** a weight's lineup: a wrestler, or open (a forfeit) */
+export async function setLineup(card: string, userId: string, weight: number, side: 'a' | 'b', wrestlerId: string | null, db: Db = createSupabaseAdmin()) {
+  const bad = await mine(card, userId, db)
+  if (bad) return { error: bad }
+  const patch = side === 'a' ? { away_wrestler_id: wrestlerId, away_open: !wrestlerId } : { home_wrestler_id: wrestlerId, home_open: !wrestlerId }
+  const e = (await db.from('live_bouts').update({ ...patch, updated_at: new Date().toISOString() }).eq('card_id', card).eq('weight', weight)).error
+  return e ? { error: e.message } : { ok: true }
+}
+
+/** a bout's result (winner null = clear it) */
+export async function setBout(card: string, userId: string, weight: number, r: { winner: 'a' | 'b' | null; result_type?: string; winner_score?: number | null; loser_score?: number | null; fall_time_seconds?: number | null }, db: Db = createSupabaseAdmin()) {
+  const bad = await mine(card, userId, db)
+  if (bad) return { error: bad }
+  const rt = (r.result_type ?? '').toUpperCase()
+  if (r.winner && !(rt in POINTS)) return { error: `Unknown result "${r.result_type}"` }
+  const pts = r.winner ? POINTS[rt] : 0
+  const e = (await db.from('live_bouts').update({
+    winner: r.winner, result_type: r.winner || rt === 'DFF' ? rt : null, winner_score: r.winner_score ?? null, loser_score: r.loser_score ?? null, fall_time_seconds: r.fall_time_seconds ?? null,
+    away_points: r.winner === 'a' ? pts : 0, home_points: r.winner === 'b' ? pts : 0, updated_at: new Date().toISOString(),
+  }).eq('card_id', card).eq('weight', weight)).error
+  if (e) return { error: e.message }
+  await retotal(card, db)
+  return { ok: true }
+}
+
+/** final: the official dual (team1 = home) with its bouts, marked live_scored; the pairing links to it */
+export async function finalize(card: string, user: { id: string; email: string | null }, db: Db = createSupabaseAdmin()) {
+  const bad = await mine(card, user.id, db)
+  if (bad) return { error: bad }
+  const s = await liveState(card, db)
+  if (!s) return { error: 'Start scoring first.' }
+  const open = s.bouts.filter(b => !b.winner && b.result_type !== 'DFF')
+  if (open.length) return { error: `${open.length} weight${open.length === 1 ? '' : 's'} not scored yet: ${open.map(b => b.weight).join(', ')}` }
+  const { data: d } = await db.from('live_duals').select('*').eq('card_id', card).single()
+  const g = d.gender as 'M' | 'F'
+  const dmT = g === 'F' ? 'dual_meets_girls' : 'dual_meets', dmmT = g === 'F' ? 'dual_meet_matches_girls' : 'dual_meet_matches'
+  // an import may have beaten us to it: the live-scored result is the official one (Kyle), so it takes that dual over
+  const { data: existing } = await db.from(dmT).select('id').eq('meet_date', d.meet_date).or(`and(team1_school_id.eq.${d.home_school_id},team2_school_id.eq.${d.away_school_id}),and(team1_school_id.eq.${d.away_school_id},team2_school_id.eq.${d.home_school_id})`).limit(1)
+  if (existing?.length) return { error: 'A result for this dual was already imported. Compare it in the Dual Result Import before finalizing.' }
+  const ins = await db.from(dmT).insert({
+    season_id: d.season_id, meet_date: d.meet_date, team1_school_id: d.home_school_id, team2_school_id: d.away_school_id,
+    team1_score: s.home_score, team2_score: s.away_score, gender: g, status: 'final', live_scored: true, live_card_id: card,
+  }).select('id').single()
+  if (ins.error || !ins.data) return { error: missing(ins.error?.message ?? 'no dual') }
+  const dualId = ins.data.id as string
+  const rows = s.bouts.map(b => {
+    const homeW = b.home_wrestler_id, awayW = b.away_wrestler_id
+    const winnerId = b.winner === 'b' ? homeW : b.winner === 'a' ? awayW : null
+    const detail = b.result_type === 'DEC' || b.result_type === 'MD' || b.result_type === 'TF' ? (b.winner_score != null ? `${b.winner_score}-${b.loser_score}` : null) : null
+    return {
+      dual_meet_id: dualId, weight_class: b.weight, order_index: b.order_index,
+      wrestler_a_id: homeW, wrestler_b_id: awayW, school_a_id: d.home_school_id, school_b_id: d.away_school_id,
+      winner_id: winnerId, result_type: DB_TYPE[b.result_type ?? ''] ?? b.result_type, result_detail: detail,
+      fall_time_seconds: b.fall_time_seconds, winner_score: b.winner_score, loser_score: b.loser_score,
+      team1_points: b.home_points, team2_points: b.away_points,
+      is_forfeit_win: b.result_type === 'FORFEIT', is_double_forfeit: b.result_type === 'DFF', validated: true,
+    }
+  })
+  const e = (await db.from(dmmT).insert(rows)).error
+  if (e) { await db.from(dmT).delete().eq('id', dualId); return { error: e.message } }
+  const now = new Date().toISOString()
+  await db.from('live_duals').update({ status: 'final', dual_meet_id: dualId, finalized_at: now, finalized_by: user.email, updated_at: now }).eq('card_id', card)
+  // a tri / quad pairing links to its dual
+  await db.from(g === 'F' ? 'girls_schedule_matchups' : 'boys_schedule_matchups').update({ dual_meet_id: dualId, status: 'wrestled' }).eq('id', card)
+  return { ok: true, dual_meet_id: dualId }
+}
+
+/** a TrackWrestling import met a live-scored dual (it skips it): what differs goes on the review list */
+export async function recordDisagreements(g: 'M' | 'F', dualId: string, meetDate: string, imported: { team1Score: number | null; team2Score: number | null; team1SchoolId: number; team2SchoolId: number }, db: Db = createSupabaseAdmin()) {
+  const dmT = g === 'F' ? 'dual_meets_girls' : 'dual_meets'
+  const { data: d } = await db.from(dmT).select('team1_school_id, team1_score, team2_score, live_scored').eq('id', dualId).maybeSingle()
+  if (!d?.live_scored) return 0
+  // the import's team1 may be the other school
+  const flip = imported.team1SchoolId !== d.team1_school_id
+  const imp1 = flip ? imported.team2Score : imported.team1Score, imp2 = flip ? imported.team1Score : imported.team2Score
+  if (imp1 == null || imp2 == null || (Number(imp1) === Number(d.team1_score) && Number(imp2) === Number(d.team2_score))) return 0
+  const { error } = await db.from('dual_import_disagreements').insert({ gender: g, dual_meet_id: dualId, meet_date: meetDate, what: 'team score', live_value: `${d.team1_score}-${d.team2_score}`, import_value: `${imp1}-${imp2}` })
+  return error ? 0 : 1
+}

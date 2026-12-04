@@ -3,6 +3,9 @@
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { useIsAdmin } from '@/components/useIsAdmin'
+import { createSupabaseBrowser } from '@/lib/supabase/client'
+import { useLive, LiveBouts, LiveScorer } from './LiveDual'
 import { HeaderNav } from '@/components/HeaderNav'
 import { LiveScoringPanel } from './LiveScoringPanel'
 import { MeetEditPanel } from '@/components/admin/MeetEditPanel'
@@ -1500,11 +1503,21 @@ export function PublicMatchCard({ detail, pairHref = '/meets/{id}' }: { detail: 
     }
   }, [detail])
   const homeColor = detail.meet.color_b ?? hashColor(detail.meet.school_b)
+  // live scoring (match card Part 2): an admin's scoring shows for everyone, refreshed every 5 s; final → the result
+  const isAdmin = useIsAdmin()
+  const [me, setMe] = useState<string | null>(null)
+  useEffect(() => { if (isAdmin) createSupabaseBrowser().auth.getUser().then(({ data }) => setMe(data.user?.email ?? null)) }, [isAdmin])
+  const { s: live, reload } = useLive(detail.meet.id, isAdmin)
+  const on = live && live.live ? live : null
+  useEffect(() => { if (on?.status === 'final' && on.dual_meet_id && !isAdmin) router.replace(`/meets/${on.dual_meet_id}`) }, [on?.status, on?.dual_meet_id, isAdmin, router])
   return (
     <div className="max-w-3xl mx-auto space-y-4">
-      <MatchHeader meet={detail.meet} phase="future" isPremier={!!detail.meet.premier_label} premierLabel={detail.meet.premier_label ?? ''} homeColor={homeColor}
+      <MatchHeader meet={detail.meet} phase={on ? (on.status === 'final' ? 'final' : 'live') : 'future'} isPremier={!!detail.meet.premier_label} premierLabel={detail.meet.premier_label ?? ''} homeColor={homeColor}
         boutPredictions={boutPredictions} group={detail.group} onPickPair={id => router.push(pairHref.replace('{id}', id))} />
-      <BoutCard key={detail.meet.id} detail={detail} phase="future" meetId={detail.meet.id} onBoutPrediction={onPred} viewer />
+      {isAdmin && <LiveScorer card={detail.meet.id} gender={detail.meet.gender === 'F' ? 'F' : 'M'} s={live} reload={reload} me={me}
+        awayId={detail.meet.school_a_id} homeId={detail.meet.school_b_id} awayName={detail.meet.school_a} homeName={detail.meet.school_b} />}
+      {on ? <LiveBouts s={on} awayName={detail.meet.school_a} homeName={detail.meet.school_b} />
+        : <BoutCard key={detail.meet.id} detail={detail} phase="future" meetId={detail.meet.id} onBoutPrediction={onPred} viewer />}
     </div>
   )
 }

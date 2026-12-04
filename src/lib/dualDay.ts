@@ -16,7 +16,8 @@ export type DayItem = {
 }
 // extra: duals that came in but aren't on the schedule — a team playoff dual (Kyle 2026-12-03) says which, and whether
 // it's marked is_playoff yet (the task marks them itself)
-export type DayReport = { date: string; items: DayItem[]; extra: { id: string; label: string; score: string; playoff: string | null; marked: boolean }[]; open: number; playoffDay: boolean }
+// disagreements: a live-scored dual whose TrackWrestling import differs (the live result stays official) — for review
+export type DayReport = { date: string; items: DayItem[]; extra: { id: string; label: string; score: string; playoff: string | null; marked: boolean }[]; open: number; playoffDay: boolean; disagreements: { id: number; dual_meet_id: string; label: string; what: string; live: string | null; imported: string | null }[] }
 
 export async function dualDay(g: 'M' | 'F', date: string, db: Db = createSupabaseAdmin()): Promise<DayReport> {
   const side = g === 'F' ? 'girls' : 'boys'
@@ -75,5 +76,7 @@ export async function dualDay(g: 'M' | 'F', date: string, db: Db = createSupabas
     const c = playoffDay && d.team1_school_id && d.team2_school_id ? classifyPlayoff(brackets, d.team1_school_id, d.team2_school_id) : null
     return { id: d.id, label: `${name(d.team1_school_id)} vs ${name(d.team2_school_id)}`, score: score(d), playoff: c ? `${c.group.label} ${c.round}` : null, marked: !!d.is_playoff }
   })
-  return { date, items, extra, open: items.filter(i => !i.result && !i.closed).length, playoffDay }
+  const { data: dis } = await db.from('dual_import_disagreements').select('id, dual_meet_id, what, live_value, import_value').eq('gender', g).eq('meet_date', date).is('resolved_at', null)
+  const disagreements = (dis ?? []).map(x => { const d = (dms ?? []).find(m => m.id === x.dual_meet_id); return { id: x.id, dual_meet_id: x.dual_meet_id, label: d ? `${name(d.team1_school_id)} vs ${name(d.team2_school_id)}` : 'a dual', what: x.what, live: x.live_value, imported: x.import_value } })
+  return { date, items, extra, open: items.filter(i => !i.result && !i.closed).length + disagreements.length, playoffDay, disagreements }
 }

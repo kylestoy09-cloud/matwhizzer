@@ -81,6 +81,9 @@ export async function POST(req: NextRequest) {
       teams: [d.team2_school_id, d.team1_school_id], other_teams: [], status: 'pushed', reason: 'added from Dual Result Import',
       decided_by: who, decided_at: now, pushed_at: now,
     })).error?.message ?? null
+  } else if (b.action === 'resolve_disagreement') {
+    // reviewed: the live-scored result stands (it is the official one); the note is closed
+    err = (await db.from('dual_import_disagreements').update({ resolved_at: now, resolved_by: who }).eq('id', Number(b.id)).eq('meet_date', date)).error?.message ?? null
   } else if (b.action === 'mark_playoffs') {
     // the day's team playoff duals (found by date + seeds) marked is_playoff
     const r = await dualDay(g, date, db)

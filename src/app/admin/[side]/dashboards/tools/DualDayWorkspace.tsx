@@ -73,6 +73,14 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
                   ))}
                 </Fragment>
               ))}
+              {r.disagreements?.length > 0 && <tr className="bg-red-50"><td colSpan={3} className="px-3 py-1 text-xs font-bold uppercase tracking-wide text-red-800">Live-scored, Track differs — the live result stands; review</td></tr>}
+              {r.disagreements?.map(x => (
+                <tr key={`d${x.id}`} className="border-t border-slate-100 bg-red-50/40">
+                  <td className="px-3 py-1"><a href={`/meets/${x.dual_meet_id}`} target="_blank" rel="noreferrer" className="hover:underline">{x.label}</a></td>
+                  <td className="px-3 py-1 text-slate-600">{x.what}: live {x.live} · Track {x.imported}</td>
+                  <td className="px-3 py-1 text-right text-xs"><button disabled={busy} onClick={() => act({ action: 'resolve_disagreement', id: x.id })} className="underline text-red-800">reviewed</button></td>
+                </tr>
+              ))}
               {r.extra.some(x => x.playoff) && <tr className="bg-emerald-50"><td colSpan={3} className="px-3 py-1 text-xs font-bold uppercase tracking-wide text-emerald-800">Team playoffs</td></tr>}
               {r.extra.filter(x => x.playoff).map(x => (
                 <tr key={x.id} className="border-t border-slate-100">

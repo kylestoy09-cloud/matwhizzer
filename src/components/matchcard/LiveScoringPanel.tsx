@@ -127,6 +127,8 @@ function DigitalDisplay({
 
 // ─── Component ─────────────────────────────────────────────────────────────────
 
+// what a finished bout carries beyond its winner (live scoring saves it on the official bout)
+export type BoutExtra = { winnerScore?: number | null; loserScore?: number | null; fallTimeSeconds?: number | null }
 type Side = { name: string | null; school: string; logo: string | null; school_id?: number | null; bg_color?: string | null; logo_direction?: string | null }
 
 // ─── Numpad ─────────────────────────────────────────────────────────────────────
@@ -154,7 +156,7 @@ function Numpad({ onDigit, onBack, onConfirm }: {
 function QuickEntry({ sideA, sideB, onComplete, onBack }: {
   sideA?: Side
   sideB?: Side
-  onComplete: (winner: 'a' | 'b', resultType: string) => void
+  onComplete: (winner: 'a' | 'b', resultType: string, extra?: BoutExtra) => void
   onBack: () => void
 }) {
   type QStep = 'pick' | 'away_score' | 'home_score' | 'confirm_score' | 'pick_winner' | 'time' | 'tf_score'
@@ -183,13 +185,13 @@ function QuickEntry({ sideA, sideB, onComplete, onBack }: {
     } else if (step === 'home_score') {
       setHomeScore(n); setNum(''); setStep('confirm_score')
     } else if (step === 'tf_score') {
-      onComplete(winner!, 'TF')
+      { const n = parseInt(num) || 0; onComplete(winner!, 'TF', { winnerScore: n || null, loserScore: null, fallTimeSeconds: timeMin * 60 + timeSec || null }) }
     }
   }
 
   function confirmTime() {
     if (rt === 'FALL') {
-      onComplete(winner!, 'FALL')
+      onComplete(winner!, 'FALL', { fallTimeSeconds: timeMin * 60 + timeSec || null })
     } else {
       setNum(''); setStep('tf_score')
     }
@@ -286,7 +288,7 @@ function QuickEntry({ sideA, sideB, onComplete, onBack }: {
               {scoreWinner === 'a' ? awayName : homeName} wins by {rt}
             </p>
           </div>
-          <button onClick={() => onComplete(scoreWinner, rt!)}
+          <button onClick={() => onComplete(scoreWinner, rt!, { winnerScore: Math.max(awayScore ?? 0, homeScore ?? 0), loserScore: Math.min(awayScore ?? 0, homeScore ?? 0) })}
             className="w-full py-3 text-sm font-bold bg-emerald-800 text-emerald-200 rounded hover:bg-emerald-700 transition-colors">
             Confirm →
           </button>
@@ -389,7 +391,7 @@ export function LiveScoringPanel({
   weightClass?: string
   sideA?: Side
   sideB?: Side
-  onComplete?: (winner: 'a' | 'b', resultType: string) => void
+  onComplete?: (winner: 'a' | 'b', resultType: string, extra?: BoutExtra) => void
 }) {
   const [quickMode, setQuickMode] = useState(false)
   const [period, setPeriod]     = useState<Period>(1)
@@ -463,12 +465,12 @@ export function LiveScoringPanel({
 
   function handleFinalize() {
     if (!onComplete) return
-    if (rideOutWinner) { onComplete(rideOutWinner, 'DEC'); return }
+    if (rideOutWinner) { onComplete(rideOutWinner, 'DEC', { winnerScore: Math.max(scoreA, scoreB), loserScore: Math.min(scoreA, scoreB) }); return }
     if (scoreA === scoreB) return
     const isFall = actions.some(a => a.label.startsWith('Fall'))
     const resultType = isFall ? 'FALL' : techFall ? 'TF' : lead >= 8 ? 'MD' : 'DEC'
     const winner: 'a' | 'b' = scoreA > scoreB ? 'a' : 'b'
-    onComplete(winner, resultType)
+    onComplete(winner, resultType, { winnerScore: Math.max(scoreA, scoreB), loserScore: Math.min(scoreA, scoreB) })
   }
 
   // ── Controls ───────────────────────────────────────────────────────────────
