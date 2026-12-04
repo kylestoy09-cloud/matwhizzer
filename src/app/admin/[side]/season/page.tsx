@@ -2,6 +2,8 @@ import { redirect } from 'next/navigation'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { SeasonDashboard } from './SeasonDashboard'
+import { seasonDualCounts } from '@/lib/expectedDuals'
+import { easternDate } from '@/lib/challenge'
 import type { GenderSeasonData } from './SeasonHeader'
 import { boysProgramSchoolIds, girlsProgramSchoolIds } from '@/lib/genderPrograms'
 
@@ -9,7 +11,6 @@ export const dynamic = 'force-dynamic'
 
 type CountsRow = { tournament_id: string; bout_count: number; participant_count: number }
 
-const ZERO = Promise.resolve({ count: 0 })
 
 export default async function SeasonPage() {
   const userSb = await createSupabaseServer()
@@ -41,30 +42,15 @@ export default async function SeasonPage() {
     { data: seasonRows },
     { count: wrestlerCountM },
     { count: wrestlerCountF },
-    // Boys dual counts
-    { count: dualTotalM },
-    { count: dualDoneM },
-    { count: dualTodayM },
-    { count: dualUpcomingM },
-    // Girls dual counts
-    { count: dualTotalF },
-    { count: dualDoneF },
-    { count: dualTodayF },
-    { count: dualUpcomingF },
+    dualsM,
+    dualsF,
   ] = await Promise.all([
     db.from('seasons').select('id, year_label').in('id', allSeasonIds.length ? allSeasonIds : [0]),
     db.from('wrestlers').select('*', { count: 'exact', head: true }).eq('gender', 'M').eq('is_oos', false),
     db.from('wrestlers').select('*', { count: 'exact', head: true }).eq('gender', 'F').eq('is_oos', false),
-    // Boys duals
-    seasonIdM ? db.from('dual_meets').select('*', { count: 'exact', head: true }).eq('gender', 'M').eq('season_id', seasonIdM) : ZERO,
-    seasonIdM ? db.from('dual_meets').select('*', { count: 'exact', head: true }).eq('gender', 'M').eq('season_id', seasonIdM).not('team1_score', 'is', null) : ZERO,
-    seasonIdM ? db.from('dual_meets').select('*', { count: 'exact', head: true }).eq('gender', 'M').eq('season_id', seasonIdM).eq('meet_date', today) : ZERO,
-    seasonIdM ? db.from('dual_meets').select('*', { count: 'exact', head: true }).eq('gender', 'M').eq('season_id', seasonIdM).gt('meet_date', today).is('team1_score', null) : ZERO,
-    // Girls duals
-    seasonIdF ? db.from('dual_meets_girls').select('*', { count: 'exact', head: true }).eq('season_id', seasonIdF) : ZERO,
-    seasonIdF ? db.from('dual_meets_girls').select('*', { count: 'exact', head: true }).eq('season_id', seasonIdF).eq('is_complete', true) : ZERO,
-    seasonIdF ? db.from('dual_meets_girls').select('*', { count: 'exact', head: true }).eq('season_id', seasonIdF).eq('meet_date', today) : ZERO,
-    seasonIdF ? db.from('dual_meets_girls').select('*', { count: 'exact', head: true }).eq('season_id', seasonIdF).gt('meet_date', today).eq('is_complete', false) : ZERO,
+    // duals expected from the pushed schedule + those wrestled (src/lib/expectedDuals.ts, Kyle 2026-12-04)
+    seasonIdM ? seasonDualCounts(db, 'M', seasonIdM, easternDate()) : null,
+    seasonIdF ? seasonDualCounts(db, 'F', seasonIdF, easternDate()) : null,
   ])
 
   const findLabel = (id: number | null) =>
@@ -129,15 +115,15 @@ export default async function SeasonPage() {
     schoolCount: boysIds.length,
     wrestlerCount: wrestlerCountM ?? 0,
     completed: [
-      { label: 'Duals',       done: dualDoneM    ?? 0, total: dualTotalM    ?? 0 },
+      { label: 'Duals',       done: dualsM?.done ?? 0, total: dualsM?.total ?? 0 },
       { label: 'Tournaments', done: tournDoneM,         total: tournTotalM         },
     ],
     today: [
-      { label: 'Duals',       done: dualTodayM   ?? 0, total: dualTotalM    ?? 0 },
+      { label: 'Duals',       done: dualsM?.todayDone ?? 0, total: dualsM?.today ?? 0 },
       { label: 'Tournaments', done: tournTodayM,        total: tournTotalM         },
     ],
     upcoming: [
-      { label: 'Duals',       done: dualUpcomingM ?? 0, total: dualTotalM   ?? 0 },
+      { label: 'Duals',       done: dualsM?.upcoming ?? 0, total: dualsM?.total ?? 0 },
       { label: 'Tournaments', done: tournUpcomingM,      total: tournTotalM        },
     ],
   }
@@ -146,15 +132,15 @@ export default async function SeasonPage() {
     schoolCount: girlsIds.length,
     wrestlerCount: wrestlerCountF ?? 0,
     completed: [
-      { label: 'Duals',       done: dualDoneF    ?? 0, total: dualTotalF    ?? 0 },
+      { label: 'Duals',       done: dualsF?.done ?? 0, total: dualsF?.total ?? 0 },
       { label: 'Tournaments', done: tournDoneF,         total: tournTotalF         },
     ],
     today: [
-      { label: 'Duals',       done: dualTodayF   ?? 0, total: dualTotalF    ?? 0 },
+      { label: 'Duals',       done: dualsF?.todayDone ?? 0, total: dualsF?.today ?? 0 },
       { label: 'Tournaments', done: tournTodayF,        total: tournTotalF         },
     ],
     upcoming: [
-      { label: 'Duals',       done: dualUpcomingF ?? 0, total: dualTotalF   ?? 0 },
+      { label: 'Duals',       done: dualsF?.upcoming ?? 0, total: dualsF?.total ?? 0 },
       { label: 'Tournaments', done: tournUpcomingF,      total: tournTotalF        },
     ],
   }

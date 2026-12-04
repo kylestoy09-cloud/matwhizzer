@@ -45,7 +45,14 @@ export async function syncScheduleTasks(db: Db, g: 'M' | 'F', today = easternDat
   if (!want.size) return { made: 0 }
   const { data: have } = await db.from('admin_tasks').select('process_key').eq('gender', g).in('process_key', [...want.keys()])
   const exists = new Set((have ?? []).map(t => t.process_key))
-  const rows = [...want.entries()].filter(([k]) => !exists.has(k)).map(([k, w]) => ({
+  const rows = [...want.entries()].filter(([k]) => !exists.has(k)).map(([k, w]) => taskRow(g, k, w))
+  if (!rows.length) return { made: 0 }
+  const { error: insErr } = await db.from('admin_tasks').insert(rows)
+  return insErr ? { error: insErr.message } : { made: rows.length, keys: rows.map(r => r.process_key) }
+}
+
+function taskRow(g: 'M' | 'F', k: string, w: { kind: TaskKind; date: string; n: number }) {
+  return {
     dashboard: 'season', gender: g, group_type: 'process', process_key: k, created_by: 'schedule',
     order_index: w.kind === 'seed' ? 1 : w.kind === 'results' ? 2 : 0,
     due_date: w.kind === 'seed' ? addDays(w.date, -1) : w.date,
@@ -54,8 +61,27 @@ export async function syncScheduleTasks(db: Db, g: 'M' | 'F', today = easternDat
     description: w.kind === 'dual_import' ? (w.n ? `${w.n} scheduled dual event${w.n === 1 ? '' : 's'} (duals, tris, quads, dual tournaments): paste the day's TrackWrestling results and review.` : `Team playoff day: paste the day's TrackWrestling results; playoff duals are recognized by their seeds.`)
       : w.kind === 'seed' ? `${w.n} tournament${w.n === 1 ? '' : 's'} on ${nice(w.date)}: load each bracket (dual tournaments: the team bracket).`
       : `${w.n} tournament${w.n === 1 ? '' : 's'} ending ${nice(w.date)}: load each results CSV and review.`,
-  }))
-  if (!rows.length) return { made: 0 }
-  const { error: insErr } = await db.from('admin_tasks').insert(rows)
-  return insErr ? { error: insErr.message } : { made: rows.length, keys: rows.map(r => r.process_key) }
+  }
+}
+
+/** One day's schedule tasks (Kyle 2026-12-04: "see that task list for different days to make sure you created tasks
+ *  correctly"): the tasks due that day the schedule makes, made already or not yet (each is made on its own clock:
+ *  a Dual Result Import the morning of, Seed Tournaments 4 days ahead), and when each is made. */
+export async function plannedTasksForDay(db: Db, g: 'M' | 'F', day: string) {
+  const side = g === 'F' ? 'girls' : 'boys'
+  // seeds are due the day before their tournaments; results on the tournament's last day (a multi-day one starts earlier)
+  const { data: evs, error } = await db.from(`${side}_schedule_events`).select('kind, date_start, date_end')
+    .eq('status', 'pushed').gte('date_start', addDays(day, -7)).lte('date_start', addDays(day, 1))
+  if (error) return { error: error.message, planned: [] }
+  const want = new Map<string, { kind: TaskKind; date: string; n: number }>()
+  const bump = (kind: TaskKind, date: string) => { const k = `${kind}:${date}`; const w = want.get(k) ?? { kind, date, n: 0 }; w.n++; want.set(k, w) }
+  for (const e of evs ?? []) {
+    if ((DUAL_KINDS as readonly string[]).includes(e.kind) && e.date_start === day) bump('dual_import', day)
+    if ((SEED_KINDS as readonly string[]).includes(e.kind) && e.date_start === addDays(day, 1)) bump('seed', e.date_start)
+    if (e.kind === 'tournament' && (e.date_end ?? e.date_start) === day) bump('results', day)
+  }
+  const { data: season } = await db.from('seasons').select('id').lte('start_date', day).order('start_date', { ascending: false }).limit(1).maybeSingle()
+  if (season && (await playoffDates(g, season.id, db)).includes(day) && !want.has(`dual_import:${day}`)) want.set(`dual_import:${day}`, { kind: 'dual_import', date: day, n: 0 })
+  const made = (w: { kind: TaskKind; date: string }) => w.kind === 'seed' ? addDays(w.date, -SEED_DAYS_BEFORE) : w.date
+  return { planned: [...want.entries()].map(([k, w]) => ({ ...taskRow(g, k, w), made_on: made(w) })) }
 }

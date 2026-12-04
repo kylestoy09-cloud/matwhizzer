@@ -55,6 +55,17 @@ export function GlobalTaskPanel({ currentUser, dashboard }: Props) {
   const [adding,   setAdding]   = useState(false)
   const supabase = createSupabaseBrowser()
   const { gender, side } = useAdminGender()
+  // the day view (Kyle 2026-12-04): any day's tasks, with the schedule's tasks still to be made on their own day
+  const [day, setDay] = useState<string | null>(null)
+  type Planned = { process_key: string; title: string; description: string; made_on: string }
+  const [planned, setPlanned] = useState<Planned[]>([])
+  useEffect(() => {
+    if (!day) { setPlanned([]); return }
+    let off = false
+    fetch(`/api/admin/schedule-tasks?gender=${gender}&day=${day}`).then(r => r.json()).then(d => { if (!off) setPlanned(d.planned ?? []) }).catch(() => {})
+    return () => { off = true }
+  }, [day, gender])
+  const shiftDay = (n: number) => { const d = new Date((day ?? today()) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); setDay(d.toISOString().slice(0, 10)) }
 
   // the schedule's day tasks are made first (src/lib/scheduleTasks.ts; the hourly cron does it too)
   useEffect(() => { fetch(`/api/admin/schedule-tasks?gender=${gender}`, { method: 'POST' }).catch(() => {}).finally(() => loadTasks()) }, [gender]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -70,7 +81,7 @@ export function GlobalTaskPanel({ currentUser, dashboard }: Props) {
     setTasks((data ?? []) as Task[])
   }
 
-  function goToday() { router.push(`/admin/${side}`) }
+  function goToday() { setDay(null); router.push(`/admin/${side}`) }
 
   function selectTask(task: Task) {
     router.push(`/admin/${side}/${task.dashboard}?task=${task.id}`)
@@ -172,12 +183,43 @@ export function GlobalTaskPanel({ currentUser, dashboard }: Props) {
         </button>
       </div>
 
+      {/* Day picker: ‹ day › and a date box; Today (above) or All tasks returns to the full list */}
+      <div className="flex items-center gap-1 px-3 py-1.5 border-b border-slate-100 shrink-0 text-xs">
+        <button onClick={() => shiftDay(-1)} className="px-1.5 text-slate-500 hover:text-slate-900" aria-label="Day before">‹</button>
+        <input type="date" value={day ?? ''} onChange={e => setDay(e.target.value || null)} className="flex-1 min-w-0 border border-slate-200 rounded px-1.5 py-0.5 text-xs" />
+        <button onClick={() => shiftDay(1)} className="px-1.5 text-slate-500 hover:text-slate-900" aria-label="Day after">›</button>
+        {day && <button onClick={() => setDay(null)} className="ml-1 text-[10px] text-slate-400 hover:text-slate-700 whitespace-nowrap">All tasks</button>}
+      </div>
+
       {/* Task list */}
       <div className="flex-1 overflow-y-auto py-1 space-y-0.5">
-        <Section label="Overdue"  items={overdue}  accent="text-red-500" />
-        <Section label="Today"    items={todayTks}  accent="text-blue-500" />
-        <Section label="Upcoming" items={upcoming} />
-        <Section label="Done"     items={done} />
+        {day ? (() => {
+          const dayTasks = tasks.filter(tk => tk.due_date === day)
+          const haveKeys = new Set(dayTasks.map(tk => tk.process_key))
+          const toMake = planned.filter(p => !haveKeys.has(p.process_key))
+          return (
+            <>
+              <p className="px-3 pt-2 pb-0.5 text-[9px] font-bold uppercase tracking-widest text-blue-500">{dateLabel(day)} · {new Date(day + 'T12:00:00Z').toLocaleDateString([], { weekday: 'long', timeZone: 'UTC' })}</p>
+              {dayTasks.map(tk => <TaskRow key={tk.id} task={tk} />)}
+              {toMake.length > 0 && <p className="px-3 pt-2 pb-0.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">From the schedule, not made yet</p>}
+              {toMake.map(p => (
+                <div key={p.process_key} className="mx-1 px-3 py-2 rounded border border-dashed border-slate-200" title={p.description}>
+                  <p className="text-xs text-slate-500 leading-snug">{p.title}</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">{p.description}</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">Made {dateLabel(p.made_on)}</p>
+                </div>
+              ))}
+              {!dayTasks.length && !toMake.length && <p className="px-3 py-3 text-xs text-slate-400">No tasks this day.</p>}
+            </>
+          )
+        })() : (
+          <>
+            <Section label="Overdue"  items={overdue}  accent="text-red-500" />
+            <Section label="Today"    items={todayTks}  accent="text-blue-500" />
+            <Section label="Upcoming" items={upcoming} />
+            <Section label="Done"     items={done} />
+          </>
+        )}
       </div>
 
       {/* Add task */}
