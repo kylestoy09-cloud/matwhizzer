@@ -46,6 +46,11 @@ export function RatingScalePanel() {
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2">
         <button onClick={() => setOpen(o => !o)} className="font-semibold text-slate-800">{open ? '▾' : '▸'} Rating scale · {d.season}</button>
         <span className="text-xs text-slate-500">{unrated.length} in-state not rated · {off.length} rated off the scale · {d.rows.filter(r => r.flags.some(f => f.tone === 'red')).length} red flags · {d.rows.filter(r => r.oos).length} out of state (by hand)</span>
+        {/* Update ratings (Kyle 2026-12-04): re-rate from the newest rosters and teams; your own ratings stay */}
+        <button disabled={busy} onClick={async () => {
+          const r = await post({ action: 'refresh' })
+          if (r && !r.error) setMsg(r.set ? `Updated ${r.set}: ${r.changed.join(' · ')}` : `All ratings are current.${r.yours?.length ? ` Yours that differ from the scale (left as you set them): ${r.yours.join(' · ')}` : ''}`)
+        }} className="ml-auto bg-slate-900 px-3 py-1 text-xs font-semibold text-white disabled:opacity-40">{busy ? 'Updating…' : 'Update ratings'}</button>
         {!d.saved && <span className="text-xs text-amber-700">Scale not saved yet: run docs/migrations/20261203_tournament_rating_scale.sql to keep changes.</span>}
       </div>
       {!!d.unlinked?.length && (

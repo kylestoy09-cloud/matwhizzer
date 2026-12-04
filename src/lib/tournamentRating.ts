@@ -34,7 +34,7 @@ export type RatingRow = {
   flags: { tone: 'red' | 'amber' | 'grey'; text: string }[]
 }
 
-export async function ratingReport(g: 'M' | 'F', season: string, db: Db = createSupabaseAdmin()): Promise<{ cutoffs: Cutoffs; saved: boolean; rows: RatingRow[] }> {
+export async function ratingReport(g: 'M' | 'F', season: string, db: Db = createSupabaseAdmin(), fresh = false): Promise<{ cutoffs: Cutoffs; saved: boolean; rows: RatingRow[] }> {
   const { cutoffs, saved } = await getScale(g, db)
   const { data: s } = await db.from('seasons').select('id').eq('year_label', season).maybeSingle()
   if (!s) return { cutoffs, saved, rows: [] }
@@ -57,7 +57,7 @@ export async function ratingReport(g: 'M' | 'F', season: string, db: Db = create
   for (let i = 0; i < tidsAll.length; i += 200) for (const p of (await db.from('tournament_placements').select('in_season_tournament_id').in('in_season_tournament_id', tidsAll.slice(i, i + 200)).limit(5000)).data ?? []) placed.add(p.in_season_tournament_id)
   const working = season === (await getWorkingSeason(g)).label
   const unwrestled = working ? tidsAll.filter(t => !(bouts.get(t)?.bout_count ?? 0) && !placed.has(t)) : []
-  const proj = await projectTournaments(g, s.id, unwrestled, db).catch(() => new Map())
+  const proj = await projectTournaments(g, s.id, unwrestled, db, fresh).catch(() => new Map())
   // last season's edition of each (prior_id), as wrestled
   const [y1, y2] = season.split('-').map(Number)
   const prevSeason = `${y1 - 1}-${String(y2 - 1).padStart(2, '0')}`
@@ -95,8 +95,8 @@ export async function ratingReport(g: 'M' | 'F', season: string, db: Db = create
 }
 
 /** rate tournaments by the scale (in-state only; out of state stays by hand) — the registry and the tournament both */
-export async function applyScale(g: 'M' | 'F', season: string, registryIds: string[], db: Db = createSupabaseAdmin()) {
-  const { rows } = await ratingReport(g, season, db)
+export async function applyScale(g: 'M' | 'F', season: string, registryIds: string[], db: Db = createSupabaseAdmin(), fresh = false) {
+  const { rows } = await ratingReport(g, season, db, fresh)
   const ist = g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments'
   let n = 0
   for (const r of rows.filter(x => registryIds.includes(x.registry_id) && !x.oos && x.basis !== 'none' && x.event_type === 'tournament')) {
@@ -153,4 +153,18 @@ export async function rateTournament(g: 'M' | 'F', tid: string, db: Db = createS
     if (!e) e = (await db.from(ist).update({ point_value: scale }).eq('id', tid)).error
     return e ? { skipped: e.message } : { set: 1 }
   } catch (err) { return { skipped: String(err) } }
+}
+
+/** the Hub's "Update ratings" (Kyle 2026-12-04: "a button on the tournament hub to update ratings according to most
+ *  current data"): every in-state individual tournament this season from the newest rosters (no cache) — the
+ *  unrated get the scale's rating, the scale's own follow it; a rating Kyle set (no auto mark) is never changed (listed
+ *  as differing instead); out of state and dual tournaments are left alone */
+export async function autoRate(g: 'M' | 'F', db: Db = createSupabaseAdmin()) {
+  const season = (await getWorkingSeason(g)).label
+  const { rows } = await ratingReport(g, season, db, true)
+  const due = rows.filter(r => !r.oos && r.basis !== 'none' && (r.rated == null || (r.auto && r.rated !== r.scale)))
+  const yours = rows.filter(r => !r.oos && r.basis !== 'none' && r.rated != null && !r.auto && r.rated !== r.scale).map(r => `${r.name}: yours ${r.rated}, scale ${r.scale}`)
+  if (!due.length) return { set: 0, changed: [] as string[], yours }
+  const out = await applyScale(g, season, due.map(r => r.registry_id), db, true)
+  return { ...out, changed: due.map(r => `${r.name}: ${r.rated ?? '—'} → ${r.scale}`), yours }
 }

@@ -2,11 +2,12 @@
 //   GET  ?gender=M|F&season=YYYY-YY → { cutoffs, saved, rows } (each tournament: rated, scale value, data, flags)
 //   POST { gender, action: 'scale', cutoffs }          → saves the scale (tournament_rating_scale)
 //   POST { gender, season, action: 'apply', registry_ids } → rates those (in-state) tournaments by the scale
+//   POST { gender, action: 'refresh' } → Update ratings: every in-state individual tournament from the newest data
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { getWorkingSeason } from '@/lib/season-context'
-import { applyScale, ratingReport } from '@/lib/tournamentRating'
+import { applyScale, autoRate, ratingReport } from '@/lib/tournamentRating'
 import { logAdmin } from '@/lib/adminLog'
 
 export const dynamic = 'force-dynamic'
@@ -35,6 +36,12 @@ export async function POST(req: NextRequest) {
     if (error) return NextResponse.json({ error: /tournament_rating_scale/.test(error.message) ? 'Run docs/migrations/20261203_tournament_rating_scale.sql first' : error.message }, { status: 500 })
     await logAdmin(db, { admin_email: who, action: 'tournament_scale', entity_type: 'tournament_rating_scale', entity_id: g, details: { cutoffs: v } })
     return NextResponse.json({ ok: true })
+  }
+  // Update ratings (Kyle 2026-12-04): everything from the newest data
+  if (b.action === 'refresh') {
+    const out = await autoRate(g, db)
+    await logAdmin(db, { admin_email: who, action: 'tournament_ratings_refresh', entity_type: 'tournament_registry', entity_id: null, details: out })
+    return 'error' in out && out.error ? NextResponse.json(out, { status: 500 }) : NextResponse.json(out)
   }
   if (b.action === 'apply') {
     const season = b.season ?? (await getWorkingSeason(g)).label

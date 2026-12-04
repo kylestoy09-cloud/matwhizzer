@@ -53,10 +53,11 @@ async function buildSchoolLines(g: 'M' | 'F', seasonId: number): Promise<Record<
 const schoolLines = (g: 'M' | 'F', seasonId: number) => unstable_cache(() => buildSchoolLines(g, seasonId), ['tournament-projection-school-lines', g, String(seasonId)], { revalidate: 3600 })()
 
 /** each tournament's projected line from its teams (tids of one season) */
-export async function projectTournaments(g: 'M' | 'F', seasonId: number, tids: string[], db: Db = createSupabaseAdmin()): Promise<Map<string, DataLine>> {
+// fresh: skip the hour's cache and rebuild from what's on file now (the Hub's Update ratings button)
+export async function projectTournaments(g: 'M' | 'F', seasonId: number, tids: string[], db: Db = createSupabaseAdmin(), fresh = false): Promise<Map<string, DataLine>> {
   const out = new Map<string, DataLine>()
   if (!tids.length) return out
-  const lines = await schoolLines(g, seasonId).catch(() => buildSchoolLines(g, seasonId))
+  const lines = fresh ? await buildSchoolLines(g, seasonId) : await schoolLines(g, seasonId).catch(() => buildSchoolLines(g, seasonId))
   const parts = await pages<{ in_season_tournament_id: string; school_id: number }>((f, t) => db.from(g === 'F' ? 'in_season_tournament_participants_girls' : 'in_season_tournament_participants').select('in_season_tournament_id, school_id').in('in_season_tournament_id', tids).order('id').range(f, t))
   for (const tid of tids) {
     const teams = [...new Set(parts.filter(p => p.in_season_tournament_id === tid).map(p => p.school_id))]
