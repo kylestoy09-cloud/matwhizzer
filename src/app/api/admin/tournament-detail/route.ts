@@ -138,6 +138,12 @@ export async function PATCH(req: NextRequest) {
 
   const saves: PromiseLike<unknown>[] = []
 
+  // the Overview's Save sends the point value every time: only a changed one becomes Kyle's (the scale then leaves it)
+  if ('point_value' in regFields) {
+    const { data: cur } = await db.from('tournament_registry').select('point_value').eq('id', registry_id).maybeSingle()
+    if (cur && cur.point_value !== regFields.point_value) saves.push(db.from('tournament_registry').update({ point_value_auto: false }).eq('id', registry_id).then(() => {}, () => {}))
+  }
+
   if (Object.keys(regFields).length > 0) {
     saves.push(
       db.from('tournament_registry').update(regFields).eq('id', registry_id).then(r => {

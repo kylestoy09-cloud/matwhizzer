@@ -1,0 +1,93 @@
+[
+ {
+  "id": "85c3b578-bb9f-434f-9689-f6a1b5532b42",
+  "name": "Battle of Bethlehem",
+  "point_value": null,
+  "in_season_tournament_id": "26eaf4d5-4a13-4389-8525-eb1dfa99f6a2",
+  "date_start": "2026-12-12"
+ },
+ {
+  "id": "22f36051-f8a1-4e38-94a7-b84907380065",
+  "name": "Fab 50 Duals",
+  "point_value": 10,
+  "in_season_tournament_id": "0240a540-93d2-4c3e-9667-58b78187a820",
+  "date_start": "2026-12-19"
+ },
+ {
+  "id": "3c440630-d9b3-4708-94de-00babc3c726d",
+  "name": "DUALS 4 DANNY",
+  "point_value": 1,
+  "in_season_tournament_id": "93db1b58-1dcf-4c63-9863-c8b63b56265d",
+  "date_start": "2026-12-23"
+ },
+ {
+  "id": "0020fb0d-d598-481b-ab76-3427b7682839",
+  "name": "West Milford Kochakji Duals",
+  "point_value": 1,
+  "in_season_tournament_id": "c1717542-de70-4213-b5fe-3417b4ea302d",
+  "date_start": "2026-12-23"
+ },
+ {
+  "id": "cab59f31-14b3-489a-9e9a-635fefd7d764",
+  "name": "Ridge Dual Tournament",
+  "point_value": 10,
+  "in_season_tournament_id": "4bfbcae5-7a99-41a6-9def-c74cabc0f1e7",
+  "date_start": "2026-12-30"
+ },
+ {
+  "id": "11458ee0-2876-4af7-bd6d-3cb1299fb1e5",
+  "name": "Collingswood Dan Trainer Duals",
+  "point_value": 1,
+  "in_season_tournament_id": "8e14719e-799d-4354-9406-4bb3291e4d03",
+  "date_start": "2027-01-02"
+ },
+ {
+  "id": "9c8608dc-da58-4d96-b321-dbd35a3c6859",
+  "name": "Catholic Duals",
+  "point_value": 5,
+  "in_season_tournament_id": "9559f54a-b489-41e3-aabd-eb710d443f41",
+  "date_start": "2027-01-02"
+ },
+ {
+  "id": "81d75209-1114-4bd0-8ff1-14ae04c753af",
+  "name": "Boresch Duals",
+  "point_value": 10,
+  "in_season_tournament_id": "eae1f4f8-d9ff-416e-9dd2-916c5c6b8ce3",
+  "date_start": "2027-01-02"
+ },
+ {
+  "id": "fc532717-4a4f-4510-8e0c-d5d070bab1d7",
+  "name": "Brunswick Brawl",
+  "point_value": 1,
+  "in_season_tournament_id": "8530b0d7-35c8-443c-b8eb-8744203fd452",
+  "date_start": "2027-01-02"
+ },
+ {
+  "id": "feccae85-ba11-4787-b623-ec89d4f6fa59",
+  "name": "Cinnimanson Duals",
+  "point_value": 1,
+  "in_season_tournament_id": "a51f2765-ce7b-4658-92c2-c7585e309402",
+  "date_start": "2027-01-09"
+ },
+ {
+  "id": "c7203a86-650f-4a8e-95f6-351fd621b60b",
+  "name": "North Jersey Duals",
+  "point_value": 1,
+  "in_season_tournament_id": "0c14cd37-118b-4091-97b9-56075af69f3b",
+  "date_start": "2027-01-09"
+ },
+ {
+  "id": "1df9bbd7-e6a7-4101-8379-eaf97f168731",
+  "name": "Jack Welch Duals",
+  "point_value": 10,
+  "in_season_tournament_id": "63b75b3e-4bff-4ebd-a85e-0d805aa6ac75",
+  "date_start": "2027-01-15"
+ },
+ {
+  "id": "b62c6e78-e330-4666-9538-338726127f5f",
+  "name": "Pine Barrens Dual Tournament",
+  "point_value": 10,
+  "in_season_tournament_id": "2c61eaf3-ad0c-4496-8c5c-a62ccb68810c",
+  "date_start": "2027-01-23"
+ }
+]

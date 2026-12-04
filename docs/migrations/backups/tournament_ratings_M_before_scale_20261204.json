@@ -1,0 +1,434 @@
+[
+ {
+  "registry_id": "d5b204be-668f-450e-8cee-8192c5dd5450",
+  "tid": "bf4fb62d-b910-4f39-a841-b1f92d778eb8",
+  "name": "Iron Man Tournament",
+  "rated": 20
+ },
+ {
+  "registry_id": "85c3b578-bb9f-434f-9689-f6a1b5532b42",
+  "tid": "26eaf4d5-4a13-4389-8525-eb1dfa99f6a2",
+  "name": "Battle of Bethlehem",
+  "rated": null
+ },
+ {
+  "registry_id": "fd067691-bbc5-4a20-9c44-0394625220d6",
+  "tid": "6ad86cbe-0614-4d97-b5ff-a6a86c262e86",
+  "name": "Blue Devil Classic",
+  "rated": 1
+ },
+ {
+  "registry_id": "8336e2aa-19b6-4c7b-b312-7d73e036296a",
+  "tid": "03c0d4e2-6009-4735-b26d-18afda9adf70",
+  "name": "Blue Knight Tournament",
+  "rated": null
+ },
+ {
+  "registry_id": "73ac0dea-c11d-4e70-8007-c55cff9721ef",
+  "tid": "94532449-dac4-43df-ae90-829b3e8a87c4",
+  "name": "Central Regional Golden Eagle Classic",
+  "rated": 5
+ },
+ {
+  "registry_id": "8fdcfe23-3086-4893-91d1-47e0b4ee249f",
+  "tid": "6f65854a-ffa7-4447-94f2-5f295d08a2c7",
+  "name": "Harry McLaughlin Invitational",
+  "rated": 1
+ },
+ {
+  "registry_id": "84df112d-b260-4df6-b227-d889a641fe23",
+  "tid": "eb3685fc-881c-4a15-90ec-0b3c9c497333",
+  "name": "Mike Dessino Invitational",
+  "rated": 10
+ },
+ {
+  "registry_id": "69f856d9-02f1-4a15-bc41-413640d5408b",
+  "tid": "f3e27cef-eee4-4a41-a6ef-56cab3ae55e6",
+  "name": "Pete Adams Memorial",
+  "rated": 5
+ },
+ {
+  "registry_id": "00c5efcb-439d-493a-a99f-f7db51a8bdcf",
+  "tid": "a3ca1406-85ff-4fa1-8895-1e27f0ba4095",
+  "name": "Ramsey Invitational",
+  "rated": 5
+ },
+ {
+  "registry_id": "16f5686a-f1bb-4796-a89b-0112e2eda450",
+  "tid": "269236ef-abf7-40a7-af6f-edba2ace5d8e",
+  "name": "Ricky I Memorial Tournament",
+  "rated": 5
+ },
+ {
+  "registry_id": "013b00ab-e36d-4e96-801b-c93988129ce7",
+  "tid": "289daccf-b631-40f4-a86d-cbaf63500748",
+  "name": "Robin Leff Tournament",
+  "rated": 15
+ },
+ {
+  "registry_id": "7e18e0c9-606f-4437-aa48-242c8e8d827f",
+  "tid": "d7e8d265-0965-410e-8647-504573d4410b",
+  "name": "Ron Mazzola Memorial Tournament",
+  "rated": 5
+ },
+ {
+  "registry_id": "0619a94d-13e0-4e94-9300-811024b02f44",
+  "tid": "2d33d378-d21a-4a2f-92a9-f24068d4a7ee",
+  "name": "Ronald Bond Tournament",
+  "rated": 1
+ },
+ {
+  "registry_id": "911061a7-c10f-4a86-b4e1-f257c7c39add",
+  "tid": "514e17cf-bb7a-4bd4-ba49-96c3fe3cb7ab",
+  "name": "Wendy Pandy-Leh Invitational",
+  "rated": 10
+ },
+ {
+  "registry_id": "4b613f97-f706-48ce-b869-50f168b27596",
+  "tid": "5e8dfdb6-d3fa-4c02-acbf-05bc03c4eecb",
+  "name": "Cutter Classic",
+  "rated": 1
+ },
+ {
+  "registry_id": "22f36051-f8a1-4e38-94a7-b84907380065",
+  "tid": "0240a540-93d2-4c3e-9667-58b78187a820",
+  "name": "Fab 50 Duals",
+  "rated": null
+ },
+ {
+  "registry_id": "06556dc5-433d-40a4-aa1d-d3330334223f",
+  "tid": "3bab394b-1649-4eee-b3ec-d0c553039238",
+  "name": "Gator Beast Tournament",
+  "rated": 5
+ },
+ {
+  "registry_id": "99008e25-7a58-473b-9fa4-93431fc7da9d",
+  "tid": "5270385f-a201-47c6-a552-4b771d6ac55c",
+  "name": "Golden Eagle Open",
+  "rated": null
+ },
+ {
+  "registry_id": "a73744f4-87a2-44e6-beeb-f8febf17aea7",
+  "tid": "3f61358e-51bf-47ca-b052-fe6bd8ca44b3",
+  "name": "John and Betty Vogeding",
+  "rated": 5
+ },
+ {
+  "registry_id": "7ff0e2d9-e428-4b18-8760-df6d761d0de4",
+  "tid": "442538a1-cdf9-4a20-a648-899fc783060f",
+  "name": "Kearny Holiday Tournament",
+  "rated": 1
+ },
+ {
+  "registry_id": "6be6f5ca-01f5-47de-99eb-878df025d091",
+  "tid": "60a21a19-bf4b-48cd-864f-96f5802b816c",
+  "name": "Laker Holiday Tournament",
+  "rated": 1
+ },
+ {
+  "registry_id": "eb8bc772-5940-4517-843e-90b9f88e8bf9",
+  "tid": "e3c1d7da-4898-4108-adf9-6521a24afad5",
+  "name": "Morris Knolls Tournament",
+  "rated": 5
+ },
+ {
+  "registry_id": "27893e01-8993-4353-ba5a-d240769eb761",
+  "tid": "4a176303-4dea-4946-90c6-8b67773a3d91",
+  "name": "Mustang Invitational",
+  "rated": 1
+ },
+ {
+  "registry_id": "7aa3574c-e023-43f1-b8d9-01df9d27ccb2",
+  "tid": "73f74c8d-1ef7-4619-b8d9-ec7956343093",
+  "name": "TCNJ Pride",
+  "rated": 10
+ },
+ {
+  "registry_id": "71268699-c6b2-4f02-a295-7026d0b44d65",
+  "tid": "2723b0b1-fd58-41f2-acf3-08cbc4bc8a3e",
+  "name": "Beast of the East",
+  "rated": 20
+ },
+ {
+  "registry_id": "c3b51e8b-27c9-4733-a088-251524ef8f4b",
+  "tid": "f0d9b42f-08b7-49c0-ac7a-39704fdff409",
+  "name": "Garden State Classic",
+  "rated": 1
+ },
+ {
+  "registry_id": "3c440630-d9b3-4708-94de-00babc3c726d",
+  "tid": "93db1b58-1dcf-4c63-9863-c8b63b56265d",
+  "name": "DUALS 4 DANNY",
+  "rated": null
+ },
+ {
+  "registry_id": "0020fb0d-d598-481b-ab76-3427b7682839",
+  "tid": "c1717542-de70-4213-b5fe-3417b4ea302d",
+  "name": "West Milford Kochakji Duals",
+  "rated": null
+ },
+ {
+  "registry_id": "0e0f6ad2-74cb-4a43-b68d-a2dbf5e1ca92",
+  "tid": "5e8552f3-7b91-4e81-86e6-65ca425cebd7",
+  "name": "Sam Cali Battle for The Belt",
+  "rated": 15
+ },
+ {
+  "registry_id": "7a35325d-35c1-402d-a25b-712cd0073c8c",
+  "tid": "af10275f-9e87-4329-9b7e-f0fa4d58e6cc",
+  "name": "Bethlehem Holiday Classic",
+  "rated": 15
+ },
+ {
+  "registry_id": "28a3cf9d-1f42-41e3-b717-d4d57f736c15",
+  "tid": "453df0f8-5d6d-4a62-b76e-13ea97b86dee",
+  "name": "East Brunswick Bear Invitational",
+  "rated": 5
+ },
+ {
+  "registry_id": "839b1f33-f6eb-44fd-bcf0-d80f48d50e88",
+  "tid": "0baca430-2401-4fac-aa35-5f086d90ae8c",
+  "name": "Holmdel Holiday Tournament",
+  "rated": 5
+ },
+ {
+  "registry_id": "2f01a7fd-a96a-4c2e-a23d-9c85d2413d3f",
+  "tid": "aa490d0d-15d5-4665-8b42-60f7b2d92e83",
+  "name": "Linn Crawn Memorial Tournament",
+  "rated": 5
+ },
+ {
+  "registry_id": "cd58357d-29b1-47ff-afca-08ec3d0fd2a3",
+  "tid": "0d1e7631-74e6-41ce-b451-e91c1c622a7c",
+  "name": "Rahway Holiday Tournament",
+  "rated": 5
+ },
+ {
+  "registry_id": "932936c8-3dd6-4c12-9d99-9d13d3499d04",
+  "tid": "0b592cd4-7f27-448c-9a13-e07721dbe52b",
+  "name": "Dan Allen Clipper Classic",
+  "rated": 1
+ },
+ {
+  "registry_id": "0b7bc6ba-cb6b-4d8d-a5b8-0455fc846e0a",
+  "tid": "3d365cf7-3dd5-4834-9952-8e7b9b62c2c3",
+  "name": "Gary Vittorio Holiday Classic",
+  "rated": 1
+ },
+ {
+  "registry_id": "7e926122-27a3-4b79-bd40-92f072dc7f19",
+  "tid": "be2f0ec5-3a73-46c4-a7dd-bb26ab6a9d3d",
+  "name": "Hunterdon Central Invitational",
+  "rated": 5
+ },
+ {
+  "registry_id": "70fd9b23-7cd3-47e8-a6fc-432c15773646",
+  "tid": "b9305c7d-719d-4dbb-ad61-b4c47bb21688",
+  "name": "John Goles Tournament",
+  "rated": 10
+ },
+ {
+  "registry_id": "d2d6d496-6f38-42f3-b9bc-95a70d70fb31",
+  "tid": "2c169d88-5e10-4a13-8cde-aee1c8aa1144",
+  "name": "Powerade",
+  "rated": 20
+ },
+ {
+  "registry_id": "0c7ea84c-1a48-47a9-a810-5a4a99f26bd9",
+  "tid": "45a68be5-4371-44b2-aaac-856386f8e599",
+  "name": "Bart Payne HT Holiday Tournament",
+  "rated": 5
+ },
+ {
+  "registry_id": "3671fccc-b8ca-4169-942e-3005d8493257",
+  "tid": "be1db1df-5b22-40c1-b1db-35bbdd14a443",
+  "name": "Bloomfield Holiday Boys Tournament",
+  "rated": null
+ },
+ {
+  "registry_id": "e060795a-f432-4ca5-9191-5b0a58053b05",
+  "tid": "13590606-5bcd-470b-a823-a5046a95b770",
+  "name": "Elmwood Park Crusader Classic",
+  "rated": 1
+ },
+ {
+  "registry_id": "41a2925b-9b44-4b6b-ac12-7e3e57d459b8",
+  "tid": "56607052-6101-43c7-bdbc-eb84da212923",
+  "name": "Marinelli EHT Tournament",
+  "rated": 5
+ },
+ {
+  "registry_id": "bc333a5c-abaf-4960-8000-ee0b3108f7ac",
+  "tid": "eb7b083c-4867-48c2-88b9-f7d3923dc34d",
+  "name": "Palmyra Panther Tournament",
+  "rated": 1
+ },
+ {
+  "registry_id": "cab59f31-14b3-489a-9e9a-635fefd7d764",
+  "tid": "4bfbcae5-7a99-41a6-9def-c74cabc0f1e7",
+  "name": "Ridge Dual Tournament",
+  "rated": null
+ },
+ {
+  "registry_id": "84228e3f-3996-461b-89b5-0d0582a1fc87",
+  "tid": "555a9c73-0100-4b92-a860-39c936f6d2b4",
+  "name": "Walter Woods Holiday Tournament",
+  "rated": 5
+ },
+ {
+  "registry_id": "ec617337-a80f-4bea-a98e-3648e3c9832f",
+  "tid": "95bd6e4b-1825-44a1-8935-440be7f40855",
+  "name": "West Memorial Brawl",
+  "rated": null
+ },
+ {
+  "registry_id": "81d75209-1114-4bd0-8ff1-14ae04c753af",
+  "tid": "eae1f4f8-d9ff-416e-9dd2-916c5c6b8ce3",
+  "name": "Boresch Duals",
+  "rated": null
+ },
+ {
+  "registry_id": "fc532717-4a4f-4510-8e0c-d5d070bab1d7",
+  "tid": "8530b0d7-35c8-443c-b8eb-8744203fd452",
+  "name": "Brunswick Brawl",
+  "rated": null
+ },
+ {
+  "registry_id": "9c8608dc-da58-4d96-b321-dbd35a3c6859",
+  "tid": "9559f54a-b489-41e3-aabd-eb710d443f41",
+  "name": "Catholic Duals",
+  "rated": null
+ },
+ {
+  "registry_id": "11458ee0-2876-4af7-bd6d-3cb1299fb1e5",
+  "tid": "8e14719e-799d-4354-9406-4bb3291e4d03",
+  "name": "Collingswood Dan Trainer Duals",
+  "rated": null
+ },
+ {
+  "registry_id": "5a292e26-396f-477f-9b47-ef6d2a1a2322",
+  "tid": "41e6f476-8885-42c9-811d-a05e628e23bd",
+  "name": "Minuteman Classic",
+  "rated": 5
+ },
+ {
+  "registry_id": "cda768a2-41a4-4b88-b408-0a8f9b94f170",
+  "tid": "99721419-047a-4b90-bfb0-ba14c9fce648",
+  "name": "Battle at the Brook",
+  "rated": 1
+ },
+ {
+  "registry_id": "feccae85-ba11-4787-b623-ec89d4f6fa59",
+  "tid": "a51f2765-ce7b-4658-92c2-c7585e309402",
+  "name": "Cinnimanson Duals",
+  "rated": null
+ },
+ {
+  "registry_id": "7fc5d550-ff7a-4e7b-b9f0-2ab210191453",
+  "tid": "d7606316-e199-49d6-bf7d-caafca91ee08",
+  "name": "Hunterdon/Warren/Sussex Tournament",
+  "rated": 15
+ },
+ {
+  "registry_id": "c7203a86-650f-4a8e-95f6-351fd621b60b",
+  "tid": "0c14cd37-118b-4091-97b9-56075af69f3b",
+  "name": "North Jersey Duals",
+  "rated": null
+ },
+ {
+  "registry_id": "a6e91f3a-112f-4652-a6b8-ceed294106c2",
+  "tid": "0b8aedf6-9984-4164-9279-fdafb1ddb6f0",
+  "name": "Pioneer Classic",
+  "rated": 1
+ },
+ {
+  "registry_id": "7c4128ca-7259-4998-b6da-8e352310f1a7",
+  "tid": "856ccc15-36d7-4b17-9cdf-9cabed9d3b0b",
+  "name": "SHP Alumni Memorial Invitational Tournament",
+  "rated": null
+ },
+ {
+  "registry_id": "1df9bbd7-e6a7-4101-8379-eaf97f168731",
+  "tid": "63b75b3e-4bff-4ebd-a85e-0d805aa6ac75",
+  "name": "Jack Welch Duals",
+  "rated": null
+ },
+ {
+  "registry_id": "298266b1-958d-462f-9400-f5bf16b4ea92",
+  "tid": "4c4bb522-5127-4b34-8575-958008b98063",
+  "name": "Shore Conference Tournament",
+  "rated": 15
+ },
+ {
+  "registry_id": "fcd863b0-9dbd-4fc9-b40e-d8cb566cd5b2",
+  "tid": "2ff84807-17b4-4fc8-ac22-bd53ca42e28b",
+  "name": "BCCA George Jockish Tournament",
+  "rated": 10
+ },
+ {
+  "registry_id": "cee240f8-c7c3-4446-932c-bf806c8cef44",
+  "tid": "20efcfc1-d3b5-4cf3-8ecd-8e928425c896",
+  "name": "Escape the Rock",
+  "rated": 20
+ },
+ {
+  "registry_id": "9f03b8ea-b58e-4106-b9a4-085d5599dd4f",
+  "tid": "9d3eb838-28a9-441c-8670-8591d2a7b935",
+  "name": "SCIAA Somerset County Tournament",
+  "rated": 10
+ },
+ {
+  "registry_id": "1cacc440-2c43-437f-a67b-06826d3ba2d2",
+  "tid": "39d9d449-9a79-4676-9dba-2caed474bfc9",
+  "name": "Union County Conference Tournament",
+  "rated": 5
+ },
+ {
+  "registry_id": "c17d36ec-73ef-4b8a-86e4-9b941926ab2b",
+  "tid": "56b38f33-1fc3-486b-bbca-b09f26693fcb",
+  "name": "Schulman Scuffle Tournament",
+  "rated": 1
+ },
+ {
+  "registry_id": "6f2b1db0-d6aa-4c59-ba1d-6436e959d3fe",
+  "tid": "942f9712-87b3-464e-8fd7-b9c877b2c973",
+  "name": "Essex County Tournament",
+  "rated": 10
+ },
+ {
+  "registry_id": "13831c85-bebc-4642-a6da-77f69ae7de76",
+  "tid": "d559d058-98fe-403e-b164-55d4d1b2a431",
+  "name": "Burlington County Tournament",
+  "rated": 10
+ },
+ {
+  "registry_id": "d491022b-744d-4d11-af5d-f451d163e41f",
+  "tid": "5c9c4d24-eb24-4d57-95ba-e8b8cf294f84",
+  "name": "Greater Middlesex Conference Tournament",
+  "rated": 10
+ },
+ {
+  "registry_id": "61a40e99-ef8b-4b1a-ad80-dac47ffcc6e8",
+  "tid": "443926b9-1dd6-4e87-8cc8-ce5cdcfa4812",
+  "name": "Morris County Tournament",
+  "rated": 10
+ },
+ {
+  "registry_id": "b62c6e78-e330-4666-9538-338726127f5f",
+  "tid": "2c61eaf3-ad0c-4496-8c5c-a62ccb68810c",
+  "name": "Pine Barrens Dual Tournament",
+  "rated": null
+ },
+ {
+  "registry_id": "338db798-fe90-43be-96a2-b768f1d10dae",
+  "tid": "eaa8d278-38e9-45bc-9534-8d8225097aef",
+  "name": "Escape Gloucester County Cell Block",
+  "rated": 5
+ },
+ {
+  "registry_id": "ad532528-6135-4ec7-a037-36884826f202",
+  "tid": "cdd3fba2-927d-4bd8-baf4-800b888fcb46",
+  "name": "Panther Open",
+  "rated": null
+ }
+]

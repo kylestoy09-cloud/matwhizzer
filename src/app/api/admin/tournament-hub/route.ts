@@ -287,6 +287,8 @@ export async function PATCH(req: NextRequest) {
   if (Object.keys(regPatch).length > 0) {
     saves.push(db.from('tournament_registry').update(regPatch).eq('id', registry_id))
   }
+  // a rating Kyle sets is his: the scale's hourly job leaves it alone (point_value_auto; no-op before its migration)
+  if (point_value !== undefined) saves.push(db.from('tournament_registry').update({ point_value_auto: false }).eq('id', registry_id).then(() => {}, () => {}))
   if (point_value !== undefined && in_season_tournament_id) {
     const { gender: patchGender } = body
     const patchTable = patchGender === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments'

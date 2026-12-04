@@ -68,7 +68,7 @@ export function RatingScalePanel() {
             ))}
             <button disabled={busy || !dirty} onClick={() => post({ action: 'scale', cutoffs: edit })} className="bg-slate-900 px-3 py-1 font-semibold text-white disabled:opacity-40">Save the scale</button>
             {dirty && <button onClick={() => setEdit(d.cutoffs)} className="underline text-slate-500">reset</button>}
-            <span className="text-slate-400">Starting scale fit to last season's ratings: 40 of 62 exact, one two steps off.</span>
+            <span className="text-slate-400">Starting scale fit to last season's ratings: 40 of 62 exact, one two steps off. Individual tournaments are rated by it every hour (dual tournaments aren't rated); a rating you set stays yours.</span>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <button disabled={busy || !unrated.length || dirty} onClick={() => post({ action: 'apply', registry_ids: unrated.map(r => r.registry_id) }).then(r => r && !r.error && setMsg(`Rated ${r.set} by the scale.`))}
@@ -88,7 +88,7 @@ export function RatingScalePanel() {
                   <tr className={`border-t border-slate-100 ${r.flags.some(f => f.tone === 'red') ? 'bg-red-50' : ''}`}>
                     <td className="px-2 py-1 whitespace-nowrap text-slate-500">{r.date?.slice(5) ?? '—'}</td>
                     <td className="px-2 py-1"><a href={`/admin/${side}/tournament-hub/${r.registry_id}`} className="hover:underline">{r.name}</a>{r.oos && <span className="ml-1 text-[10px] text-slate-500">OOS · by hand</span>}</td>
-                    <td className="px-2 py-1 text-right tabular-nums font-semibold">{r.rated ?? '—'}</td>
+                    <td className="px-2 py-1 text-right tabular-nums font-semibold" title={r.auto ? 'Set by the scale: it follows the scale until you change it' : undefined}>{r.rated ?? '—'}{r.auto && <span className="ml-0.5 text-[9px] font-normal text-slate-400">auto</span>}</td>
                     <td className={`px-2 py-1 text-right tabular-nums ${r.oos ? 'text-slate-300' : r.rated != null && r.rated !== r.scale ? 'font-semibold text-amber-700' : ''}`}>{r.oos ? '—' : r.scale}{r.basis === 'last season' && <span className="text-[10px] text-slate-400"> (last yr)</span>}</td>
                     <td className={`px-2 py-1 text-right tabular-nums ${r.projected ? 'italic' : ''}`}>{r.sq}</td>
                     <td className="px-2 py-1 text-right tabular-nums">{r.teams}</td>

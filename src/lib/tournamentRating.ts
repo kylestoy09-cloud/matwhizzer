@@ -28,6 +28,7 @@ export type RatingRow = {
   registry_id: string; tid: string; name: string; date: string | null; event_type: string
   oos: boolean; rated: number | null; teams: number; sq: number; dc: number; wrestlers: number; projected: boolean
   scale: number; last: { sq: number; scale: number } | null
+  auto: boolean   // the rating came from the scale (point_value_auto)
   basis: 'teams' | 'last season' | 'wrestled' | 'none'   // what the scale value is read from
   flags: { tone: 'red' | 'amber' | 'grey'; text: string }[]
 }
@@ -38,7 +39,8 @@ export async function ratingReport(g: 'M' | 'F', season: string, db: Db = create
   if (!s) return { cutoffs, saved, rows: [] }
   const ist = g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments'
   const [{ data: reg }, { data: ts }, { data: st }] = await Promise.all([
-    db.from('tournament_registry').select('id, name, date_start, event_type, state, point_value, in_season_tournament_id').eq('season', season).in('gender', [g, 'both']).not('in_season_tournament_id', 'is', null),
+    // individual tournaments only: dual tournaments get no rating (Kyle 2026-12-04: "they operate differently")
+    db.from('tournament_registry').select('*').eq('season', season).in('gender', [g, 'both']).eq('event_type', 'tournament').not('in_season_tournament_id', 'is', null),
     db.from(ist).select('id, is_oos, tournament_type, prior_id').eq('season', season),
     db.rpc('tournament_strength_report', { p_season: season, p_postseason_season_id: s.id - 1, p_gender: g }),
   ])
@@ -85,7 +87,7 @@ export async function ratingReport(g: 'M' | 'F', season: string, db: Db = create
       else if (rated !== scale) flags.push({ tone: 'amber', text: `Rated ${rated}, the scale says ${scale} (${line.sq} state qualifiers expected).` })
       if (basis === 'teams' && lastLine && lastLine.scale !== scale) flags.push({ tone: 'grey', text: `Last season it drew ${lastLine.sq} returning state qualifiers (scale ${lastLine.scale}); this year's teams bring ${line.sq}. ${lastLine.sq > line.sq ? 'A senior-heavy field last year, or teams still missing?' : 'A stronger field this year.'}` })
     }
-    return { registry_id: r.id, tid, name: r.name, date: r.date_start, event_type: r.event_type, oos, rated, ...line, scale, last: lastLine, basis, flags }
+    return { registry_id: r.id, tid, name: r.name, date: r.date_start, event_type: r.event_type, oos, rated, ...line, scale, last: lastLine, basis, auto: !!(r as { point_value_auto?: boolean }).point_value_auto, flags }
   })
   rows.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.name.localeCompare(b.name))
   return { cutoffs, saved, rows }
@@ -96,11 +98,24 @@ export async function applyScale(g: 'M' | 'F', season: string, registryIds: stri
   const { rows } = await ratingReport(g, season, db)
   const ist = g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments'
   let n = 0
-  for (const r of rows.filter(x => registryIds.includes(x.registry_id) && !x.oos && x.basis !== 'none')) {
-    const e1 = (await db.from('tournament_registry').update({ point_value: r.scale }).eq('id', r.registry_id)).error
+  for (const r of rows.filter(x => registryIds.includes(x.registry_id) && !x.oos && x.basis !== 'none' && x.event_type === 'tournament')) {
+    let e1 = (await db.from('tournament_registry').update({ point_value: r.scale, point_value_auto: true }).eq('id', r.registry_id)).error
+    if (e1 && /point_value_auto/.test(e1.message)) e1 = (await db.from('tournament_registry').update({ point_value: r.scale }).eq('id', r.registry_id)).error
     const e2 = (await db.from(ist).update({ point_value: r.scale }).eq('id', r.tid)).error
     if (e1 || e2) return { error: (e1 ?? e2)!.message, set: n }
     n++
   }
   return { set: n }
+}
+
+/** the hourly job (Kyle 2026-12-04: "rate individual tournaments automatically and i'll make changes as i see fit"):
+ *  this season's in-state individual tournaments with no rating get the scale's; the ones the scale rated follow it as
+ *  their teams fill in. A rating Kyle set (no auto mark) is never changed; out of state stays by hand. */
+export async function autoRate(g: 'M' | 'F', db: Db = createSupabaseAdmin()) {
+  const season = (await getWorkingSeason(g)).label
+  const { rows } = await ratingReport(g, season, db)
+  const due = rows.filter(r => !r.oos && r.basis !== 'none' && (r.rated == null || (r.auto && r.rated !== r.scale)))
+  if (!due.length) return { set: 0 }
+  const out = await applyScale(g, season, due.map(r => r.registry_id), db)
+  return { ...out, changed: due.map(r => `${r.name}: ${r.rated ?? '—'} → ${r.scale}`) }
 }

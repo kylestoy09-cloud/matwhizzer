@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-04 — Tournament ratings: automatic for individual tournaments
+
+**Tables affected:** `tournament_registry`: new `point_value_auto` (the rating came from the scale). Migration: `docs/migrations/20261204_tournament_rating_auto.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+
+**Why:** Kyle: "dual tournaments shouldn't get rankings since they operate differently. please rate individual tournaments automatically and i'll make changes as i see fit." The hourly job rates unrated in-state individual tournaments by the scale and keeps the ones it set in step as teams fill in; a rating Kyle sets clears the mark and is never changed. Same day (no schema): the scale rated 17 unrated tournaments (backup `docs/migrations/backups/tournament_ratings_M_before_scale_20261204.json`), then the 13 dual tournaments' ratings were cleared (all set by the scale that morning; backup `dual_tournament_ratings_before_clear_20261204.json`).
+
 ## 2026-12-03 — Dual tournament team seeds
 
 **Tables affected:** `in_season_tournament_participants`, `in_season_tournament_participants_girls`: new `team_seed` (the team's rank, 1..N). Migration: `docs/migrations/20261203_dual_tournament_team_seeds.sql`. **APPLIED 2026-12-03** (verify: 0 ranked each side).
