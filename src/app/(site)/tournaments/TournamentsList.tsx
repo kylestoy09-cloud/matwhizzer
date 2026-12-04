@@ -137,7 +137,7 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
   return (
     <div className="max-w-3xl mx-auto px-4 py-10">
       <StdHeader title={`${gender === 'F' ? 'Girls' : 'Boys'} Tournaments`} summaryKey="tournaments"
-        picker={<InlineSeasonPicker gender={gender} activeSeason={season} />}
+        picker={<InlineSeasonPicker gender={gender} activeSeason={season} arrows />}
         tabs={<>
           {gender === 'F' && <SiteTabs items={[{ key: 'tournaments', label: 'Tournaments', href: base }, { key: 'jamborees', label: 'Jamborees', href: `${base}?kind=jamborees` }]} active={isJam ? 'jamborees' : 'tournaments'} />}
           {months.length > 0 && <SiteTabs level={gender === 'F' ? 2 : 1} items={months.map(m => ({ key: m, label: monthName(m), href: `${base}?${kindQ}month=${m}` }))} active={active} />}
