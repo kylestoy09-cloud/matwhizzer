@@ -20,11 +20,12 @@ type RegistryEvent = {
   season: string
   point_value: number | null
   imported: boolean
+  status?: 'not_set_up' | 'set_up' | 'results'
   notes: string | null
 }
 
 type FilterType = 'all' | 'tournament' | 'jamboree'
-type FilterImport = 'all' | 'imported' | 'pending'
+type FilterImport = 'all' | 'not_set_up' | 'set_up' | 'results'
 
 function fmtDate(iso: string | null): string {
   if (!iso) return '—'
@@ -43,14 +44,16 @@ function TypeBadge({ type }: { type: 'tournament' | 'dual_tournament' | 'jambore
   )
 }
 
-function ImportBadge({ imported }: { imported: boolean }) {
-  return (
-    <span className={`inline-block text-xs font-medium px-1.5 py-0.5 ${
-      imported ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
-    }`}>
-      {imported ? '✓ Imported' : 'Pending'}
-    </span>
-  )
+// the event's real state (from the server): Not set up → Set up → Results in
+const STATUS: Record<string, [string, string]> = {
+  not_set_up: ['Not set up', 'bg-amber-100 text-amber-700'],
+  set_up: ['Set up', 'bg-sky-100 text-sky-700'],
+  results: ['✓ Results in', 'bg-green-100 text-green-700'],
+}
+const statusOf = (e: { status?: string; imported: boolean }) => e.status ?? (e.imported ? 'results' : 'not_set_up')
+function ImportBadge({ status }: { status: string }) {
+  const [label, cls] = STATUS[status] ?? STATUS.not_set_up
+  return <span className={`inline-block text-xs font-medium px-1.5 py-0.5 ${cls}`}>{label}</span>
 }
 
 export function TournamentRegistryClient({ seasonByGender }: { seasonByGender: Record<'M' | 'F', string> }) {
@@ -98,8 +101,7 @@ export function TournamentRegistryClient({ seasonByGender }: { seasonByGender: R
 
   const filtered = events.filter(e => {
     if (gender === 'F' && filterType !== 'all' && e.event_type !== filterType) return false   // boys have no type filter
-    if (filterImport === 'imported' && !e.imported) return false
-    if (filterImport === 'pending' && e.imported) return false
+    if (filterImport !== 'all' && statusOf(e) !== filterImport) return false
     if (filterMonth !== 'all' && (!e.date_start || !e.date_start.startsWith(filterMonth))) return false
     return true
   })
@@ -198,10 +200,10 @@ export function TournamentRegistryClient({ seasonByGender }: { seasonByGender: R
           </div>}
           {/* Import filter */}
           <div className="flex border border-slate-300 overflow-hidden text-xs">
-            {(['all', 'pending', 'imported'] as FilterImport[]).map(t => (
+            {(['all', 'not_set_up', 'set_up', 'results'] as FilterImport[]).map(t => (
               <button key={t} onClick={() => setFilterImport(t)}
                 className={`px-3 py-1.5 font-medium transition-colors ${filterImport === t ? 'bg-black text-white' : 'bg-white text-slate-600 hover:bg-slate-50'} ${t !== 'all' ? 'border-l border-slate-300' : ''}`}>
-                {t === 'all' ? 'All' : t === 'pending' ? 'Pending' : 'Imported'}
+                {t === 'all' ? 'All' : STATUS[t][0]}
               </button>
             ))}
           </div>
@@ -380,10 +382,10 @@ export function TournamentRegistryClient({ seasonByGender }: { seasonByGender: R
                           onChange={ev => setEditImported(ev.target.checked)}
                           className="accent-green-600"
                         />
-                        <span className="text-slate-600">Imported</span>
+                        <span className="text-slate-600">Results in</span>
                       </label>
                     ) : (
-                      <ImportBadge imported={e.imported} />
+                      <ImportBadge status={statusOf(e)} />
                     )}
                   </td>
                   <td className="px-3 py-2">
@@ -414,8 +416,9 @@ export function TournamentRegistryClient({ seasonByGender }: { seasonByGender: R
           <span>{events.filter(e => e.event_type === 'tournament').length} tournaments</span>
           <span>{events.filter(e => e.event_type === 'dual_tournament').length} dual tournaments</span>
           {gender === 'F' && <span>{events.filter(e => e.event_type === 'jamboree').length} jamborees</span>}
-          <span>{events.filter(e => e.imported).length} imported</span>
-          <span>{events.filter(e => !e.imported).length} pending</span>
+          <span>{events.filter(e => statusOf(e) === 'not_set_up').length} not set up</span>
+          <span>{events.filter(e => statusOf(e) === 'set_up').length} set up</span>
+          <span>{events.filter(e => statusOf(e) === 'results').length} results in</span>
         </div>
       )}
     </div>

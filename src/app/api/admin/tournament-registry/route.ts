@@ -32,7 +32,18 @@ export async function GET(req: NextRequest) {
   }
   const { data, error } = await query
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ events: data })
+  // each event's real state (Kyle 2026-12-04: "why are all the tournaments pending?" — the old badge was a manual
+  // results checkbox nobody ticks): Not set up (no tournament / jamboree linked), Set up, Results in (its tournament
+  // has bouts, or the box was ticked)
+  const ids = [...new Set((data ?? []).map(r => r.in_season_tournament_id).filter(Boolean))] as string[]
+  const withResults = new Set<string>()
+  for (const g of ['M', 'F'] as const) {
+    if (!ids.length || (gender && gender !== g)) continue
+    const { data: counts } = await client.rpc('tournament_hub_counts', { p_tournament_ids: ids, p_gender: g })
+    for (const c of (counts ?? []) as { tournament_id: string; bout_count: number }[]) if (Number(c.bout_count) > 0) withResults.add(c.tournament_id)
+  }
+  const events = (data ?? []).map(r => ({ ...r, status: r.imported || (r.in_season_tournament_id && withResults.has(r.in_season_tournament_id)) ? 'results' : r.in_season_tournament_id || r.jamboree_id ? 'set_up' : 'not_set_up' }))
+  return NextResponse.json({ events })
 }
 
 // POST /api/admin/tournament-registry — the season's schedule paste (src/lib/tournamentSlate.ts)
