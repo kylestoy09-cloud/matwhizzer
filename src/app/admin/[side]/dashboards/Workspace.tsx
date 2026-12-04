@@ -11,6 +11,7 @@ import { RosterImportWorkspace }      from './tools/RosterImportWorkspace'
 import { ScheduleIntakeWorkspace }    from './tools/ScheduleIntakeWorkspace'
 import { DualDayWorkspace }           from './tools/DualDayWorkspace'
 import { TournamentDayWorkspace }     from './tools/TournamentDayWorkspace'
+import { DistrictFollowupWorkspace }  from './tools/DistrictFollowupWorkspace'
 
 function Empty() {
   return (
@@ -35,6 +36,7 @@ const TOOL_COMPONENTS: Record<string, React.ComponentType<{ task?: Task | null }
   schedule_import:    ScheduleIntakeWorkspace,
   school_data_review: SchoolDataReviewWorkspace,
   roster_import:      RosterImportWorkspace,
+  district_followup:  DistrictFollowupWorkspace,
 }
 
 export function Workspace({ task, defaultContent }: { task: Task | null; defaultContent?: React.ReactNode }) {
