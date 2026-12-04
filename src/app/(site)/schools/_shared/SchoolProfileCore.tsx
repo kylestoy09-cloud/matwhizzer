@@ -14,6 +14,7 @@ import { sectionToSlug, groupToSlug } from '@/lib/sections'
 import { SchoolTabs } from '../[school]/SchoolTabs'
 import { SchoolHeader } from '@/components/SchoolHeader'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { schoolAlignment } from '@/lib/schoolAlignment'
 import { streamingLinkFor, shownStreams } from '@/lib/streamingLinks'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -248,28 +249,18 @@ export async function SchoolProfileCore({
   let headCoachName: string | null = null
 
   if (profile.id > 0) {
-    const [{ data: distData }, { data: regData }, confData, coachData] = await Promise.all([
-      supabase.from('school_districts').select('district:districts(name)').eq('school_id', profile.id).eq('season_id', season),
-      supabase.from('school_regions').select('region:regions(name,gender)').eq('school_id', profile.id).eq('season_id', season),
-      supabase.from('school_conferences').select('conference').eq('school_id', profile.id).eq('season_id', season).maybeSingle(),
+    // district / region / conference from the side's tables (src/lib/schoolAlignment.ts)
+    const [align, coachData] = await Promise.all([
+      schoolAlignment(genderCode, profile.id, season),
       // Coaches are kept per gender (the old shared coaches table is retired).
       // A coach stays on the page until a newer season has one: the page's
       // season if it has a head coach, else the latest earlier one, else the
       // newest on file (coaches collected ahead of a season that isn't live yet).
       supabase.from(genderCode === 'F' ? 'girls_coaches' : 'boys_coaches').select('name, season_id').eq('school_id', dataSchoolId).eq('title', 'Head Coach').eq('is_active', true).order('season_id', { ascending: false }),
     ])
-    if (distData && distData.length > 0) {
-      const d = distData[0] as any
-      districtLabel = d.district?.name ?? null
-    }
-    if (regData && regData.length > 0) {
-      const regions = regData as any[]
-      const genderMatch = regions.find(r => r.region?.gender === genderCode)
-      regionLabel = (genderMatch ?? regions[0])?.region?.name ?? null
-    }
-    if (confData.data?.conference) {
-      profile = { ...profile, athletic_conference: confData.data.conference }
-    }
+    districtLabel = align.district
+    regionLabel = align.region
+    if (align.conference) profile = { ...profile, athletic_conference: align.conference }
     if (!coachData.error && coachData.data?.length) {
       const coaches = coachData.data as { name: string; season_id: number | null }[]
       const pick = coaches.find(c => c.season_id === season)

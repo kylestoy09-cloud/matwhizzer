@@ -1,5 +1,6 @@
 'use client'
 
+import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import Link from 'next/link'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
@@ -26,6 +27,8 @@ interface Props {
 // ─── Main Component ────────────────────────────────────────────────
 
 export function DistrictVerifier({ districts, allSchools }: Props) {
+  // each side keeps its own districts (boys_ / girls_school_districts since the 2026-09-15 split)
+  const { gender } = useAdminGender()
   const [selectedId, setSelectedId] = useState(1)
   const [rows, setRows] = useState<SchoolRow[]>([])
   const [loading, setLoading] = useState(false)
@@ -44,7 +47,7 @@ export function DistrictVerifier({ districts, allSchools }: Props) {
 
     // Get schools in this district from school_districts (the authoritative list)
     const { data: sdRows } = await supabase
-      .from('school_districts')
+      .from(gender === 'F' ? 'girls_school_districts' : 'boys_school_districts')
       .select('school_id')
       .eq('district_id', districtId)
 
@@ -102,7 +105,7 @@ export function DistrictVerifier({ districts, allSchools }: Props) {
   const loadSidebarCounts = useCallback(async () => {
     const supabase = createSupabaseBrowser()
 
-    const { data: sdRows } = await supabase.from('school_districts').select('school_id, district_id')
+    const { data: sdRows } = await supabase.from(gender === 'F' ? 'girls_school_districts' : 'boys_school_districts').select('school_id, district_id')
     const { data: aliasRows } = await supabase.from('school_aliases').select('school_id').eq('alias_type', 'abbreviation')
 
     const hasAbbrev = new Set((aliasRows ?? []).map((r: { school_id: number }) => r.school_id))

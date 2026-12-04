@@ -1,5 +1,6 @@
 'use client'
 
+import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import Link from 'next/link'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
@@ -23,6 +24,8 @@ interface Props { schools: School[]; districts: District[] }
 // ─── Main Component ────────────────────────────────────────────────
 
 export function SchoolAliasManager({ schools, districts }: Props) {
+  // each side keeps its own districts (boys_ / girls_school_districts since the 2026-09-15 split)
+  const { gender } = useAdminGender()
   const [tab, setTab] = useState<TabType>('unresolved')
   const [unresolved, setUnresolved] = useState<UnresolvedRow[]>([])
   const [mappings, setMappings] = useState<MappingRow[]>([])
@@ -118,7 +121,7 @@ export function SchoolAliasManager({ schools, districts }: Props) {
     const supabase = createSupabaseBrowser()
 
     // Get schools in this district
-    const { data: sdRows } = await supabase.from('school_districts').select('school_id').eq('district_id', districtId)
+    const { data: sdRows } = await supabase.from(gender === 'F' ? 'girls_school_districts' : 'boys_school_districts').select('school_id').eq('district_id', districtId)
     const schoolIds = (sdRows ?? []).map((r: { school_id: number }) => r.school_id)
 
     if (schoolIds.length === 0) { setDistrictAliases([]); setDistrictLoading(false); return }

@@ -1,3 +1,4 @@
+import { schoolAlignment } from '@/lib/schoolAlignment'
 import { ROUND_ORDER, ROUND_LABEL, TOURNAMENT_TYPE_LABEL } from '@/lib/supabase'
 import { supabase } from '@/lib/supabase/public-cached'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -443,19 +444,10 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
   let districtLabel: string | null = null
   let regionLabel: string | null = null
   if (schoolProfile.id > 0) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const [{ data: distData }, { data: regData }] = await Promise.all([
-      supabase.from('school_districts').select('district:districts(name)').eq('school_id', schoolProfile.id),
-      supabase.from('school_regions').select('region:regions(name,gender)').eq('school_id', schoolProfile.id),
-    ])
-    if (distData && distData.length > 0) {
-      districtLabel = (distData[0] as any).district?.name ?? null
-    }
-    if (regData && regData.length > 0) {
-      const gCode = wrestler.gender === 'F' ? 'F' : 'M'
-      const genderMatch = (regData as any[]).find(r => r.region?.gender === gCode)
-      regionLabel = (genderMatch ?? regData[0] as any)?.region?.name ?? null
-    }
+    // the side's tables, newest season on file (src/lib/schoolAlignment.ts)
+    const align = await schoolAlignment(wrestler.gender === 'F' ? 'F' : 'M', schoolProfile.id, null)
+    districtLabel = align.district
+    regionLabel = align.region
   }
 
   // Pick the most advanced tournament's weight (state > regions > districts)
