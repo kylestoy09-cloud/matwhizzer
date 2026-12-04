@@ -905,6 +905,9 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
     } finally { setSettingUp(null) }
   }
 
+  // this season's New tournaments (no history linked yet), by date — what a renamed tournament can be linked to
+  const newRows = rows.filter(r => r.slate === 'new' && r.in_season_tournament_id).sort((a, b) => (a.date_start ?? '').localeCompare(b.date_start ?? ''))
+
   async function mergeInto(row: HubRow, prior: NotSetUp) {
     const res = await fetch('/api/admin/tournament-hub', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
@@ -1209,6 +1212,7 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
               <thead className="bg-slate-50 border-b border-slate-200"><tr>
                 <th className="px-3 py-1 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap">{priorSeason} Date</th>
                 <th className="px-3 py-1 text-left text-xs font-semibold text-slate-500 uppercase">Name</th>
+                <th className="px-3 py-1 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap">Renamed? Link to a new {season} tournament</th>
                 <th className="px-3 py-1 w-32"></th>
               </tr></thead>
               <tbody className="divide-y divide-slate-100">
@@ -1216,6 +1220,20 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
                   <tr key={t.id}>
                     <td className="px-3 py-1 tabular-nums text-slate-500 whitespace-nowrap">{fmtDate(t.start_date)}{t.end_date && t.end_date !== t.start_date ? `–${fmtDate(t.end_date)}` : ''}</td>
                     <td className="px-3 py-1 text-slate-800">{t.name}{t.is_oos && <span className="ml-1.5 text-xs text-slate-400">out of state</span>}</td>
+                    {/* Kyle 2026-12-04: tournaments get renamed — link last season's to this season's New one (no history
+                        yet) and it becomes that tournament's history (merge_prior: prior_id + last season's settings;
+                        this season's name and dates stay) */}
+                    <td className="px-3 py-1">
+                      <select value="" disabled={settingUp === t.id}
+                        onChange={ev => {
+                          const row = newRows.find(r => r.in_season_tournament_id === ev.target.value)
+                          if (row && confirm(`Link ${t.name} (${priorSeason}) as the history of ${row.name} (${fmtDate(row.date_start)})?\n\n${row.name} keeps its name and dates and takes ${t.name}'s settings.`)) mergeInto(row, t)
+                        }}
+                        className="max-w-[16rem] border border-slate-300 bg-white px-1 py-0.5 text-xs">
+                        <option value="">— {newRows.length} new this season —</option>
+                        {newRows.map(r => <option key={r.in_season_tournament_id!} value={r.in_season_tournament_id!}>{fmtDate(r.date_start)} · {r.name}{r.event_type === 'dual_tournament' ? ' (duals)' : ''}</option>)}
+                      </select>
+                    </td>
                     <td className="px-3 py-1 text-right whitespace-nowrap">
                       <button onClick={() => setUpPrior(t)} disabled={settingUp === t.id}
                         className="px-2 py-0.5 text-xs font-medium border border-black hover:bg-slate-100 disabled:opacity-40">
