@@ -203,7 +203,6 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
           </div>
         )}
       </div>
-      {memorial && <MemorialSection m={memorial} />}
       <TournamentPageClient
         tournament={tournData as any}
         allBouts={bouts as any}
@@ -215,6 +214,7 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
         // loaded from NJ teams' results holds only our wrestlers' bouts (Kyle 2026-11-21)
         hasBracket={fullBracket(bouts as never, !!(tournData as { is_oos?: boolean | null } | null)?.is_oos || (tournData as { tournament_type?: string | null } | null)?.tournament_type === 'outside')}
         streamUrl={streamUrl}
+        underBanner={memorial ? <MemorialSection m={memorial} /> : null}
         tournamentGender={isGirls ? 'F' : 'M'}
       />
       {entrants && entrants.teams.length > 0 && <EntrantsSection e={entrants} base={isGirls ? '/girls' : '/boys'} />}
@@ -250,7 +250,7 @@ function EntrantsSection({ e, base }: { e: TournamentEntrants; base: string }) {
 
 function MemorialSection({ m }: { m: { honoree: string | null; story: string | null; photo_url: string | null } }) {
   return (
-    <section className="mb-4 border border-slate-200 bg-white">
+    <section className="-mt-4 mb-6 border border-slate-200 bg-white">
       <div className="border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold uppercase tracking-wide text-slate-600">{m.honoree ? `In memory of ${m.honoree}` : 'In memory'}</div>
       <div className="flex flex-col gap-4 p-4 sm:flex-row">
         {m.photo_url && (

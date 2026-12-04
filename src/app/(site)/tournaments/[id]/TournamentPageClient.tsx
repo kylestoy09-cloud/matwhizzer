@@ -294,6 +294,7 @@ export function TournamentPageClient({
   hasBracket = false,
   streamUrl = null,
   tournamentGender = 'M',
+  underBanner = null,
 }: {
   tournament: Tournament
   allBouts: Bout[]
@@ -304,6 +305,7 @@ export function TournamentPageClient({
   hasBracket?: boolean
   streamUrl?: string | null           // shown only once an admin has set one (Kyle 2026-11-18)
   tournamentGender?: 'M' | 'F'
+  underBanner?: React.ReactNode       // the memorial section, right under the banner (Kyle 2026-12-03)
 }) {
   // admin edit controls: decided in the browser, so the page is the same for every visitor (src/components/useIsAdmin.ts)
   const isAdmin = useIsAdmin()
@@ -438,6 +440,7 @@ export function TournamentPageClient({
           <span className="inline-block mt-2 text-[10px] px-1.5 py-0.5 rounded-full bg-blue-900 text-white">Out of State</span>
         )}
       </div>
+      {underBanner}
 
       {/* Team scores (scored tournaments) */}
       {(hasScores || isAdmin) && (
