@@ -32,7 +32,7 @@ function formatDateRange(start: string, end: string | null): string {
 const monthName = (ym: string) => new Date(`${ym}-15T12:00:00`).toLocaleDateString('en-US', { month: 'long' })
 
 // preview.stars (Kyle 2026-12-03, mock first): the month's tournaments grouped by star rating, from the point value —
-// 20 = 5 stars, 15 = 4, 10 = 3, 5 = 2, below 5 (and not rated yet) = 1
+// 20 = 5 stars, 15 = 4, 10 = 3, 5 = 2, below 5 (and not rated yet) = 1; dual tournaments a group of their own
 const starsOf = (pv: number | null) => (pv == null ? 1 : pv >= 20 ? 5 : pv >= 15 ? 4 : pv >= 10 ? 3 : pv >= 5 ? 2 : 1)
 export async function TournamentsList({ gender, month, kind, preview }: { gender: 'M' | 'F'; month: string | undefined; kind: 'tournaments' | 'jamborees'; preview?: { stars?: boolean } }) {
   const side = gender === 'F' ? 'girls' : 'boys'
@@ -41,7 +41,7 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
   const [{ data: tournsData }, { data: winnersData }] = await Promise.all([
     supabase
       .from(gender === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments')
-      .select('id, name, start_date, end_date, tournament_type, point_value')
+      .select('id, name, start_date, end_date, tournament_type, point_value, kind')
       .eq('season', label ?? '')
       .order('start_date', { ascending: false }),
     // the top NJSIAA team (Kyle 2026-11-20: a CT school topped Sam Cali) — the best-placed NJ school per tournament
@@ -57,7 +57,7 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
     ? await supabase.from('jamborees_girls')
         .select('id, name, start_date, end_date').eq('season', label ?? '').order('start_date', { ascending: false })
     : { data: null }
-  const rows = (isJam ? jamsData ?? [] : tournsData ?? []) as { id: string; name: string; start_date: string; end_date: string | null; tournament_type?: string | null; point_value?: number | null }[]
+  const rows = (isJam ? jamsData ?? [] : tournsData ?? []) as { id: string; name: string; start_date: string; end_date: string | null; tournament_type?: string | null; point_value?: number | null; kind?: string | null }[]
   type Winner = { tournament_id: string; place: number; score: number; school: { id: number; display_name: string; logo_url: string | null; header_background: string | null; is_nj: boolean } | null }
   const winnersMap = new Map<string, Winner>()
   for (const w of (winnersData ?? []) as unknown as Winner[]) {
@@ -177,9 +177,10 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
       ) : preview?.stars ? (
         <div className="space-y-4">
           {[5, 4, 3, 2, 1].map(n => {
-            const list = shown.filter(t => starsOf(t.point_value ?? null) === n)
+            const list = shown.filter(t => t.kind !== 'dual_tournament' && starsOf(t.point_value ?? null) === n)
             return list.length ? <div key={n}>{tournTable(list, <span><span className="text-amber-300 tracking-tight">{'★'.repeat(n)}</span><span className="text-slate-600 tracking-tight">{'★'.repeat(5 - n)}</span> <span className="ml-1">{n}-Star</span> <span className="ml-1 font-normal text-slate-400">{list.length}</span></span>)}</div> : null
           })}
+          {shown.some(t => t.kind === 'dual_tournament') && <div>{tournTable(shown.filter(t => t.kind === 'dual_tournament'), <span>Dual Tournaments <span className="ml-1 font-normal text-slate-400">{shown.filter(t => t.kind === 'dual_tournament').length}</span></span>)}</div>}
         </div>
       ) : tournTable(shown)}
     </div>
