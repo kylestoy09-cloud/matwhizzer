@@ -183,7 +183,8 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
       ) : preview?.stars ? (
         <div className="space-y-4">
           {[5, 4, 3, 2, 1].map(n => {
-            const list = shown.filter(t => t.kind !== 'dual_tournament' && starsOf(t.point_value ?? null) === n)
+            // earliest first (Kyle 2026-12-03)
+            const list = shown.filter(t => t.kind !== 'dual_tournament' && starsOf(t.point_value ?? null) === n).sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name))
             return list.length ? <div key={n}>{tournTable(list, <span className="inline-flex items-center gap-2"><span className="text-lg leading-none tracking-tight"><span className="text-amber-300">{'★'.repeat(n)}</span><span className="text-slate-600">{'★'.repeat(5 - n)}</span></span><span className="uppercase tracking-wide">{n}-Star</span><span className="text-xs font-normal text-slate-400">{list.length}</span></span>)}</div> : null
           })}
           {/* dual tournaments by date, earliest first (Kyle 2026-12-03) */}
