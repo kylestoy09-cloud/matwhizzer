@@ -3,6 +3,7 @@
 //   npx tsx --tsconfig tsconfig.json scripts/integrity_check.mts [--json out.json]
 // Rules come from real problems (2026-11-01/02): merged profiles, swapped dual sides,
 // duplicate meets, skipped meets, out-of-state flags wrong in both directions.
+import { schoolIdsOfWrestlers } from '../src/lib/hubSchools'
 import { createClient } from '@supabase/supabase-js'
 import fs from 'fs'
 import { classifyOutcome } from '../src/lib/hammerScore'
@@ -231,6 +232,22 @@ for (const g of ['M', 'F'] as const) {
   const pts = await all('precomputed_team_scores', 'id, tournament_id, school_id, tournament_type')
   rule('team totals: row label is not the one the pages read', pts.filter((r: any) => { const t: any = TT.get(r.tournament_id); return !t || LABEL[t.gender]?.[t.tournament_type] !== r.tournament_type })
     .map((r: any) => { const t: any = TT.get(r.tournament_id); return `${t?.name ?? r.tournament_id} s${t?.season_id} school ${r.school_id}: ${r.tournament_type}` }))
+}
+
+// Track roster lines tied to profiles (Kyle 2026-12-04: "why aren't we linking confirmed info?"): a stored Track line
+// with exactly ONE active NJ profile of that name at the same school should be tied to it, whatever its status — an
+// untied graduated senior keeps his profile active with no grade, and a later roster round can match him wrongly
+// (Isaias Perez). Fix: scripts/tie_all_track_lines_20261204.mts
+for (const g of ['M', 'F'] as const) {
+  const L = g === 'F' ? 'girls' : 'boys'
+  const key = (s: string) => s.normalize('NFD').toLowerCase().replace(/[^a-z]/g, '')
+  const lines = await all('roster_grade_import', 'id, first_name_raw, last_name_raw, school_id, status', q => q.eq('gender', g).is('wrestler_id', null).not('school_id', 'is', null))
+  const act = [...W.values()].filter((w: any) => w.gender === g && w.is_active && !w.is_oos)
+  const byKey = new Map<string, any[]>(); for (const w of act) { const k = key(`${w.first_name ?? ''}${w.last_name ?? ''}`); byKey.set(k, [...(byKey.get(k) ?? []), w]) }
+  const cands = lines.filter((l: any) => byKey.has(key(`${l.first_name_raw ?? ''}${l.last_name_raw ?? ''}`)))
+  const schOf = await schoolIdsOfWrestlers(db as never, [...new Set(cands.flatMap((l: any) => byKey.get(key(`${l.first_name_raw ?? ''}${l.last_name_raw ?? ''}`))!.map((w: any) => w.id)))])
+  rule(`${L} Track roster line not tied to the one active profile of that name at its school`, cands.filter((l: any) => byKey.get(key(`${l.first_name_raw ?? ''}${l.last_name_raw ?? ''}`))!.filter((w: any) => schOf.get(w.id) === l.school_id).length === 1)
+    .map((l: any) => `${l.first_name_raw} ${l.last_name_raw} @ ${sn(l.school_id)} (${l.status})`))
 }
 
 const failing = results.filter(r => r.count > 0)
