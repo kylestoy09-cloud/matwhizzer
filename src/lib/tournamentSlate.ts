@@ -41,7 +41,13 @@ export function slateScore(e: SlateEvent, c: Candidate, shift: number): number {
   const a = words(e.name), b = words(c.name)
   let s = scoreNames(a.join(' '), b.join(' '))
   const bare = (w: string[]) => w.filter(x => !GENERIC.has(x)).join('')
-  if (bare(a) && bare(a) === bare(b)) s = Math.max(s, 98)
+  // Kyle 2026-12-04: "Mustang Classic" ≠ "Mustang Invitational" — the same bare name is only the same event when the
+  // kind words don't disagree (one with none, "Ironman" vs "Iron Man Tournament", still counts)
+  const KIND: Record<string, string> = { invite: 'invitational', invitational: 'invitational', classic: 'classic', open: 'open', championship: 'championship', championships: 'championship' }
+  const kinds = (w: string[]) => new Set(w.map(x => KIND[x]).filter(Boolean))
+  const ka = kinds(a), kb = kinds(b)
+  const clash = ka.size > 0 && kb.size > 0 && ![...ka].some(k => kb.has(k))
+  if (bare(a) && bare(a) === bare(b)) s = clash ? Math.min(s, 60) : Math.max(s, 98)
   const bs = new Set(b)
   if (a.some(w => w.length >= 5 && !COMMON.has(w) && bs.has(w))) s = Math.max(s, 60)
   if (e.date_start && c.start_date) {
@@ -73,6 +79,14 @@ export function matchSlate(events: SlateEvent[], current: Candidate[], prior: Ca
   }
   assign(current, 'current', 0, () => true)
   assign(prior, 'prior', 364, i => !out[i].pick)
+  // a pick from this season that last season's tournament beats clearly (the name fits it better) gives way to it
+  events.forEach((e, i) => {
+    const p = out[i].pick
+    if (!p || p.link.kind !== 'current' || e.event_type !== 'tournament') return
+    const better = prior.map(c => ({ c, s: slateScore(e, c, 364) })).filter(x => x.s > p.score + 3).sort((x, y) => y.s - x.s)[0]
+    const continued = better && current.some(c => (c as Record<string, unknown>).prior_id === better.c.id)
+    if (better && !continued) out[i] = { pick: { link: { kind: 'prior', id: better.c.id }, name: better.c.name, start_date: better.c.start_date, score: better.s }, suggestion: p }
+  })
   return out
 }
 
