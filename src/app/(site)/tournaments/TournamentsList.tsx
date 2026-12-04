@@ -97,7 +97,7 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
               {/* the star rating (or Dual Tournaments) on its own row above the column names (Kyle 2026-12-03) */}
               {title && (
                 <tr className="bg-black text-white">
-                  <th colSpan={3} className="text-center px-3 py-1.5 text-base font-bold whitespace-nowrap">{title}</th>
+                  <th colSpan={3} className="text-center px-3 py-1.5 text-xs font-bold whitespace-nowrap">{title}</th>
                 </tr>
               )}
               <tr className="bg-slate-900 text-white">
@@ -188,7 +188,7 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
           {[5, 4, 3, 2, 1].map(n => {
             // earliest first (Kyle 2026-12-03)
             const list = shown.filter(t => t.kind !== 'dual_tournament' && starsOf(t.point_value ?? null) === n).sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name))
-            return list.length ? <div key={n}>{tournTable(list, <span className="inline-flex items-center gap-2"><span className="text-lg leading-none tracking-tight"><span className="text-amber-300">{'★'.repeat(n)}</span><span className="text-slate-600">{'★'.repeat(5 - n)}</span></span><span className="uppercase tracking-wide">{n}-Star</span><span className="text-xs font-normal text-slate-400">{list.length}</span></span>, true)}</div> : null
+            return list.length ? <div key={n}>{tournTable(list, <span className="inline-flex items-center gap-2"><span className="text-sm leading-none tracking-tight"><span className="text-amber-300">{'★'.repeat(n)}</span><span className="text-slate-600">{'★'.repeat(5 - n)}</span></span><span className="uppercase tracking-wide">{n}-Star</span><span className="text-xs font-normal text-slate-400">{list.length}</span></span>, true)}</div> : null
           })}
           {/* dual tournaments by date, earliest first (Kyle 2026-12-03) */}
           {shown.some(t => t.kind === 'dual_tournament') && <div>{tournTable(shown.filter(t => t.kind === 'dual_tournament').sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name)), <span className="inline-flex items-center gap-2"><span className="uppercase tracking-wide">Dual Tournaments</span> <span className="text-xs font-normal text-slate-400">{shown.filter(t => t.kind === 'dual_tournament').length}</span></span>, true)}</div>}
