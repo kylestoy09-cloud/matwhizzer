@@ -31,14 +31,17 @@ function formatDateRange(start: string, end: string | null): string {
 
 const monthName = (ym: string) => new Date(`${ym}-15T12:00:00`).toLocaleDateString('en-US', { month: 'long' })
 
-export async function TournamentsList({ gender, month, kind }: { gender: 'M' | 'F'; month: string | undefined; kind: 'tournaments' | 'jamborees' }) {
+// preview.stars (Kyle 2026-12-03, mock first): the month's tournaments grouped by star rating, from the point value —
+// 20 = 5 stars, 15 = 4, 10 = 3, 5 = 2, below 5 (and not rated yet) = 1
+const starsOf = (pv: number | null) => (pv == null ? 1 : pv >= 20 ? 5 : pv >= 15 ? 4 : pv >= 10 ? 3 : pv >= 5 ? 2 : 1)
+export async function TournamentsList({ gender, month, kind, preview }: { gender: 'M' | 'F'; month: string | undefined; kind: 'tournaments' | 'jamborees'; preview?: { stars?: boolean } }) {
   const side = gender === 'F' ? 'girls' : 'boys'
   const season = await getActiveSeason(gender)
   const label = await getSeasonLabel(season)
   const [{ data: tournsData }, { data: winnersData }] = await Promise.all([
     supabase
       .from(gender === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments')
-      .select('id, name, start_date, end_date, tournament_type')
+      .select('id, name, start_date, end_date, tournament_type, point_value')
       .eq('season', label ?? '')
       .order('start_date', { ascending: false }),
     // the top NJSIAA team (Kyle 2026-11-20: a CT school topped Sam Cali) — the best-placed NJ school per tournament
@@ -54,7 +57,7 @@ export async function TournamentsList({ gender, month, kind }: { gender: 'M' | '
     ? await supabase.from('jamborees_girls')
         .select('id, name, start_date, end_date').eq('season', label ?? '').order('start_date', { ascending: false })
     : { data: null }
-  const rows = (isJam ? jamsData ?? [] : tournsData ?? []) as { id: string; name: string; start_date: string; end_date: string | null; tournament_type?: string | null }[]
+  const rows = (isJam ? jamsData ?? [] : tournsData ?? []) as { id: string; name: string; start_date: string; end_date: string | null; tournament_type?: string | null; point_value?: number | null }[]
   type Winner = { tournament_id: string; place: number; score: number; school: { id: number; display_name: string; logo_url: string | null; header_background: string | null; is_nj: boolean } | null }
   const winnersMap = new Map<string, Winner>()
   for (const w of (winnersData ?? []) as unknown as Winner[]) {
@@ -83,6 +86,43 @@ export async function TournamentsList({ gender, month, kind }: { gender: 'M' | '
       for (const x of sch ?? []) schoolNames.set(x.id, x.display_name)
     }
   }
+
+  const tournTable = (list: typeof shown, title?: React.ReactNode) => (
+        <div className="border border-black rounded-none overflow-x-auto">
+          <table className="min-w-max w-full text-[13px]">
+            <thead>
+              <tr className="bg-slate-900 text-white">
+                <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide whitespace-nowrap">{title ?? 'Tournament'}</th>
+                <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide whitespace-nowrap">Date</th>
+                <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide whitespace-nowrap">Top NJ Team</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((t, i) => {
+                const winner = winnersMap.get(t.id)
+                return (
+                  <tr key={t.id} className={`border-t border-slate-100 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
+                    <td className="px-3 py-1">
+                      <Link href={`/tournaments/${t.id}`} className="font-medium text-slate-800 hover:underline">
+                        {t.name}
+                      </Link>
+                      {t.tournament_type === 'outside' && (
+                        <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-blue-900 text-white">Out of State</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-1 text-slate-500 whitespace-nowrap tabular-nums">
+                      {formatDateRange(t.start_date, t.end_date)}
+                    </td>
+                    <td className="px-3 py-1 text-slate-700 whitespace-nowrap">
+                      {winner?.school ? <SchoolTag id={winner.school.id} name={winner.school.display_name} className="" /> : <span className="text-slate-300">—</span>}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+  )
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-10">
@@ -134,42 +174,14 @@ export async function TournamentsList({ gender, month, kind }: { gender: 'M' | '
             </tbody>
           </table>
         </div>
-      ) : (
-        <div className="border border-black rounded-none overflow-x-auto">
-          <table className="min-w-max w-full text-[13px]">
-            <thead>
-              <tr className="bg-slate-900 text-white">
-                <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide whitespace-nowrap">Tournament</th>
-                <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide whitespace-nowrap">Date</th>
-                <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide whitespace-nowrap">Top NJ Team</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((t, i) => {
-                const winner = winnersMap.get(t.id)
-                return (
-                  <tr key={t.id} className={`border-t border-slate-100 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
-                    <td className="px-3 py-1">
-                      <Link href={`/tournaments/${t.id}`} className="font-medium text-slate-800 hover:underline">
-                        {t.name}
-                      </Link>
-                      {t.tournament_type === 'outside' && (
-                        <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-blue-900 text-white">Out of State</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-1 text-slate-500 whitespace-nowrap tabular-nums">
-                      {formatDateRange(t.start_date, t.end_date)}
-                    </td>
-                    <td className="px-3 py-1 text-slate-700 whitespace-nowrap">
-                      {winner?.school ? <SchoolTag id={winner.school.id} name={winner.school.display_name} className="" /> : <span className="text-slate-300">—</span>}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+      ) : preview?.stars ? (
+        <div className="space-y-4">
+          {[5, 4, 3, 2, 1].map(n => {
+            const list = shown.filter(t => starsOf(t.point_value ?? null) === n)
+            return list.length ? <div key={n}>{tournTable(list, <span><span className="text-amber-300 tracking-tight">{'★'.repeat(n)}</span><span className="text-slate-600 tracking-tight">{'★'.repeat(5 - n)}</span> <span className="ml-1">{n}-Star</span> <span className="ml-1 font-normal text-slate-400">{list.length}</span></span>)}</div> : null
+          })}
         </div>
-      )}
+      ) : tournTable(shown)}
     </div>
   )
 }

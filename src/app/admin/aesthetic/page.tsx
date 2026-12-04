@@ -9,6 +9,7 @@ import { buildOffseasonBoard } from '@/lib/offseasonPublic'
 import { CollegeListCore, CollegePageCore } from '@/components/site/CollegePages'
 import { loadTournamentBrackets } from '@/lib/tournamentBrackets'
 import { TournamentPageCore } from '@/app/(site)/tournaments/_shared/TournamentPageCore'
+import { TournamentsList } from '@/app/(site)/tournaments/TournamentsList'
 import { WorldListCore } from '@/components/site/WorldProfile'
 import { worldNjRoster } from '@/lib/world/career'
 
@@ -64,6 +65,11 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
       girlsList: <CollegeListCore live={false} g="F" embedded />,
       page: <CollegePageCore cid={Number(pick.cc) || 91} live={false} />,
       wrestler: <WrestlerProfileCore wrestlerId={pick.cw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true }} />,
+    },
+    // the Tournaments page grouped by star rating (Kyle 2026-12-03, mock first); ?tm=YYYY-MM picks the month
+    stars: {
+      M: <TournamentsList gender="M" month={sp.tm} kind="tournaments" preview={{ stars: true }} />,
+      F: <TournamentsList gender="F" month={sp.tm} kind="tournaments" preview={{ stars: true }} />,
     },
     world: {
       list: <WorldListCore rows={worldRows} embedded live={false} />,

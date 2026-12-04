@@ -32,7 +32,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
+type Page = 'tourn-stars' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -250,6 +250,8 @@ export type MockPreviews = {
   tournament?: { M: ReactNode; F: ReactNode }
   // World stage (Kyle 2026-11-30, mock first): Insight · World Stage list and a profile with the Team USA banner (boys)
   world?: { list: ReactNode; wrestler: ReactNode }
+  // Tournaments page grouped by stars (Kyle 2026-12-03, mock first)
+  stars?: { M: ReactNode; F: ReactNode }
 }
 
 export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; aboutRows?: CalendarRow[]; previews?: MockPreviews }) {
@@ -257,7 +259,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   // ?page=wrestler (etc.) opens the mock on that page (Kyle 2026-11-29: couldn't find the career board)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('page')
-    if (q && previews && ['tournament'].includes(q)) setPage(q as Page)
+    if (q && previews && ['tournament', 'tourn-stars'].includes(q)) setPage(q as Page)
   }, [previews])
   const [girls, setGirls] = useState(false)
   const [menu, setMenu] = useState<string | null>(null)
@@ -432,6 +434,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     college: previews?.college && !girls ? <div className="-my-10">{previews.college.page}</div> : null,
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
+    'tourn-stars': previews?.stars ? <div className="-my-10">{girls ? previews.stars.F : previews.stars.M}</div> : null,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
   }
 
@@ -501,6 +504,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         // time from the Tournament Hub's Memorials tab; this shows any tournament's section, live or not, for a look
         <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
           <span className="font-semibold text-amber-800">Not live yet:</span>
+          <button onClick={() => setPage('tourn-stars')} className="underline hover:text-black">Tournaments page · grouped by stars</button>
+          {page === 'tourn-stars' && <span className="text-slate-500">20 pts = 5 stars, 15 = 4, 10 = 3, 5 = 2, below 5 or not rated = 1. Month tabs go to the live page; to see another month in the mock add ?tm=2027-01 (etc.) to this address.</span>}
           <button onClick={() => setPage('tournament')} className="underline hover:text-black">Tournament page · memorial section</button>
           {page === 'tournament' && <span className="text-slate-500">Shows the write-up whether or not it&apos;s live; each goes live from the Tournament Hub&apos;s Memorials tab. Pick another tournament above the mock (Boys / Girls tournament id).</span>}
         </div>
