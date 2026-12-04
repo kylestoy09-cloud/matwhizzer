@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-04 — Freshman starting points
+
+**Tables affected:** new `freshman_start_points` (one row per reviewed freshman roster line: his starting postseason points). Migration: `docs/migrations/20261204_freshman_start_points.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+
+**Why:** Kyle: rated freshmen get a bump in the postseason part of WRR so they don't start at 0, kept until this season's postseason replaces it; the offseason score has no bearing on WRR — it only suggests a band (32 / 20 / 16 / 10 / 4), and Kyle sets each freshman's points weight by weight. Same day (no schema): every stored Track line with exactly one same-name active profile at its school was tied (50; 48 graduated seniors retired; `scripts/tie_all_track_lines_20261204.mts`, backups `tie_all_track_lines_before_20261204*.json`); Isaias Perez's profile restored (`scripts/fix_perez_freshman_senior_20261204.mts`).
+
 ## 2026-12-04 — Live dual scoring (match card Part 2)
 
 **Tables affected:** new `live_duals`, `live_bouts`, `dual_import_disagreements`; `dual_meets` / `dual_meets_girls` get `live_scored`, `live_card_id`. Migration: `docs/migrations/20261204_live_dual_scoring.sql`. **APPLIED 2026-12-04** (verify: 3 tables, live_scored on both dual tables, 0 rows).

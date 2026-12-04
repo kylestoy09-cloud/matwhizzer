@@ -109,6 +109,7 @@ function buildGender(side: AdminSide): RailEntry[] {
         { label: 'Tournament Hub',  href: a('/tournament-hub') },
         { label: 'Dual Hub',        href: a('/dual-hub') },
         { label: 'Rankings Hub',    href: a('/rankings-hub') },
+        { label: 'Freshman Starting Points', href: a('/freshman-start') },
         { label: 'Snap Shot',       href: a('/snapshot') },
       ]},
       // Team Playoffs, Districts, Regions and States are tabs of the Tournament Hub since 2026-11-26 (Kyle: one hub,
