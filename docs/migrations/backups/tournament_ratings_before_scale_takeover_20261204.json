@@ -1,0 +1,163 @@
+[
+ {
+  "registry_id": "73ac0dea-c11d-4e70-8007-c55cff9721ef",
+  "tid": "94532449-dac4-43df-ae90-829b3e8a87c4",
+  "name": "Central Regional Golden Eagle Classic",
+  "rated": 5,
+  "scale": 1
+ },
+ {
+  "registry_id": "8fdcfe23-3086-4893-91d1-47e0b4ee249f",
+  "tid": "6f65854a-ffa7-4447-94f2-5f295d08a2c7",
+  "name": "Harry McLaughlin Invitational",
+  "rated": 1,
+  "scale": 5
+ },
+ {
+  "registry_id": "84df112d-b260-4df6-b227-d889a641fe23",
+  "tid": "eb3685fc-881c-4a15-90ec-0b3c9c497333",
+  "name": "Mike Dessino Invitational",
+  "rated": 10,
+  "scale": 5
+ },
+ {
+  "registry_id": "7e18e0c9-606f-4437-aa48-242c8e8d827f",
+  "tid": "d7e8d265-0965-410e-8647-504573d4410b",
+  "name": "Ron Mazzola Memorial Tournament",
+  "rated": 5,
+  "scale": 10
+ },
+ {
+  "registry_id": "911061a7-c10f-4a86-b4e1-f257c7c39add",
+  "tid": "514e17cf-bb7a-4bd4-ba49-96c3fe3cb7ab",
+  "name": "Wendy Pandy-Leh Invitational",
+  "rated": 10,
+  "scale": 5
+ },
+ {
+  "registry_id": "a73744f4-87a2-44e6-beeb-f8febf17aea7",
+  "tid": "3f61358e-51bf-47ca-b052-fe6bd8ca44b3",
+  "name": "John and Betty Vogeding",
+  "rated": 5,
+  "scale": 10
+ },
+ {
+  "registry_id": "6be6f5ca-01f5-47de-99eb-878df025d091",
+  "tid": "60a21a19-bf4b-48cd-864f-96f5802b816c",
+  "name": "Laker Holiday Tournament",
+  "rated": 1,
+  "scale": 5
+ },
+ {
+  "registry_id": "eb8bc772-5940-4517-843e-90b9f88e8bf9",
+  "tid": "e3c1d7da-4898-4108-adf9-6521a24afad5",
+  "name": "Morris Knolls Tournament",
+  "rated": 5,
+  "scale": 10
+ },
+ {
+  "registry_id": "27893e01-8993-4353-ba5a-d240769eb761",
+  "tid": "4a176303-4dea-4946-90c6-8b67773a3d91",
+  "name": "Mustang Invitational",
+  "rated": 1,
+  "scale": 15
+ },
+ {
+  "registry_id": "7aa3574c-e023-43f1-b8d9-01df9d27ccb2",
+  "tid": "73f74c8d-1ef7-4619-b8d9-ec7956343093",
+  "name": "TCNJ Pride",
+  "rated": 10,
+  "scale": 5
+ },
+ {
+  "registry_id": "c3b51e8b-27c9-4733-a088-251524ef8f4b",
+  "tid": "f0d9b42f-08b7-49c0-ac7a-39704fdff409",
+  "name": "Garden State Classic",
+  "rated": 1,
+  "scale": 5
+ },
+ {
+  "registry_id": "0e0f6ad2-74cb-4a43-b68d-a2dbf5e1ca92",
+  "tid": "5e8552f3-7b91-4e81-86e6-65ca425cebd7",
+  "name": "Sam Cali Battle for The Belt",
+  "rated": 15,
+  "scale": 10
+ },
+ {
+  "registry_id": "28a3cf9d-1f42-41e3-b717-d4d57f736c15",
+  "tid": "453df0f8-5d6d-4a62-b76e-13ea97b86dee",
+  "name": "East Brunswick Bear Invitational",
+  "rated": 5,
+  "scale": 1
+ },
+ {
+  "registry_id": "2f01a7fd-a96a-4c2e-a23d-9c85d2413d3f",
+  "tid": "aa490d0d-15d5-4665-8b42-60f7b2d92e83",
+  "name": "Linn Crawn Memorial Tournament",
+  "rated": 5,
+  "scale": 1
+ },
+ {
+  "registry_id": "cd58357d-29b1-47ff-afca-08ec3d0fd2a3",
+  "tid": "0d1e7631-74e6-41ce-b451-e91c1c622a7c",
+  "name": "Rahway Holiday Tournament",
+  "rated": 5,
+  "scale": 1
+ },
+ {
+  "registry_id": "0b7bc6ba-cb6b-4d8d-a5b8-0455fc846e0a",
+  "tid": "3d365cf7-3dd5-4834-9952-8e7b9b62c2c3",
+  "name": "Gary Vittorio Holiday Classic",
+  "rated": 1,
+  "scale": 5
+ },
+ {
+  "registry_id": "70fd9b23-7cd3-47e8-a6fc-432c15773646",
+  "tid": "b9305c7d-719d-4dbb-ad61-b4c47bb21688",
+  "name": "John Goles Tournament",
+  "rated": 10,
+  "scale": 5
+ },
+ {
+  "registry_id": "0c7ea84c-1a48-47a9-a810-5a4a99f26bd9",
+  "tid": "45a68be5-4371-44b2-aaac-856386f8e599",
+  "name": "Bart Payne HT Holiday Tournament",
+  "rated": 5,
+  "scale": 1
+ },
+ {
+  "registry_id": "41a2925b-9b44-4b6b-ac12-7e3e57d459b8",
+  "tid": "56607052-6101-43c7-bdbc-eb84da212923",
+  "name": "Marinelli EHT Tournament",
+  "rated": 5,
+  "scale": 1
+ },
+ {
+  "registry_id": "7fc5d550-ff7a-4e7b-b9f0-2ab210191453",
+  "tid": "d7606316-e199-49d6-bf7d-caafca91ee08",
+  "name": "Hunterdon/Warren/Sussex Tournament",
+  "rated": 15,
+  "scale": 10
+ },
+ {
+  "registry_id": "c17d36ec-73ef-4b8a-86e4-9b941926ab2b",
+  "tid": "56b38f33-1fc3-486b-bbca-b09f26693fcb",
+  "name": "Schulman Scuffle Tournament",
+  "rated": 1,
+  "scale": 5
+ },
+ {
+  "registry_id": "13831c85-bebc-4642-a6da-77f69ae7de76",
+  "tid": "d559d058-98fe-403e-b164-55d4d1b2a431",
+  "name": "Burlington County Tournament",
+  "rated": 10,
+  "scale": 5
+ },
+ {
+  "registry_id": "d491022b-744d-4d11-af5d-f451d163e41f",
+  "tid": "5c9c4d24-eb24-4d57-95ba-e8b8cf294f84",
+  "name": "Greater Middlesex Conference Tournament",
+  "rated": 10,
+  "scale": 5
+ }
+]
