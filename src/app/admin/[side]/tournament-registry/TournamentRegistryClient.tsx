@@ -292,8 +292,19 @@ export function TournamentRegistryClient({ seasonByGender }: { seasonByGender: R
                         {e.event_type === 'jamboree' ? <span className="text-slate-400">Jamboree (registry only)</span> : matching || !links[i] ? <span className="text-slate-400">…</span> : (
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className={`px-1.5 py-0.5 text-[10px] font-semibold uppercase ${links[i].kind === 'new' ? 'bg-sky-100 text-sky-700' : 'bg-emerald-100 text-emerald-700'}`}>
-                              {links[i].kind === 'new' ? 'New' : links[i].kind === 'current' ? 'Set up' : 'Active'}
+                              {links[i].kind === 'new' ? 'New' : links[i].kind === 'current' ? 'Already set up' : 'Active'}
                             </span>
+                            {/* Kyle 2026-12-04 (Mustang Classic → Mustang Invitational): a pasted name tied to a different
+                                tournament already set up adds nothing — say so before saving */}
+                            {(() => {
+                              const l = links[i]
+                              if (l.kind !== 'current') return null
+                              const c = cands.current.find(x => x.id === l.id)
+                              const norm = (x: string) => x.toLowerCase().replace(/\b(19|20)\d\d\b|\d+(st|nd|rd|th)\s+annual/g, '').replace(/[^a-z]/g, '')
+                              return c && norm(c.name) !== norm(e.name)
+                                ? <span className="w-full text-[11px] font-semibold text-amber-700">Check: ties to {c.name} ({fmtDate(c.start_date)}), already on the list, so nothing new is added.</span>
+                                : null
+                            })()}
                             <select value={linkValue(links[i])} onChange={ev => setLinks(ls => ls.map((l, j) => (j === i ? parseLink(ev.target.value) : l)))}
                               className="max-w-[18rem] border border-slate-300 bg-white px-1 py-0.5 text-xs">
                               <option value="new">New tournament</option>
