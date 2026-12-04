@@ -31,7 +31,7 @@ function formatDateRange(start: string, end: string | null): string {
 
 const monthName = (ym: string) => new Date(`${ym}-15T12:00:00`).toLocaleDateString('en-US', { month: 'long' })
 
-// preview.stars (Kyle 2026-12-03, mock first): the month's tournaments grouped by star rating, from the point value —
+// preview.stars (Kyle 2026-12-03, live the same day): the month's tournaments grouped by star rating, from the point value —
 // 20 = 5 stars, 15 = 4, 10 = 3, 5 = 2, below 5 (and not rated yet) = 1; dual tournaments a group of their own
 // the weekend a date falls in: its week's Sunday (Monday through Sunday count as one weekend)
 const weekendOf = (d: string) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + ((7 - t.getUTCDay()) % 7)); return t.toISOString().slice(0, 10) }
