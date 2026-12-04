@@ -32,6 +32,12 @@ export function ClassificationsImportClient({ gender }: { gender: 'M' | 'F' }) {
   }
   const idOf = (r: Row, i: number) => (pick[i] ? Number(pick[i]) : r.match.school_id)
   const unmatched = useMemo(() => (rows ?? []).map((r, i) => ({ r, i })).filter(({ r, i }) => !idOf(r, i)), [rows, pick]) // eslint-disable-line react-hooks/exhaustive-deps
+  // two PDF names on one school: shown before applying (the save refuses it)
+  const twice = useMemo(() => {
+    const by = new Map<number, string[]>()
+    ;(rows ?? []).forEach((r, i) => { const id = idOf(r, i); if (id) by.set(id, [...(by.get(id) ?? []), r.name]) })
+    return [...by].filter(([, n]) => n.length > 1)
+  }, [rows, pick]) // eslint-disable-line react-hooks/exhaustive-deps
   const changes = (rows ?? []).filter(r => r.current && label(r.current.section, r.current.classification) !== label(r.section, r.classification))
   const groups = useMemo(() => { const c: Record<string, number> = {}; for (const r of rows ?? []) c[label(r.section, r.classification)] = (c[label(r.section, r.classification)] ?? 0) + 1; return c }, [rows])
   const apply = async () => {
@@ -63,7 +69,7 @@ export function ClassificationsImportClient({ gender }: { gender: 'M' | 'F' }) {
               {shown.map(({ r, i }) => (
                 <tr key={i} className={`border-t border-slate-100 ${!idOf(r, i) ? 'bg-amber-50' : ''}`}>
                   <td className="px-2 py-1">{r.name}</td>
-                  <td className="px-2 py-1">{r.match.school_id ? r.match.display_name : (
+                  <td className="px-2 py-1">{r.match.school_id && !twice.some(([id]) => id === idOf(r, i)) && !pick[i] ? r.match.display_name : (
                     <span className="flex items-center gap-1">
                       <select value={pick[i] ?? ''} onChange={e => setPick(p => ({ ...p, [i]: e.target.value }))} className="border border-slate-300 px-1">
                         <option value="">— pick —</option>
@@ -81,7 +87,8 @@ export function ClassificationsImportClient({ gender }: { gender: 'M' | 'F' }) {
             </tbody>
           </table>
           {/* Kyle 2026-12-04: apply what's matched; a school left (a program not set up yet) is skipped and can be done later */}
-          <button disabled={busy || rows.length === unmatched.length} onClick={apply} className="bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">Apply ({rows.length - unmatched.length} schools)</button>
+          {twice.length > 0 && <p className="border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800">Matched to the same school — change one of each: {twice.map(([id, names]) => `#${id} ← ${names.join(' / ')}`).join(' · ')}</p>}
+          <button disabled={busy || rows.length === unmatched.length || twice.length > 0} onClick={apply} className="bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">Apply ({rows.length - unmatched.length} schools)</button>
           {unmatched.length > 0 && <span className="ml-2 text-xs text-amber-700">{unmatched.length} not matched will be skipped: {unmatched.map(u => u.r.name).join(', ')}.</span>}
         </>
       )}

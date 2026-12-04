@@ -34,6 +34,16 @@ export async function POST(req: NextRequest) {
     const rows = (Array.isArray(b.rows) ? b.rows : []).filter((r: { school_id: unknown }) => Number(r.school_id) > 0) as { school_id: number; section: string; classification: string; enrollment: number | null; listed_as: string }[]
     const seasons = (Array.isArray(b.seasons) ? b.seasons : [seasonId]).map(Number).filter((n: number) => n >= seasonId)
     if (!rows.length || !seasons.length) return NextResponse.json({ error: 'Nothing to apply.' }, { status: 400 })
+    // one school, one line: two PDF names on the same school is a matching mistake (Kyle hit the upsert's "cannot affect
+    // row a second time" 2026-12-04) — say which, save nothing
+    const byId = new Map<number, string[]>()
+    for (const r of rows) byId.set(r.school_id, [...(byId.get(r.school_id) ?? []), r.listed_as])
+    const twice = [...byId].filter(([, names]) => names.length > 1)
+    if (twice.length) {
+      const { data: nm } = await db.from('schools').select('id, display_name').in('id', twice.map(([id]) => id))
+      const name = new Map((nm ?? []).map(x => [x.id as number, x.display_name as string]))
+      return NextResponse.json({ error: `These were matched to the same school — fix one of each, then apply: ${twice.map(([id, names]) => `${name.get(id) ?? id} ← ${names.join(' / ')}`).join(' · ')}` }, { status: 400 })
+    }
     const now = new Date().toISOString(), who = user.email ?? null
     // last season's groups first (as the schools carry them now), only where none is on file
     const ids = rows.map(r => r.school_id)
