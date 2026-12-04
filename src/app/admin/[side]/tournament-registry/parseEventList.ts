@@ -32,10 +32,17 @@ export function parseEventList(
   let currentYear = new Date().getFullYear()
   let seasonStart: number | null = null   // the season's first year, from the dated lines so far
 
+  // TrackWrestling's own layout (Kyle 2026-12-04): the date (or "12/18 - 12/19/2026") on one line, "Name, ST" on the
+  // next — joined into "date - Name, ST" below
+  const DATE_ONLY = /^\d{1,2}\/\d{1,2}(?:\/\d+)?(?:\s*[–—-]\s*\d{1,2}\/\d{1,2}(?:\/\d+)?)?$/
+  let heldDate: string | null = null
+
   for (const raw of lines) {
     // Strip leading bullet chars
-    const line = raw.replace(/^[•\-–—*]\s*/, '').trim()
+    let line = raw.replace(/^[•\-–—*]\s*/, '').trim()
     if (!line) continue
+    if (DATE_ONLY.test(line)) { heldDate = line; continue }
+    if (heldDate) { if (/,\s*[A-Za-z]{2}\s*$/.test(line)) line = `${heldDate} - ${line}`; heldDate = null }
 
     // Section type detection
     const lower = line.toLowerCase()
