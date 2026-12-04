@@ -91,8 +91,14 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
         <div className="border border-black rounded-none overflow-x-auto">
           <table className="min-w-max w-full text-[13px]">
             <thead>
+              {/* the star rating (or Dual Tournaments) on its own row above the column names (Kyle 2026-12-03) */}
+              {title && (
+                <tr className="bg-black text-white">
+                  <th colSpan={3} className="text-left px-3 py-1.5 text-base font-bold whitespace-nowrap">{title}</th>
+                </tr>
+              )}
               <tr className="bg-slate-900 text-white">
-                <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide whitespace-nowrap">{title ?? 'Tournament'}</th>
+                <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide whitespace-nowrap">Tournament</th>
                 <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide whitespace-nowrap">Date</th>
                 <th className="text-left px-3 py-1 text-xs font-bold uppercase tracking-wide whitespace-nowrap">Top NJ Team</th>
               </tr>
@@ -178,10 +184,10 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
         <div className="space-y-4">
           {[5, 4, 3, 2, 1].map(n => {
             const list = shown.filter(t => t.kind !== 'dual_tournament' && starsOf(t.point_value ?? null) === n)
-            return list.length ? <div key={n}>{tournTable(list, <span><span className="text-amber-300 tracking-tight">{'★'.repeat(n)}</span><span className="text-slate-600 tracking-tight">{'★'.repeat(5 - n)}</span> <span className="ml-1">{n}-Star</span> <span className="ml-1 font-normal text-slate-400">{list.length}</span></span>)}</div> : null
+            return list.length ? <div key={n}>{tournTable(list, <span className="inline-flex items-center gap-2"><span className="text-lg leading-none tracking-tight"><span className="text-amber-300">{'★'.repeat(n)}</span><span className="text-slate-600">{'★'.repeat(5 - n)}</span></span><span className="uppercase tracking-wide">{n}-Star</span><span className="text-xs font-normal text-slate-400">{list.length}</span></span>)}</div> : null
           })}
           {/* dual tournaments by date, earliest first (Kyle 2026-12-03) */}
-          {shown.some(t => t.kind === 'dual_tournament') && <div>{tournTable(shown.filter(t => t.kind === 'dual_tournament').sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name)), <span>Dual Tournaments <span className="ml-1 font-normal text-slate-400">{shown.filter(t => t.kind === 'dual_tournament').length}</span></span>)}</div>}
+          {shown.some(t => t.kind === 'dual_tournament') && <div>{tournTable(shown.filter(t => t.kind === 'dual_tournament').sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name)), <span className="inline-flex items-center gap-2"><span className="uppercase tracking-wide">Dual Tournaments</span> <span className="text-xs font-normal text-slate-400">{shown.filter(t => t.kind === 'dual_tournament').length}</span></span>)}</div>}
         </div>
       ) : tournTable(shown)}
     </div>
