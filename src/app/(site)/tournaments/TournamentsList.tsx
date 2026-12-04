@@ -94,7 +94,7 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
               {/* the star rating (or Dual Tournaments) on its own row above the column names (Kyle 2026-12-03) */}
               {title && (
                 <tr className="bg-black text-white">
-                  <th colSpan={3} className="text-left px-3 py-1.5 text-base font-bold whitespace-nowrap">{title}</th>
+                  <th colSpan={3} className="text-center px-3 py-1.5 text-base font-bold whitespace-nowrap">{title}</th>
                 </tr>
               )}
               <tr className="bg-slate-900 text-white">
