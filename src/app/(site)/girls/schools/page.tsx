@@ -2,6 +2,7 @@ import { schoolNameMatches } from '@/lib/saintNames'
 import { supabase } from '@/lib/supabase/public-cached'
 import Link from 'next/link'
 import { getDirectorySeason } from '@/lib/get-season'
+import { schoolDirectory } from '@/lib/schoolDirectory'
 import { InlineSeasonPicker } from '@/components/SeasonPicker'
 import { PageHeader } from '@/components/PageHeader'
 import { getSchoolLogos } from '@/lib/school-logos'
@@ -35,7 +36,7 @@ export default async function GirlsSchoolsPage({
   const season = await getDirectorySeason('F')   // last season's directory until the new one starts
 
   const [{ data }, logos, { data: schoolData }] = await Promise.all([
-    supabase.rpc('school_directory', { p_gender: 'F', p_season: season }),
+    schoolDirectory('F', season).then(data => ({ data })),
     getSchoolLogos(),
     supabase
       .from('schools')

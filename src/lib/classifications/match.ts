@@ -13,6 +13,7 @@ function variants(n: string): string[] {
   const out = [n, strip(n), base]
   for (const w of ['Township', 'Senior', 'Memorial', 'Reg', 'Regional', 'Central', 'Academy']) out.push(base.replace(new RegExp(`\\s+${w}\\b`, 'i'), '').trim())
   out.push(base.replace(/\s+(Township|Senior|Memorial|Reg|Regional)\b/gi, '').trim())
+  out.push(base.replace(/\s+Prep$/i, '').trim())   // "Bishop Eustace Preparatory" → Bishop Eustace
   return [...new Set(out.filter(Boolean))]
 }
 

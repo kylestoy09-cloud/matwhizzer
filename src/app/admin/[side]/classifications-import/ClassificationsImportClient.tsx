@@ -80,8 +80,9 @@ export function ClassificationsImportClient({ gender }: { gender: 'M' | 'F' }) {
               {!shown.length && <tr><td colSpan={5} className="px-2 py-3 text-slate-400">Nothing here.</td></tr>}
             </tbody>
           </table>
-          <button disabled={busy || unmatched.length > 0} onClick={apply} className="bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">Apply ({rows.length - unmatched.length} schools)</button>
-          {unmatched.length > 0 && <span className="ml-2 text-xs text-amber-700">Match every school first.</span>}
+          {/* Kyle 2026-12-04: apply what's matched; a school left (a program not set up yet) is skipped and can be done later */}
+          <button disabled={busy || rows.length === unmatched.length} onClick={apply} className="bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">Apply ({rows.length - unmatched.length} schools)</button>
+          {unmatched.length > 0 && <span className="ml-2 text-xs text-amber-700">{unmatched.length} not matched will be skipped: {unmatched.map(u => u.r.name).join(', ')}.</span>}
         </>
       )}
     </div>

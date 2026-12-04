@@ -4,13 +4,13 @@
 
 ## 2026-12-04 — Group classifications by season, with enrollment
 
-**Tables affected:** new `school_classifications` (gender, season, school → section, group, enrollment). Migration: `docs/migrations/20261204_school_classifications.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+**Tables affected:** new `school_classifications` (gender, season, school → section, group, enrollment). Migration: `docs/migrations/20261204_school_classifications.sql`. **APPLIED 2026-12-04** (verify: table, 0 rows).
 
 **Why:** Kyle: the 2026-27 NJSIAA group classifications came out (PDF, covering 2026-27 and 2027-28) and there was no importer; enrollment shows on the school profile under the address. The admin Classifications Import reads the PDF, matches schools, shows the changes, then saves each season's row and sets schools.section / classification (last season's values saved here first).
 
 ## 2026-12-04 — Freshman starting points
 
-**Tables affected:** new `freshman_start_points` (one row per reviewed freshman roster line: his starting postseason points). Migration: `docs/migrations/20261204_freshman_start_points.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+**Tables affected:** new `freshman_start_points` (one row per reviewed freshman roster line: his starting postseason points). Migration: `docs/migrations/20261204_freshman_start_points.sql`. **APPLIED 2026-12-04** (verify: table, 0 reviewed).
 
 **Why:** Kyle: rated freshmen get a bump in the postseason part of WRR so they don't start at 0, kept until this season's postseason replaces it; the offseason score has no bearing on WRR — it only suggests a band (32 / 20 / 16 / 10 / 4), and Kyle sets each freshman's points weight by weight. Same day (no schema): every stored Track line with exactly one same-name active profile at its school was tied (50; 48 graduated seniors retired; `scripts/tie_all_track_lines_20261204.mts`, backups `tie_all_track_lines_before_20261204*.json`); Isaias Perez's profile restored (`scripts/fix_perez_freshman_senior_20261204.mts`).
 

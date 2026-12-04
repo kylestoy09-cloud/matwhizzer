@@ -1,3 +1,4 @@
+import { schoolDirectory } from '@/lib/schoolDirectory'
 import { schoolNameMatches } from '@/lib/saintNames'
 import { regionLabels } from '@/lib/postseasonSeason'
 import { TournamentButtons } from '@/app/(site)/postseason/individual/IndividualButtons'
@@ -36,7 +37,7 @@ export default async function GirlsPage({
           .order('last_name').order('first_name').limit(30)
       : Promise.resolve({ data: null }),
     sq.length >= 2
-      ? supabase.rpc('school_directory', { p_gender: 'F', p_season: await getDirectorySeason('F') })   // last season's directory until the new one starts
+      ? schoolDirectory('F', await getDirectorySeason('F')).then(data => ({ data }))   // last season's directory until the new one starts
       : Promise.resolve({ data: null }),
   ])
 
