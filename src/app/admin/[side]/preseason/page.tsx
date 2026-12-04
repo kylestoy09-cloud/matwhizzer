@@ -24,14 +24,20 @@ export default async function PreseasonPage() {
   const db = createSupabaseAdmin()
 
   // Get the preseason season label per gender from season_gender_state
+  // Kyle 2026-12-04: the season being set up stays measured after it goes live — a side in its season (boys from 12-02)
+  // had no 'preseason' row, so its Schedules and Tournament Rollover read 0. Preseason first, else the live season.
   const { data: sgsRows } = await db
     .from('season_gender_state')
-    .select('season_id, gender')
-    .eq('stage', 'preseason')
+    .select('season_id, gender, stage')
+    .in('stage', ['preseason', 'season'])
     .in('gender', ['M', 'F'])
+  const stageSeason = (g: 'M' | 'F') => {
+    const rows = (sgsRows ?? []).filter(r => r.gender === g)
+    return (rows.find(r => r.stage === 'preseason') ?? rows.sort((a, b) => b.season_id - a.season_id)[0])?.season_id ?? null
+  }
 
-  const preSeasonIdM = sgsRows?.find(r => r.gender === 'M')?.season_id ?? null
-  const preSeasonIdF = sgsRows?.find(r => r.gender === 'F')?.season_id ?? null
+  const preSeasonIdM = stageSeason('M')
+  const preSeasonIdF = stageSeason('F')
   const preIds = [...new Set([preSeasonIdM, preSeasonIdF].filter(Boolean) as number[])]
 
   const { data: seasonLabelRows } = preIds.length
@@ -87,14 +93,15 @@ export default async function PreseasonPage() {
     db.from('girls_coaches').select('school_id').in('school_id', schoolIds).eq('title', 'Athletic Director'),
     db.from('boys_coaches').select('school_id').in('school_id', boysIds).not('email', 'is', null),
     db.from('girls_coaches').select('school_id').in('school_id', girlsIds).not('email', 'is', null),
+    // Schedules (Kyle 2026-12-04): a program with an event on its pushed schedule — {side}_schedule_events, not the
+    // dual results (which counted only duals already wrestled)
     preSeasonIdM
-      ? fetchAllRows<{ team1_school_id: number; team2_school_id: number }>((from, to) =>
-          db.from('dual_meets').select('team1_school_id,team2_school_id').eq('season_id', preSeasonIdM).eq('gender', 'M').order('id').range(from, to))
+      ? fetchAllRows<{ teams: number[] }>((from, to) =>
+          db.from('boys_schedule_events').select('teams').eq('season_id', preSeasonIdM).eq('status', 'pushed').order('id').range(from, to))
       : Promise.resolve({ data: [] }),
-    // girls duals live in their own table (dual_meets holds boys only)
     preSeasonIdF
-      ? fetchAllRows<{ team1_school_id: number; team2_school_id: number }>((from, to) =>
-          db.from('dual_meets_girls').select('team1_school_id,team2_school_id').eq('season_id', preSeasonIdF).order('id').range(from, to))
+      ? fetchAllRows<{ teams: number[] }>((from, to) =>
+          db.from('girls_schedule_events').select('teams').eq('season_id', preSeasonIdF).eq('status', 'pushed').order('id').range(from, to))
       : Promise.resolve({ data: [] }),
     // wrestlers has no school_id column — rosters come from wrestler_name_aliases (active wrestlers only)
     fetchAllRows<{ school_id: number }>((from, to) =>
@@ -133,8 +140,7 @@ export default async function PreseasonPage() {
     (transferTasks ?? []).some(t => t.gender === gender && t.process_key === processKey && t.completed_at && t.completed_at >= `${seasonId - 1}-08-01`) ? 100 : 0
 
   const ids = (rows: { school_id: number }[] | null) => new Set((rows ?? []).map(r => r.school_id))
-  const scheduleIds = (rows: { team1_school_id: number; team2_school_id: number }[] | null) =>
-    new Set((rows ?? []).flatMap(r => [r.team1_school_id, r.team2_school_id]).filter(Boolean))
+  const scheduleIds = (rows: { teams: number[] | null }[] | null) => new Set((rows ?? []).flatMap(r => r.teams ?? []))
   const schoolsWithAd = ids(adRows)
 
   function buildStats(

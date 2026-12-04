@@ -15,7 +15,7 @@ type RegistryEvent = {
   date_start: string | null
   date_end: string | null
   state: string
-  event_type: 'tournament' | 'jamboree'
+  event_type: 'tournament' | 'dual_tournament' | 'jamboree'
   gender: 'M' | 'F' | 'both'
   season: string
   point_value: number | null
@@ -32,12 +32,13 @@ function fmtDate(iso: string | null): string {
   return `${parseInt(m)}/${parseInt(d)}`
 }
 
-function TypeBadge({ type }: { type: 'tournament' | 'jamboree' }) {
+// Kyle 2026-12-04: a dual tournament read "Jamboree" (anything not a tournament did); boys have no jamborees
+function TypeBadge({ type }: { type: 'tournament' | 'dual_tournament' | 'jamboree' }) {
   return (
     <span className={`inline-block text-xs font-medium px-1.5 py-0.5 ${
-      type === 'tournament' ? 'bg-indigo-100 text-indigo-700' : 'bg-teal-100 text-teal-700'
+      type === 'tournament' ? 'bg-indigo-100 text-indigo-700' : type === 'dual_tournament' ? 'bg-amber-100 text-amber-800' : 'bg-teal-100 text-teal-700'
     }`}>
-      {type === 'tournament' ? 'Tournament' : 'Jamboree'}
+      {type === 'tournament' ? 'Tournament' : type === 'dual_tournament' ? 'Dual Tournament' : 'Jamboree'}
     </span>
   )
 }
@@ -411,6 +412,7 @@ export function TournamentRegistryClient({ seasonByGender }: { seasonByGender: R
       {events.length > 0 && (
         <div className="flex gap-6 text-xs text-slate-400 pt-1">
           <span>{events.filter(e => e.event_type === 'tournament').length} tournaments</span>
+          <span>{events.filter(e => e.event_type === 'dual_tournament').length} dual tournaments</span>
           {gender === 'F' && <span>{events.filter(e => e.event_type === 'jamboree').length} jamborees</span>}
           <span>{events.filter(e => e.imported).length} imported</span>
           <span>{events.filter(e => !e.imported).length} pending</span>

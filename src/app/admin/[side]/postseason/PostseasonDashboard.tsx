@@ -12,6 +12,7 @@ export function PostseasonDashboard(headerProps: HeaderProps) {
   return (
     <DashboardShell
       dashboard="postseason"
+      defaultLabel="Postseason Status"
       header={<PostseasonHeader {...headerProps} />}
       defaultContent={
         <PostseasonClient
