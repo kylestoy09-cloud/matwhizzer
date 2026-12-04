@@ -167,6 +167,7 @@ function buildGender(side: AdminSide): RailEntry[] {
         { label: 'Post-Season Bracket', href: a('/bracket') },
         { label: 'Match Card',          href: a('/match-card') },
         { label: 'Roster Grade Import', href: a('/roster-grade-import') },
+        { label: 'Classifications Import', href: a('/classifications-import') },
       ]},
       { heading: 'Admin Tools', items: [
         { label: 'Tie Resolution',          href: a('/tie-resolution') },

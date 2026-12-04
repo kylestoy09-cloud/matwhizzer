@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-04 — Group classifications by season, with enrollment
+
+**Tables affected:** new `school_classifications` (gender, season, school → section, group, enrollment). Migration: `docs/migrations/20261204_school_classifications.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).
+
+**Why:** Kyle: the 2026-27 NJSIAA group classifications came out (PDF, covering 2026-27 and 2027-28) and there was no importer; enrollment shows on the school profile under the address. The admin Classifications Import reads the PDF, matches schools, shows the changes, then saves each season's row and sets schools.section / classification (last season's values saved here first).
+
 ## 2026-12-04 — Freshman starting points
 
 **Tables affected:** new `freshman_start_points` (one row per reviewed freshman roster line: his starting postseason points). Migration: `docs/migrations/20261204_freshman_start_points.sql`. **PENDING** (Kyle runs it in the Supabase SQL editor).

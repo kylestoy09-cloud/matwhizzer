@@ -315,6 +315,14 @@ export async function SchoolProfileCore({
   // Hudl and / or NFHS Network (Kyle 2026-11-19): both until the microcheck picks the home account
   const streams = shownStreams(await streamingLinkFor(createSupabaseAdmin(), genderCode, dataSchoolId, season)).map(s => ({ label: s.label, url: s.url }))
 
+  // enrollment (Kyle 2026-12-04): this season's NJSIAA classification, else the newest on file (school_classifications)
+  let enrollment: number | null = null
+  {
+    const { data: ec } = await createSupabaseAdmin().from('school_classifications').select('season_id, enrollment').eq('school_id', schoolId).eq('gender', genderCode).not('enrollment', 'is', null).order('season_id', { ascending: false }).limit(5)
+    const rows = (ec ?? []) as { season_id: number; enrollment: number }[]
+    enrollment = (rows.find(r => r.season_id === season) ?? rows.find(r => r.season_id < season) ?? rows[rows.length - 1])?.enrollment ?? null
+  }
+
   return (
     <>
       <SchoolHeader
@@ -346,6 +354,7 @@ export async function SchoolProfileCore({
         streams={streams}
         headCoach={headCoachName}
         address={profile.address}
+        enrollment={enrollment}
       />
 
       <div className="max-w-4xl mx-auto px-4 py-6">

@@ -86,6 +86,7 @@ export interface SchoolHeaderProps {
   streams?: { label: string; url: string }[]   // its Hudl and / or NFHS Network pages (Kyle 2026-11-19: both until the microcheck picks)
   headCoach?: string | null
   address?: string | null      // street address, under the mascot
+  enrollment?: number | null   // the NJSIAA classification's enrollment, under the address (Kyle 2026-12-04)
   otherGenderHasProgram?: boolean
 }
 
@@ -120,6 +121,7 @@ export function SchoolHeader({
   streams,
   headCoach,
   address,
+  enrollment = null,
   otherGenderHasProgram = true,
 }: SchoolHeaderProps) {
   const bgColor    = headerBackground ?? colorSecondary ?? '#1a1a2e'
@@ -177,6 +179,9 @@ export function SchoolHeader({
               >
                 {address}
               </a>
+            )}
+            {enrollment != null && (
+              <p className="text-xs mt-0.5" style={{ color: textColor, opacity: 0.75 }}>Enrollment: <span className="font-medium tabular-nums" style={{ opacity: 1 }}>{enrollment.toLocaleString()}</span></p>
             )}
           </div>
         </div>
