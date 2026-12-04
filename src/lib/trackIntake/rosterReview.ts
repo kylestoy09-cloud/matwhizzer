@@ -321,11 +321,16 @@ export async function planRosters(db: Db, side: Side, season: { id: number; labe
   // the same name anywhere on our list (a school whose roster isn't in yet)
   const keys = [...new Set(stillNew.map(r => personKey(r.row.name)))]
   const anywhere = new Map<string, Person[]>()
+  // wrestlers with a high school past (a rating from an earlier season = bouts in it): never a Track freshman
+  // (Kyle 2026-12-04: "i never set it up so that graduating seniors can become freshman again" — a freshman Isaias Perez
+  // at Central Regional was matched to last season's senior of that name, whose profile had no grade on file)
+  const hsPast = new Set<string>()
   if (keys.length) {
     const all = (await fetchAllRows<{ id: string; first_name: string | null; last_name: string | null; grade: string | null }>((f, t) => db.from('wrestlers').select('id, first_name, last_name, grade').eq('gender', g).eq('is_active', true).order('id').range(f, t))).data
     const want = new Set(keys)
     const hits = all.filter(w => want.has(personKey([w.first_name, w.last_name].filter(Boolean).join(' '))))
     const sch = await schoolIdsOfWrestlers(db, hits.map(h => h.id))
+    for (const r of await inChunks<{ wrestler_id: string }>(hits.map(h => h.id), c => db.from('wrestler_hammer_scores').select('wrestler_id').in('wrestler_id', c).lt('season', season.label).limit(50000))) hsPast.add(r.wrestler_id)
     // no school from the usual places: his newest postseason entry's school
     const noSchool = hits.filter(h => !sch.has(h.id)).map(h => h.id)
     if (noSchool.length) {
@@ -369,7 +374,7 @@ export async function planRosters(db: Db, side: Side, season: { id: number; labe
     }
     // our wrestler at THIS school from an earlier season (no record last season: Dylan Tighe, Kittatinny, wrestled
     // districts in 2024-25): it's him — automatic with the same grade, else Kyle settles the grade
-    const here = (anywhere.get(key) ?? []).filter(x => x.schoolId === r.schoolId && gradeFits(x.grade, r.row.grade) && (!fresh || !x.grade || x.grade === 'Fr'))
+    const here = (anywhere.get(key) ?? []).filter(x => x.schoolId === r.schoolId && gradeFits(x.grade, r.row.grade) && (!fresh || ((!x.grade || x.grade === 'Fr') && !hsPast.has(x.id))))
     if (here.length === 1) {
       const x = here[0]
       Object.assign(r, { match: 'wrestler', wrestlerId: x.id, poolId: null, expectedGrade: x.grade })
