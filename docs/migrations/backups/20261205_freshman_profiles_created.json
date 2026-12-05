@@ -1,0 +1,758 @@
+[
+ {
+  "roster_line_id": "d1b5ec44-0372-4844-90d6-0918dae4b896",
+  "wrestler_id": "eb954802-0137-4a26-bc6d-a681c4804832",
+  "name": "George Dipsey",
+  "school_id": 167,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "6abefd09-d66d-452d-a524-6b4300c6167f",
+  "wrestler_id": "c76390b7-4947-4edc-bcea-13b1a96ecea1",
+  "name": "Hunter Lee",
+  "school_id": 127,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "ba115c65-f1f6-449f-a81a-a13f01d3d98a",
+  "wrestler_id": "6c54e1d2-4e1a-4f4c-b2d3-d517b65d5614",
+  "name": "John Ross",
+  "school_id": 197,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "7b2c231c-5bac-4500-83ff-4c63af1a7fa8",
+  "wrestler_id": "6ded493d-08df-4c40-b1f7-7cefbc5256bb",
+  "name": "Enzo Musiolowski",
+  "school_id": 235,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "d37c00bc-13b0-486e-a374-a4f03c6efe6a",
+  "wrestler_id": "700f8fae-df71-413b-bf39-fb26fb58a313",
+  "name": "Troy Migliaccio",
+  "school_id": 56,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "625d1d97-8680-401b-9e27-91c81389e90c",
+  "wrestler_id": "89dbc7f6-7a0a-4d64-baf6-35e562f642d0",
+  "name": "Tommy Placky",
+  "school_id": 73,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "b81060c1-f696-4399-b13d-6f4ce7018771",
+  "wrestler_id": "68b0386d-d8e6-42dd-81f2-011b7336e46a",
+  "name": "Colton Cortese",
+  "school_id": 189,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "c662a60e-2b25-4ede-8675-bed5ad7e9a2e",
+  "wrestler_id": "1d64d2b3-0f50-4c7a-8387-4e3a1f255049",
+  "name": "Ethan Guzman",
+  "school_id": 81,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "5401d90f-b2b0-4757-891b-b9569532f9e6",
+  "wrestler_id": "13811a62-ec04-4299-a035-71b6dee094e3",
+  "name": "Eric Bostard",
+  "school_id": 281,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "8a66195b-4651-4438-96d1-43edfb571818",
+  "wrestler_id": "2cf4db05-bf19-4c7f-b991-333ddc1cea2d",
+  "name": "Giovanni Figueroa",
+  "school_id": 358,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "a48bfe9d-10d9-41c7-82f2-c3228797fa15",
+  "wrestler_id": "71af534d-d7a7-457f-a44b-7b1348fa6095",
+  "name": "Julian Ledesma",
+  "school_id": 78,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "b2fca3cb-55a8-4ae5-8bc3-4a064dbf3609",
+  "wrestler_id": "c9e32377-391c-4cb7-9485-19787e8c87ac",
+  "name": "Roman Cortese",
+  "school_id": 73,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "b9776f21-ecbc-4917-ad90-e07f695bcc56",
+  "wrestler_id": "3fafe563-c552-4ae0-b656-2ebc219402e9",
+  "name": "Orian Johnson",
+  "school_id": 48,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "28da6b2c-4507-42ca-a8db-426d5839d379",
+  "wrestler_id": "f1388339-9e6f-40d0-94d0-b27ef350aaea",
+  "name": "Royce Rohel",
+  "school_id": 32,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "c38b6246-e250-4582-afa9-6fb3c1214adc",
+  "wrestler_id": "2ac41cb6-3c51-488a-b79a-520c64227f50",
+  "name": "David Hildebrandt",
+  "school_id": 301,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "cffd0742-b5a8-4971-b8df-a64555641205",
+  "wrestler_id": "bc2f0bc7-62c1-4c93-a2f2-5d5ed2431318",
+  "name": "Michael Monaghan",
+  "school_id": 153,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "0c1c4797-e0c5-4aed-9448-5c136aa83289",
+  "wrestler_id": "04a0808d-2764-42a9-aef0-32a944aa91eb",
+  "name": "CJ Flores",
+  "school_id": 35,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "aa824cd2-10e9-4d71-a047-508798780119",
+  "wrestler_id": "cb91a642-d4f6-4b94-9c46-ce101ad98d3a",
+  "name": "Steven Abreu",
+  "school_id": 21,
+  "weight": 106
+ },
+ {
+  "roster_line_id": "a9a79276-5dcc-44e1-9682-6a1242f89e69",
+  "wrestler_id": "36b35324-65ca-4839-9802-6946f92b7c39",
+  "name": "Vincent Kapral",
+  "school_id": 75,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "ed0993f5-5d13-4bd4-9a26-eecbfb2ca213",
+  "wrestler_id": "a0272674-f446-4021-8b4f-a3db19beb50f",
+  "name": "Derek Danbe",
+  "school_id": 8,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "b8e3190b-1b24-44c3-bfca-86d99ba1cd83",
+  "wrestler_id": "ff7cc9f1-0ad5-4578-a96a-c6643271e805",
+  "name": "Michael Perna",
+  "school_id": 127,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "a0817361-fdae-45a5-879c-26ea0a0c75f2",
+  "wrestler_id": "67357ab7-ac78-4f78-acda-31df66e11eaf",
+  "name": "Thomas Ross",
+  "school_id": 197,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "4ba92366-99ee-40df-8534-55ea7b234c77",
+  "wrestler_id": "42ff4dda-33b5-47b1-be52-f75cde9ad2a9",
+  "name": "Cal DiStefano",
+  "school_id": 235,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "01c9db2d-8704-413d-9172-5c19fb9e5796",
+  "wrestler_id": "c0fb9727-2d5b-46ef-890e-f452f68477fe",
+  "name": "Jake Stevens",
+  "school_id": 21,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "2a7b1757-66ae-4afb-bec6-cdea3b56dc7b",
+  "wrestler_id": "ae19258f-8214-45ed-a051-f60a7600d8d4",
+  "name": "Michael Amaro",
+  "school_id": 149,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "98916c78-73aa-40e2-a24d-0b7b3b6dcb1a",
+  "wrestler_id": "91daf28b-27e4-430a-b92a-3c9dd6c112cc",
+  "name": "Christopher Wolf Jr",
+  "school_id": 258,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "b9eb34c0-502f-4795-8431-540b9084bdee",
+  "wrestler_id": "0119933f-0b98-46c8-81ed-9a8600033186",
+  "name": "James Smith",
+  "school_id": 306,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "25c05533-6990-4fa3-bf6e-7e669d0023a3",
+  "wrestler_id": "3e955f5b-69b6-441b-8d1d-5d424ce4117f",
+  "name": "Elijah Roman",
+  "school_id": 182,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "cf76cd13-9817-4f25-a2c1-0e43e16e448c",
+  "wrestler_id": "68608cd3-43ec-434b-a69c-50e500778c1f",
+  "name": "Giovanni Figueroa",
+  "school_id": 284,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "03a51429-18f8-4cd0-833e-3cee46421453",
+  "wrestler_id": "0ddf1c87-eb3c-4383-afbb-7002045b101f",
+  "name": "Elliot Decker",
+  "school_id": 94,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "950a94b9-ed5f-4d62-a731-576d35392d04",
+  "wrestler_id": "57b769ac-ee05-4ce0-a901-828428a85510",
+  "name": "Rocco Barone",
+  "school_id": 52,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "b2ee0950-2447-49d4-94f4-2a4179d596d6",
+  "wrestler_id": "a0bc56a2-2063-4df1-9fcf-11fde2884d28",
+  "name": "Traiano Dandeneau",
+  "school_id": 153,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "ceada89c-7b15-4e3b-89b8-a68c3339c51b",
+  "wrestler_id": "a404ebb1-08c3-46f6-ab29-df44960489e1",
+  "name": "Malachy Merunka",
+  "school_id": 110,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "acb95fd4-357c-40fb-820f-a9926f0e2286",
+  "wrestler_id": "c6b66e13-4553-4ea3-a3e2-77a5ab768d83",
+  "name": "Brixton Fortin",
+  "school_id": 243,
+  "weight": 113
+ },
+ {
+  "roster_line_id": "4985a781-eb55-44ad-bc9c-abf52e183bc9",
+  "wrestler_id": "c510c78d-3116-460f-ba4b-cc83272f8bc9",
+  "name": "Kurt Pellegrino",
+  "school_id": 224,
+  "weight": 120
+ },
+ {
+  "roster_line_id": "ddae902b-7b45-4128-b8f1-7dbb91a8691c",
+  "wrestler_id": "c1f8ca6f-8277-4441-ac62-5338eb52626f",
+  "name": "Saverio Marinelli",
+  "school_id": 106,
+  "weight": 120
+ },
+ {
+  "roster_line_id": "102df861-6279-46da-a9cd-05264a9f0477",
+  "wrestler_id": "340c4fc6-734d-44de-877b-b1f33976ca4c",
+  "name": "Noah Hawkes",
+  "school_id": 247,
+  "weight": 120
+ },
+ {
+  "roster_line_id": "9f3456c9-103a-445a-941c-d74fd9bf325d",
+  "wrestler_id": "380d5564-1208-4fbb-958e-ae73248d9567",
+  "name": "Spencer Hagensen",
+  "school_id": 56,
+  "weight": 120
+ },
+ {
+  "roster_line_id": "c000674c-90f9-4fac-b0e4-61433d3824a1",
+  "wrestler_id": "6f440ef8-43a4-40c9-9415-f5903b5df753",
+  "name": "Mark Vlacancich",
+  "school_id": 21,
+  "weight": 120
+ },
+ {
+  "roster_line_id": "e3b73b7e-d6a5-4f16-a714-9ca7fdfe720d",
+  "wrestler_id": "e3337db0-b349-4a68-b58a-6a113c93203e",
+  "name": "Russell Lombardy",
+  "school_id": 127,
+  "weight": 120
+ },
+ {
+  "roster_line_id": "de387c85-aa64-4e96-a849-d81f2d519f3f",
+  "wrestler_id": "21f0bc3b-e225-4dc1-a674-6c565453b670",
+  "name": "Charles Brown",
+  "school_id": 12,
+  "weight": 120
+ },
+ {
+  "roster_line_id": "46cfdaec-8c37-4c42-9d0a-ed224b6190c2",
+  "wrestler_id": "7afeac97-5542-4d1f-8c29-3f10af9c77cc",
+  "name": "Matthew Espinosa",
+  "school_id": 157,
+  "weight": 120
+ },
+ {
+  "roster_line_id": "7e6f1dc6-71c0-46d4-93a2-3a6cffaf1a5b",
+  "wrestler_id": "73e28f95-24e4-443c-9187-b746472284f9",
+  "name": "Volodymyr Zhytovoz",
+  "school_id": 125,
+  "weight": 120
+ },
+ {
+  "roster_line_id": "ac25711a-4d92-412d-8603-cadd538bbf63",
+  "wrestler_id": "edf42500-9d11-4046-9002-4deb5b1339a6",
+  "name": "Alex Hernandez",
+  "school_id": 221,
+  "weight": 126
+ },
+ {
+  "roster_line_id": "7e97927a-888c-4d9e-a917-cf6a4357d570",
+  "wrestler_id": "838a65b7-dff2-48ef-9edf-5dd25f1f2407",
+  "name": "Teddy Sims",
+  "school_id": 278,
+  "weight": 126
+ },
+ {
+  "roster_line_id": "c221410e-ae07-47e3-adf3-b89850be4712",
+  "wrestler_id": "e31ad7b7-945d-4fc1-a53a-13d5cca35cd6",
+  "name": "Kellan McCabe",
+  "school_id": 186,
+  "weight": 126
+ },
+ {
+  "roster_line_id": "c1ce69a6-67ea-4e9e-b601-f53b39f6aa9e",
+  "wrestler_id": "68b440b8-fe2f-4a9d-bbb8-6a62eabe5505",
+  "name": "Christopher Maciejunes",
+  "school_id": 229,
+  "weight": 126
+ },
+ {
+  "roster_line_id": "f344e201-07cc-4948-a36d-2728a33990ae",
+  "wrestler_id": "4ad75ca1-c5ce-489c-b9e8-c4bbd2666e19",
+  "name": "Eddie Figueroa",
+  "school_id": 197,
+  "weight": 126
+ },
+ {
+  "roster_line_id": "1b651774-3253-4e11-b053-444d205b26a1",
+  "wrestler_id": "441d1328-b17b-4e8a-b754-56f40b61cad0",
+  "name": "Jake Pepe",
+  "school_id": 33,
+  "weight": 126
+ },
+ {
+  "roster_line_id": "72997e63-d295-473e-9de8-868b4191de17",
+  "wrestler_id": "5169eef4-fa83-4c0a-923b-87ab621da8d2",
+  "name": "Apollo Alvarez",
+  "school_id": 113,
+  "weight": 126
+ },
+ {
+  "roster_line_id": "2768076f-622b-4d3e-9335-6399a93feb58",
+  "wrestler_id": "14d1677a-1cab-41cd-b107-b3ebb2e7b557",
+  "name": "John Matter",
+  "school_id": 82,
+  "weight": 126
+ },
+ {
+  "roster_line_id": "03704ce3-010a-4009-9d44-c8eafc092652",
+  "wrestler_id": "c53f7901-b4e6-4db1-ab13-d5a4a5d9dc05",
+  "name": "Michael Maciejunes",
+  "school_id": 229,
+  "weight": 126
+ },
+ {
+  "roster_line_id": "b0b3454a-2a2f-4f80-b892-666c222bf4ab",
+  "wrestler_id": "05ae560e-2265-4453-a0fc-238f01739bf7",
+  "name": "Jaiven Zorrilla",
+  "school_id": 130,
+  "weight": 126
+ },
+ {
+  "roster_line_id": "f676ecdd-08ae-4883-8385-5e9e8fd0c07e",
+  "wrestler_id": "4a8a96ae-1f71-48fe-b181-db7f2a139a4c",
+  "name": "Bryan Agulis",
+  "school_id": 82,
+  "weight": 126
+ },
+ {
+  "roster_line_id": "b2abfbc6-ca22-400f-bf49-6777efea4ff6",
+  "wrestler_id": "d9f73615-3693-46b7-9411-c1c6637421b3",
+  "name": "Cooper Rushton",
+  "school_id": 264,
+  "weight": 132
+ },
+ {
+  "roster_line_id": "35851f4f-bc2f-4650-86a4-75299be9850b",
+  "wrestler_id": "4fd993d8-383f-401b-b1c4-cdc27397813e",
+  "name": "Michael Clark",
+  "school_id": 167,
+  "weight": 132
+ },
+ {
+  "roster_line_id": "39d13a0c-70de-4bf8-b59c-cdca5d350496",
+  "wrestler_id": "1872aa96-7c81-4885-967a-30d7ca9beff5",
+  "name": "Daniel Roman",
+  "school_id": 243,
+  "weight": 132
+ },
+ {
+  "roster_line_id": "a10b9f9f-0d4a-4b4e-b1c5-3857218196ed",
+  "wrestler_id": "cef97489-4e5f-4d81-9363-2ba06a53dbe8",
+  "name": "Dominic Hernandez",
+  "school_id": 169,
+  "weight": 132
+ },
+ {
+  "roster_line_id": "2733cd7c-e446-457f-9fab-bb684d092137",
+  "wrestler_id": "d43f5e9a-d751-4abf-9a98-c5a3bc6ca3f4",
+  "name": "Christian Stamis",
+  "school_id": 153,
+  "weight": 132
+ },
+ {
+  "roster_line_id": "91b5c6a4-35a1-4272-b07f-80f96c25469d",
+  "wrestler_id": "e69bb10c-116c-496e-90fd-1ed9d41efc31",
+  "name": "Jean-Paul McGowan",
+  "school_id": 21,
+  "weight": 132
+ },
+ {
+  "roster_line_id": "ea03ab2f-d653-47ea-8621-0615d6a02c5f",
+  "wrestler_id": "d05f5d95-8ab8-48ba-923d-f29ad6d4d42e",
+  "name": "Luca Degennaro",
+  "school_id": 198,
+  "weight": 132
+ },
+ {
+  "roster_line_id": "bedda64f-3425-4c2f-bad1-949a3981827f",
+  "wrestler_id": "2a0e6ab2-334b-4296-95b1-889acb4a6fc4",
+  "name": "Tyler Saney",
+  "school_id": 155,
+  "weight": 132
+ },
+ {
+  "roster_line_id": "74554f40-6ecc-496a-89ec-40d2bfcb5541",
+  "wrestler_id": "b61b33d6-0628-4d10-b704-0aefa48c40f7",
+  "name": "Hugh Zimmerman",
+  "school_id": 252,
+  "weight": 138
+ },
+ {
+  "roster_line_id": "9b17fabb-5508-48e7-98e2-c1e429858811",
+  "wrestler_id": "a52d46c8-7545-4ca5-94f4-476ee70e4c76",
+  "name": "Shane Dagro",
+  "school_id": 22,
+  "weight": 138
+ },
+ {
+  "roster_line_id": "68487c7c-f5e8-49cf-b222-7cfa5493a9a7",
+  "wrestler_id": "4e9a647a-34df-40ae-be77-f81c14ebe5c2",
+  "name": "Vincent Criniti",
+  "school_id": 369,
+  "weight": 138
+ },
+ {
+  "roster_line_id": "49597ad1-45fd-4c69-9cf5-a91d6e500cef",
+  "wrestler_id": "3bb46d52-7299-48c8-a5ce-29a221511176",
+  "name": "Lukas Rozynski",
+  "school_id": 117,
+  "weight": 138
+ },
+ {
+  "roster_line_id": "dec71480-b381-46b8-b00c-9f6777ff4de3",
+  "wrestler_id": "46abc6c6-e9fc-4ece-b7a6-9307f0bff444",
+  "name": "Vincent Mercurio",
+  "school_id": 252,
+  "weight": 138
+ },
+ {
+  "roster_line_id": "c6773c02-f499-4158-88cd-0f6595e9fb3c",
+  "wrestler_id": "f06cab31-a05d-4bfb-b30e-ffb2d6c612e2",
+  "name": "Lucas Dorrman",
+  "school_id": 156,
+  "weight": 144
+ },
+ {
+  "roster_line_id": "0bf872c2-6f78-4793-bf11-8b7f1a619598",
+  "wrestler_id": "56565f53-0f1c-4fb6-9228-92dfe32e76bf",
+  "name": "Joel Mendez",
+  "school_id": 186,
+  "weight": 144
+ },
+ {
+  "roster_line_id": "c0c0a72b-60b0-46ec-835b-cf2965710532",
+  "wrestler_id": "51a8f595-9195-42ca-a718-da511cd9af12",
+  "name": "Anthony Dalessio",
+  "school_id": 197,
+  "weight": 144
+ },
+ {
+  "roster_line_id": "9a6bab52-d435-44af-876b-2cc5cc469abe",
+  "wrestler_id": "3ef35faf-b686-4091-9207-2324358cbe66",
+  "name": "Gavin Wade",
+  "school_id": 276,
+  "weight": 144
+ },
+ {
+  "roster_line_id": "ae90661e-ba46-423a-b8da-7e48bcdec556",
+  "wrestler_id": "9597d791-2388-4ca4-b112-330800b25f6e",
+  "name": "Dylan Collins",
+  "school_id": 56,
+  "weight": 150
+ },
+ {
+  "roster_line_id": "c8b37961-5873-4ff4-a2c1-3ea73df8b422",
+  "wrestler_id": "154a6a93-8407-44ab-ac67-03beac8ab72b",
+  "name": "Frankie Rella",
+  "school_id": 167,
+  "weight": 150
+ },
+ {
+  "roster_line_id": "74f95bb4-4419-4a4f-b5a5-e3ff7d0a92dd",
+  "wrestler_id": "8fee634f-04f8-49ea-b6f4-6a9eb031f67b",
+  "name": "Nikita Kruhlik",
+  "school_id": 198,
+  "weight": 150
+ },
+ {
+  "roster_line_id": "fff9607e-0ef0-44b5-a484-086cdd612a60",
+  "wrestler_id": "961bf65a-10aa-4a67-bc1c-4202036e9b22",
+  "name": "Caleb Stanley",
+  "school_id": 110,
+  "weight": 150
+ },
+ {
+  "roster_line_id": "b565da32-dfb7-4e1e-a8f7-9c003c2e5c7d",
+  "wrestler_id": "8e576fad-0518-4663-a469-b5a892ca8e39",
+  "name": "Nico Santoli",
+  "school_id": 21,
+  "weight": 157
+ },
+ {
+  "roster_line_id": "088b4067-d18a-46f9-94ca-defed3ce4e58",
+  "wrestler_id": "6d815b57-93e2-4aea-9245-1adbe9b4ab97",
+  "name": "Brayden Wright",
+  "school_id": 34,
+  "weight": 157
+ },
+ {
+  "roster_line_id": "69977d68-4f89-49c6-8d07-b864d1e20897",
+  "wrestler_id": "e228712d-a521-4961-8a24-5d77c7f3684e",
+  "name": "Dominik Priester",
+  "school_id": 21,
+  "weight": 157
+ },
+ {
+  "roster_line_id": "35488296-f4c9-4245-b629-5aedeb849576",
+  "wrestler_id": "52d1d598-840a-4a52-b620-8e67ef71538c",
+  "name": "Paul Spitzer",
+  "school_id": 186,
+  "weight": 157
+ },
+ {
+  "roster_line_id": "90c65fa2-0580-4cfc-8125-05b129a0036a",
+  "wrestler_id": "bb80d157-11d3-4819-a292-f2f4e036f90c",
+  "name": "Franco Pandolfini",
+  "school_id": 208,
+  "weight": 157
+ },
+ {
+  "roster_line_id": "5ad3f808-7fed-4720-8662-94eb958bd525",
+  "wrestler_id": "2fa8972f-2d84-42b6-a5d6-9e7e7f81c95f",
+  "name": "Justin Cruz",
+  "school_id": 309,
+  "weight": 157
+ },
+ {
+  "roster_line_id": "fbee6209-a09c-4408-8729-1178398e8192",
+  "wrestler_id": "0abbcd12-1551-4f97-a357-5f2b1b413f05",
+  "name": "Hayden Lauterback",
+  "school_id": 21,
+  "weight": 165
+ },
+ {
+  "roster_line_id": "cb659b54-03ff-415b-91c4-496b7e6e2bc5",
+  "wrestler_id": "157ced10-9f1d-4cad-a327-0c6e2d809848",
+  "name": "Jake Renninger",
+  "school_id": 73,
+  "weight": 165
+ },
+ {
+  "roster_line_id": "92e88d38-931d-4536-ac16-a1e367279668",
+  "wrestler_id": "ab221ac6-cef3-4f7d-a3bc-50487cd783a6",
+  "name": "Michael Keilyk",
+  "school_id": 278,
+  "weight": 165
+ },
+ {
+  "roster_line_id": "3a8a114e-a9e2-40d0-b509-2921485526a3",
+  "wrestler_id": "b01adf27-0b42-442d-9fde-fb8afc7a0e0c",
+  "name": "Ethan Corradino",
+  "school_id": 14,
+  "weight": 165
+ },
+ {
+  "roster_line_id": "942ae209-d0fb-4eeb-b763-c20faf9ef978",
+  "wrestler_id": "1724858d-cc99-47c8-be0f-ef83ab3d0a98",
+  "name": "Xavier Gusfa",
+  "school_id": 21,
+  "weight": 175
+ },
+ {
+  "roster_line_id": "e3bcdadf-4b49-4648-ae02-2e83bd179db7",
+  "wrestler_id": "17e61d67-ba6a-46ac-81be-3942f9be4ed3",
+  "name": "Kelle Domanick",
+  "school_id": 306,
+  "weight": 175
+ },
+ {
+  "roster_line_id": "7c95e520-b3db-4052-ab74-2d649e2cf012",
+  "wrestler_id": "d26bb1f5-3666-4e76-9b65-4fc02500a357",
+  "name": "Ian Moore",
+  "school_id": 7,
+  "weight": 175
+ },
+ {
+  "roster_line_id": "dd7b159d-bca1-4a18-97c0-04c3d5641d28",
+  "wrestler_id": "892253af-60ee-4142-9f72-4e1676bb0260",
+  "name": "Robert Garcia",
+  "school_id": 314,
+  "weight": 175
+ },
+ {
+  "roster_line_id": "e5e41df6-42f6-4992-8b90-081e85b46d8c",
+  "wrestler_id": "27b1fd46-46ad-4626-a23d-b44ce33689f2",
+  "name": "Paul Mosier",
+  "school_id": 146,
+  "weight": 175
+ },
+ {
+  "roster_line_id": "ebc7ff9c-76fe-4912-900a-4954adaf14c1",
+  "wrestler_id": "b5a53499-ff16-4145-a63e-73d7bf17f82c",
+  "name": "William Burns",
+  "school_id": 197,
+  "weight": 175
+ },
+ {
+  "roster_line_id": "b4e9ed92-efb7-4753-87f9-37a03763aebe",
+  "wrestler_id": "18f52a66-11b6-4597-b4c6-690ca98d5546",
+  "name": "Liam Giannaccini",
+  "school_id": 12,
+  "weight": 175
+ },
+ {
+  "roster_line_id": "89927927-4637-4a1d-a03e-015c93cd4420",
+  "wrestler_id": "539177e6-a121-438f-b4ba-a886c86c7a2e",
+  "name": "Matthew Brown",
+  "school_id": 197,
+  "weight": 190
+ },
+ {
+  "roster_line_id": "9f3c7e28-afc1-410a-9a40-c283ad668731",
+  "wrestler_id": "a48d556a-225a-4b8c-a9e4-caef0e02d0e4",
+  "name": "Gavin Anderson",
+  "school_id": 21,
+  "weight": 190
+ },
+ {
+  "roster_line_id": "91af6b1f-6930-41eb-aa8d-56c289df9628",
+  "wrestler_id": "fd2fbb87-c515-4395-aebd-372395263501",
+  "name": "Jetmir Leka",
+  "school_id": 186,
+  "weight": 190
+ },
+ {
+  "roster_line_id": "188cc67c-05b0-4daa-836c-c029174d3686",
+  "wrestler_id": "2b84cafb-55c1-438b-9561-cc91233a85b2",
+  "name": "Lance Lane",
+  "school_id": 275,
+  "weight": 190
+ },
+ {
+  "roster_line_id": "bcc5658e-f3a2-4ff4-8046-f627862637df",
+  "wrestler_id": "07ac918a-37c5-4594-92d9-e95d5fcaea9b",
+  "name": "Giovanni DiMatteo",
+  "school_id": 224,
+  "weight": 190
+ },
+ {
+  "roster_line_id": "4c81f4c2-e9dc-4377-a1ff-5af8bf7da6c1",
+  "wrestler_id": "0fe42751-470a-46d7-b524-b22e6d1106d3",
+  "name": "Jason Schimanski",
+  "school_id": 238,
+  "weight": 190
+ },
+ {
+  "roster_line_id": "644dd76e-ecd1-4a8f-a4f7-461cf77cf37f",
+  "wrestler_id": "54888694-4892-4ac1-8190-17884ad18555",
+  "name": "Davidson Motley",
+  "school_id": 73,
+  "weight": 190
+ },
+ {
+  "roster_line_id": "826e6669-6c0f-4038-ab7c-2d588bb13e76",
+  "wrestler_id": "21f5062f-b12f-4035-a028-57a0e61735d7",
+  "name": "Brayden Hinrichsen",
+  "school_id": 287,
+  "weight": 190
+ },
+ {
+  "roster_line_id": "9cf35fcd-b332-45bc-9079-2e2ebe472c5f",
+  "wrestler_id": "62265ea4-1e93-403e-8d0a-9d7bbe8a0401",
+  "name": "Mason Rogalski",
+  "school_id": 252,
+  "weight": 215
+ },
+ {
+  "roster_line_id": "e69f6f0c-acfa-43f0-888e-6d5a80938cbc",
+  "wrestler_id": "efbaf458-57ec-48d1-9893-3b306e84030f",
+  "name": "Mason Caveng",
+  "school_id": 290,
+  "weight": 215
+ },
+ {
+  "roster_line_id": "fba45587-c9a6-4560-9f87-0d3dc5cbee85",
+  "wrestler_id": "c220efa2-af73-4145-b4a8-24c593b36696",
+  "name": "Marco Ruggiero",
+  "school_id": 127,
+  "weight": 215
+ },
+ {
+  "roster_line_id": "b1bcdfb7-2b97-4b22-a976-a55d9de5a007",
+  "wrestler_id": "1e38a542-2dcf-49f5-a1fb-3eb8f52fd401",
+  "name": "Jude Cofrancesco",
+  "school_id": 117,
+  "weight": 215
+ },
+ {
+  "roster_line_id": "b315bd1c-671e-4137-923a-7af71a6097a9",
+  "wrestler_id": "84d1c070-30a3-44e7-835b-d062ff57ec67",
+  "name": "Roman Ricci",
+  "school_id": 147,
+  "weight": 285
+ },
+ {
+  "roster_line_id": "c34ef5b9-e724-4779-a081-3fa275f2785a",
+  "wrestler_id": "5c193fed-fcca-40b5-95a1-870d948757ec",
+  "name": "Dylan Reynolds",
+  "school_id": 167,
+  "weight": 285
+ },
+ {
+  "roster_line_id": "ae829b32-2463-4045-9822-aa23dd7a33ad",
+  "wrestler_id": "06e8188c-0379-45f0-a7e7-b61076a40cfa",
+  "name": "Giovanni Binetti",
+  "school_id": 21,
+  "weight": 285
+ },
+ {
+  "roster_line_id": "d97ced9d-8a38-4101-8ae5-537826e786e3",
+  "wrestler_id": "61eee055-a20c-49f2-9e2a-bc524527cdba",
+  "name": "Marius Daraku",
+  "school_id": 119,
+  "weight": 285
+ }
+]

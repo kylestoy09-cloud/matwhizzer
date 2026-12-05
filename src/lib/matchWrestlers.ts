@@ -130,6 +130,14 @@ async function loadCache(): Promise<void> {
     fetchAll<DualMatchRow>(supabase, 'dual_meet_matches', 'wrestler_a_id, school_a_id, wrestler_b_id, school_b_id'),
     fetchAll<DualMatchRow>(supabase, 'dual_meet_matches_girls', 'wrestler_a_id, school_a_id, wrestler_b_id, school_b_id'),
   ])
+  // freshmen given a profile before their first bout (Kyle 2026-12-05: freshman starting points rated right away) are
+  // on record only through their roster line: index them at that school so their first dual lands on that profile
+  const freshLines: { wrestler_id: string; school_id: number }[] = []
+  for (const table of ['boys_season_rosters', 'girls_season_rosters']) {
+    const { data, error } = await supabase.from(table).select('wrestler_id, school_id').eq('grade', 'Fr').eq('status', 'confirmed').not('wrestler_id', 'is', null).limit(20000)
+    if (error) throw new Error(`matchWrestlers: failed to load ${table} — ${error.message}`)
+    freshLines.push(...((data ?? []) as { wrestler_id: string; school_id: number }[]))
+  }
 
   // Build fast lookup maps
   const wrestlerMap = new Map<string, WrestlerRow>()
@@ -200,6 +208,8 @@ async function loadCache(): Promise<void> {
     if (d.wrestler_a_id && d.school_a_id) addToIndex(d.wrestler_a_id, d.school_a_id)
     if (d.wrestler_b_id && d.school_b_id) addToIndex(d.wrestler_b_id, d.school_b_id)
   }
+
+  for (const r of freshLines) addToIndex(r.wrestler_id, r.school_id)
 
   // Seed from dual_meet_matches_girls
   for (const d of dualsGirls) {

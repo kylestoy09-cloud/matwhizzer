@@ -496,10 +496,30 @@ async function recalc(req: NextRequest) {
     if (!data || data.length < 1000) break
   }
   const soup = carry.size > 0
-  // The postseason score carried into this season: last season's final one (soup), or its postseason
+  // Freshman starting points (Kyle 2026-12-04/05): a freshman Kyle gave points (Rankings Hub · Freshman Starting Points,
+  // freshman_start_points, by roster line) starts with them as his postseason part, rated right away, "until the new
+  // season's post season data replaces" them. Only a wrestler with no postseason score carried in.
+  const freshPts = new Map<string, number>(), freshSchool = new Map<string, number>()
+  {
+    const { data: fp, error } = await db.from('freshman_start_points').select('roster_line_id, points').eq('gender', gender).eq('season_id', CURRENT_SEASON_ID)
+    if (error && !/freshman_start_points/.test(error.message)) throw new Error(`READ freshman_start_points failed: ${error.message}`)
+    const pts = new Map((fp ?? []).map(r => [r.roster_line_id as string, Number(r.points)]))
+    const ids = [...pts.keys()]
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data: ls, error: e } = await db.from(gender === 'F' ? 'girls_season_rosters' : 'boys_season_rosters').select('id, wrestler_id, school_id').in('id', ids.slice(i, i + 200)).not('wrestler_id', 'is', null)
+      if (e) throw new Error(`READ freshman roster lines failed: ${e.message}`)
+      for (const l of ls ?? []) {
+        const w = l.wrestler_id as string
+        if (carry.has(w) || psFactMap.has(w)) continue
+        freshPts.set(w, pts.get(l.id as string) ?? 0); freshSchool.set(w, l.school_id as number)
+      }
+    }
+  }
+  // The postseason score carried into this season: last season's final one (soup), or its postseason; a freshman's
+  // starting points
   const carriedScore = (wId: string): number => {
-    if (soup) return carry.get(wId)?.postseason ?? 0
-    const f = psFactMap.get(wId); return f ? postseasonScore(f) : 0
+    if (soup) return carry.get(wId)?.postseason ?? freshPts.get(wId) ?? 0
+    const f = psFactMap.get(wId); return f ? postseasonScore(f) : freshPts.get(wId) ?? 0
   }
   // The weight for this season (Kyle 2026-11-13): this season's bouts; before any, the projected weight (set from
   // offseason tournaments after 9/1, or by hand on the wrestler's profile); else last season's weight
@@ -579,10 +599,11 @@ async function recalc(req: NextRequest) {
       }
       const fact = soup ? undefined : psFactMap.get(wrestlerId)
       const psBase = fact ? postseasonScore(fact) : 0
+      const start = fact ? psBase : freshPts.get(wrestlerId) ?? 0   // a freshman's starting points (postseason part only)
       states.set(wrestlerId, {
         wrestlerId,
-        postseasonBase:      psBase,
-        postseasonAdjusted:  psBase,
+        postseasonBase:      start,
+        postseasonAdjusted:  start,
         tournaments:         new Map(),
         matchScores:         [],
         bootstrapSlots:      BOOTSTRAP_SLOTS,
@@ -639,6 +660,8 @@ async function recalc(req: NextRequest) {
       if (njWrestlerIds.has(wId)) getState(wId)
     }
   }
+  // freshmen with starting points are rated from day 1 (Kyle 2026-12-05: "their points should show up right away")
+  for (const wId of freshPts.keys()) if (njWrestlerIds.has(wId)) getState(wId)
 
   const logEntries: {
     wrestler_id: string; season: string; gender: string; match_date: string
@@ -1036,6 +1059,8 @@ async function recalc(req: NextRequest) {
   // Anyone who only wrestled in-season tournaments this season: the school on their latest tournament bout (the dual
   // pass doesn't see them; before 2026-11-17, 314 rated wrestlers in 2025-26 got no school this way)
   for (const [w, school] of tournamentSchool) if (states.has(w) && !schoolByWrestler.has(w)) schoolByWrestler.set(w, school)
+  // a freshman with starting points and no bout yet: his roster school
+  for (const [w, school] of freshSchool) if (states.has(w) && !schoolByWrestler.has(w)) schoolByWrestler.set(w, school)
 
   // Build wrestlerMeta: school attrs from schoolByWrestler, district/region from postseason tournament entries.
   type WrestlerMeta = { schoolId: number | null; conference: string | null; section: string | null; classification: string | null; district: number | null; region: number | null }
@@ -1161,7 +1186,8 @@ async function recalc(req: NextRequest) {
   const asOf = season.id === working.id ? new Date().toISOString().slice(0, 10) : `${season.end_year}-03-31`
   const scoreRows = [...states.values()]
     .filter(s => (s.matchCount > 0 && s.lastMatchDate != null && s.lastMatchDate >= `${season.start_year}-04-01`)
-      || (soup && carry.has(s.wrestlerId) && activeIds.has(s.wrestlerId)))
+      || (soup && carry.has(s.wrestlerId) && activeIds.has(s.wrestlerId))
+      || (season.id === working.id && freshPts.has(s.wrestlerId)))
     .map(s => {
       const tourComp  = tournamentPart(s, asOf)
       const matchComp = computeMatchComponent(buildScoreWindow(s))

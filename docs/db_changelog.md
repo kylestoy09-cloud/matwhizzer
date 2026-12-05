@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-05 — Data only: profiles for the 108 reviewed boys freshmen; starting points in WRR
+
+**Tables affected:** `wrestlers` (108 rows inserted), `boys_season_rosters` (108 rows: `wrestler_id` set), `wrestler_hammer_scores` (2026-27 boys rerun: 108 freshman rows added; 48 class-of-2026 rows dropped as inactive). No schema change.
+
+**Why:** Kyle finished reviewing freshman starting points and wants "their points should show up right away" (he chose making profiles now over waiting for the first varsity match). Each reviewed freshman (`freshman_start_points`) got a profile (grade Fr, class of 2030, active, `projected_weight_class` = the weight in the review) linked to his 2026-27 roster line; ids in `docs/migrations/backups/20261205_freshman_profiles_created.json` (undo list). The WRR run now uses a freshman's points as his postseason part until this season's postseason replaces it; the dual matcher indexes freshman roster lines at their school so first bouts land on these profiles. Checked first: 7 same-name profiles existed, none the same kid (older history/OOS profiles).
+
 ## 2026-12-05 — Data only: duplicate 2025-26 classification rows removed; Roselle's conference name
 
 **Tables affected:** `school_classifications` (310 rows deleted), `schools` (1 row updated). No schema change.
