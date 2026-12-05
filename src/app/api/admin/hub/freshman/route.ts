@@ -3,6 +3,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { hubAdmin, bad } from '../_auth'
 import { freshmanClass } from '@/lib/freshmanClass'
+import { freshmanFinishes } from '@/lib/freshmanFinishes'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,6 +14,8 @@ export async function GET(req: NextRequest) {
   const a = await hubAdmin('X')
   if (a.error) return a.error
   try {
+    // ?view=finishes: the Finishes by weight table (src/lib/freshmanFinishes.ts)
+    if (sp.get('view') === 'finishes') return NextResponse.json(await freshmanFinishes(side, a.db))
     return NextResponse.json(await freshmanClass(side, Number(sp.get('season')) || null, a.db))
   } catch (e) {
     return bad((e as Error).message, 500)

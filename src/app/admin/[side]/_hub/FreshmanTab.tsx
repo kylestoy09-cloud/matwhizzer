@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { ordinal } from '@/lib/hub'
+import { FreshmanFinishes } from './FreshmanFinishes'
 
 type Row = {
   wrestler_id: string; name: string; school: string | null; weight: string | null; wrr: number | null
@@ -25,7 +26,7 @@ const postKey = (r: Row) => r.furthest === 'State' ? (r.state ? 400 - r.state : 
 const postText = (r: Row) => r.furthest === 'State' ? (r.state ? `State ${ordinal(r.state)}` : 'State qualifier') : r.furthest === 'Region' ? `Region${r.region ? ` ${ordinal(r.region)}` : ''}` : r.furthest === 'District' ? `District${r.district ? ` ${ordinal(r.district)}` : ''}` : 'No postseason'
 const resume = (r: Row) => Math.max(r.ms_best ?? 0, r.off_best ?? 0)
 
-export function FreshmanTab() {
+function FreshmanClass() {
   const { gender, side } = useAdminGender()
   const [season, setSeason] = useState('')
   const [data, setData] = useState<{ seasons: number[]; season: number | null; has_wrr: boolean; rows: Row[]; side: string } | null>(null)
@@ -116,6 +117,21 @@ export function FreshmanTab() {
         </tbody>
       </table>
       {!rows.length && <p className="text-sm text-slate-400 mt-2">No freshmen match.</p>}
+    </div>
+  )
+}
+
+// two views (Kyle 2026-12-05): the class list, and finishes by weight
+export function FreshmanTab() {
+  const [view, setView] = useState<'class' | 'finishes'>('class')
+  return (
+    <div>
+      <div className="flex gap-1 mb-4 text-xs">
+        {([['class', 'Freshman class'], ['finishes', 'Finishes by weight']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setView(k)} className={`border px-2 py-1 ${view === k ? 'border-black bg-black text-white' : 'border-slate-300 hover:bg-slate-50'}`}>{l}</button>
+        ))}
+      </div>
+      {view === 'class' ? <FreshmanClass /> : <FreshmanFinishes />}
     </div>
   )
 }
