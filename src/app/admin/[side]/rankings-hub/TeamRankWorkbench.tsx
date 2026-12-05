@@ -1,0 +1,156 @@
+'use client'
+// Team Rankings (Kyle 2026-12-05): team wrestler quality, not power points. Pick the period (Preseason or a ranking week)
+// and the list (State, a section, a group); the order starts from team WRR (the average of the top 14 ratings on the
+// roster); move schools up and down; Save keeps the top 25. Each row opens to its top 14. API: /api/admin/team-rank
+
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useAdminGender } from '@/components/admin/AdminGenderContext'
+import { RATING_SHORT } from '@/lib/rating'
+
+type Period = { week_id: number; label: string; saved: string[] }
+type Row = { school_id: number; school: string; section: string | null; group: string | null; team_wrr: number; rated: number; top: { wrestler_id: string; name: string; wrr: number; weight: string | null }[]; prev_rank: number | null; wrr_rank: number }
+type Board = { rows: Row[]; source: string; saved: boolean }
+
+const th = 'px-3 py-1 text-left text-[11px] font-semibold uppercase text-slate-500 whitespace-nowrap'
+const td = 'px-3 py-1 text-sm whitespace-nowrap'
+
+export function TeamRankWorkbench() {
+  const { gender } = useAdminGender()
+  const side = gender === 'F' ? 'girls' : 'boys'
+  const [periods, setPeriods] = useState<Period[]>([])
+  const [lists, setLists] = useState<string[]>([])
+  const [top, setTop] = useState(25)
+  const [lineup, setLineup] = useState(14)
+  const [missing, setMissing] = useState(false)
+  const [week, setWeek] = useState(0)
+  const [list, setList] = useState('State')
+  const [board, setBoard] = useState<Board | null>(null)
+  const [order, setOrder] = useState<Row[]>([])
+  const [dirty, setDirty] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [open, setOpen] = useState<number | null>(null)
+  const [showAll, setShowAll] = useState(false)
+
+  const loadPeriods = useCallback(async () => {
+    const d = await (await fetch(`/api/admin/team-rank?gender=${gender}`)).json()
+    if (d.error) { setMsg({ ok: false, text: d.error }); return }
+    setPeriods(d.periods); setLists(d.lists); setTop(d.top); setLineup(d.lineup); setMissing(d.tableMissing)
+  }, [gender])
+  useEffect(() => { loadPeriods() }, [loadPeriods])
+
+  const loadBoard = useCallback(async () => {
+    setBusy(true); setOpen(null)
+    try {
+      const d = await (await fetch(`/api/admin/team-rank?gender=${gender}&week=${week}&list=${encodeURIComponent(list)}`)).json()
+      if (d.error) { setMsg({ ok: false, text: d.error }); return }
+      setBoard(d); setOrder(d.rows); setDirty(false); setShowAll(false)
+    } finally { setBusy(false) }
+  }, [gender, week, list])
+  useEffect(() => { loadBoard() }, [loadBoard])
+
+  const move = (i: number, to: number) => {
+    if (to < 0 || to >= order.length) return
+    setOrder(o => { const n = [...o]; const [r] = n.splice(i, 1); n.splice(to, 0, r); return n })
+    setDirty(true)
+  }
+
+  async function save() {
+    setBusy(true)
+    try {
+      const d = await (await fetch('/api/admin/team-rank', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gender, week, list, order: order.slice(0, top).map(r => r.school_id) }) })).json()
+      if (d.error) { setMsg({ ok: false, text: d.error }); return }
+      setDirty(false); setMsg({ ok: true, text: `${list} saved (${d.saved}).` })
+      await Promise.all([loadPeriods(), loadBoard()])
+    } finally { setBusy(false) }
+  }
+
+  const period = periods.find(p => p.week_id === week)
+  const shown = showAll ? order : order.slice(0, top + 15)
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-slate-500">Team wrestler quality: team {RATING_SHORT} is the average of the top {lineup} ratings on the school&apos;s roster this season (fewer than {lineup} rated counts the empty spots as 0). Not power points. Move schools up and down, then Save; the top {top} are kept.</p>
+      {missing && <p className="border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">Run docs/migrations/20261205_team_ranking_lists.sql to save lists.</p>}
+      {msg && <div className={`border px-3 py-2 text-sm ${msg.ok ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-800'}`}>{msg.text} <button onClick={() => setMsg(null)} className="ml-2 text-xs underline">dismiss</button></div>}
+
+      <div className="flex flex-wrap gap-1.5">
+        {periods.map(p => (
+          <button key={p.week_id} onClick={() => setWeek(p.week_id)}
+            className={`border px-2.5 py-1 text-xs font-medium ${p.week_id === week ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>
+            {p.label} <span className="opacity-60">{p.saved.length}/{lists.length}</span>
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {lists.map(l => (
+          <button key={l} onClick={() => setList(l)}
+            className={`border px-2.5 py-0.5 text-xs font-medium ${l === list ? 'border-slate-900 bg-slate-900 text-white' : period?.saved.includes(l) ? 'border-emerald-400 bg-emerald-50 text-emerald-800' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>
+            {l}{period?.saved.includes(l) ? ' ✓' : ''}
+          </button>
+        ))}
+      </div>
+
+      {board && (
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold text-slate-800">{period?.label} · {list}</h2>
+          <span className="text-xs text-slate-400">{order.length} schools · order from: {board.source}{dirty ? ' (unsaved changes)' : ''}</span>
+          <button onClick={save} disabled={busy || (!dirty && board.saved)} className="ml-auto bg-slate-900 px-3 py-1 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-40">Save {list}</button>
+        </div>
+      )}
+
+      {busy && !board ? <p className="text-sm text-slate-400">Loading…</p> : board && (
+        <div className="overflow-x-auto border border-slate-200">
+          <table className="min-w-full">
+            <thead className="border-b border-slate-200 bg-slate-50"><tr>
+              <th className={th}></th><th className={th}>Rank</th><th className={th}>Before</th><th className={th}>School</th><th className={th}>Section</th><th className={th}>Group</th>
+              <th className={th}>Team {RATING_SHORT}</th><th className={th}>{RATING_SHORT} #</th><th className={th}>Rated</th><th className={th}></th>
+            </tr></thead>
+            <tbody>
+              {shown.map((r, i) => (
+                <Fragment key={r.school_id}>
+                  {i === top && <tr><td colSpan={10} className="border-t-2 border-slate-900 bg-slate-50 px-3 py-0.5 text-[11px] font-semibold uppercase text-slate-500">Not ranked</td></tr>}
+                  <tr className={`border-t border-slate-100 ${i < top ? '' : 'text-slate-500'}`}>
+                    <td className={`${td} text-slate-400`}>
+                      <button onClick={() => move(i, i - 1)} className="px-1 hover:text-slate-900" title="Up">▲</button>
+                      <button onClick={() => move(i, i + 1)} className="px-1 hover:text-slate-900" title="Down">▼</button>
+                      <input type="number" min={1} max={order.length} placeholder="#" title="Move to"
+                        onKeyDown={e => { if (e.key === 'Enter') { const n = Number((e.target as HTMLInputElement).value); if (n >= 1) move(i, n - 1); (e.target as HTMLInputElement).value = '' } }}
+                        className="ml-1 w-10 border border-slate-200 px-1 text-xs" />
+                    </td>
+                    <td className={`${td} font-bold tabular-nums`}>{i < top ? i + 1 : ''}</td>
+                    <td className={`${td} tabular-nums text-slate-400`}>{r.prev_rank ?? '—'}</td>
+                    <td className={`${td} font-medium`}>{r.school}</td>
+                    <td className={`${td} text-slate-600`}>{r.section ?? '—'}</td>
+                    <td className={`${td} text-slate-600`}>{r.group ?? '—'}</td>
+                    <td className={`${td} tabular-nums font-semibold`}>{r.team_wrr.toFixed(2)}</td>
+                    <td className={`${td} tabular-nums`}>{r.wrr_rank}</td>
+                    <td className={`${td} tabular-nums ${r.rated < lineup ? 'text-amber-700' : ''}`}>{r.rated}/{lineup}</td>
+                    <td className={td}><button onClick={() => setOpen(open === r.school_id ? null : r.school_id)} className="text-xs text-slate-500 underline">{open === r.school_id ? 'hide' : `top ${lineup} ▾`}</button></td>
+                  </tr>
+                  {open === r.school_id && (
+                    <tr><td colSpan={10} className="bg-slate-50 px-4 py-2">
+                      {r.top.length === 0 ? <p className="text-xs text-slate-400">No rated wrestlers on the roster.</p> : (
+                        <table className="text-xs"><tbody>
+                          {r.top.map((w, j) => (
+                            <tr key={w.wrestler_id}><td className="px-2 py-0.5 tabular-nums text-slate-400">{j + 1}</td>
+                              <td className="px-2 py-0.5"><Link href={`/admin/${side}/wrestlers/${w.wrestler_id}`} className="hover:underline">{w.name}</Link></td>
+                              <td className="px-2 py-0.5 tabular-nums text-slate-500">{w.weight ?? ''}</td>
+                              <td className="px-2 py-0.5 tabular-nums font-semibold">{w.wrr.toFixed(1)}</td></tr>
+                          ))}
+                        </tbody></table>
+                      )}
+                    </td></tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+          {order.length > shown.length && <button onClick={() => setShowAll(true)} className="w-full py-1.5 text-xs text-slate-500 hover:text-slate-800">Show all {order.length}</button>}
+        </div>
+      )}
+    </div>
+  )
+}
