@@ -31,6 +31,7 @@ export function FreshmanTab() {
   const [data, setData] = useState<{ seasons: number[]; season: number | null; has_wrr: boolean; rows: Row[]; side: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [onlyResume, setOnlyResume] = useState(false)
+  const [wt, setWt] = useState('')   // one weight at a time (Kyle 2026-12-05); '' = all
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean } | null>(null)
 
   useEffect(() => {
@@ -53,9 +54,9 @@ export function FreshmanTab() {
         default: return (r[s.key] ?? '') as string
       }
     }
-    return (data?.rows ?? []).filter(r => !onlyResume || r.ms_best != null || r.off_best != null)
+    return (data?.rows ?? []).filter(r => (!onlyResume || r.ms_best != null || r.off_best != null) && (!wt || r.weight === wt))
       .sort((a, b) => { const x = v(a), y = v(b); const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y)); return (s.desc ? -c : c) || postKey(b) - postKey(a) })
-  }, [data, onlyResume, s.key, s.desc])
+  }, [data, onlyResume, wt, s.key, s.desc])
 
   if (error) return <p className="text-sm text-red-600">{error}</p>
   if (!data || data.side !== gender || (season && String(data.season) !== season)) return <p className="text-sm text-slate-400">Loading…</p>
@@ -81,6 +82,10 @@ export function FreshmanTab() {
       <div className="flex items-center gap-3 mb-3 text-sm flex-wrap">
         <select value={String(data.season)} onChange={e => { setSeason(e.target.value); setSort(null) }} className={input}>
           {data.seasons.map(y => <option key={y} value={y}>{seasonLabel(y)} freshmen</option>)}
+        </select>
+        <select value={wt} onChange={e => setWt(e.target.value)} className={input}>
+          <option value="">All weights</option>
+          {[...new Set(all.map(r => r.weight).filter((x): x is string => !!x))].sort((a, b) => (Number.parseInt(a) || 0) - (Number.parseInt(b) || 0)).map(w => <option key={w} value={w}>{w}</option>)}
         </select>
         {btn(perf, 'Top freshmen')}
         {btn('resume', 'Top resumes')}
