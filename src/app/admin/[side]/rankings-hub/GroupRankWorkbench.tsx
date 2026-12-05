@@ -96,7 +96,9 @@ export function GroupRankWorkbench() {
           <h2 className="text-sm font-semibold text-slate-800">{kindLabel} · {label(weight)}</h2>
           <span className="text-xs text-slate-400">{order.length} {kindLabel.toLowerCase()} · order from: {board.source}{dirty ? ' (unsaved changes)' : ''}</span>
           {board.missing > 0 && <span className="text-xs text-amber-700">{board.missing} schools with rated wrestlers have no {kind} on file and are left out</span>}
-          <button onClick={save} disabled={busy || (!dirty && board.saved)} className="ml-auto bg-slate-900 px-3 py-1 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-40">Save {kindLabel} · {label(weight)}</button>
+          {/* Kyle 2026-12-05: put the list in average-WRR order (then Save to keep it) */}
+          <button onClick={() => { setOrder(o => [...o].sort((a, b) => b.avg - a.avg)); setDirty(true) }} disabled={busy} className="ml-auto border border-slate-400 px-3 py-1 text-xs font-medium hover:bg-slate-50 disabled:opacity-40">Sort by Avg {RATING_SHORT}</button>
+          <button onClick={save} disabled={busy || (!dirty && board.saved)} className="bg-slate-900 px-3 py-1 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-40">Save {kindLabel} · {label(weight)}</button>
         </div>
       )}
 
