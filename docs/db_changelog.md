@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-05 — Preseason county / conference / region rankings
+
+**Tables affected:** new `preseason_group_rankings` (side, season, kind — county / conference / region — weight with 0 = overall, the order, average WRR when saved). Migration: `docs/migrations/20261205_preseason_group_rankings.sql`. **PENDING** (verify: true, 0).
+
+**Why:** Kyle (12/04): "regions, conferences and counties as a collective ranking out the top 7 for each ... take all wrestlers in each county, and take the average wrr for entire county then do it by weight"; preseason only. The Rankings Hub's Counties · Conferences · Regions tab (src/lib/groupRank.ts) saves each list here.
+
 ## 2026-12-05 — Team rankings lists
 
 **Tables affected:** new `team_ranking_lists` (side, season, ranking week — `individual_ranking_weeks.id`; week 1 is the preseason edition — list name, school order, team WRR when saved). Migration: `docs/migrations/20261205_team_ranking_lists.sql`. **APPLIED 2026-12-05** (verify: true, 0).

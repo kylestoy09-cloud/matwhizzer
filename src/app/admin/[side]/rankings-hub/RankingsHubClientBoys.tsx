@@ -11,8 +11,9 @@ import { RATING_NAME } from '@/lib/rating'
 import { WhizRankWorkbench } from './WhizRankWorkbench'
 import { FreshmanStartClient } from '../freshman-start/FreshmanStartClient'
 import { TeamRankWorkbench } from './TeamRankWorkbench'
+import { GroupRankWorkbench } from './GroupRankWorkbench'
 
-type Tool = 'whiz' | 'hammer' | 'individual' | 'team' | 'oldteam' | 'archive' | 'freshman'
+type Tool = 'whiz' | 'hammer' | 'individual' | 'team' | 'groups' | 'oldteam' | 'archive' | 'freshman'
 
 const TABS: { id: Tool; label: string }[] = [
   { id: 'whiz',       label: 'Whiz Rank' },
@@ -21,6 +22,8 @@ const TABS: { id: Tool; label: string }[] = [
   // Kyle 2026-12-05: team rankings are team wrestler quality (team WRR), sorted by state, section and group; the old
   // power-points tool (and its freeze button) stays as Old Team Rankings
   { id: 'team',       label: 'Team Rankings' },
+  // Kyle 2026-12-04: preseason county / conference / region rankings, top 7 overall and by weight
+  { id: 'groups',     label: 'Counties · Conferences · Regions' },
   { id: 'oldteam',    label: 'Old Team Rankings' },
   { id: 'archive',    label: 'Archive' },
   // Kyle 2026-12-05: the freshman starting points tool is a tab here (was its own page, /freshman-start)
@@ -60,6 +63,7 @@ export function RankingsHubClientBoys({ currentSeason }: { currentSeason: string
         )}
         {tool === 'individual' && <IndividualRankingsShellBoys currentSeason={currentSeason} />}
         {tool === 'team' && <TeamRankWorkbench />}
+        {tool === 'groups' && <GroupRankWorkbench />}
         {tool === 'oldteam' && <TeamRankingsClientBoys />}
         {tool === 'archive' && <ArchiveClient />}
         {tool === 'freshman' && (
