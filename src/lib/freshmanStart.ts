@@ -5,6 +5,7 @@
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { getWorkingSeason } from '@/lib/season-context'
 import { championRating, placementScore } from '@/lib/offseasonScore'
+import { WEIGHT_ORDER_BOYS, WEIGHT_ORDER_GIRLS } from '@/lib/hammerScore'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
 // Kyle 2026-12-04: "these bands are decent enough for a start"
@@ -23,6 +24,7 @@ export type Freshman = {
 }
 
 const ord = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`
+const closest = (g: 'M' | 'F', w: number) => (g === 'F' ? WEIGHT_ORDER_GIRLS : WEIGHT_ORDER_BOYS).reduce((a, b) => Math.abs(b - w) < Math.abs(a - w) ? b : a)
 const POOL: Record<string, string> = { M: 'boys', F: 'girls', X: 'mixed' }
 
 async function pages<T>(q: (from: number, to: number) => PromiseLike<{ data: T[] | null }>) {
@@ -79,11 +81,12 @@ export async function qualifiedFreshmen(g: 'M' | 'F', db: Db = createSupabaseAdm
     const last = links.filter(k => k.line === l.id).map(k => latest.get(`${k.pool}:${k.id}`)).filter((x): x is { date: string; what: string } => !!x).sort((a, b) => b.date.localeCompare(a.date))[0]
     if (!b) continue
     // Kyle 2026-12-05: a freshman with no roster weight is placed at the weight of his newest 2026 result ("only the 27
-    // without weights"); a roster weight is never replaced
+    // without weights"); a roster weight is never replaced. Off weights go to the closest high school weight (Kyle
+    // 2026-11-13: "use closest weight")
     const w26 = links.filter(k => k.line === l.id).map(k => latest26.get(`${k.pool}:${k.id}`)).filter((x): x is { date: string; weight: number } => !!x).sort((a, b) => b.date.localeCompare(a.date))[0]
     const band = bandOf(b.score)
     const k = mine.get(l.id)
-    rows.push({ roster_line_id: l.id, name: l.name, school_id: l.school_id, school: nm.get(l.school_id) ?? '', weight: l.weight ?? l.last_weight ?? w26?.weight ?? null, grade: l.grade, wrestler_id: l.wrestler_id,
+    rows.push({ roster_line_id: l.id, name: l.name, school_id: l.school_id, school: nm.get(l.school_id) ?? '', weight: l.weight ?? l.last_weight ?? (w26 ? closest(g, w26.weight) : null), grade: l.grade, wrestler_id: l.wrestler_id,
       best_score: b.score, best_result: b.what, band_points: band?.points ?? 0, best_weight: b.weight, latest_result: last?.what ?? null, latest_date: last?.date ?? null, points: k ? Number(k.points) : null, set_by: k?.set_by ?? null, set_at: k?.set_at ?? null })
   }
   rows.sort((a, b) => (a.weight ?? 999) - (b.weight ?? 999) || b.best_score - a.best_score)
