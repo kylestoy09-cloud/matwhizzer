@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { RankingsClientGirls } from '../rankings/RankingsClientGirls'
 import { HammerScoresPageClientGirls } from '../hammer-scores/HammerScoresPageClientGirls'
 import { IndividualRankingsShellGirls } from '../rankings/individual/IndividualRankingsShellGirls'
@@ -8,8 +9,9 @@ import { TeamRankingsClientGirls } from '../rankings/team/TeamRankingsClientGirl
 import { ArchiveClient } from '../rankings/archive/ArchiveClient'
 import { RATING_NAME } from '@/lib/rating'
 import { WhizRankWorkbench } from './WhizRankWorkbench'
+import { FreshmanStartClient } from '../freshman-start/FreshmanStartClient'
 
-type Tool = 'whiz' | 'hammer' | 'individual' | 'team' | 'archive'
+type Tool = 'whiz' | 'hammer' | 'individual' | 'team' | 'archive' | 'freshman'
 
 const TABS: { id: Tool; label: string }[] = [
   { id: 'whiz',       label: 'Whiz Rank' },
@@ -17,10 +19,14 @@ const TABS: { id: Tool; label: string }[] = [
   { id: 'individual', label: 'Old Individual Rankings' },
   { id: 'team',       label: 'Team Rankings' },
   { id: 'archive',    label: 'Archive' },
+  // Kyle 2026-12-05: the freshman starting points tool is a tab here (was its own page, /freshman-start)
+  { id: 'freshman',   label: 'Freshman Starting Points' },
 ]
 
 export function RankingsHubClientGirls({ currentSeason }: { currentSeason: string }) {
-  const [tool, setTool] = useState<Tool>('whiz')
+  // ?tab=freshman opens that tab (the old /freshman-start address forwards here)
+  const asked = useSearchParams().get('tab')
+  const [tool, setTool] = useState<Tool>(TABS.some(x => x.id === asked) ? asked as Tool : 'whiz')
 
   return (
     <div className="flex flex-col h-full">
@@ -51,6 +57,12 @@ export function RankingsHubClientGirls({ currentSeason }: { currentSeason: strin
         {tool === 'individual' && <IndividualRankingsShellGirls currentSeason={currentSeason} />}
         {tool === 'team' && <TeamRankingsClientGirls />}
         {tool === 'archive' && <ArchiveClient />}
+        {tool === 'freshman' && (
+          <div className="max-w-5xl">
+            <p className="mb-6 text-sm text-slate-500">Freshmen with a scored middle school or offseason result start with postseason points instead of 0, kept until this season&apos;s postseason replaces them. The result&apos;s score only suggests a band; it has no bearing on WRR. Set each one by weight.</p>
+            <FreshmanStartClient gender="F" />
+          </div>
+        )}
       </div>
     </div>
   )
