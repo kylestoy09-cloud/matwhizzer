@@ -71,7 +71,7 @@ export function GroupRankWorkbench() {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-slate-500">Preseason only. Each starts from the average {RATING_SHORT} of every rated wrestler on the rosters there (overall, or at the weight). Move up and down, then Save; the top {top} are kept.</p>
+      <p className="text-sm text-slate-500">Preseason only. Each starts from the average {RATING_SHORT} of every rated wrestler on the rosters there (overall, or at the weight); a conference at a weight uses its top 6 there (fewer than 6 count the empty spots as 0). Move up and down, then Save; the top {top} are kept.</p>
       {missingTable && <p className="border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">Run docs/migrations/20261205_preseason_group_rankings.sql to save lists.</p>}
       {msg && <div className={`border px-3 py-2 text-sm ${msg.ok ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-800'}`}>{msg.text} <button onClick={() => setMsg(null)} className="ml-2 text-xs underline">dismiss</button></div>}
 

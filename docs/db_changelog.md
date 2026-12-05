@@ -2,9 +2,15 @@
 
 ---
 
+## 2026-12-05 — Data only: county and conference filled in for 13 schools; Roselle's conference rows
+
+**Tables affected:** `schools` (13 rows: `county`; 10 of them also `athletic_conference`, where it was empty), `boys_school_conferences` (10 rows added for 2026-27; school 358's 3 rows corrected). No schema change.
+
+**Why:** Kyle: "can you at least look up county for each school? ... if you can clear up county and conference that would be nice" — 13 schools with rated wrestlers were missing from the county / conference rankings. Counties from each school's address; conferences from NJSIAA's league list (lc-schools-list-for-web.pdf, updated 7/23/2026): Saddle River Day, Becton → NJIC; Kittatinny → NJAC; Newark Academy, Newark Collegiate, North Star → Super Essex; Pioneer Academy, Central Jersey College Prep, College Achieve Paterson, Bergen Charter → Independent. Roselle (#358) still had the slug `union-county-interscholastic-athletic-conference` in `boys_school_conferences` for 2024-25 through 2026-27 (the earlier fix only changed `schools`); set to the name. Before values: `docs/migrations/backups/20261205_school_county_conference_before.json`.
+
 ## 2026-12-05 — Preseason county / conference / region rankings
 
-**Tables affected:** new `preseason_group_rankings` (side, season, kind — county / conference / region — weight with 0 = overall, the order, average WRR when saved). Migration: `docs/migrations/20261205_preseason_group_rankings.sql`. **PENDING** (verify: true, 0).
+**Tables affected:** new `preseason_group_rankings` (side, season, kind — county / conference / region — weight with 0 = overall, the order, average WRR when saved). Migration: `docs/migrations/20261205_preseason_group_rankings.sql`. **APPLIED 2026-12-05** (verify: true, 0).
 
 **Why:** Kyle (12/04): "regions, conferences and counties as a collective ranking out the top 7 for each ... take all wrestlers in each county, and take the average wrr for entire county then do it by weight"; preseason only. The Rankings Hub's Counties · Conferences · Regions tab (src/lib/groupRank.ts) saves each list here.
 

@@ -4,7 +4,8 @@
 // Wrestlers: every rated wrestler on a school's roster this season (the confirmed Track roster, or last season's rolled
 // over with the transfers — src/lib/rolledRoster.ts) with a WRR this season, at his rating's weight. The school's
 // county (schools.county), conference and region for this season ({side}_school_conferences / _regions, the newest row
-// up to this season). Overall = the average of all of them; a weight = the average of those at the weight. The order
+// up to this season). Overall = the average of all of them; a weight = the average of those at the weight (a
+// conference at a weight: its top 6 there, divided by 6). The order
 // starts from Kyle's saved order, else the averages; storage preseason_group_rankings (weight 0 = overall).
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { seasonRosters } from '@/lib/rolledRoster'
@@ -13,6 +14,7 @@ import { getWorkingSeason } from '@/lib/season-context'
 import type { createSupabaseAdmin } from '@/lib/supabase/service'
 
 export const GROUP_TOP = 7
+export const CONF_WEIGHT_TOP = 6
 export type GroupKind = 'county' | 'conference' | 'region'
 export const GROUP_KINDS: GroupKind[] = ['county', 'conference', 'region']
 const seasonLabel = (id: number) => `${id - 1}-${String(id).slice(2)}`
@@ -89,10 +91,15 @@ export async function groupBoard(db: SupabaseClient, g: Side, kind: GroupKind, w
     if (!k) continue
     by.set(k, [...(by.get(k) ?? []), w])
   }
-  const avgs = [...by].map(([name, ws]) => ({
-    name, avg: Math.round(ws.reduce((a, w) => a + w.wrr, 0) / ws.length * 100) / 100, wrestlers: ws.length, schools: new Set(ws.map(w => w.school_id)).size,
-    top: [...ws].sort((a, b) => b.wrr - a.wrr).slice(0, 10).map(w => ({ wrestler_id: w.wrestler_id, name: w.name, school: groups.get(w.school_id)?.name ?? '', wrr: w.wrr, weight: w.weight })),
-  })).sort((a, b) => b.avg - a.avg)
+  // a conference at a weight: its top 6 there (Kyle 2026-12-05: "top 6 at each weight class for each conference"),
+  // fewer than 6 counting the empty spots as 0
+  const sixes = kind === 'conference' && weight > 0
+  const avgs = [...by].map(([name, all]) => {
+    const ws = sixes ? [...all].sort((a, b) => b.wrr - a.wrr).slice(0, CONF_WEIGHT_TOP) : all
+    return {
+    name, avg: Math.round(ws.reduce((a, w) => a + w.wrr, 0) / (sixes ? CONF_WEIGHT_TOP : ws.length) * 100) / 100, wrestlers: all.length, schools: new Set(all.map(w => w.school_id)).size,
+    top: [...all].sort((a, b) => b.wrr - a.wrr).slice(0, 10).map(w => ({ wrestler_id: w.wrestler_id, name: w.name, school: groups.get(w.school_id)?.name ?? '', wrr: w.wrr, weight: w.weight })),
+  } }).sort((a, b) => b.avg - a.avg)
   const { data: saved } = await db.from('preseason_group_rankings').select('names').eq('gender', g).eq('season_id', season.id).eq('kind', kind).eq('weight', weight).maybeSingle()
   const pos = new Map(((saved?.names as string[] | undefined) ?? []).map((n, i) => [n, i]))
   const avgRank = new Map(avgs.map((a, i) => [a.name, i + 1]))
@@ -106,7 +113,7 @@ export async function groupBoard(db: SupabaseClient, g: Side, kind: GroupKind, w
   const rows: GroupRow[] = ordered.map((a, i) => ({ ...a, rank: i < GROUP_TOP ? i + 1 : null, avg_rank: avgRank.get(a.name)! }))
   // schools on a roster with no county / conference / region on file (left out of this kind)
   const missing = new Set(wrestlers.filter(w => !groups.get(w.school_id)?.[kind]).map(w => groups.get(w.school_id)?.name ?? '')).size
-  return { kind, weight, rows, saved: !!saved, source: saved ? 'saved' : 'average WRR', missing }
+  return { kind, weight, rows, saved: !!saved, source: saved ? 'saved' : sixes ? `average of the top ${CONF_WEIGHT_TOP}` : 'average WRR', missing }
 }
 
 /** which kind/weight lists are saved */

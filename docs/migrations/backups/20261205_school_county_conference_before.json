@@ -1,0 +1,124 @@
+{
+ "schools": [
+  {
+   "id": 393,
+   "display_name": "Ridgefield Park/Bogota",
+   "county": null,
+   "athletic_conference": null
+  },
+  {
+   "id": 20,
+   "display_name": "Saddle River Day",
+   "county": null,
+   "athletic_conference": null
+  },
+  {
+   "id": 315,
+   "display_name": "Kittatinny",
+   "county": null,
+   "athletic_conference": null
+  },
+  {
+   "id": 71,
+   "display_name": "College Achieve Paterson",
+   "county": null,
+   "athletic_conference": null
+  },
+  {
+   "id": 79,
+   "display_name": "Pioneer Academy",
+   "county": null,
+   "athletic_conference": null
+  },
+  {
+   "id": 116,
+   "display_name": "North Star Academy",
+   "county": null,
+   "athletic_conference": null
+  },
+  {
+   "id": 85,
+   "display_name": "Newark Collegiate",
+   "county": null,
+   "athletic_conference": null
+  },
+  {
+   "id": 321,
+   "display_name": "Becton-Wood-Ridge",
+   "county": null,
+   "athletic_conference": null
+  },
+  {
+   "id": 227,
+   "display_name": "Bordentown Regional/Florence",
+   "county": null,
+   "athletic_conference": null
+  },
+  {
+   "id": 359,
+   "display_name": "Bergen Charter",
+   "county": null,
+   "athletic_conference": null
+  },
+  {
+   "id": 168,
+   "display_name": "Central Jersey College Prep",
+   "county": null,
+   "athletic_conference": null
+  },
+  {
+   "id": 115,
+   "display_name": "Newark Academy",
+   "county": null,
+   "athletic_conference": null
+  },
+  {
+   "id": 379,
+   "display_name": "Lodi/Saddle Brook",
+   "county": null,
+   "athletic_conference": null
+  }
+ ],
+ "boys_school_conferences": [
+  {
+   "school_id": 227,
+   "season_id": 2027,
+   "conference": "Burlington County Scholastic League"
+  },
+  {
+   "school_id": 379,
+   "season_id": 2025,
+   "conference": "North Jersey Interscholastic Conference"
+  },
+  {
+   "school_id": 379,
+   "season_id": 2026,
+   "conference": "North Jersey Interscholastic Conference"
+  },
+  {
+   "school_id": 379,
+   "season_id": 2027,
+   "conference": "North Jersey Interscholastic Conference"
+  },
+  {
+   "school_id": 393,
+   "season_id": 2027,
+   "conference": "Big North Conference"
+  },
+  {
+   "school_id": 358,
+   "season_id": 2025,
+   "conference": "union-county-interscholastic-athletic-conference"
+  },
+  {
+   "school_id": 358,
+   "season_id": 2026,
+   "conference": "union-county-interscholastic-athletic-conference"
+  },
+  {
+   "school_id": 358,
+   "season_id": 2027,
+   "conference": "union-county-interscholastic-athletic-conference"
+  }
+ ]
+}
