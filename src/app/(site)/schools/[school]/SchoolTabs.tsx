@@ -358,11 +358,11 @@ export function SchoolTabs({
   }
 
   // Sticky tab bar — pins below the sticky school logo bar (measured via data-school-bar)
-  const [tabStickyTop, setTabStickyTop] = useState(219) // 139 nav + ~80 logo bar
+  const [tabStickyTop, setTabStickyTop] = useState(247) // 167 nav + ~80 logo bar
   useEffect(() => {
     const bar = document.querySelector('[data-school-bar]')
     if (!bar) return
-    const compute = () => setTabStickyTop(139 + (bar as HTMLElement).offsetHeight)
+    const compute = () => setTabStickyTop(167 + (bar as HTMLElement).offsetHeight)
     compute()
     const ro = new ResizeObserver(compute)
     ro.observe(bar)
@@ -768,7 +768,7 @@ export function SchoolTabs({
         />
         <BoardRank label="Power Rankings" box={rankBoxes?.power} />
         <BoardRank label="Conf. Rankings" box={rankBoxes?.conference} />
-        <BoardStat label="Pts / Dual" value={dualStats && dualStats.meets > 0 ? (dualStats.totalPts / dualStats.meets).toFixed(1) : null} rank={dualStats?.ptsDualRank} />
+        <BoardStat label="Pts / Dual" value={dualStats ? (dualStats.meets > 0 ? (dualStats.totalPts / dualStats.meets).toFixed(1) : '—') : null} rank={dualStats?.ptsDualRank} />
         <BoardStat label="Pins" value={seasonLoaded ? String(seasonTotals.pins) : null} rank={dualStats?.pinsRank} />
         <BoardStat label="Tech Falls" value={seasonLoaded ? String(seasonTotals.techs) : null} rank={dualStats?.techsRank} />
         <BoardStat label="Bonus %" value={seasonLoaded ? `${seasonTotals.bonusPct}%` : null} rank={dualStats?.bonusPctRank} />

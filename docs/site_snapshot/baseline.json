@@ -1,5 +1,5 @@
 {
- "saved": "2026-12-04T15:33:47.652Z",
+ "saved": "2026-12-05T14:58:49.246Z",
  "pages": {
   "/boys": {
    "status": 200,
@@ -7,6 +7,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -74,6 +75,7 @@
     "31",
     "32",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -83,6 +85,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -264,6 +267,7 @@
     "Quickest Tech",
     "No Techs",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -273,6 +277,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -425,6 +430,7 @@
     "Team Scoring",
     "No data",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -434,6 +440,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -625,6 +632,7 @@
     "years had a different weight class, shown here as today's nearest.",
     "Goes back to 2012-13.",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -634,6 +642,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -1301,6 +1310,7 @@
     "NJ Wrestling History (njwrestlinghistory.info)",
     ".",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -1310,6 +1320,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -1515,6 +1526,7 @@
     "Team Scoring",
     "No data",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -1524,6 +1536,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -1601,6 +1614,7 @@
     "No data",
     "Reset view",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -1610,6 +1624,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -2853,6 +2868,7 @@
     "NJ Wrestling History (njwrestlinghistory.info)",
     ".",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -2862,6 +2878,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -2915,15 +2932,22 @@
     "★★★★",
     "★",
     "4-Star",
-    "4",
+    "6",
     "Tournament",
     "Date",
     "Top NJ Team",
+    "Dover Holiday Tournament",
+    "Out of State",
+    "Dec 12, 2026",
+    "—",
     "Robin Leff Tournament",
     "Dec 12, 2026",
     "—",
     "Mustang Invitational",
     "Dec 19, 2026",
+    "—",
+    "Mustang Classic",
+    "Dec 27, 2026",
     "—",
     "Sam Cali Battle for The Belt",
     "Dec 27–28, 2026",
@@ -2935,12 +2959,16 @@
     "★★★",
     "★★",
     "3-Star",
-    "3",
+    "4",
     "Tournament",
     "Date",
     "Top NJ Team",
     "Ron Mazzola Memorial Tournament",
     "Dec 12, 2026",
+    "—",
+    "Howdy Duncan",
+    "Out of State",
+    "Dec 18–19, 2026",
     "—",
     "John and Betty Vogeding",
     "Dec 19, 2026",
@@ -3003,10 +3031,13 @@
     "★",
     "★★★★",
     "1-Star",
-    "17",
+    "22",
     "Tournament",
     "Date",
     "Top NJ Team",
+    "A-Nice Invitational",
+    "Dec 12, 2026",
+    "—",
     "Blue Devil Classic",
     "Dec 12, 2026",
     "—",
@@ -3014,6 +3045,9 @@
     "Dec 12, 2026",
     "—",
     "Central Regional Golden Eagle Classic",
+    "Dec 12, 2026",
+    "—",
+    "Frank M. Dawson Jr. Holiday Tournament",
     "Dec 12, 2026",
     "—",
     "Ronald Bond Tournament",
@@ -3028,10 +3062,19 @@
     "Kearny Holiday Tournament",
     "Dec 19, 2026",
     "—",
+    "Tim Groves Holiday Tournament",
+    "Dec 23, 2026",
+    "—",
     "East Brunswick Bear Invitational",
     "Dec 28, 2026",
     "—",
+    "Lenape Valley Tournament",
+    "Dec 28, 2026",
+    "—",
     "Linn Crawn Memorial Tournament",
+    "Dec 28, 2026",
+    "—",
+    "Overbrook Holiday Tournament",
     "Dec 28, 2026",
     "—",
     "Rahway Holiday Tournament",
@@ -3080,6 +3123,7 @@
     "Dec 30, 2026",
     "—",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -3089,6 +3133,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -3142,6 +3187,7 @@
     "285",
     "Select a weight class to see rankings.",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -3151,6 +3197,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -4146,6 +4193,7 @@
     "61",
     "12",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -4155,6 +4203,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -4183,12 +4232,16 @@
     "Head Coach:",
     "Anthony Petrock",
     "256 E Main St, Ramsey, NJ 07446",
+    "Enrollment:",
+    "527",
     "View Girls Program →",
     "2026-27",
     "2025-26",
     "2024-25",
     "Ramsey",
     "Bergen County",
+    "District 4",
+    "Region 1",
     "North I Group 2",
     "Big North Conference",
     "Website ↗",
@@ -4198,9 +4251,13 @@
     "← School Directory",
     "Record",
     "Power Rankings",
-    "—",
+    "12th",
+    "/ 13",
+    "North I Group 2",
     "Conf. Rankings",
-    "—",
+    "6th",
+    "/ 6",
+    "Big North Conference · Patriot Division",
     "Pts / Dual",
     "Pins",
     "Tech Falls",
@@ -4310,6 +4367,7 @@
     "9:00 a.m.",
     "Upcoming",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -4319,6 +4377,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -4627,6 +4686,7 @@
     "Christian Vera",
     "Becton-Wood-Ridge",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -4636,6 +4696,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -5107,6 +5168,7 @@
     "Woodstown",
     "8-1",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -5116,6 +5178,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -5321,6 +5384,7 @@
     "11",
     "12",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -5330,6 +5394,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -5485,6 +5550,7 @@
     "Aaron Everitt",
     "68",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -5494,6 +5560,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -5776,6 +5843,7 @@
     "Reese Rotonde",
     "Ramsey-Northern Highlands",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -5785,6 +5853,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -6154,6 +6223,7 @@
     "Wallkill Valley",
     "West Milford",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -6163,6 +6233,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -6661,6 +6732,7 @@
     "—",
     "—",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -6670,6 +6742,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -7217,6 +7290,7 @@
     "St. Mary High School (Rutherford)",
     "Verona",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -7226,6 +7300,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -7974,6 +8049,7 @@
     "Shaded",
     "years had a different weight class, shown here as today's nearest.",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -7983,6 +8059,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -8652,6 +8729,7 @@
     "R1",
     "FALL",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -8661,6 +8739,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -8711,6 +8790,7 @@
     "235",
     "Select a weight class to see rankings.",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -8720,6 +8800,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -8943,6 +9024,7 @@
     "Load next 25",
     "Reset view",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -8952,6 +9034,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -9043,6 +9126,7 @@
     "Feb 6, 2026",
     "—",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -9052,6 +9136,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -10051,6 +10136,7 @@
     "17.5",
     "2",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -10060,6 +10146,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -10097,10 +10184,10 @@
     "Whiz Rank",
     "27",
     "Pins",
-    "#22 North I",
+    "#25 North I",
     "2",
     "Tech Falls",
-    "#5 North I",
+    "#6 North I",
     "85%",
     "Bonus %",
     "#7 State",
@@ -10654,6 +10741,7 @@
     "Passaic",
     "Fall 0:26",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -10663,6 +10751,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -10695,8 +10784,7 @@
     "2024-25",
     "Ramsey",
     "Bergen County",
-    "District 4",
-    "Region 1",
+    "District 1",
     "North I Group 2",
     "Big North Conference",
     "Website ↗",
@@ -10822,6 +10910,7 @@
     "Vanessa Colon",
     "6th",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -10831,6 +10920,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -10882,6 +10972,7 @@
     "Emma MacDonald",
     "6",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   },
@@ -10891,6 +10982,7 @@
    "tbd": 0,
    "lines": [
     "Mat Whizzer",
+    "Tracking NJSIAA Wrestling",
     "Sign In",
     "Scores",
     "Standings",
@@ -11292,6 +11384,7 @@
     "Sophia Marcovecchio",
     "Scotch Plains-Fanwood",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
+    "See something? Say something!",
     "Feedback"
    ]
   }

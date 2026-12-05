@@ -17,6 +17,10 @@ import { MockHomeVideo } from './MockHomeVideo'
 import { OffseasonBoard } from '@/components/site/OffseasonBoard'
 import type { OffseasonBoardData } from '@/lib/offseasonPublic'
 import { BOYS_DOCS_2027, GIRLS_DOCS_2027 } from '@/app/(site)/about/njsiaaDocs2027'
+import { Bebas_Neue } from 'next/font/google'
+
+// the header tagline under the logo (Kyle 2026-12-04, mock first)
+const bebas = Bebas_Neue({ weight: '400', subsets: ['latin'] })
 export { SUMMARY_DEFAULTS, type SummaryKey }
 
 export type MockLook = {
@@ -33,7 +37,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'ticker' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
+type Page = 'conference' | 'group' | 'ticker' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -251,6 +255,22 @@ export type MockPreviews = {
   tournament?: { M: ReactNode; F: ReactNode }
   // World stage (Kyle 2026-11-30, mock first): Insight · World Stage list and a profile with the Team USA banner (boys)
   world?: { list: ReactNode; wrestler: ReactNode }
+  // Conference and section/group pages (Kyle 2026-12-04, mock first): the real pages, opened from the Standings tiles
+  conference?: { M: ReactNode; F: ReactNode }
+  group?: { M: ReactNode; F: ReactNode }
+}
+
+// the Standings tiles open the real conference / group page in the mock (a reload: the page is built on the server)
+const CONF_SLUG: Record<string, string> = {
+  'Big North': 'big-north-conference', NJIC: 'north-jersey-interscholastic-conference', 'Super Essex': 'super-essex-conference',
+  'Union County': 'union-county-interscholastic-athletic-conference', Skyland: 'skyland-conference', Shore: 'shore-conference',
+  'Colonial Valley': 'colonial-valley-conference', 'Cape-Atlantic': 'cape-atlantic-league',
+}
+function openMock(params: Record<string, string>) {
+  const q = new URLSearchParams(window.location.search)
+  for (const k of ['tab', 'lbs', 'side', 'cat', 'wt', 'sort', 'n']) q.delete(k)
+  for (const [k, v] of Object.entries(params)) q.set(k, v)
+  window.location.href = `/admin/aesthetic?${q.toString()}`
 }
 
 export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; aboutRows?: CalendarRow[]; previews?: MockPreviews }) {
@@ -258,7 +278,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   // ?page=wrestler (etc.) opens the mock on that page (Kyle 2026-11-29: couldn't find the career board)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('page')
-    if (q && previews && ['tournament', 'ticker'].includes(q)) setPage(q as Page)
+    if (q && previews && ['tournament', 'ticker', 'conference', 'group'].includes(q)) setPage(q as Page)
+    if (new URLSearchParams(window.location.search).get('gender') === 'girls') setGirls(true)
   }, [previews])
   const [girls, setGirls] = useState(false)
   const [menu, setMenu] = useState<string | null>(null)
@@ -288,8 +309,10 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   const weightTiles: NumberTile[] = weights.map(w => ({ key: w, label: String(w), ...accent }))
   const sections = girls ? ['North', 'South', 'Non-Team'] : ['North I', 'North II', 'Central', 'South']
   const standTiles: NumberTile[] = standView === 'group'
-    ? sections.flatMap((sec, si) => (girls ? [''] : ['G1', 'G2', 'G3', 'G4', 'G5']).map(g => ({ key: `${sec}${g}`, label: g ? `${sec} ${g}` : sec, ...tile(si + 1) })))
-    : ['Big North', 'NJIC', 'Super Essex', 'Union County', 'Skyland', 'Shore', 'Colonial Valley', 'Cape-Atlantic'].map(c => ({ key: c, label: c, ...accent }))
+    ? sections.flatMap((sec, si) => (girls ? [''] : ['G1', 'G2', 'G3', 'G4', 'G5']).map(g => ({ key: `${sec}${g}`, label: g ? `${sec} ${g}` : sec, ...tile(si + 1),
+        onClick: girls ? undefined : () => openMock({ page: 'group', gender: 'boys', sg: `${sec.toLowerCase().replace(/\s+/g, '-')}/group-${g.slice(1)}` }) })))
+    : ['Big North', 'NJIC', 'Super Essex', 'Union County', 'Skyland', 'Shore', 'Colonial Valley', 'Cape-Atlantic'].map(c => ({ key: c, label: c, ...accent,
+        onClick: () => openMock({ page: 'conference', gender: girls ? 'girls' : 'boys', cf: CONF_SLUG[c] }) }))
   // pages that span seasons (Head to Head) have no season picker
   const header = (title: string, key: SummaryKey, tabs?: ReactNode, noPicker = false) => (
     <SitePageHeader title={title} picker={noPicker ? undefined : <SeasonPick />} summary={look.summaries[key]} tabs={tabs} showLogo={look.showLogo} titleFontFamily={look.titleFontFamily} titleSize={look.titleSize} />
@@ -436,6 +459,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     // the home page score ticker (Kyle 2026-12-04, Concept A's bar with real data), over a slice of the page
     ticker: <div className="-mx-4 sm:-mx-8 -mt-8"><ScoreTicker key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} /><div className="px-8 py-10 text-center text-sm text-slate-400">The rest of the home page (Concept A) sits below the ticker.</div></div>,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
+    conference: previews?.conference ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.conference.F : previews.conference.M}</div> : null,
+    group: previews?.group ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.group.F : previews.group.M}</div> : null,
   }
 
   const proposed = look.headerLayout === 'proposed'
@@ -463,7 +488,12 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         <div className={`px-4 py-2 flex items-center border-b border-black/30 ${proposed ? 'gap-2' : 'justify-between'}`}>
           {proposed && hamburger}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/Mat Whizzer Header Logo.png" alt="Mat Whizzer" className="h-10 w-auto cursor-pointer" onClick={() => { setPage('main'); setMenu(null) }} />
+          <div className="inline-flex flex-col cursor-pointer" onClick={() => { setPage('main'); setMenu(null) }}>
+            <img src="/images/Mat Whizzer Header Logo.png" alt="Mat Whizzer" className="h-10 w-auto" />
+            {/* the tagline (Kyle 2026-12-04, live): 20px, spaced to the logo's width (253px at h-10), one line */}
+            <div className="h-px bg-white/80 mt-1 mb-[3px]" />
+            <span className={`${bebas.className} block whitespace-nowrap leading-none text-white/80`} style={{ fontSize: 20, letterSpacing: '3.2px', marginRight: '-3.2px' }}>Tracking NJSIAA Wrestling</span>
+          </div>
           {!proposed && hamburger}
         </div>
         <div className={`${girls ? 'bg-rose-800' : 'bg-slate-800'} border-b border-black overflow-x-auto sm:overflow-visible`}>

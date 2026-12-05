@@ -30,6 +30,7 @@ export async function GirlsStandingsContent({ view, group }: { view: StandingsVi
   const season = await getActiveSeason('F')
   const [groups, seasonLabel] = await Promise.all([buildGirlsPowerPointGroups(season), getSeasonLabel(season)])
   const empty = GROUPS.every(g => groups[g.key].length === 0)
+  const fromPrior = GROUPS.some(g => groups[g.key][0]?.from_prior)
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-10">
@@ -37,7 +38,9 @@ export async function GirlsStandingsContent({ view, group }: { view: StandingsVi
       <section>
         <div className="mb-6">
           <h2 className="text-2xl font-bold text-slate-900">Power Points</h2>
-          <p className="text-sm text-slate-500 mt-1">Official {seasonLabel ?? ''} girls standings</p>
+          <p className="text-sm text-slate-500 mt-1">{fromPrior
+            ? 'No Power Points released yet this season: every team is 0-0, listed in the order they finished last season.'
+            : `Official ${seasonLabel ?? ''} girls standings`}</p>
         </div>
         {empty ? (
           <p className="text-sm text-slate-500">Power Points have not been released for this season yet.</p>

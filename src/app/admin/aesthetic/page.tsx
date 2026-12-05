@@ -11,6 +11,8 @@ import { loadTournamentBrackets } from '@/lib/tournamentBrackets'
 import { TournamentPageCore } from '@/app/(site)/tournaments/_shared/TournamentPageCore'
 import { WorldListCore } from '@/components/site/WorldProfile'
 import { worldNjRoster } from '@/lib/world/career'
+import { ConferencePageCore } from '@/app/(site)/conferences/_shared/ConferencePageCore'
+import { GroupPageCore } from '@/app/(site)/sections/_shared/GroupPageCore'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,7 +49,18 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
   )
   // the world stage (Kyle 2026-11-30, mock first): NJSIAA wrestlers on Team USA
   const worldRows = await worldNjRoster(createSupabaseAdmin())
+  // Conference and group pages (Kyle 2026-12-04, mock first): school-style header, Standings / Leaderboards (/ History)
+  const cf = /^[a-z-]+$/.test(sp.cf ?? '') ? sp.cf! : 'big-north-conference'
+  const [secSlug, grpSlug] = /^[a-z-]+\/[a-z0-9-]+$/.test(sp.sg ?? '') ? sp.sg!.split('/') : ['north-i', 'group-3']
+  const orgPage = (side: 'boys' | 'girls', kind: 'conference' | 'group') => {
+    const raw = { ...sp, gender: side }
+    return kind === 'conference'
+      ? <ConferencePageCore slug={cf} raw={raw} path="/admin/aesthetic" keep={{ page: 'conference', cf }} />
+      : <GroupPageCore secSlug={secSlug} grpSlug={grpSlug} raw={raw} path="/admin/aesthetic" keep={{ page: 'group', sg: `${secSlug}/${grpSlug}` }} />
+  }
   const previews = {
+    conference: { M: orgPage('boys', 'conference'), F: orgPage('girls', 'conference') },
+    group: { M: orgPage('boys', 'group'), F: orgPage('girls', 'group') },
     tournament: { M: <TournamentPageCore id={pick.mt} preview={{ memorial: true }} />, F: <TournamentPageCore id={pick.ft} preview={{ memorial: true }} /> },
     offseason: { M: boysBoard, F: girlsBoard },
     school: {

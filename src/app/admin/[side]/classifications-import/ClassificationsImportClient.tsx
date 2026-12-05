@@ -8,6 +8,10 @@ import { readClassifications, type ClassRow } from '@/lib/classifications/readPd
 let pdfjsP: Promise<typeof import('pdfjs-dist')> | null = null
 const loadPdfJs = () => (pdfjsP ??= (async () => { await import('pdfjs-dist/build/pdf.worker.min.mjs'); return import('pdfjs-dist') })())
 type Row = ClassRow & { match: { school_id: number | null; display_name: string | null; confidence: string; alternates: { schoolId: number; displayName: string }[] }; current: { id: number; display_name: string; section: string | null; classification: string | null } | null }
+// your picks are kept in this browser as you make them, by the name in the PDF (Kyle 2026-12-05: a failed apply or a
+// reload had thrown them away twice); dropping the PDF again puts them back
+const PICKS = (g: string) => `classifications_picks_${g}`
+const savedPicks = (g: string): Record<string, string> => { try { return JSON.parse(localStorage.getItem(PICKS(g)) ?? '{}') } catch { return {} } }
 const label = (sec: string | null, cls: string | null) => (!sec ? '—' : sec === 'Non-Public' ? `Non-Public ${cls}` : `${sec} G${cls}`)
 
 export function ClassificationsImportClient({ gender }: { gender: 'M' | 'F' }) {
@@ -19,7 +23,7 @@ export function ClassificationsImportClient({ gender }: { gender: 'M' | 'F' }) {
   const [msg, setMsg] = useState<string | null>(null)
   const [show, setShow] = useState<'review' | 'changes' | 'all'>('review')
   const read = async (f: File) => {
-    setBusy(true); setMsg(null); setFile(f.name); setRows(null)
+    setBusy(true); setMsg(null); setFile(f.name); setRows(null); setPick({})
     try {
       const pdfjs = await loadPdfJs()
       const { rows: rs, problems } = readClassifications(await pdfPages(pdfjs as never, new Uint8Array(await f.arrayBuffer())))
@@ -27,8 +31,16 @@ export function ClassificationsImportClient({ gender }: { gender: 'M' | 'F' }) {
       const d = await (await fetch('/api/admin/classifications', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, action: 'preview', rows: rs }) })).json()
       if (d.error) { setMsg(d.error); return }
       setRows(d.rows); setSeasonId(d.seasonId)
+      const kept = savedPicks(gender), back: Record<number, string> = {}
+      ;(d.rows as Row[]).forEach((r, i) => { if (kept[r.name]) back[i] = kept[r.name] })
+      setPick(back)
       if (problems.length) setMsg(`${problems.length} line${problems.length === 1 ? '' : 's'} not read: ${problems.slice(0, 3).join('; ')}`)
     } finally { setBusy(false) }
+  }
+  const choose = (i: number, v: string) => {
+    setPick(p => ({ ...p, [i]: v }))
+    const name = rows?.[i]?.name
+    if (name) { const kept = savedPicks(gender); if (v) kept[name] = v; else delete kept[name]; localStorage.setItem(PICKS(gender), JSON.stringify(kept)) }
   }
   const idOf = (r: Row, i: number) => (pick[i] ? Number(pick[i]) : r.match.school_id)
   const unmatched = useMemo(() => (rows ?? []).map((r, i) => ({ r, i })).filter(({ r, i }) => !idOf(r, i)), [rows, pick]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -46,7 +58,7 @@ export function ClassificationsImportClient({ gender }: { gender: 'M' | 'F' }) {
     try {
       const out = rows.map((r, i) => ({ school_id: idOf(r, i), section: r.section, classification: r.classification, enrollment: r.enrollment, listed_as: r.name })).filter(r => r.school_id)
       const d = await (await fetch('/api/admin/classifications', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, action: 'apply', seasons: [seasonId, seasonId + 1], rows: out, source: file }) })).json()
-      setMsg(d.error ?? `Applied: ${d.saved} schools for ${d.seasons.length} seasons · ${d.changed} changed groups · last season's kept for ${d.kept_previous}.`)
+      setMsg(d.error ?? `Applied: ${d.saved} schools for ${d.seasons.length} seasons · ${d.changed} changed groups.`)
     } finally { setBusy(false) }
   }
   const shown = (rows ?? []).map((r, i) => ({ r, i })).filter(({ r, i }) => show === 'all' || (show === 'review' ? !r.match.school_id : !!r.current && label(r.current.section, r.current.classification) !== label(r.section, r.classification)) || (show === 'review' && !!pick[i]))
@@ -71,11 +83,11 @@ export function ClassificationsImportClient({ gender }: { gender: 'M' | 'F' }) {
                   <td className="px-2 py-1">{r.name}</td>
                   <td className="px-2 py-1">{r.match.school_id && !twice.some(([id]) => id === idOf(r, i)) && !pick[i] ? r.match.display_name : (
                     <span className="flex items-center gap-1">
-                      <select value={pick[i] ?? ''} onChange={e => setPick(p => ({ ...p, [i]: e.target.value }))} className="border border-slate-300 px-1">
+                      <select value={pick[i] ?? ''} onChange={e => choose(i, e.target.value)} className="border border-slate-300 px-1">
                         <option value="">— pick —</option>
                         {r.match.alternates.map(a => <option key={a.schoolId} value={a.schoolId}>{a.displayName}</option>)}
                       </select>
-                      <input placeholder="or school id" value={pick[i] && !r.match.alternates.some(a => String(a.schoolId) === pick[i]) ? pick[i] : ''} onChange={e => setPick(p => ({ ...p, [i]: e.target.value.replace(/\D/g, '') }))} className="w-20 border border-slate-300 px-1" />
+                      <input placeholder="or school id" value={pick[i] && !r.match.alternates.some(a => String(a.schoolId) === pick[i]) ? pick[i] : ''} onChange={e => choose(i, e.target.value.replace(/\D/g, ''))} className="w-20 border border-slate-300 px-1" />
                     </span>
                   )}</td>
                   <td className="px-2 py-1 text-slate-500">{r.current ? label(r.current.section, r.current.classification) : '—'}</td>

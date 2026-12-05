@@ -1,8 +1,8 @@
 import { FlipbookHero } from '@/components/FlipbookHero'
 
-// Header height = 57px (row 1) + 41px (row 2) + 41px (row 3) = 139px.
+// Header height = 85px (row 1: logo, line and tagline) + 41px (row 2) + 41px (row 3) = 167px.
 // dvh (not vh) so mobile browser chrome doesn't cause overflow.
-const HEADER_H = 139
+const HEADER_H = 167
 
 export default function RootPage() {
   return (

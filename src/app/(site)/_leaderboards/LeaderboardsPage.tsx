@@ -65,7 +65,7 @@ export async function LeaderboardsPage({ gender, searchParams }: { gender: Gende
   )
 }
 
-type ViewArgs = { gender: Gender; season: number; p: Params; base: string; L: (patch: Parameters<typeof hrefFor>[2]) => string }
+export type ViewArgs = { gender: Gender; season: number; p: Params; base: string; L: (patch: Parameters<typeof hrefFor>[2]) => string }
 
 async function TableView({ gender, season, p, base, L, path }: ViewArgs & { path: string }) {
   const rs = p.tab === 'regular'
@@ -108,7 +108,7 @@ function more(p: Params, has: boolean, L: ViewArgs['L']) {
   return has && p.n + PAGE <= rowCap(p) ? L({ n: p.n + PAGE }) : null
 }
 
-async function IndividualTable({ gender, season, p, base, L, rs }: ViewArgs & { rs: boolean }) {
+export async function IndividualTable({ gender, season, p, base, L, rs }: ViewArgs & { rs: boolean }) {
   const { rows, more: has, error } = rs ? await rsIndividual(gender, season, p) : await psIndividual(gender, season, p)
   const who: Col<WrestlerRow> = { label: 'Wrestler', render: r => <WrestlerCell base={base} id={r.wrestler_id} name={r.wrestler_name} school={r.school} /> }
   const wt: Col<WrestlerRow> = { label: 'Wt', align: 'right', render: r => dim(r.weight ?? '—') }
@@ -170,7 +170,7 @@ async function IndividualTable({ gender, season, p, base, L, rs }: ViewArgs & { 
   return <LbTable title={title} description={description} rows={rows} cols={cols} activeSort={active} moreHref={more(p, has, L)} error={error} />
 }
 
-async function TeamTable({ gender, season, p, base, L, rs }: ViewArgs & { rs: boolean }) {
+export async function TeamTable({ gender, season, p, base, L, rs }: ViewArgs & { rs: boolean }) {
   const { rows, more: has, error } = rs ? await rsTeam(gender, season, p) : await psTeam(gender, season, p)
   const school: Col<TeamRow> = { label: 'School', render: r => <SchoolCell base={base} school={r.school} /> }
   const sortCol = (key: string, label: string, render: Col<TeamRow>['render']): Col<TeamRow> =>

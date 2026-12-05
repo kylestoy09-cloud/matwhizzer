@@ -141,7 +141,7 @@ export function SchoolHeader({
   return (
     <>
       {/* ── STICKY: logo + name + mascot + head coach + address ────────────── */}
-      <div data-school-bar className="sticky z-20 w-full shadow-md" style={{ top: '139px', backgroundColor: bgColor }}>
+      <div data-school-bar className="sticky z-20 w-full shadow-md" style={{ top: '167px', backgroundColor: bgColor }}>
         <div className="px-4 sm:px-6 py-3 sm:py-4 flex items-center gap-4">
           <div className="w-14 h-14 md:w-16 md:h-16 rounded-full bg-white/10 flex items-center justify-center shrink-0 p-1.5">
             {logoSrc ? (

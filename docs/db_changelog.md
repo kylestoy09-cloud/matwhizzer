@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-05 — Data only: duplicate 2025-26 classification rows removed; Roselle's conference name
+
+**Tables affected:** `school_classifications` (310 rows deleted), `schools` (1 row updated). No schema change.
+
+**Why:** Kyle: "one copy is enough". The import had copied every boys school's 2025-26 section and group into `school_classifications` before saving 2026-27; all 310 were identical to the Past Seasons directory (`boys_school_season_details`, 2025-26) and nothing read them (no enrollment). Backed up to `docs/migrations/backups/20261205_school_classifications_2025-26_copies.json`, then deleted; the import no longer makes the copy. Roselle (#358) had `athletic_conference` stored as the slug `union-county-interscholastic-athletic-conference`; set to the name the other Union County schools carry, `Union County Interscholastic Athletic Conference`.
+
 ## 2026-12-04 — Group classifications by season, with enrollment
 
 **Tables affected:** new `school_classifications` (gender, season, school → section, group, enrollment). Migration: `docs/migrations/20261204_school_classifications.sql`. **APPLIED 2026-12-04** (verify: table, 0 rows).

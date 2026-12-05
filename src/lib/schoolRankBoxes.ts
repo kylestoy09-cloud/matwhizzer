@@ -13,7 +13,7 @@ export async function powerRankBox(g: 'M' | 'F', season: number, schoolId: numbe
     const names = { north: 'North', south: 'South', non_classified: 'Non-classified' } as const
     for (const k of Object.keys(names) as (keyof typeof names)[]) {
       const i = groups[k].findIndex(r => r.id === schoolId)
-      if (i >= 0) return { place: groups[k][i].rank, of: groups[k].length, label: names[k], href: '/girls/standings' }
+      if (i >= 0) return groups[k][i].from_prior ? null : { place: groups[k][i].rank, of: groups[k].length, label: names[k], href: '/girls/standings' }
     }
     return null
   }
@@ -22,7 +22,9 @@ export async function powerRankBox(g: 'M' | 'F', season: number, schoolId: numbe
     .eq('section', section).eq('classification', classification).eq('is_combined', false)
   const rows = await buildPowerPointStandings((data ?? []) as never, 'boys', season)
   const me = rows.find(r => r.id === schoolId)
-  if (!me) return null
+  // before the season has Power Points the list is last season's order at 0-0 (the Sections page); the box shows only
+  // this season (Kyle 2026-12-05), so none yet
+  if (!me || me.from_prior) return null
   const label = section === 'Non-Public' ? `Non-Public ${classification}` : `${section} Group ${classification}`
   return { place: me.rank, of: rows.length, label, href: sectionHref }
 }

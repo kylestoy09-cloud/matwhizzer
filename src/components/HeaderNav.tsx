@@ -9,6 +9,9 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
 import type { User } from '@supabase/supabase-js'
+import { Bebas_Neue } from 'next/font/google'
+
+const bebas = Bebas_Neue({ weight: '400', subsets: ['latin'] })
 
 // Boys / Girls always goes to that side's home page, even from the side you're on (Kyle, 2026-11-07)
 const genderHome = (target: 'boys' | 'girls') => `/${target}`
@@ -249,15 +252,19 @@ setWrestlers(wrestlerRes.rows ?? [])
       <div className={`px-4 py-2 flex items-center border-b border-black/30 ${proposed ? 'justify-start gap-2' : 'justify-between'}`}>
 
         {/* Logo */}
-        <Link href={homeHref} className="flex items-center hover:opacity-90 transition-opacity">
+        <Link href={homeHref} className="inline-flex flex-col hover:opacity-90 transition-opacity">
           <Image
             src="/images/Mat Whizzer Header Logo.png"
             alt="Mat Whizzer"
-            width={3229}
-            height={323}
+            width={3411}
+            height={540}
             className="h-10 w-auto"
             priority
           />
+          {/* the tagline (Kyle 2026-12-04): a line, then Bebas Neue 20px spaced to the logo's width (253px at h-10), one line.
+              It makes row 1 28px taller: the header is 167px (see HEADER_H users) */}
+          <span className="h-px bg-white/80 mt-1 mb-[3px]" />
+          <span className={`${bebas.className} block whitespace-nowrap leading-none text-white/80`} style={{ fontSize: 20, letterSpacing: '3.2px', marginRight: '-3.2px' }}>Tracking NJSIAA Wrestling</span>
         </Link>
 
         {/* Auth (proposed layout: left of the logo) */}

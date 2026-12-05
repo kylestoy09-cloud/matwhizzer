@@ -24,6 +24,7 @@ export type PPStandingsRow = SchoolRow & {
   ties: number
   pct: number
   power_points: number
+  from_prior?: boolean   // no Power Points yet this season: 0-0, in last season's order (Kyle 2026-12-04)
 }
 
 // Official records count a tie as half a win.
@@ -56,6 +57,30 @@ function byPoints(po: Playoffs) {
   return (a: PPStandingsRow, b: PPStandingsRow) => b.power_points - a.power_points || playoffTiebreak(po, a.id, b.id)
 }
 
+async function seasonHasPoints(dbGender: 'M' | 'F', season: number): Promise<boolean> {
+  const { count } = await supabase.from('power_points').select('school_id', { count: 'exact', head: true }).eq('season_id', season).eq('gender', dbGender)
+  return (count ?? 0) > 0
+}
+
+/** every school at 0-0 in last season's Power Points order: points, then the playoff tie-break; no row last season = last, by name */
+async function priorOrder(schools: SchoolRow[], dbGender: 'M' | 'F', season: number, schoolIds: number[]): Promise<PPStandingsRow[]> {
+  const prior = season - 1
+  const [{ data }, po] = await Promise.all([
+    supabase.from('power_points').select('school_id, power_points, frozen_power_points').in('school_id', schoolIds).eq('season_id', prior).eq('gender', dbGender),
+    playoffResults(dbGender, prior),
+  ])
+  const last = new Map((data ?? []).map(r => [r.school_id as number, Number(r.frozen_power_points ?? r.power_points)]))
+  const rows: PPStandingsRow[] = schools.filter(s => s.id != null && s.id > 0)
+    .map(s => ({ ...s, rank: 0, wins: 0, losses: 0, ties: 0, pct: 0, power_points: 0, from_prior: true }))
+  rows.sort((a, b) => {
+    const pa = last.get(a.id!), pb = last.get(b.id!)
+    if (pa == null || pb == null) return pa == null && pb == null ? a.display_name.localeCompare(b.display_name) : pa == null ? 1 : -1
+    return pb - pa || playoffTiebreak(po, a.id, b.id)
+  })
+  rows.forEach((r, i) => { r.rank = i + 1 })
+  return rows
+}
+
 export async function buildPowerPointStandings(
   schools: SchoolRow[],
   gender: string,
@@ -86,6 +111,10 @@ export async function buildPowerPointStandings(
     })
   }
 
+  // Nothing released yet this season (Kyle 2026-12-04: "put everyone at 0-0 and just go based on the order of how they
+  // finished instead of no data"): every school at 0-0, in last season's Power Points order (schools without one last)
+  if (!ppMap.size && !(await seasonHasPoints(dbGender, season))) return priorOrder(schools, dbGender, season, schoolIds)
+
   const rows: PPStandingsRow[] = schools
     .filter(s => s.id != null && ppMap.has(s.id!))
     .map(s => {
@@ -112,6 +141,17 @@ export async function buildPowerPointStandings(
 export type GirlsPPGroups = { north: PPStandingsRow[]; south: PPStandingsRow[]; non_classified: PPStandingsRow[] }
 
 export async function buildGirlsPowerPointGroups(season: number): Promise<GirlsPPGroups> {
+  // Nothing released yet this season: last season's lists, everyone 0-0 in last season's order (Kyle 2026-12-04)
+  if (!(await seasonHasPoints('F', season))) {
+    const prior = await girlsGroups(season - 1, season)
+    for (const rows of Object.values(prior) as PPStandingsRow[][]) for (const r of rows) Object.assign(r, { wins: 0, losses: 0, ties: 0, pct: 0, power_points: 0, from_prior: true })
+    return prior
+  }
+  return girlsGroups(season, season)
+}
+
+/** the girls lists as released in `season`, with the schools named as in `nameSeason` */
+async function girlsGroups(season: number, nameSeason: number): Promise<GirlsPPGroups> {
   // Schools inactive that season (their girls wrestle for a co-op, listed under the co-op's
   // name) keep their official 0-0 rows in power_points but aren't shown.
   const [{ data }, { data: inactive }, names, po] = await Promise.all([supabase
@@ -123,7 +163,7 @@ export async function buildGirlsPowerPointGroups(season: number): Promise<GirlsP
     .order('power_points', { ascending: false })
     .order('school_id'),
     supabase.from('inactive_school_seasons').select('school_id').eq('season_id', season).eq('gender', 'F'),
-    getSchoolSeasonNames(supabase as never, season, 'F'),
+    getSchoolSeasonNames(supabase as never, nameSeason, 'F'),
     playoffResults('F', season),
   ])
   const out = new Set((inactive ?? []).map(r => r.school_id as number))

@@ -1,7 +1,7 @@
 // The NJSIAA group classifications import (Kyle 2026-12-04). Admin only. src/lib/classifications/
 //   POST { gender, action: 'preview', rows: ClassRow[] }  → each row matched to our school, with its current group
 //   POST { gender, action: 'apply', seasons: [2027, 2028], rows: [{ school_id, section, classification, enrollment, listed_as }], source }
-//        → last season's groups kept (school_classifications), each season's row saved, schools.section / classification set
+//        → each season's row saved (school_classifications), schools.section / classification set
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -45,14 +45,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `These were matched to the same school — fix one of each, then apply: ${twice.map(([id, names]) => `${name.get(id) ?? id} ← ${names.join(' / ')}`).join(' · ')}` }, { status: 400 })
     }
     const now = new Date().toISOString(), who = user.email ?? null
-    // last season's groups first (as the schools carry them now), only where none is on file
+    // last season's groups are already in the Past Seasons directory ({g}_school_season_details), so no copy is made
+    // here (Kyle 2026-12-05: "one copy is enough")
     const ids = rows.map(r => r.school_id)
     const { data: sch } = await db.from('schools').select('id, section, classification').in('id', ids)
-    const { data: have } = await db.from('school_classifications').select('school_id').eq('gender', g).eq('season_id', seasonId - 1).in('school_id', ids)
-    if (have === null) return NextResponse.json({ error: 'Run docs/migrations/20261204_school_classifications.sql first' }, { status: 400 })
-    const had = new Set((have ?? []).map(h => h.school_id))
-    const prev = (sch ?? []).filter(x => x.section && x.classification && !had.has(x.id)).map(x => ({ gender: g, season_id: seasonId - 1, school_id: x.id, section: x.section, classification: x.classification, source: `before the ${season.label} import`, created_by: who, created_at: now }))
-    if (prev.length) { const e = (await db.from('school_classifications').insert(prev)).error; if (e) return NextResponse.json({ error: e.message }, { status: 500 }) }
     const up = seasons.flatMap((sid: number) => rows.map(r => ({ gender: g, season_id: sid, school_id: r.school_id, section: r.section, classification: r.classification, enrollment: r.enrollment, listed_as: r.listed_as, source: String(b.source ?? 'NJSIAA classifications PDF'), created_by: who, created_at: now })))
     const e1 = (await db.from('school_classifications').upsert(up, { onConflict: 'gender,season_id,school_id' })).error
     if (e1) return NextResponse.json({ error: e1.message }, { status: 500 })
@@ -65,8 +61,8 @@ export async function POST(req: NextRequest) {
       if (e) return NextResponse.json({ error: e.message, changed }, { status: 500 })
       changed++
     }
-    await logAdmin(db, { admin_email: who, action: 'classifications_import', entity_type: 'school_classifications', entity_id: null, details: { gender: g, seasons, schools: rows.length, changed, kept_previous: prev.length } })
-    return NextResponse.json({ saved: rows.length, seasons, changed, kept_previous: prev.length })
+    await logAdmin(db, { admin_email: who, action: 'classifications_import', entity_type: 'school_classifications', entity_id: null, details: { gender: g, seasons, schools: rows.length, changed } })
+    return NextResponse.json({ saved: rows.length, seasons, changed })
   }
   return NextResponse.json({ error: 'unknown action' }, { status: 400 })
 }

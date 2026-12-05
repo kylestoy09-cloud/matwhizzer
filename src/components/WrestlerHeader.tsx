@@ -99,11 +99,11 @@ export function WrestlerHeader({
   const textColor = pickTextColor(bgColor, [primaryColor, secondaryColor])
 
   // Wrestler bar pins directly below the school bar — measured live
-  const [wrestlerBarTop, setWrestlerBarTop] = useState(183) // 139 nav + ~44 school bar
+  const [wrestlerBarTop, setWrestlerBarTop] = useState(211) // 167 nav + ~44 school bar
   useEffect(() => {
     const bar = document.querySelector('[data-wrestler-school-bar]')
     if (!bar) return
-    const compute = () => setWrestlerBarTop(139 + (bar as HTMLElement).offsetHeight)
+    const compute = () => setWrestlerBarTop(167 + (bar as HTMLElement).offsetHeight)
     compute()
     const ro = new ResizeObserver(compute)
     ro.observe(bar)
@@ -141,7 +141,7 @@ export function WrestlerHeader({
       <div
         data-wrestler-school-bar
         className="sticky z-20 w-full border-b"
-        style={{ top: '139px', backgroundColor: bgColor, borderColor: `${textColor}20` }}
+        style={{ top: '167px', backgroundColor: bgColor, borderColor: `${textColor}20` }}
       >
         <div className="px-4 sm:px-6 py-2.5 flex items-center">
           {schoolLink ? (
