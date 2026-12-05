@@ -57,9 +57,12 @@ export async function qualifiedFreshmen(g: 'M' | 'F', db: Db = createSupabaseAdm
       const score = placementScore(championRating(t, p.division), p.place)
       const k = `${pool}:${p.prospect_id}`
       const wt = p.weight ? ` · ${p.weight}` : ''
-      if (score > (best.get(k)?.score ?? 0)) best.set(k, { score, what: `${ord(p.place)} at ${t.name} ${e!.season}${wt}`, weight: p.weight })
+      // the bracket (Kyle 2026-12-05): the division the placement is in (Journeymen: Main, Over, 14U; a Main "B" bracket
+      // carries the B in its weight, e.g. 125B)
+      const br = p.division ? ` (${p.division}${/^\d+B$/i.test(p.weight ?? '') ? ' B' : ''})` : ''
+      if (score > (best.get(k)?.score ?? 0)) best.set(k, { score, what: `${ord(p.place)} at ${t.name}${br} ${e!.season}${wt}`, weight: p.weight })
       const date = (e!.start_date as string | null) ?? `${e!.season}-01-01`
-      if (date > (latest.get(k)?.date ?? '')) latest.set(k, { date, what: `${ord(p.place)} at ${t.name}, ${date}${wt}${score ? ` (score ${score})` : ''}` })
+      if (date > (latest.get(k)?.date ?? '')) latest.set(k, { date, what: `${ord(p.place)} at ${t.name}${br}, ${date}${wt}${score ? ` (score ${score})` : ''}` })
     }
   }
   const { data: saved, error } = await db.from('freshman_start_points').select('roster_line_id, points, set_by, set_at').eq('gender', g).eq('season_id', s.id)
