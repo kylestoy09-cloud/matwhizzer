@@ -126,6 +126,9 @@ export async function groupBoard(db: SupabaseClient, g: Side, kind: GroupKind, w
   // a conference at a weight: its top 6 there (Kyle 2026-12-05: "top 6 at each weight class for each conference"),
   // fewer than 6 counting the empty spots as 0
   const sixes = kind === 'conference' && weight > 0
+  // counties overall (Kyle 2026-12-05): every county counts as many of its best as the county with the fewest rated
+  // wrestlers has ("cumberland has 49 wrestlers so just take the top 49 wrestlers from every county")
+  const even = kind === 'county' && weight === 0 ? Math.min(...[...by.values()].map(ws => ws.length)) : null
   const counted = [...by.values()].flat()
   const post = kind === 'region' ? null : await lastPostseason(db, g, season.id, counted.map(w => w.wrestler_id))
   const tally = (ws: typeof wrestlers): Postseason | null => {
@@ -134,7 +137,7 @@ export async function groupBoard(db: SupabaseClient, g: Side, kind: GroupKind, w
     return { district_champs: f.filter(x => x!.dc).length, region_placers: f.filter(x => x!.rp).length, state_qualifiers: f.filter(x => x!.sq).length, state_podium: f.filter(x => x!.sp).length }
   }
   const avgs = [...by].map(([name, all]) => {
-    const ws = sixes ? [...all].sort((a, b) => b.wrr - a.wrr).slice(0, CONF_WEIGHT_TOP) : all
+    const ws = sixes ? [...all].sort((a, b) => b.wrr - a.wrr).slice(0, CONF_WEIGHT_TOP) : even ? [...all].sort((a, b) => b.wrr - a.wrr).slice(0, even) : all
     return {
     name, avg: Math.round(ws.reduce((a, w) => a + w.wrr, 0) / (sixes ? CONF_WEIGHT_TOP : ws.length) * 100) / 100, wrestlers: all.length, schools: new Set(all.map(w => w.school_id)).size, post: tally(all),
     top: [...all].sort((a, b) => b.wrr - a.wrr).slice(0, 10).map(w => ({ wrestler_id: w.wrestler_id, name: w.name, school: groups.get(w.school_id)?.name ?? '', wrr: w.wrr, weight: w.weight })),
@@ -152,7 +155,7 @@ export async function groupBoard(db: SupabaseClient, g: Side, kind: GroupKind, w
   const rows: GroupRow[] = ordered.map((a, i) => ({ ...a, rank: i < GROUP_TOP ? i + 1 : null, avg_rank: avgRank.get(a.name)! }))
   // schools on a roster with no county / conference / region on file (left out of this kind)
   const missing = new Set(wrestlers.filter(w => !groups.get(w.school_id)?.[kind]).map(w => groups.get(w.school_id)?.name ?? '')).size
-  return { kind, weight, rows, saved: !!saved, source: saved ? 'saved' : sixes ? `average of the top ${CONF_WEIGHT_TOP}` : 'average WRR', missing }
+  return { kind, weight, rows, saved: !!saved, source: saved ? 'saved' : sixes ? `average of the top ${CONF_WEIGHT_TOP}` : even ? `average of each county's top ${even} (the smallest county's count)` : 'average WRR', missing, counted: sixes ? CONF_WEIGHT_TOP : even }
 }
 
 /** which kind/weight lists are saved */
