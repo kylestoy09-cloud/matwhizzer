@@ -19,8 +19,11 @@ export type GroupKind = 'county' | 'conference' | 'region'
 export const GROUP_KINDS: GroupKind[] = ['county', 'conference', 'region']
 const seasonLabel = (id: number) => `${id - 1}-${String(id).slice(2)}`
 
+// last season's postseason, counted for county and conference lists (Kyle 2026-12-05): district champs, region placers
+// (1st–6th), state qualifiers (a State entry), State podium (1st–8th)
+export type Postseason = { district_champs: number; region_placers: number; state_qualifiers: number; state_podium: number }
 export type GroupRow = {
-  name: string; avg: number; wrestlers: number; schools: number
+  name: string; avg: number; wrestlers: number; schools: number; post: Postseason | null
   top: { wrestler_id: string; name: string; school: string; wrr: number; weight: string | null }[]
   rank: number | null; avg_rank: number
 }
@@ -80,6 +83,35 @@ async function ratedWrestlers(db: SupabaseClient, g: Side, seasonId: number) {
   return { wrestlers: out, groups }
 }
 
+/** each wrestler's postseason last season: district champ, region place, State entry, State place */
+async function lastPostseason(db: SupabaseClient, g: Side, seasonId: number, ids: string[]) {
+  const out = new Map<string, { dc: boolean; rp: boolean; sq: boolean; sp: boolean }>()
+  const { data: ts, error } = await db.from('tournaments').select('id, tournament_type').eq('season_id', seasonId - 1).eq('gender', g)
+  if (error) throw new Error(`tournaments: ${error.message}`)
+  const level = new Map((ts ?? []).map(t => [t.id as number, /state/.test(t.tournament_type) ? 'state' : /region/.test(t.tournament_type) ? 'region' : t.tournament_type === 'districts' ? 'district' : '']))
+  const tIds = [...level].filter(([, l]) => l).map(([id]) => id)
+  if (!tIds.length) return out
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data: es, error: e1 } = await db.from('tournament_entries').select('id, wrestler_id, tournament_id').in('wrestler_id', ids.slice(i, i + 200)).in('tournament_id', tIds)
+    if (e1) throw new Error(`tournament_entries: ${e1.message}`)
+    const byEntry = new Map((es ?? []).map(e => [e.id as number, e]))
+    for (const e of es ?? []) if (level.get(e.tournament_id) === 'state') { const f = out.get(e.wrestler_id) ?? { dc: false, rp: false, sq: false, sp: false }; f.sq = true; out.set(e.wrestler_id, f) }
+    const eIds = [...byEntry.keys()]
+    for (let j = 0; j < eIds.length; j += 200) {
+      const { data: pl, error: e2 } = await db.from('placements').select('entry_id, place').in('entry_id', eIds.slice(j, j + 200))
+      if (e2) throw new Error(`placements: ${e2.message}`)
+      for (const p of pl ?? []) {
+        const e = byEntry.get(p.entry_id as number)!, l = level.get(e.tournament_id), f = out.get(e.wrestler_id) ?? { dc: false, rp: false, sq: false, sp: false }
+        if (l === 'district' && p.place === 1) f.dc = true
+        if (l === 'region' && p.place >= 1 && p.place <= 6) f.rp = true
+        if (l === 'state' && p.place >= 1 && p.place <= 8) f.sp = true
+        out.set(e.wrestler_id, f)
+      }
+    }
+  }
+  return out
+}
+
 export async function groupBoard(db: SupabaseClient, g: Side, kind: GroupKind, weight: number) {
   if (!GROUP_KINDS.includes(kind)) throw new Error(`Unknown kind ${kind}`)
   const season = await getWorkingSeason(g)
@@ -94,10 +126,17 @@ export async function groupBoard(db: SupabaseClient, g: Side, kind: GroupKind, w
   // a conference at a weight: its top 6 there (Kyle 2026-12-05: "top 6 at each weight class for each conference"),
   // fewer than 6 counting the empty spots as 0
   const sixes = kind === 'conference' && weight > 0
+  const counted = [...by.values()].flat()
+  const post = kind === 'region' ? null : await lastPostseason(db, g, season.id, counted.map(w => w.wrestler_id))
+  const tally = (ws: typeof wrestlers): Postseason | null => {
+    if (!post) return null
+    const f = ws.map(w => post.get(w.wrestler_id)).filter(x => !!x)
+    return { district_champs: f.filter(x => x!.dc).length, region_placers: f.filter(x => x!.rp).length, state_qualifiers: f.filter(x => x!.sq).length, state_podium: f.filter(x => x!.sp).length }
+  }
   const avgs = [...by].map(([name, all]) => {
     const ws = sixes ? [...all].sort((a, b) => b.wrr - a.wrr).slice(0, CONF_WEIGHT_TOP) : all
     return {
-    name, avg: Math.round(ws.reduce((a, w) => a + w.wrr, 0) / (sixes ? CONF_WEIGHT_TOP : ws.length) * 100) / 100, wrestlers: all.length, schools: new Set(all.map(w => w.school_id)).size,
+    name, avg: Math.round(ws.reduce((a, w) => a + w.wrr, 0) / (sixes ? CONF_WEIGHT_TOP : ws.length) * 100) / 100, wrestlers: all.length, schools: new Set(all.map(w => w.school_id)).size, post: tally(all),
     top: [...all].sort((a, b) => b.wrr - a.wrr).slice(0, 10).map(w => ({ wrestler_id: w.wrestler_id, name: w.name, school: groups.get(w.school_id)?.name ?? '', wrr: w.wrr, weight: w.weight })),
   } }).sort((a, b) => b.avg - a.avg)
   const { data: saved } = await db.from('preseason_group_rankings').select('names').eq('gender', g).eq('season_id', season.id).eq('kind', kind).eq('weight', weight).maybeSingle()

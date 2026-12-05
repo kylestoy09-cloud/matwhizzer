@@ -8,7 +8,8 @@ import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { RATING_SHORT } from '@/lib/rating'
 
 type Kind = 'county' | 'conference' | 'region'
-type Row = { name: string; avg: number; wrestlers: number; schools: number; top: { wrestler_id: string; name: string; school: string; wrr: number; weight: string | null }[]; avg_rank: number }
+type Post = { district_champs: number; region_placers: number; state_qualifiers: number; state_podium: number }
+type Row = { name: string; avg: number; wrestlers: number; schools: number; post: Post | null; top: { wrestler_id: string; name: string; school: string; wrr: number; weight: string | null }[]; avg_rank: number }
 type Board = { rows: Row[]; saved: boolean; source: string; missing: number }
 
 const KINDS: { id: Kind; label: string }[] = [{ id: 'county', label: 'Counties' }, { id: 'conference', label: 'Conferences' }, { id: 'region', label: 'Regions' }]
@@ -71,7 +72,7 @@ export function GroupRankWorkbench() {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-slate-500">Preseason only. Each starts from the average {RATING_SHORT} of every rated wrestler on the rosters there (overall, or at the weight); a conference at a weight uses its top 6 there (fewer than 6 count the empty spots as 0). Move up and down, then Save; the top {top} are kept.</p>
+      <p className="text-sm text-slate-500">Preseason only. Each starts from the average {RATING_SHORT} of every rated wrestler on the rosters there (overall, or at the weight); a conference at a weight uses its top 6 there (fewer than 6 count the empty spots as 0). Move up and down, then Save; the top {top} are kept. District champs, region placers, State qualifiers and State podium count the wrestlers&apos; finishes last season.</p>
       {missingTable && <p className="border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">Run docs/migrations/20261205_preseason_group_rankings.sql to save lists.</p>}
       {msg && <div className={`border px-3 py-2 text-sm ${msg.ok ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-800'}`}>{msg.text} <button onClick={() => setMsg(null)} className="ml-2 text-xs underline">dismiss</button></div>}
 
@@ -104,12 +105,14 @@ export function GroupRankWorkbench() {
           <table className="min-w-full">
             <thead className="border-b border-slate-200 bg-slate-50"><tr>
               <th className={th}></th><th className={th}>Rank</th><th className={th}>{kindLabel.slice(0, -1).replace(/ie$/, 'y')}</th>
-              <th className={th}>Avg {RATING_SHORT}</th><th className={th}>Avg #</th><th className={th}>Wrestlers</th><th className={th}>Schools</th><th className={th}></th>
+              <th className={th}>Avg {RATING_SHORT}</th><th className={th}>Avg #</th><th className={th}>Wrestlers</th><th className={th}>Schools</th>
+              {kind !== 'region' && <><th className={th} title="last season">Dist Champs</th><th className={th} title="last season, 1st–6th">Region Placers</th><th className={th} title="last season">State Qualifiers</th><th className={th} title="last season, 1st–8th">State Podium</th></>}
+              <th className={th}></th>
             </tr></thead>
             <tbody>
               {order.map((r, i) => (
                 <Fragment key={r.name}>
-                  {i === top && <tr><td colSpan={8} className="border-t-2 border-slate-900 bg-slate-50 px-3 py-0.5 text-[11px] font-semibold uppercase text-slate-500">Not ranked</td></tr>}
+                  {i === top && <tr><td colSpan={kind === 'region' ? 8 : 12} className="border-t-2 border-slate-900 bg-slate-50 px-3 py-0.5 text-[11px] font-semibold uppercase text-slate-500">Not ranked</td></tr>}
                   <tr className={`border-t border-slate-100 ${i < top ? '' : 'text-slate-500'}`}>
                     <td className={`${td} text-slate-400`}>
                       <button onClick={() => move(i, i - 1)} className="px-1 hover:text-slate-900" title="Up">▲</button>
@@ -124,10 +127,16 @@ export function GroupRankWorkbench() {
                     <td className={`${td} tabular-nums`}>{r.avg_rank}</td>
                     <td className={`${td} tabular-nums`}>{r.wrestlers}</td>
                     <td className={`${td} tabular-nums`}>{r.schools}</td>
+                    {kind !== 'region' && <>
+                      <td className={`${td} tabular-nums`}>{r.post?.district_champs ?? ''}</td>
+                      <td className={`${td} tabular-nums`}>{r.post?.region_placers ?? ''}</td>
+                      <td className={`${td} tabular-nums`}>{r.post?.state_qualifiers ?? ''}</td>
+                      <td className={`${td} tabular-nums`}>{r.post?.state_podium ?? ''}</td>
+                    </>}
                     <td className={td}><button onClick={() => setOpen(open === r.name ? null : r.name)} className="text-xs text-slate-500 underline">{open === r.name ? 'hide' : 'top 10 ▾'}</button></td>
                   </tr>
                   {open === r.name && (
-                    <tr><td colSpan={8} className="bg-slate-50 px-4 py-2">
+                    <tr><td colSpan={kind === 'region' ? 8 : 12} className="bg-slate-50 px-4 py-2">
                       <table className="text-xs"><tbody>
                         {r.top.map((w, j) => (
                           <tr key={w.wrestler_id}><td className="px-2 py-0.5 tabular-nums text-slate-400">{j + 1}</td>
