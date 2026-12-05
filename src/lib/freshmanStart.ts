@@ -17,6 +17,8 @@ export const bandOf = (score: number) => BANDS.find(b => score >= b.min) ?? null
 export type Freshman = {
   roster_line_id: string; name: string; school_id: number; school: string; weight: number | null; grade: string
   wrestler_id: string | null; best_score: number; best_result: string; band_points: number
+  best_weight: string | null                                             // the weight of the best result (Kyle 2026-12-05)
+  latest_result: string | null; latest_date: string | null               // the most recent result, scored or not
   points: number | null; set_by: string | null; set_at: string | null   // Kyle's, once reviewed
 }
 
@@ -38,13 +40,14 @@ export async function qualifiedFreshmen(g: 'M' | 'F', db: Db = createSupabaseAdm
     db.from(`${side}_season_rosters`).select('id, name, school_id, weight, last_weight, grade, wrestler_id, prospect_id, prospect_pool, prospect_links').eq('season_id', s.id).eq('status', 'confirmed').eq('grade', 'Fr').not('prospect_id', 'is', null).order('id').range(f, t))
   const links = lines.flatMap(l => (l.prospect_links?.length ? l.prospect_links : [{ id: l.prospect_id!, pool: l.prospect_pool ?? 'X' }]).map(k => ({ line: l.id, pool: POOL[k.pool], id: k.id }))).filter(k => k.pool)
   // each prospect's best scored result
-  const best = new Map<string, { score: number; what: string }>()
+  const best = new Map<string, { score: number; what: string; weight: string | null }>()
+  const latest = new Map<string, { date: string; what: string }>()
   for (const pool of [...new Set(links.map(k => k.pool))]) {
     const ids = [...new Set(links.filter(k => k.pool === pool).map(k => k.id))]
-    const pl: { prospect_id: number; event_id: number; division: string | null; place: number }[] = []
-    for (let i = 0; i < ids.length; i += 200) pl.push(...await pages<{ prospect_id: number; event_id: number; division: string | null; place: number }>((f, t) => db.from(`${pool}_hub_placements`).select('prospect_id, event_id, division, place').in('prospect_id', ids.slice(i, i + 200)).order('id').range(f, t)))
+    const pl: { prospect_id: number; event_id: number; division: string | null; place: number; weight: string | null }[] = []
+    for (let i = 0; i < ids.length; i += 200) pl.push(...await pages<{ prospect_id: number; event_id: number; division: string | null; place: number; weight: string | null }>((f, t) => db.from(`${pool}_hub_placements`).select('prospect_id, event_id, division, place, weight').in('prospect_id', ids.slice(i, i + 200)).order('id').range(f, t)))
     const evIds = [...new Set(pl.map(p => p.event_id))]
-    const { data: evs } = evIds.length ? await db.from(`${pool}_hub_events`).select('id, tournament_id, season').in('id', evIds) : { data: [] }
+    const { data: evs } = evIds.length ? await db.from(`${pool}_hub_events`).select('id, tournament_id, season, start_date').in('id', evIds) : { data: [] }
     const tIds = [...new Set((evs ?? []).map(e => e.tournament_id))]
     const { data: ts } = tIds.length ? await db.from(`${pool}_hub_tournaments`).select('id, name, champion_rating, division_ratings').in('id', tIds) : { data: [] }
     const ev = new Map((evs ?? []).map(e => [e.id, e])), tm = new Map((ts ?? []).map(t => [t.id, t]))
@@ -53,7 +56,10 @@ export async function qualifiedFreshmen(g: 'M' | 'F', db: Db = createSupabaseAdm
       if (!t) continue
       const score = placementScore(championRating(t, p.division), p.place)
       const k = `${pool}:${p.prospect_id}`
-      if (score > (best.get(k)?.score ?? 0)) best.set(k, { score, what: `${ord(p.place)} at ${t.name} ${e!.season}` })
+      const wt = p.weight ? ` · ${p.weight}` : ''
+      if (score > (best.get(k)?.score ?? 0)) best.set(k, { score, what: `${ord(p.place)} at ${t.name} ${e!.season}${wt}`, weight: p.weight })
+      const date = (e!.start_date as string | null) ?? `${e!.season}-01-01`
+      if (date > (latest.get(k)?.date ?? '')) latest.set(k, { date, what: `${ord(p.place)} at ${t.name}, ${date}${wt}${score ? ` (score ${score})` : ''}` })
     }
   }
   const { data: saved, error } = await db.from('freshman_start_points').select('roster_line_id, points, set_by, set_at').eq('gender', g).eq('season_id', s.id)
@@ -63,12 +69,13 @@ export async function qualifiedFreshmen(g: 'M' | 'F', db: Db = createSupabaseAdm
   const nm = new Map((sch ?? []).map(x => [x.id as number, x.display_name as string]))
   const rows: Freshman[] = []
   for (const l of lines) {
-    const b = links.filter(k => k.line === l.id).map(k => best.get(`${k.pool}:${k.id}`)).filter((x): x is { score: number; what: string } => !!x).sort((a, b) => b.score - a.score)[0]
+    const b = links.filter(k => k.line === l.id).map(k => best.get(`${k.pool}:${k.id}`)).filter((x): x is { score: number; what: string; weight: string | null } => !!x).sort((a, b) => b.score - a.score)[0]
+    const last = links.filter(k => k.line === l.id).map(k => latest.get(`${k.pool}:${k.id}`)).filter((x): x is { date: string; what: string } => !!x).sort((a, b) => b.date.localeCompare(a.date))[0]
     if (!b) continue
     const band = bandOf(b.score)
     const k = mine.get(l.id)
     rows.push({ roster_line_id: l.id, name: l.name, school_id: l.school_id, school: nm.get(l.school_id) ?? '', weight: l.weight ?? l.last_weight, grade: l.grade, wrestler_id: l.wrestler_id,
-      best_score: b.score, best_result: b.what, band_points: band?.points ?? 0, points: k ? Number(k.points) : null, set_by: k?.set_by ?? null, set_at: k?.set_at ?? null })
+      best_score: b.score, best_result: b.what, band_points: band?.points ?? 0, best_weight: b.weight, latest_result: last?.what ?? null, latest_date: last?.date ?? null, points: k ? Number(k.points) : null, set_by: k?.set_by ?? null, set_at: k?.set_at ?? null })
   }
   rows.sort((a, b) => (a.weight ?? 999) - (b.weight ?? 999) || b.best_score - a.best_score)
   return { season: season.label, seasonId: s.id, rows, saved: !error }

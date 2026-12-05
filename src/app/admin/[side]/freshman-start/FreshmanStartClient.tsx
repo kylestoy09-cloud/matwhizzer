@@ -39,7 +39,7 @@ export function FreshmanStartClient({ gender }: { gender: 'M' | 'F' }) {
       </div>
       <table className="w-full border border-slate-200 text-[13px]">
         <thead className="bg-slate-50 text-[11px] uppercase text-slate-500"><tr>
-          <th className="px-3 py-1 text-left">Freshman</th><th className="px-3 py-1 text-left">School</th><th className="px-3 py-1 text-left">Best result</th>
+          <th className="px-3 py-1 text-left">Freshman</th><th className="px-3 py-1 text-left">School</th><th className="px-3 py-1 text-left">Best result</th><th className="px-3 py-1 text-left">Most recent result</th>
           <th className="px-3 py-1 text-right">Score</th><th className="px-3 py-1 text-right">Band</th><th className="px-3 py-1 text-right">Start at</th><th className="px-3 py-1" />
         </tr></thead>
         <tbody>
@@ -48,6 +48,7 @@ export function FreshmanStartClient({ gender }: { gender: 'M' | 'F' }) {
               <td className="px-3 py-1 font-medium">{r.name}{r.wrestler_id ? '' : <span className="ml-1 text-[10px] text-slate-400">no profile yet</span>}</td>
               <td className="px-3 py-1 text-slate-600">{r.school}</td>
               <td className="px-3 py-1 text-slate-600">{r.best_result}</td>
+              <td className="px-3 py-1 text-slate-600">{r.latest_result ?? ''}</td>
               <td className="px-3 py-1 text-right tabular-nums text-slate-500">{r.best_score}</td>
               <td className="px-3 py-1 text-right tabular-nums text-slate-500">{r.band_points}</td>
               <td className="px-3 py-1 text-right"><input type="number" min={0} max={50} value={val(r)} onChange={e => setEdit(x => ({ ...x, [r.roster_line_id]: e.target.value }))} className="w-16 border border-slate-300 px-1 text-right tabular-nums" /></td>
