@@ -4,7 +4,7 @@
 
 ## 2026-12-05 — Team rankings lists
 
-**Tables affected:** new `team_ranking_lists` (side, season, period — week_id 0 = preseason, else `individual_ranking_weeks.id` — list name, school order, team WRR when saved). Migration: `docs/migrations/20261205_team_ranking_lists.sql`. **PENDING** (verify: true, 0).
+**Tables affected:** new `team_ranking_lists` (side, season, ranking week — `individual_ranking_weeks.id`; week 1 is the preseason edition — list name, school order, team WRR when saved). Migration: `docs/migrations/20261205_team_ranking_lists.sql`. **APPLIED 2026-12-05** (verify: true, 0).
 
 **Why:** Kyle: team rankings are "driven off of team wrestler quality which is based on team wrr", sorted "by state, section, group"; team WRR = "the average of the top 14 wrestlers on the team". The Rankings Hub's new Team Rankings tab (src/lib/teamRank.ts) saves each list here. The old `ranking_*` tables allow no group scope and stay with the old power-points tool (now "Old Team Rankings").
 

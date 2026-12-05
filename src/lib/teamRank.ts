@@ -4,7 +4,8 @@
 // Roster: the season's confirmed Track roster, or last season's rolled over with the transfers (src/lib/rolledRoster.ts).
 // Lists (boys): State; North I, North II, Central, South (a Non-Public school by its locale section, as Whiz Rank);
 // Group 1–5 statewide (public schools); Non-Public A, Non-Public B. 25 each. Each list starts from Kyle's saved order,
-// else the previous period's saved order, else team WRR; storage team_ranking_lists (week_id 0 = preseason).
+// else the previous week's saved order, else team WRR; one set per ranking week (week 1 = the preseason edition);
+// storage team_ranking_lists.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { seasonRosters } from '@/lib/rolledRoster'
 import { schoolSections, WHIZ_SECTIONS, type Side } from '@/lib/whizRank'
@@ -27,7 +28,7 @@ export type TeamRow = {
 }
 export type TeamPeriod = { week_id: number; label: string; saved: string[] }
 
-/** Preseason, then each ranking week; `saved` = the lists saved for it */
+/** Each ranking week; `saved` = the lists saved for it */
 export async function teamPeriods(db: SupabaseClient, g: Side): Promise<{ seasonId: number; periods: TeamPeriod[]; tableMissing: boolean }> {
   const season = await getWorkingSeason(g)
   const { data: weeks } = await db.from('individual_ranking_weeks').select('id, week_number, week_date').eq('season_id', season.id).eq('gender', g).order('week_number')
@@ -37,7 +38,8 @@ export async function teamPeriods(db: SupabaseClient, g: Side): Promise<{ season
   const fmt = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
   return {
     seasonId: season.id, tableMissing: !!error && /team_ranking_lists/.test(error.message),
-    periods: [{ week_id: 0, label: 'Preseason', saved: by.get(0) ?? [] }, ...(weeks ?? []).map(w => ({ week_id: w.id as number, label: `Wk ${w.week_number} · ${fmt(w.week_date as string)}`, saved: by.get(w.id as number) ?? [] }))],
+    // Kyle 2026-12-05: "week 1 will be the preseason edition" — no separate preseason list
+    periods: (weeks ?? []).map(w => ({ week_id: w.id as number, label: `Wk ${w.week_number} · ${fmt(w.week_date as string)}${w.week_number === 1 ? ' (preseason)' : ''}`, saved: by.get(w.id as number) ?? [] })),
   }
 }
 
@@ -81,12 +83,11 @@ async function savedOrder(db: SupabaseClient, g: Side, seasonId: number, weekId:
   return (data?.school_ids as number[] | undefined) ?? null
 }
 
-/** The period before this one: preseason before the first week, else the week before */
+/** The week before this one (week 1, the preseason edition, has none) */
 async function previousPeriod(db: SupabaseClient, g: Side, seasonId: number, weekId: number): Promise<number | null> {
-  if (weekId === 0) return null
   const { data: weeks } = await db.from('individual_ranking_weeks').select('id, week_number').eq('season_id', seasonId).eq('gender', g).order('week_number')
   const i = (weeks ?? []).findIndex(w => w.id === weekId)
-  return i <= 0 ? 0 : (weeks![i - 1].id as number)
+  return i <= 0 ? null : (weeks![i - 1].id as number)
 }
 
 export async function teamBoard(db: SupabaseClient, g: Side, weekId: number, list: string) {
@@ -107,7 +108,7 @@ export async function teamBoard(db: SupabaseClient, g: Side, weekId: number, lis
     return b.team_wrr - a.team_wrr
   })
   const rows: TeamRow[] = ordered.map((t, i) => ({ ...t, rank: i < TEAM_TOP ? i + 1 : null, prev_rank: prevPos.get(t.school_id) ?? null, wrr_rank: wrrRank.get(t.school_id)! }))
-  return { list, week_id: weekId, rows, source: saved ? 'saved' : prev ? 'previous period' : 'team WRR', saved: !!saved }
+  return { list, week_id: weekId, rows, source: saved ? 'saved' : prev ? 'previous week' : 'team WRR', saved: !!saved }
 }
 
 export async function saveTeamList(db: SupabaseClient, g: Side, weekId: number, list: string, order: number[], who: string | null) {

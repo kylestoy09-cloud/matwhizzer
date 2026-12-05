@@ -1,6 +1,6 @@
 // Team rankings (Kyle 2026-12-05). Admin only. src/lib/teamRank.ts
-//   GET  ?gender=M|F                     → the periods (Preseason + ranking weeks) and the lists
-//   GET  ?gender=M|F&week=0&list=State   → that list: schools in order (saved → previous period → team WRR)
+//   GET  ?gender=M|F                     → the ranking weeks (week 1 = the preseason edition) and the lists
+//   GET  ?gender=M|F&week=<id>&list=State   → that list: schools in order (saved → previous week → team WRR)
 //   POST { gender, week, list, order: school_id[] } → saves the top 25
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'

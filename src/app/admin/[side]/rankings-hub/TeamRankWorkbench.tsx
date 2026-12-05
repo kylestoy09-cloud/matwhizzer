@@ -1,5 +1,5 @@
 'use client'
-// Team Rankings (Kyle 2026-12-05): team wrestler quality, not power points. Pick the period (Preseason or a ranking week)
+// Team Rankings (Kyle 2026-12-05): team wrestler quality, not power points. Pick the ranking week (week 1 = preseason)
 // and the list (State, a section, a group); the order starts from team WRR (the average of the top 14 ratings on the
 // roster); move schools up and down; Save keeps the top 25. Each row opens to its top 14. API: /api/admin/team-rank
 
@@ -23,7 +23,7 @@ export function TeamRankWorkbench() {
   const [top, setTop] = useState(25)
   const [lineup, setLineup] = useState(14)
   const [missing, setMissing] = useState(false)
-  const [week, setWeek] = useState(0)
+  const [week, setWeek] = useState<number | null>(null)
   const [list, setList] = useState('State')
   const [board, setBoard] = useState<Board | null>(null)
   const [order, setOrder] = useState<Row[]>([])
@@ -37,10 +37,12 @@ export function TeamRankWorkbench() {
     const d = await (await fetch(`/api/admin/team-rank?gender=${gender}`)).json()
     if (d.error) { setMsg({ ok: false, text: d.error }); return }
     setPeriods(d.periods); setLists(d.lists); setTop(d.top); setLineup(d.lineup); setMissing(d.tableMissing)
+    setWeek(w => w ?? d.periods[0]?.week_id ?? null)
   }, [gender])
   useEffect(() => { loadPeriods() }, [loadPeriods])
 
   const loadBoard = useCallback(async () => {
+    if (week == null) return
     setBusy(true); setOpen(null)
     try {
       const d = await (await fetch(`/api/admin/team-rank?gender=${gender}&week=${week}&list=${encodeURIComponent(list)}`)).json()
