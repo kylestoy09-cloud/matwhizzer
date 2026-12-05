@@ -19,6 +19,10 @@ export function FreshmanStartClient({ gender }: { gender: 'M' | 'F' }) {
   if (!d) return <p className="text-sm text-slate-400">Loading…</p>
   const shown = d.rows.filter(r => (r.weight ?? 0) === wt)
   const val = (r: Freshman) => edit[r.roster_line_id] ?? String(r.points ?? r.band_points)
+  // a changed number brings the row's save back (Kyle 2026-12-05); moving to another box without saving puts it back to
+  // the last saved number
+  const changed = (r: Freshman) => edit[r.roster_line_id] != null && edit[r.roster_line_id] !== String(r.points ?? r.band_points)
+  const undo = (r: Freshman) => setEdit(x => { const y = { ...x }; delete y[r.roster_line_id]; return y })
   const save = async (list: Freshman[]) => {
     setBusy(true); setMsg(null)
     try {
@@ -51,8 +55,9 @@ export function FreshmanStartClient({ gender }: { gender: 'M' | 'F' }) {
               <td className="px-3 py-1 text-slate-600">{r.latest_result ?? ''}</td>
               <td className="px-3 py-1 text-right tabular-nums text-slate-500">{r.best_score}</td>
               <td className="px-3 py-1 text-right tabular-nums text-slate-500">{r.band_points}</td>
-              <td className="px-3 py-1 text-right"><input type="number" min={0} max={50} value={val(r)} onChange={e => setEdit(x => ({ ...x, [r.roster_line_id]: e.target.value }))} className="w-16 border border-slate-300 px-1 text-right tabular-nums" /></td>
-              <td className="px-3 py-1 text-right text-xs">{r.points != null ? <span className="text-emerald-700" title={`${r.set_by ?? ''} ${r.set_at?.slice(0, 10) ?? ''}`}>✓</span> : <button disabled={busy} onClick={() => save([r])} className="underline text-sky-700">save</button>}</td>
+              <td className="px-3 py-1 text-right"><input type="number" min={0} max={50} data-start-at value={val(r)} onChange={e => setEdit(x => ({ ...x, [r.roster_line_id]: e.target.value }))}
+                onBlur={e => { if ((e.relatedTarget as HTMLElement | null)?.dataset?.startAt != null) undo(r) }} className="w-16 border border-slate-300 px-1 text-right tabular-nums" /></td>
+              <td className="px-3 py-1 text-right text-xs">{r.points != null && !changed(r) ? <span className="text-emerald-700" title={`${r.set_by ?? ''} ${r.set_at?.slice(0, 10) ?? ''}`}>✓</span> : <button disabled={busy} onClick={() => save([r])} className="underline text-sky-700">save</button>}</td>
             </tr>
           ))}
         </tbody>
