@@ -20,9 +20,10 @@ export default async function RankingsPage({ params }: { params: Promise<{ side:
           href={`/admin/${side}/rankings/individual`}
           className="block border border-slate-200 rounded p-5 hover:border-slate-400 hover:bg-slate-50 transition-colors"
         >
-          <p className="font-semibold text-slate-900 mb-1">Individual Rankings — {label}</p>
+          {/* boys: stripped down to District Pre-Seeds (Kyle 2026-12-05) */}
+          <p className="font-semibold text-slate-900 mb-1">{side === 'boys' ? 'District Pre-Seeds' : 'Individual Rankings'} — {label}</p>
           <p className="text-sm text-slate-500">
-            State and section rankings by weight class. Seed from {RATING_SHORT}, edit order, publish.
+            {side === 'boys' ? 'Forecast district pre-seeds by weight class (the NJSIAA formula).' : <>State and section rankings by weight class. Seed from {RATING_SHORT}, edit order, publish.</>}
           </p>
         </Link>
 

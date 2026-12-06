@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { RankingsClientBoys } from '../rankings/RankingsClientBoys'
 import { HammerScoresPageClientBoys } from '../hammer-scores/HammerScoresPageClientBoys'
-import { IndividualRankingsShellBoys } from '../rankings/individual/IndividualRankingsShellBoys'
+import { DistrictPreseedClientBoys } from '../district-preseed/DistrictPreseedClientBoys'
 import { TeamRankingsClientBoys } from '../rankings/team/TeamRankingsClientBoys'
 import { ArchiveClient } from '../rankings/archive/ArchiveClient'
 import { RATING_NAME } from '@/lib/rating'
@@ -13,12 +13,14 @@ import { FreshmanStartClient } from '../freshman-start/FreshmanStartClient'
 import { TeamRankWorkbench } from './TeamRankWorkbench'
 import { GroupRankWorkbench } from './GroupRankWorkbench'
 
-type Tool = 'whiz' | 'hammer' | 'individual' | 'team' | 'groups' | 'oldteam' | 'archive' | 'freshman'
+type Tool = 'whiz' | 'hammer' | 'preseed' | 'team' | 'groups' | 'oldteam' | 'archive' | 'freshman'
 
 const TABS: { id: Tool; label: string }[] = [
   { id: 'whiz',       label: 'Whiz Rank' },
   { id: 'hammer',     label: RATING_NAME },
-  { id: 'individual', label: 'Old Individual Rankings' },
+  // Kyle 2026-12-05: the old individual rankings stripped down to its District Pre-Seeds (the workbench and upsets
+  // review were never used; Whiz Rank ranks)
+  { id: 'preseed',    label: 'District Pre-Seeds' },
   // Kyle 2026-12-05: team rankings are team wrestler quality (team WRR), sorted by state, section and group; the old
   // power-points tool (and its freeze button) stays as Old Team Rankings
   { id: 'team',       label: 'Team Rankings' },
@@ -61,7 +63,7 @@ export function RankingsHubClientBoys({ currentSeason }: { currentSeason: string
             <HammerScoresPageClientBoys />
           </div>
         )}
-        {tool === 'individual' && <IndividualRankingsShellBoys currentSeason={currentSeason} />}
+        {tool === 'preseed' && <DistrictPreseedClientBoys season={currentSeason} />}
         {tool === 'team' && <TeamRankWorkbench />}
         {tool === 'groups' && <GroupRankWorkbench />}
         {tool === 'oldteam' && <TeamRankingsClientBoys />}
