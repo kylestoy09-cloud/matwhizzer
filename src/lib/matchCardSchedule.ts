@@ -8,6 +8,8 @@
 // lookups can leave "this meet" out without a clash. Server key: the schedule and roster tables are service-role only.
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { streamingLinkFor, shownStreams } from '@/lib/streamingLinks'
+import { bestLineup } from '@/lib/teamRank'
+import { seasonRosters } from '@/lib/rolledRoster'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
 const WEIGHTS = { M: [106, 113, 120, 126, 132, 138, 144, 150, 157, 165, 175, 190, 215, 285], F: [100, 107, 114, 120, 126, 132, 138, 145, 152, 165, 185, 235] }
@@ -117,43 +119,6 @@ export async function scheduledCard(g: 'M' | 'F', id: string) {
   }
 }
 
-// each school's projected wrestler at each weight: the season's Track roster (confirmed, with a profile), at the roster
-// weight (else last season's); two or more at a weight → the highest rating on file (newest season's), then last season's
-// varsity first
-export async function projectLineups(db: Db, g: 'M' | 'F', seasonId: number, schoolIds: number[]) {
-  const out = new Map<number, Map<number, { id: string; name: string }>>()
-  if (!schoolIds.length) return out
-  const { data: rows } = await db.from(g === 'F' ? 'girls_season_rosters' : 'boys_season_rosters')
-    .select('school_id, wrestler_id, weight, last_weight, varsity_last').eq('season_id', seasonId).eq('status', 'confirmed')
-    .in('school_id', schoolIds).not('wrestler_id', 'is', null).limit(1000)
-  const ids = [...new Set((rows ?? []).map(r => r.wrestler_id as string))]
-  const rating = new Map<string, { season: string; v: number }>()
-  const names = new Map<string, string>()
-  if (ids.length) {
-    const [{ data: hs }, { data: ws }] = await Promise.all([
-      db.from('wrestler_hammer_scores').select('wrestler_id, season, hammer_score').in('wrestler_id', ids),
-      db.from('wrestlers').select('id, first_name, last_name').in('id', ids),
-    ])
-    for (const h of hs ?? []) { const cur = rating.get(h.wrestler_id); if (!cur || h.season > cur.season) rating.set(h.wrestler_id, { season: h.season, v: Number(h.hammer_score) || 0 }) }
-    for (const w of ws ?? []) names.set(w.id, `${w.first_name ?? ''} ${w.last_name ?? ''}`.trim())
-  }
-  const classes = new Set(WEIGHTS[g])
-  const best = new Map<string, { id: string; r: number; v: boolean }>()
-  for (const r of rows ?? []) {
-    const w = r.weight ?? r.last_weight
-    if (w == null || !classes.has(w)) continue
-    const k = `${r.school_id}|${w}`, cand = { id: r.wrestler_id as string, r: rating.get(r.wrestler_id)?.v ?? -1, v: !!r.varsity_last }
-    const cur = best.get(k)
-    if (!cur || cand.r > cur.r || (cand.r === cur.r && cand.v && !cur.v)) best.set(k, cand)
-  }
-  for (const [k, c] of best) {
-    const [sid, w] = k.split('|').map(Number)
-    if (!out.has(sid)) out.set(sid, new Map())
-    out.get(sid)!.set(w, { id: c.id, name: names.get(c.id) ?? '' })
-  }
-  return out
-}
-
 // banner text on the host's color: a school color that reads (4.5:1), else white or black (as the tournament banner)
 function textOn(bg: string, candidates: (string | null | undefined)[]) {
   const lum = (hex: string) => {
@@ -191,4 +156,48 @@ export async function resolveCard(id: string): Promise<{ g: 'M' | 'F'; result: s
     return { g, result }
   }
   return null
+}
+
+/** Each school's projected lineup, filled as fully as the roster allows (Kyle 2026-12-06: "we also should be working a
+ *  little better to fill every weight slot ... we countered that by making sure the best 14 guys were used to make the
+ *  14 man lineup. this was for the team rankings ... but this is how we need the dual match up predictions"):
+ *  1. the team rankings' best lineup (src/lib/teamRank.ts bestLineup): the season roster (confirmed Track roster, else
+ *     last season's rolled over), each rated wrestler at his rating's weight (never the Track weight coaches stack) or
+ *     moved up one, one per weight, a move up costing 1 point;
+ *  2. then every weight still empty gets the best one left: a wrestler at that weight, else one moving up from the weight
+ *     below — the unrated too (no rating yet: the Track weight, else last season's).
+ *  Once wrestlers have bouts at their weights, the ratings carry those weights and this settles on its own. */
+export async function projectLineups(db: Db, g: 'M' | 'F', seasonId: number, schoolIds: number[]) {
+  const out = new Map<number, Map<number, { id: string; name: string }>>()
+  if (!schoolIds.length) return out
+  const rosters = await seasonRosters(g, seasonId, schoolIds, db as never)
+  const ids = [...new Set([...rosters.values()].flatMap(r => [...r.wrestlers]))]
+  if (!ids.length) return out
+  const label = `${seasonId - 1}-${String(seasonId).slice(2)}`
+  const [{ data: hs }, { data: ws }, { data: lines }] = await Promise.all([
+    db.from('wrestler_hammer_scores').select('wrestler_id, hammer_score, weight_class').eq('season', label).eq('gender', g).in('wrestler_id', ids),
+    db.from('wrestlers').select('id, first_name, last_name, suffix').in('id', ids),
+    db.from(g === 'F' ? 'girls_season_rosters' : 'boys_season_rosters').select('wrestler_id, weight, last_weight').eq('season_id', seasonId).in('wrestler_id', ids),
+  ])
+  const rate = new Map((hs ?? []).map(h => [h.wrestler_id as string, { v: Number(h.hammer_score) || 0, w: h.weight_class as string | null }]))
+  const names = new Map((ws ?? []).map(w => [w.id as string, [w.first_name, w.last_name, w.suffix].filter(Boolean).join(' ')]))
+  const track = new Map((lines ?? []).map(l => [l.wrestler_id as string, (l.weight ?? l.last_weight) as number | null]))
+  const ladder = WEIGHTS[g]
+  for (const sid of schoolIds) {
+    const r = rosters.get(sid)
+    if (!r) continue
+    const roster = [...r.wrestlers]
+    const picks = bestLineup(g, roster.filter(w => (rate.get(w)?.v ?? 0) > 0).map(w => ({ wrestler_id: w, name: names.get(w) ?? '', wrr: rate.get(w)!.v, weight: rate.get(w)!.w })))
+    const slots = new Map<number, string>(picks.map(p => [Number(p.slot), p.wrestler_id]))
+    const used = new Set(picks.map(p => p.wrestler_id))
+    // the rest, best first: a wrestler's weight is his rating's, else the Track roster's
+    const rest = roster.filter(w => !used.has(w)).map(w => ({ id: w, v: rate.get(w)?.v ?? -1, w: Number(rate.get(w)?.w ?? track.get(w) ?? NaN) })).filter(x => Number.isFinite(x.w)).sort((a, b) => b.v - a.v)
+    ladder.forEach((slot, i) => {
+      if (slots.has(slot)) return
+      const f = rest.find(x => !used.has(x.id) && x.w === slot) ?? (i > 0 ? rest.find(x => !used.has(x.id) && x.w === ladder[i - 1]) : undefined)
+      if (f) { slots.set(slot, f.id); used.add(f.id) }
+    })
+    out.set(sid, new Map([...slots].map(([w, id]) => [w, { id, name: names.get(id) ?? '' }])))
+  }
+  return out
 }

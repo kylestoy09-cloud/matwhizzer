@@ -85,7 +85,7 @@ async function allTeams(db: SupabaseClient, g: Side, seasonId: number) {
  *  there), this weight's best, or nobody — whoever isn't used at his own weight can only move up one. A small DP over
  *  that carry gives the best total. A move up costs 1 point in the choice (Kyle 2026-12-05: Akers at 157, not pushed to
  *  165 for a 0.0 teammate), so wrestlers stay at their own weight unless moving gains more; the total counts real WRR. */
-function bestLineup(g: Side, ws: { wrestler_id: string; name: string; wrr: number; weight: string | null }[]) {
+export function bestLineup(g: Side, ws: { wrestler_id: string; name: string; wrr: number; weight: string | null }[]) {
   type W = (typeof ws)[number]
   const ladder = g === 'F' ? WEIGHT_ORDER_GIRLS : WEIGHT_ORDER_BOYS
   const at = ladder.map(w => ws.filter(x => x.weight === String(w)).sort((a, b) => b.wrr - a.wrr))
