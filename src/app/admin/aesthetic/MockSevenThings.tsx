@@ -17,7 +17,7 @@ const COUNTIES: [string, number][] = [['Monmouth', 55.78], ['Morris', 49.95], ['
 
 const EDITIONS: Edition[] = [
   {
-    key: 'preseason', label: 'Preseason Rankings', issue: 1, date: 'Sun, Dec 6, 2026',
+    key: 'preseason', label: 'Preseason Rankings', issue: 1, date: 'Dec 6, 2026',
     items: COUNTIES.map(([c, avg], i) => ({
       headline: `${c} County`,
       stats: [`Avg WRR ${avg.toFixed(2)}`, `#${i + 1} by WRR`],
@@ -26,7 +26,7 @@ const EDITIONS: Edition[] = [
     })),
   },
   {
-    key: 'daily', label: 'From Yesterday', issue: 2, date: 'Tue, Dec 8, 2026',
+    key: 'daily', label: 'From Yesterday', issue: 2, date: 'Dec 8, 2026',
     items: [
       { headline: 'Don Bosco dismantles Bergen Catholic 42-21 behind five bonus-point wins', preview: "The depth from 132 to 165 proved too much, even with falls from the Crusaders' top two.", full: 'The difference was a three-bout bonus run in the middle of the lineup. (Sample text.)' },
       { headline: 'St. Augustine edges Delbarton 36-30', preview: 'A third-period fall broke a 30-30 tie with two bouts left.', full: 'The dual was tied four times before the match-winning pin. (Sample text.)' },
