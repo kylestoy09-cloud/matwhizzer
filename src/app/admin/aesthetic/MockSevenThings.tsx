@@ -15,7 +15,7 @@ const COUNTIES: [string, number][] = [['Monmouth', 55.78], ['Morris', 49.95], ['
 
 const EDITIONS: Edition[] = [
   {
-    key: 'preseason', label: 'Preseason Rankings', issue: 1, date: 'Sunday, December 6, 2026', title: 'The Top 7 Counties Heading Into 2026-27',
+    key: 'preseason', label: 'Preseason Rankings', issue: 1, date: 'Sunday, December 6, 2026', title: 'The Top 7 Counties Heading Into the Season',
     items: COUNTIES.map(([c, avg], i) => ({
       headline: `${c} County`,
       stats: [`Avg WRR ${avg.toFixed(2)}`, `#${i + 1} by WRR`],
