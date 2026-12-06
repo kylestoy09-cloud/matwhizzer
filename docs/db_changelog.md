@@ -4,7 +4,7 @@
 
 ## 2026-12-06 — Daily Challenge: answer details
 
-**Tables affected:** `daily_challenges` (+ `option_details text[]`). Migration: `docs/migrations/20261206_daily_challenge_option_details.sql`. **PENDING** (Kyle runs it).
+**Tables affected:** `daily_challenges` (+ `option_details text[]`). Migration: `docs/migrations/20261206_daily_challenge_option_details.sql`. **APPLIED 2026-12-06** (option_details, ARRAY).
 
 **What changed:**
 - Kyle: when the answer is revealed, also reveal the total. Example: "who has the most state titles?" with 4 schools.
