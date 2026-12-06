@@ -226,7 +226,7 @@ function classInSeason(graduationYear: number | null | undefined, seasonId: numb
 // offseason = the offseason table for a wrestler on the Insight Off-Season board; order = tournaments listed final
 // first, first round last, and a graduated wrestler's history oldest first (Kyle 2026-11-13; live 2026-11-14 — the site
 // routes pass both); fresh = build the board now rather than from the 5-minute cache (the Aesthetic Tool)
-export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId: string; preview?: { offseason?: boolean; order?: boolean; fresh?: boolean; career?: boolean; seeHidden?: boolean; world?: boolean; tabs?: boolean; rosterLine?: boolean } }) {
+export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId: string; preview?: { offseason?: boolean; order?: boolean; fresh?: boolean; career?: boolean; seeHidden?: boolean; world?: boolean; tabs?: boolean; rosterLine?: boolean; follow?: boolean } }) {
   const [allSeasons, calendarRes] = await Promise.all([
     getSeasons(),
     supabase
@@ -1305,6 +1305,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
         schoolLink={schoolLink}
         note={statusNote}
         activeText={inMemory && activeIds.length ? `Wrestled ${activeIds[0] - 1}–${activeIds[activeIds.length - 1]}` : null}
+        followId={preview?.follow ? wrestlerId : null}
       />
       <WorldBanner spots={world} />
       <CollegeBars years={college} linkBase={wrestler.gender === 'F' ? '/girls/college' : '/boys/college'} />

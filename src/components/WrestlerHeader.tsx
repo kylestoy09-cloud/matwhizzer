@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { FollowButton } from '@/components/site/FollowButton'
 import Link from 'next/link'
 import { Stardos_Stencil } from 'next/font/google'
 
@@ -76,6 +77,7 @@ export type WrestlerHeaderProps = {
   schoolLink: string | null
   note?: string | null     // the admin Status note, in italics under the name (Kyle 2026-11-17)
   activeText?: string | null   // replaces the grade line ("Wrestled 2024-2026")
+  followId?: string | null     // a Follow button for this wrestler (Kyle 2026-12-06, mock first)
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -94,6 +96,7 @@ export function WrestlerHeader({
   schoolLink,
   note,
   activeText,
+  followId = null,
 }: WrestlerHeaderProps) {
   const bgColor   = headerBackground ?? secondaryColor ?? '#1a1a2e'
   const textColor = pickTextColor(bgColor, [primaryColor, secondaryColor])
@@ -171,12 +174,15 @@ export function WrestlerHeader({
           </div>
 
           <div>
-            <h1
-              className="text-2xl md:text-3xl font-bold leading-tight"
-              style={{ color: textColor }}
-            >
-              {wrestlerName}
-            </h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <h1
+                className="text-2xl md:text-3xl font-bold leading-tight"
+                style={{ color: textColor }}
+              >
+                {wrestlerName}
+              </h1>
+              {followId && <FollowButton kind="wrestler" id={followId} color={textColor} />}
+            </div>
             {note && (
               <p className="text-sm italic mt-0.5" style={{ color: textColor, opacity: 0.9 }}>
                 {note}

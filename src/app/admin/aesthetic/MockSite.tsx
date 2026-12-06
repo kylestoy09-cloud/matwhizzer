@@ -14,7 +14,7 @@ import { SUMMARY_DEFAULTS, type SummaryKey } from '@/lib/siteLook'
 import { AboutClient, type CalendarRow } from '@/app/(site)/about/AboutClient'
 import { ScoreTicker } from '@/components/site/ScoreTicker'
 import { ScheduleClient } from '@/app/(site)/schedule/ScheduleClient'
-import { SevenThingsCard } from '@/components/site/rankings/SevenThingsCard'
+import { HomeTop } from '@/components/site/HomeTop'
 import { PollCard } from '@/components/site/PollCard'
 import { MockHomeVideo } from './MockHomeVideo'
 import { OffseasonBoard } from '@/components/site/OffseasonBoard'
@@ -40,7 +40,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'conference' | 'group' | 'ranked-scores' | 'poll' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
+type Page = 'conference' | 'group' | 'ranked-scores' | 'poll' | 'insight-poll' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -296,6 +296,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   const [teamGroup, setTeamGroup] = useState('')
   const [insightTab, setInsightTab] = useState('Daily Report')
   const [reportTab, setReportTab] = useState('7 Things')
+  const [homeView, setHomeView] = useState<'desktop' | 'mobile'>('desktop')   // the home page mock: phone width too
   const [teamSection, setTeamSection] = useState('')
   const P = girls ? 'Girls' : 'Boys'
   const tile = (r: number) => (girls ? look.girlsTile(r) : look.boysTile(r))
@@ -460,11 +461,17 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
     // the real Scores page with team ranks by the names (Kyle 2026-12-06, mock first)
-    // today's poll (Kyle 2026-12-06, mock first): under the 7 Things card on the home page, and Insight · Polls
-    poll: <div className="space-y-10">
-      <div><p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Home page</p><div className="mx-auto max-w-3xl space-y-6"><SevenThingsCard gender={girls ? 'F' : 'M'} font={look.fontFamily} /><PollCard /></div></div>
-      <div><p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Insight · Polls</p><div className="max-w-xl"><PollCard empty="No poll today." /></div></div>
+    // the home page under the ticker (Kyle 2026-12-06, mock first): 7 Things, today's poll to its right (under it on a
+    // phone), My Schools / My Wrestlers under 7 Things
+    poll: <div>
+      <div className="mb-4 flex justify-center gap-1 text-xs">
+        {(['desktop', 'mobile'] as const).map(v => <button key={v} onClick={() => setHomeView(v)} className={`border px-2.5 py-0.5 font-semibold ${homeView === v ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-600'}`}>{v === 'desktop' ? 'Desktop' : 'Mobile (390)'}</button>)}
+      </div>
+      {homeView === 'desktop'
+        ? <HomeTop gender={girls ? 'F' : 'M'} font={look.fontFamily} />
+        : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] border-[10px] border-slate-900 bg-white p-3"><HomeTop gender={girls ? 'F' : 'M'} mobile font={look.fontFamily} /></div></div>}
     </div>,
+    'insight-poll': <div className="max-w-xl"><PollCard empty="No poll today." /></div>,
     'ranked-scores': <ScheduleClient key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} preview={{ splitTables: true, groups: true, ranks: true }} />,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
     conference: previews?.conference ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.conference.F : previews.conference.M}</div> : null,
@@ -544,8 +551,11 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
           <span className="font-semibold text-amber-800">Not live yet:</span>
           <button onClick={() => setPage('ranked-scores')} className="underline hover:text-black">Scores · team ranks by the names, a Duals table per section</button>
-          <button onClick={() => setPage('poll')} className="underline hover:text-black">Today&apos;s poll · under 7 Things and on Insight · Polls</button>
-          {page === 'poll' && <span className="text-slate-500">Today&apos;s real poll (one per day, by its date). Signed in you can vote here — it counts, it&apos;s the live poll.</span>}
+          <button onClick={() => setPage('poll')} className="underline hover:text-black">Home page · poll beside 7 Things, My Schools / My Wrestlers</button>
+          <button onClick={() => setPage('insight-poll')} className="underline hover:text-black">Insight · Polls</button>
+          <button onClick={() => setPage('school')} className="underline hover:text-black">School profile · new Follow button</button>
+          <button onClick={() => setPage('wrestler')} className="underline hover:text-black">Wrestler profile · Follow button</button>
+          {(page === 'poll' || page === 'insight-poll') && <span className="text-slate-500">Today&apos;s real poll: signed in, a vote here counts. My Schools / My Wrestlers are your own follows (follow from the school and wrestler pages).</span>}
           {page === 'ranked-scores' && <span className="text-slate-500">The real Scores page. State rank by each name; pick a Section (or two) for one Duals table each, with section ranks — 2 (South) vs 4 (Central). Ranks: the newest published week. Pick a day with duals (Dec 7 on).</span>}
         </div>
       )}

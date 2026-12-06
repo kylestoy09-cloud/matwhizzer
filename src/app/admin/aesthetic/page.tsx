@@ -64,12 +64,12 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
     tournament: { M: <TournamentPageCore id={pick.mt} preview={{ memorial: true }} />, F: <TournamentPageCore id={pick.ft} preview={{ memorial: true }} /> },
     offseason: { M: boysBoard, F: girlsBoard },
     school: {
-      M: <SchoolProfileCore schoolParam={pick.ms} gender="boys" activeTab="trophy" preview={{ trophyCase: true, localTabs: true, grads: true }} />,
-      F: <SchoolProfileCore schoolParam={pick.fs} gender="girls" activeTab="trophy" preview={{ trophyCase: true, localTabs: true, grads: true }} />,
+      M: <SchoolProfileCore schoolParam={pick.ms} gender="boys" activeTab="trophy" preview={{ trophyCase: true, localTabs: true, grads: true, follow: true }} />,
+      F: <SchoolProfileCore schoolParam={pick.fs} gender="girls" activeTab="trophy" preview={{ trophyCase: true, localTabs: true, grads: true, follow: true }} />,
     },
     wrestler: {
-      M: <WrestlerProfileCore wrestlerId={pick.mw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true }} />,
-      F: <WrestlerProfileCore wrestlerId={pick.fw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true }} />,
+      M: <WrestlerProfileCore wrestlerId={pick.mw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true, follow: true }} />,
+      F: <WrestlerProfileCore wrestlerId={pick.fw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true, follow: true }} />,
     },
     college: {
       // as Insight · Collegiate shows it (Kyle 2026-11-18)

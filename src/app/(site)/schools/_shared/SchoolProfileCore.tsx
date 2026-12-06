@@ -109,7 +109,7 @@ export async function SchoolProfileCore({
   gender: 'boys' | 'girls'
   activeTab: string
   // the Trophy Case tab (Kyle 2026-11-13; live 2026-11-14: the site routes pass it); tabs that switch in place (the Aesthetic Tool)
-  preview?: { trophyCase?: boolean; localTabs?: boolean; grads?: boolean; upcoming?: boolean; teamRank?: boolean }
+  preview?: { trophyCase?: boolean; localTabs?: boolean; grads?: boolean; upcoming?: boolean; teamRank?: boolean; follow?: boolean }
 }) {
   const schoolId = parseInt(schoolParam, 10)
   if (!schoolId) notFound()
@@ -349,6 +349,7 @@ export async function SchoolProfileCore({
         twitterHandle={profile.twitter_handle}
         streams={streams}
         stateRank={myRank?.state ?? null}
+        followV2={!!preview?.follow}
         headCoach={headCoachName}
         address={profile.address}
         enrollment={enrollment}
