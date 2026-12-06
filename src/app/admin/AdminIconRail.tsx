@@ -139,6 +139,7 @@ function buildGender(side: AdminSide): RailEntry[] {
       { label: 'Challenge Sandbox', href: a('/content/challenge-sandbox') },
       { label: 'Home Video',   href: a('/content/home-video') },
       { label: 'Social Media', href: a('/content/social-media') },
+      { label: 'Photo Frames', href: a('/content/photo-frames') },
     ]}],
   },
   {

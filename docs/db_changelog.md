@@ -2,6 +2,21 @@
 
 ---
 
+## 2026-12-06 — Photo frames bucket
+
+**Tables affected:** new storage bucket `social-frames` (public, PNG only, 10 MB). Migration: `docs/migrations/20261206_social_frames_bucket.sql`. **PENDING** (Kyle runs it).
+
+**What changed:**
+- Kyle: a tool that puts photos into his frames with headlines, for social media.
+- Articles → Photo Frames uploads frames here (`/api/admin/social-frames`, admin only).
+- The photos themselves are never stored.
+- Until the migration runs, the tool still works with its built-in frame (`public/social/frames/frame-1.png`).
+
+**Reversible?** Yes (delete the bucket once empty).
+**Verified?** The migration's last query returns the bucket.
+
+---
+
 ## 2026-12-06 — Enrollment: two northing numbers read as enrollment
 
 **Tables affected:** `school_classifications` (4 rows updated, `enrollment`). No schema change. Backup: `docs/migrations/backups/20261206_enrollment_northing_fix.json`.
