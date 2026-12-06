@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-05 — Data only: Anthony Jackson added to Highland's 2026-27 roster
+
+**Tables affected:** `boys_season_rosters` (1 row inserted: school 369, wrestler 513f432b…, Sr, last weight 215). No schema change.
+
+**Why:** Kyle logged his transfer Paul VI → Highland on 11/16, but Highland's Track roster (11/28) doesn't list him, and a school with its own Track roster ignores logged transfers (src/lib/rolledRoster.ts). Kyle chose adding him by hand. Track imports never delete lines, so it stays. Logged in admin_activity_log (`season_roster_line_added_by_hand`).
+
 ## 2026-12-05 — Preseason group rankings: districts
 
 **Tables affected:** `preseason_group_rankings` (kind check now allows `district`). Migration: `docs/migrations/20261205_preseason_group_rankings_district.sql`. **APPLIED 2026-12-05** (verify: the check lists district).
