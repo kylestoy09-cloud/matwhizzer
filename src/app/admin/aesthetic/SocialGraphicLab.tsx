@@ -7,18 +7,27 @@
 // or the preseason edition. Once the look is approved it moves to the Articles menu.
 import { useEffect, useRef, useState } from 'react'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
+import { LOOK_FONTS, fontStack } from '@/lib/siteLook'
 
 const RED = '#d4192a'
 const SIZE = 1080
 // the open space inside the template's red frame (Graphic Template.png): left of x 975, below the Jersey logo's height
 // for the rows, and above the notch at the bottom right where the MAT WHIZZER logo sits
-const BOX = { left: 130, right: 950, titleLeft: 270, titleTop: 128, rowsTop: 318, rowsBottom: 905 }
+// the title block is centred in the space right of the Jersey logo; the list starts further in so the names sit nearer
+// the middle (Kyle 2026-12-06)
+const BOX = { left: 200, right: 950, titleLeft: 255, titleRight: 955, titleTop: 128, rowsTop: 318, rowsBottom: 905 }
 export const SOCIAL_TEMPLATES = [{ key: 'template-1', label: 'Template 1', src: '/social/template-1.png' }]
 
 type Line = { key: string; title: string; sub?: string | null }
 type Meta = { weeks: { id: number; week_number: number; week_date: string }[]; lists: { team: string[]; individual: Record<string, string[]>; weights: number[]; preseasonTeams: string[] }; preseason: { id: number; published: boolean } | null }
 
+// a font for each part (Kyle 2026-12-06: "i need to control different fonts"); '' = the site's
+type Part = 'kicker' | 'heading' | 'date' | 'name' | 'sub'
+const PARTS: [Part, string][] = [['kicker', 'Whiz Rank line'], ['heading', 'Title'], ['date', 'Date'], ['name', 'Name'], ['sub', 'School / grade']]
+
 export function SocialGraphicLab({ bodyFont, titleFont }: { bodyFont: string; titleFont?: string }) {
+  const [fonts, setFonts] = useState<Record<Part, string>>({ kicker: '', heading: '', date: '', name: '', sub: '' })
+  const fontOf = (p: Part) => fontStack(fonts[p]) ?? (p === 'heading' ? titleFont ?? bodyFont : bodyFont)
   const [gender, setGender] = useState<'M' | 'F'>('M')
   const [meta, setMeta] = useState<Meta | null>(null)
   const [edition, setEdition] = useState<string>('')          // 'pre' or a week id
@@ -87,7 +96,8 @@ export function SocialGraphicLab({ bodyFont, titleFont }: { bodyFont: string; ti
       const tpl = SOCIAL_TEMPLATES.find(t => t.key === template) ?? SOCIAL_TEMPLATES[0]
       const bg = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = tpl.src })
       const title = titleFont ?? bodyFont
-      await Promise.all([document.fonts.load(`700 60px ${title}`), document.fonts.load(`700 40px ${bodyFont}`), document.fonts.load(`400 26px ${bodyFont}`)]).catch(() => {})
+      const F = { kicker: fontOf('kicker'), heading: fontOf('heading'), date: fontOf('date'), name: fontOf('name'), sub: fontOf('sub') }
+      await Promise.all([...Object.values(F).flatMap(f => [document.fonts.load(`400 30px ${f}`), document.fonts.load(`700 30px ${f}`), document.fonts.load(`800 30px ${f}`)]), document.fonts.load(`700 40px ${title}`)]).catch(() => {})
       if (stop) return
       const x = c.getContext('2d')!
       x.clearRect(0, 0, SIZE, SIZE)
@@ -95,16 +105,18 @@ export function SocialGraphicLab({ bodyFont, titleFont }: { bodyFont: string; ti
       x.textBaseline = 'alphabetic'
       // title block, right of the Jersey logo
       const fit = (text: string, font: (px: number) => string, px: number, max: number) => { let p = px; do { x.font = font(p); if (x.measureText(text).width <= max) break; p -= 2 } while (p > 18); return p }
-      const tw = BOX.right - BOX.titleLeft
+      const tw = BOX.titleRight - BOX.titleLeft, mid = (BOX.titleLeft + BOX.titleRight) / 2
+      x.textAlign = 'center'
       x.fillStyle = RED
-      fit(kicker.toUpperCase(), p => `800 ${p}px ${bodyFont}`, 26, tw)
-      x.fillText(kicker.toUpperCase(), BOX.titleLeft, BOX.titleTop + 26)
+      fit(kicker.toUpperCase(), p => `800 ${p}px ${F.kicker}`, 26, tw)
+      x.fillText(kicker.toUpperCase(), mid, BOX.titleTop + 26)
       x.fillStyle = '#ffffff'
-      fit(heading.toUpperCase(), p => `700 ${p}px ${title}`, 64, tw)
-      x.fillText(heading.toUpperCase(), BOX.titleLeft, BOX.titleTop + 98)
-      if (dateText) { x.fillStyle = 'rgba(255,255,255,0.65)'; x.font = `500 24px ${bodyFont}`; x.fillText(dateText, BOX.titleLeft, BOX.titleTop + 140) }
-      // a thin red rule under the title
-      x.fillStyle = RED; x.fillRect(BOX.titleLeft, BOX.titleTop + 160, Math.min(tw, 300), 4)
+      fit(heading.toUpperCase(), p => `700 ${p}px ${F.heading}`, 64, tw)
+      x.fillText(heading.toUpperCase(), mid, BOX.titleTop + 98)
+      if (dateText) { x.fillStyle = 'rgba(255,255,255,0.65)'; x.font = `500 24px ${F.date}`; x.fillText(dateText, mid, BOX.titleTop + 140) }
+      x.textAlign = 'left'
+      // a thin red rule under the title, centred
+      x.fillStyle = RED; x.fillRect(mid - 150, BOX.titleTop + 160, 300, 4)
       // the top 7
       const rowH = (BOX.rowsBottom - BOX.rowsTop) / 7
       lines.forEach((l, i) => {
@@ -121,10 +133,10 @@ export function SocialGraphicLab({ bodyFont, titleFont }: { bodyFont: string; ti
         }
         const max = BOX.right - tx
         x.fillStyle = '#ffffff'
-        const p = fit(l.title, q => `700 ${q}px ${bodyFont}`, 38, max)
+        const p = fit(l.title, q => `700 ${q}px ${F.name}`, 38, max)
         if (l.sub) {
           x.fillText(l.title, tx, cy - 2)
-          x.fillStyle = 'rgba(255,255,255,0.65)'; fit(l.sub, q => `400 ${q}px ${bodyFont}`, 24, max); x.fillText(l.sub, tx, cy + 28)
+          x.fillStyle = 'rgba(255,255,255,0.65)'; fit(l.sub, q => `400 ${q}px ${F.sub}`, 24, max); x.fillText(l.sub, tx, cy + 28)
         } else x.fillText(l.title, tx, cy + p * 0.35)
         // a faint line between rows
         if (i < 6) { x.fillStyle = 'rgba(255,255,255,0.10)'; x.fillRect(BOX.left, y + rowH - 1, BOX.right - BOX.left, 1) }
@@ -132,7 +144,7 @@ export function SocialGraphicLab({ bodyFont, titleFont }: { bodyFont: string; ti
       if (!lines.length) { x.fillStyle = 'rgba(255,255,255,0.7)'; x.font = `500 30px ${bodyFont}`; x.fillText('No one ranked on this list yet.', BOX.left, BOX.rowsTop + 60) }
     })()
     return () => { stop = true }
-  }, [lines, logos, template, heading, kicker, dateText, bodyFont, titleFont])
+  }, [lines, logos, template, heading, kicker, dateText, bodyFont, titleFont, fonts])   // eslint-disable-line react-hooks/exhaustive-deps
 
   function download() {
     const c = canvas.current
@@ -159,6 +171,16 @@ export function SocialGraphicLab({ bodyFont, titleFont }: { bodyFont: string; ti
         {kind === 'individual' && <select value={wt} onChange={e => setWt(Number(e.target.value))} className={sel}>{(meta?.lists.weights ?? [0]).map(w => <option key={w} value={w}>{w ? `${w} lbs` : 'Pound for Pound'}</option>)}</select>}
         <select value={template} onChange={e => setTemplate(e.target.value)} className={sel}>{SOCIAL_TEMPLATES.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}</select>
         <button onClick={download} disabled={!lines} className="ml-auto bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">Download PNG</button>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+        {PARTS.map(([k, l]) => (
+          <label key={k} className="flex items-center gap-1">{l}
+            <select value={fonts[k]} onChange={e => setFonts(f => ({ ...f, [k]: e.target.value }))} className={sel}>
+              <option value="">Site font</option>
+              {Object.keys(LOOK_FONTS).map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        ))}
       </div>
       {err && <p className="text-xs text-red-600">{err}</p>}
       <canvas ref={canvas} width={SIZE} height={SIZE} className="block w-full max-w-[640px] border border-slate-200" />
