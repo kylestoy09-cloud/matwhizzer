@@ -41,7 +41,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'conference' | 'group' | 'ranked-scores' | 'insight-poll' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
+type Page = 'conference' | 'group' | 'ranked-scores' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -438,7 +438,6 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
     // the real Scores page with team ranks by the names (Kyle 2026-12-06, mock first)
-    'insight-poll': <div className="max-w-xl"><PollCard empty="No poll today." /></div>,
     'ranked-scores': <ScheduleClient key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} preview={{ splitTables: true, groups: true, ranks: true }} />,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
     conference: previews?.conference ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.conference.F : previews.conference.M}</div> : null,
@@ -519,10 +518,10 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           <span className="font-semibold text-amber-800">Not live yet:</span>
           <button onClick={() => setPage('ranked-scores')} className="underline hover:text-black">Scores · team ranks by the names, a Duals table per section</button>
           <button onClick={() => setPage('home')} className="underline hover:text-black">Home page · poll beside 7 Things, My Schools / My Wrestlers</button>
-          <button onClick={() => setPage('insight-poll')} className="underline hover:text-black">Insight · Polls</button>
+          <button onClick={() => { setPage('about'); setInsightTab('Polls') }} className="underline hover:text-black">Insight · Polls</button>
           <button onClick={() => setPage('school')} className="underline hover:text-black">School profile · new Follow button</button>
           <button onClick={() => setPage('wrestler')} className="underline hover:text-black">Wrestler profile · Follow button</button>
-          {(page === 'home' || page === 'insight-poll') && <span className="text-slate-500">Today&apos;s real poll: signed in, a vote here counts. My Schools / My Wrestlers are your own follows (follow from the school and wrestler pages).</span>}
+          {(page === 'home' || (page === 'about' && insightTab === 'Polls')) && <span className="text-slate-500">Today&apos;s real poll: signed in, a vote here counts. My Schools / My Wrestlers are your own follows (follow from the school and wrestler pages).</span>}
           {page === 'ranked-scores' && <span className="text-slate-500">The real Scores page. State rank by each name; pick a Section (or two) for one Duals table each, with section ranks — 2 (South) vs 4 (Central). Ranks: the newest published week. Pick a day with duals (Dec 7 on).</span>}
         </div>
       )}

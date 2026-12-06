@@ -155,12 +155,16 @@ export function SchoolHeader({
             ) : null}
           </div>
           <div>
-            <h1
-              className={`${stardos.className} text-2xl md:text-3xl uppercase tracking-tight leading-none`}
-              style={{ color: textColor }}
-            >
-              {stateRank != null && <span className="mr-2 opacity-80">#{stateRank}</span>}{schoolName}
-            </h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <h1
+                className={`${stardos.className} text-2xl md:text-3xl uppercase tracking-tight leading-none`}
+                style={{ color: textColor }}
+              >
+                {stateRank != null && <span className="mr-2 opacity-80">#{stateRank}</span>}{schoolName}
+              </h1>
+              {/* the new Follow button sits by the name, as on the wrestler profile (Kyle 2026-12-06) */}
+              {followV2 && <FollowButton kind="school" id={schoolId} color={textColor} />}
+            </div>
             {mascotLine && (
               <p
                 className={`${stardos.className} text-base md:text-lg mt-0.5`}
@@ -244,7 +248,7 @@ export function SchoolHeader({
             {athleticConference}
           </Link>
         )}
-        {followV2 ? <FollowButton kind="school" id={schoolId} color={textColor} /> : <FollowSchoolButton schoolId={schoolId} compact />}
+        {!followV2 && <FollowSchoolButton schoolId={schoolId} compact />}
         {websiteUrl && (
           <a
             href={websiteUrl}
