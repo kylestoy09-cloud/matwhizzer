@@ -339,8 +339,10 @@ export async function submitAll(db: SupabaseClient, g: Side, weekId: number, by:
       submitted++
     }
   }
+  // a run that overlaps another (a second click while the first is still going) writes the same rows: skip them
+  // instead of failing (Kyle 2026-12-06 hit "duplicate key ... individual_rankings_week_id_gender_weight_class_stage_stage_key")
   for (let i = 0; i < rankRows.length; i += 1000) {
-    const { error } = await db.from('individual_rankings').insert(rankRows.slice(i, i + 1000))
+    const { error } = await db.from('individual_rankings').upsert(rankRows.slice(i, i + 1000), { onConflict: 'week_id,gender,weight_class,stage,stage_entity,wrestler_id', ignoreDuplicates: true })
     if (error) throw new Error(`individual_rankings: ${error.message}`)
   }
   for (let i = 0; i < compRows.length; i += 1000) {
