@@ -327,8 +327,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
             {(['desktop', 'mobile'] as const).map(v => <button key={v} onClick={() => setHomeView(v)} className={`border px-2.5 py-0.5 font-semibold ${homeView === v ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-600'}`}>{v === 'desktop' ? 'Desktop' : 'Mobile (390)'}</button>)}
           </div>
           {homeView === 'desktop'
-            ? <HomeTop gender={girls ? 'F' : 'M'} font={look.fontFamily} />
-            : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] border-[10px] border-slate-900 bg-white p-3"><HomeTop gender={girls ? 'F' : 'M'} mobile font={look.fontFamily} /></div></div>}
+            ? <HomeTop gender={girls ? 'F' : 'M'} font={look.fontFamily} next />
+            : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] border-[10px] border-slate-900 bg-white p-3"><HomeTop gender={girls ? 'F' : 'M'} mobile font={look.fontFamily} next /></div></div>}
         </div>
       </div>
     ),
@@ -507,7 +507,12 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         {/* the score ticker in the header, as on the live site (Kyle 2026-12-06) */}
         {previews && <ScoreTicker key={`${girls ? 'F' : 'M'}${tickerDemo}`} gender={girls ? 'F' : 'M'} showRanks mine demoMine={tickerDemo ? [girls ? 0 : 260] : undefined} />}
       </header>
-      {/* the "Not live yet:" bar lists mocks waiting on Kyle; empty since everything shipped 2026-12-06 */}
+      {previews && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
+          <span className="font-semibold text-amber-800">Not live yet:</span>
+          <button onClick={() => setPage('home')} className="underline hover:text-black">Home · My Schools next 3 events (Predict a dual) · My Wrestlers next 3 likely opponents (head-to-head)</button>
+        </div>
+      )}
       {previews && !girls && (
         <div className="bg-sky-50 border-b border-sky-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3">
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={tickerDemo} onChange={e => setTickerDemo(e.target.checked)} /> Ticker: show it as a fan following Kingsway sees it</label>

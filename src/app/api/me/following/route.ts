@@ -12,5 +12,6 @@ export async function GET(req: NextRequest) {
   const headers = { 'Cache-Control': 'private, no-store' }
   if (!user) return NextResponse.json({ signedIn: false }, { headers })
   const g = req.nextUrl.searchParams.get('gender') === 'F' ? 'F' : 'M'
-  return NextResponse.json({ signedIn: true, ...(await followingFor(user.id, g)) }, { headers })
+  // ?next=1: each school's next 3 events and each wrestler's next 3 likely opponents (Kyle 2026-12-06)
+  return NextResponse.json({ signedIn: true, ...(await followingFor(user.id, g, req.nextUrl.searchParams.get('next') === '1')) }, { headers })
 }

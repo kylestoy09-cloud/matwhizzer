@@ -120,7 +120,7 @@ export async function scheduledCard(g: 'M' | 'F', id: string) {
 // each school's projected wrestler at each weight: the season's Track roster (confirmed, with a profile), at the roster
 // weight (else last season's); two or more at a weight → the highest rating on file (newest season's), then last season's
 // varsity first
-async function projectLineups(db: Db, g: 'M' | 'F', seasonId: number, schoolIds: number[]) {
+export async function projectLineups(db: Db, g: 'M' | 'F', seasonId: number, schoolIds: number[]) {
   const out = new Map<number, Map<number, { id: string; name: string }>>()
   if (!schoolIds.length) return out
   const { data: rows } = await db.from(g === 'F' ? 'girls_season_rosters' : 'boys_season_rosters')

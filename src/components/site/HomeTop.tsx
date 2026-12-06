@@ -6,12 +6,12 @@ import { SevenThingsCard } from '@/components/site/rankings/SevenThingsCard'
 import { PollCard } from '@/components/site/PollCard'
 import { FollowingCards } from '@/components/site/FollowingCards'
 
-export function HomeTop({ gender, mobile, font }: { gender: 'M' | 'F'; mobile?: boolean; font?: string }) {
+export function HomeTop({ gender, mobile, font, next = false }: { gender: 'M' | 'F'; mobile?: boolean; font?: string; next?: boolean }) {
   if (mobile) return (
     <div className="min-w-0 space-y-4">
       <SevenThingsCard gender={gender} mobile font={font} />
       <PollCard />
-      <FollowingCards gender={gender} stacked />
+      <FollowingCards gender={gender} stacked next={next} />
     </div>
   )
   return (
@@ -20,11 +20,11 @@ export function HomeTop({ gender, mobile, font }: { gender: 'M' | 'F'; mobile?: 
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div className="min-w-0 space-y-6 lg:col-span-2">
         <SevenThingsCard gender={gender} font={font} />
-        <div className="hidden lg:block"><FollowingCards gender={gender} /></div>
+        <div className="hidden lg:block"><FollowingCards gender={gender} next={next} /></div>
       </div>
       <div className="min-w-0 space-y-6">
         <PollCard />
-        <div className="lg:hidden"><FollowingCards gender={gender} stacked /></div>
+        <div className="lg:hidden"><FollowingCards gender={gender} stacked next={next} /></div>
       </div>
     </div>
   )

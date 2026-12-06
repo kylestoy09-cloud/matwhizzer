@@ -158,6 +158,14 @@ export default function H2HPage({ gender = 'M' }: { gender?: 'M' | 'F' }) {
     finally { setLoading(false) }
   }, [gender])
 
+  // ?a=<id>&b=<id> opens the page on that pair (Kyle 2026-12-06: My Wrestlers' likely opponents link here)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search), a = q.get('a'), b = q.get('b')
+    if (!a || !b) return
+    const one = (id: string) => fetch(`/api/wrestler-name?id=${encodeURIComponent(id)}`).then(r => r.json()).then(d => (d.id ? (d as WrestlerOption) : null)).catch(() => null)
+    Promise.all([one(a), one(b)]).then(([x, y]) => { if (x) setWrestlerA(x); if (y) setWrestlerB(y) })
+  }, [])
+
   useEffect(() => {
     if (wrestlerA && wrestlerB) fetchH2H(wrestlerA, wrestlerB)
     else setData(null)
