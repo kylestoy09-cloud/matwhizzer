@@ -79,21 +79,67 @@ type Pred = { favoredWrestler: 'a' | 'b' | 'even'; outcomeLabel: string }
 const h2h = (a: string, b: string, gender: 'M' | 'F', weight?: number) =>
   fetch(`/api/h2h?a=${a}&b=${b}&gender=${gender}&edge=b${weight ? `&weight=${weight}` : ''}`).then(r => r.json()).then(d => (d.prediction ?? null) as Pred | null).catch(() => null)
 
-/** one of a school's next events; a dual opens its team-score prediction (each bout's head-to-head, added up) */
+/** one of a school's next events; a dual opens its team-score prediction (each bout's head-to-head, added up), and its
+ *  lineup can be changed to see how the score moves (Kyle 2026-12-06): anyone on either roster, or the weight left open
+ *  (6 points to the other side). Only on this screen; nothing is saved. */
+type Side = { id: string | null; name: string } | null
+type Bout = { weight: number; a: Side; b: Side; pa: string; pb: string; pred: Pred | null | 'loading' }
+type RosterW = { id: string | null; name: string; weight: number | null; grade: string | null }
 function EventRow({ e, gender }: { e: NextEvent; gender: 'M' | 'F' }) {
   const [open, setOpen] = useState(false)
-  const [p, setP] = useState<{ away: string; home: string; a: number; b: number; tossups: number; bouts: number; of: number } | null | 'loading'>(null)
+  const [card, setCard] = useState<{ away: { id: number | null; name: string }; home: { id: number | null; name: string } } | null | 'loading' | 'none'>(null)
+  const [bouts, setBouts] = useState<Bout[]>([])
+  const [edit, setEdit] = useState(false)
+  const [rosters, setRosters] = useState<{ a: RosterW[]; b: RosterW[] } | null>(null)
+  const predict = (x: Bout) => (x.pa === 'ff' || x.pb === 'ff' || !x.a?.id || !x.b?.id ? Promise.resolve(null) : h2h(x.a.id, x.b.id, gender, x.weight))
   async function run() {
     setOpen(o => !o)
-    if (p || !e.cardId) return
-    setP('loading')
+    if (card) return
+    setCard('loading')
     const c = await fetch(`/api/card-bouts?id=${e.cardId}&gender=${gender}`).then(r => r.json()).catch(() => null)
-    if (!c?.bouts) { setP(null); return }
-    const both = (c.bouts as { weight: number; a: { id: string } | null; b: { id: string } | null }[]).filter(x => x.a && x.b)
-    const preds = await Promise.all(both.map(x => h2h(x.a!.id, x.b!.id, gender, x.weight)))
-    let a = 0, b = 0, tossups = 0, n = 0
-    for (const q of preds) { if (!q) continue; n++; if (q.favoredWrestler === 'even') tossups++; else if (q.favoredWrestler === 'a') a += boutPts(q.outcomeLabel); else b += boutPts(q.outcomeLabel) }
-    setP({ away: c.away.name, home: c.home.name, a, b, tossups, bouts: n, of: c.bouts.length })
+    if (!c?.bouts) { setCard('none'); return }
+    const bs: Bout[] = (c.bouts as { weight: number; a: Side; b: Side }[]).map(x => ({ ...x, pa: x.a?.id ?? '', pb: x.b?.id ?? '', pred: 'loading' }))
+    setBouts(bs); setCard({ away: c.away, home: c.home })
+    const preds = await Promise.all(bs.map(predict))
+    setBouts(bs.map((x, k) => ({ ...x, pred: preds[k] })))
+  }
+  async function openEdit() {
+    setEdit(v => !v)
+    if (rosters || !card || typeof card !== 'object') return
+    const get = (id: number | null) => (id == null ? Promise.resolve([]) : fetch(`/api/school-roster?school_id=${id}&gender=${gender}`).then(r => r.json()).then(d => (d.wrestlers ?? []) as RosterW[]).catch(() => []))
+    const [a, b] = await Promise.all([get(card.away.id), get(card.home.id)])
+    setRosters({ a, b })
+  }
+  async function change(k: number, side: 'a' | 'b', v: string) {
+    const roster = side === 'a' ? rosters?.a : rosters?.b
+    const w = v === 'ff' || v === '' ? null : v.startsWith('np:') ? roster?.[Number(v.slice(3))] : roster?.find(x => x.id === v)
+    const pick: Side = v === 'ff' ? null : w ? { id: w.id, name: w.name } : null
+    const next = { ...bouts[k], [side]: pick, [side === 'a' ? 'pa' : 'pb']: v, pred: 'loading' as const }
+    setBouts(bs => bs.map((x, i) => (i === k ? next : x)))
+    const pr = await predict(next)
+    setBouts(bs => bs.map((x, i) => (i === k && x.pa === next.pa && x.pb === next.pb ? { ...x, pred: pr } : x)))
+  }
+  // the total, as the match card counts it: an open weight is 6 to the other side; no prediction = a toss-up
+  let A = 0, B = 0, tossups = 0
+  for (const x of bouts) {
+    if (x.pa === 'ff' && x.pb === 'ff') continue
+    if (x.pa === 'ff' || (!x.a && x.b)) { if (x.pa === 'ff') B += 6; continue }
+    if (x.pb === 'ff') { A += 6; continue }
+    const q = x.pred
+    if (!q || q === 'loading' || q.favoredWrestler === 'even') { if (x.a && x.b) tossups++; continue }
+    if (q.favoredWrestler === 'a') A += boutPts(q.outcomeLabel); else B += boutPts(q.outcomeLabel)
+  }
+  const busy = bouts.some(x => x.pred === 'loading')
+  const sel = (k: number, side: 'a' | 'b', x: Bout) => {
+    const roster = (side === 'a' ? rosters?.a : rosters?.b) ?? []
+    const cur = side === 'a' ? x.pa : x.pb
+    return (
+      <select value={cur} onChange={ev => change(k, side, ev.target.value)} className="w-full min-w-0 border border-slate-200 bg-white px-1 py-0.5 text-[11px] text-slate-800">
+        <option value="">{(side === 'a' ? x.a : x.b) && cur === '' ? (side === 'a' ? x.a : x.b)!.name : '— none —'}</option>
+        {roster.map((w, i) => { const v = w.id ?? `np:${i}`; return <option key={v} value={v}>{w.weight ?? '—'} · {w.name}{w.id ? '' : ' (no data)'}</option> })}
+        <option value="ff">Open (forfeit)</option>
+      </select>
+    )
   }
   return (
     <li className="text-xs">
@@ -104,12 +150,32 @@ function EventRow({ e, gender }: { e: NextEvent; gender: 'M' | 'F' }) {
       </div>
       {open && (
         <div className="ml-14 mt-1 border-l-2 pl-2" style={{ borderColor: RED }}>
-          {p === 'loading' ? <p className="text-slate-400">Running the prediction…</p>
-            : !p ? <p className="text-slate-400">No lineups to predict yet.</p>
+          {card === 'loading' ? <p className="text-slate-400">Running the prediction…</p>
+            : card === 'none' || !card ? <p className="text-slate-400">No lineups to predict yet.</p>
             : <>
-                <p className="font-bold text-slate-900">{p.away} <span className="tabular-nums">{p.a}</span> – <span className="tabular-nums">{p.b}</span> {p.home}</p>
-                <p className="text-[11px] text-slate-500">Whizzer prediction · {p.bouts} of {p.of} bouts with both wrestlers{p.tossups ? ` · ${p.tossups} toss-up${p.tossups === 1 ? '' : 's'}` : ''}</p>
-                {e.href && <Link href={e.href} className="text-[11px] font-semibold underline" style={{ color: RED }}>Open the match card →</Link>}
+                <p className="font-bold text-slate-900">{card.away.name} <span className="tabular-nums">{A}</span> – <span className="tabular-nums">{B}</span> {card.home.name}{busy && <span className="ml-1 font-normal text-slate-400">…</span>}</p>
+                <p className="text-[11px] text-slate-500">Whizzer prediction{tossups ? ` · ${tossups} toss-up${tossups === 1 ? '' : 's'}` : ''}</p>
+                <div className="flex gap-3">
+                  <button onClick={openEdit} className="text-[11px] font-semibold underline" style={{ color: RED }}>{edit ? 'Done editing' : 'Edit lineup'}</button>
+                  {e.href && <Link href={e.href} className="text-[11px] font-semibold underline" style={{ color: RED }}>Open the match card →</Link>}
+                </div>
+                {edit && (
+                  !rosters ? <p className="mt-1 text-slate-400">Loading the rosters…</p> : (
+                    <table className="mt-1 w-full table-fixed text-[11px]">
+                      <thead><tr className="text-slate-400"><th className="px-1 py-0.5 text-left font-semibold">{card.away.name}</th><th className="w-9 px-1 py-0.5 font-semibold">Wt</th><th className="px-1 py-0.5 text-left font-semibold">{card.home.name}</th></tr></thead>
+                      <tbody>{bouts.map((x, k) => {
+                        const q = x.pred, fav = x.pa === 'ff' ? 'b' : x.pb === 'ff' ? 'a' : q && q !== 'loading' ? q.favoredWrestler : null
+                        return (
+                          <tr key={x.weight} className="border-t border-slate-100">
+                            <td className="px-1 py-0.5" style={fav === 'a' ? { boxShadow: 'inset 3px 0 0 #15803d' } : undefined}>{sel(k, 'a', x)}</td>
+                            <td className="px-1 py-0.5 text-center tabular-nums text-slate-500">{q === 'loading' ? '…' : x.weight}</td>
+                            <td className="px-1 py-0.5" style={fav === 'b' ? { boxShadow: 'inset -3px 0 0 #15803d' } : undefined}>{sel(k, 'b', x)}</td>
+                          </tr>
+                        )
+                      })}</tbody>
+                    </table>
+                  )
+                )}
               </>}
         </div>
       )}

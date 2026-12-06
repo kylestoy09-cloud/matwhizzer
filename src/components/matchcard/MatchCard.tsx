@@ -270,7 +270,7 @@ function WinnerPoll({ schoolA, schoolB, phase, meetId, gender }: {
 
 function predictedTeamPts(label: string): number {
   const l = label.toLowerCase()
-  if (l.includes('pin') || l.includes('fall')) return 6
+  if (l.includes('pin') || l.includes('fall') || l.includes('forfeit')) return 6   // a fan's open weight (Kyle 2026-12-06)
   if (l.includes('tech')) return 5
   if (l.includes('major')) return 4
   return 3
@@ -830,14 +830,27 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
     if (!rosterA && match.school_a_id) fetch(`/api/school-roster?school_id=${match.school_a_id}&gender=${g}`).then(r => r.json()).then(d => setRosterA(d.wrestlers ?? [])).catch(() => setRosterA([]))
     if (!rosterB && match.school_b_id) fetch(`/api/school-roster?school_id=${match.school_b_id}&gender=${g}`).then(r => r.json()).then(d => setRosterB(d.wrestlers ?? [])).catch(() => setRosterB([]))
   }, [viewer, isOpen, gender, match.school_a_id, match.school_b_id, rosterA, rosterB])
-  const noProfile = viewer && (pickA.startsWith('np:') || pickB.startsWith('np:'))
+  // a fan's lineup change (Kyle 2026-12-06: "users should be able to edit a match's lineup to adjust the prediction"):
+  // anyone on the roster, or the weight left open (forfeit). Only on this screen; nothing is saved.
+  const openA = viewer && pickA === 'ff', openB = viewer && pickB === 'ff'
+  const noProfile = viewer && !openA && !openB && (pickA.startsWith('np:') || pickB.startsWith('np:'))
+  const pickedName = (pick: string, roster: { id: string | null; name: string }[] | null, def: string | null) =>
+    !viewer || !pick ? def : pick === 'ff' ? 'Open (forfeit)' : pick.startsWith('np:') ? roster?.[Number(pick.slice(3))]?.name ?? def : roster?.find(w => w.id === pick)?.name ?? def
+  // the team total follows the change: an open weight is 6 to the other side; a wrestler with no data is a toss-up
+  useEffect(() => {
+    if (!viewer || phase !== 'future' || (!pickA && !pickB)) return
+    if (openA && openB) onBoutPrediction(match.id, 'even', '')
+    else if (openA) { setApiPrediction({ winner: 'b', label: 'Forfeit' }); onBoutPrediction(match.id, 'b', 'Forfeit') }
+    else if (openB) { setApiPrediction({ winner: 'a', label: 'Forfeit' }); onBoutPrediction(match.id, 'a', 'Forfeit') }
+    else if (pickA.startsWith('np:') || pickB.startsWith('np:')) { setApiPrediction(null); onBoutPrediction(match.id, 'even', '') }
+  }, [viewer, phase, pickA, pickB])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Effective wrestler IDs (for H2H re-query)
-  const effectiveAId = viewer && pickA ? (pickA.startsWith('np:') ? null : pickA) : overrideA === null ? match.wrestler_a_id
+  const effectiveAId = viewer && pickA ? (pickA.startsWith('np:') || pickA === 'ff' ? null : pickA) : overrideA === null ? match.wrestler_a_id
     : (overrideA === 'forfeit' || overrideA === 'not_listed') ? null
     : overrideA
 
-  const effectiveBId = viewer && pickB ? (pickB.startsWith('np:') ? null : pickB) : overrideB === null ? match.wrestler_b_id
+  const effectiveBId = viewer && pickB ? (pickB.startsWith('np:') || pickB === 'ff' ? null : pickB) : overrideB === null ? match.wrestler_b_id
     : (overrideB === 'forfeit' || overrideB === 'not_listed') ? null
     : overrideB
 
@@ -887,7 +900,7 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
         {/* Away wrestler (A) */}
         <td className={`px-3 py-2 text-xs text-center ${highlightA ? 'ring-inset ring-1 ring-blue-400 bg-blue-50/40' : ''}`}>
           <span className={`${highlightA ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>
-            {match.wrestler_a_name ?? <span className="text-slate-300">TBD</span>}
+            {pickedName(pickA, rosterA, match.wrestler_a_name) ?? <span className="text-slate-300">TBD</span>}
           </span>
           {highlightA && resultLabel && (
             <span className="ml-1.5 text-[9px] font-bold bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">{resultLabel}</span>
@@ -900,7 +913,7 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
         {/* Home wrestler (B) */}
         <td className={`px-3 py-2 text-xs text-center ${highlightB ? 'ring-inset ring-1 ring-blue-400 bg-blue-50/40' : ''}`}>
           <span className={`${highlightB ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>
-            {match.wrestler_b_name ?? <span className="text-slate-300">TBD</span>}
+            {pickedName(pickB, rosterB, match.wrestler_b_name) ?? <span className="text-slate-300">TBD</span>}
           </span>
           {highlightB && resultLabel && (
             <span className="ml-1.5 text-[9px] font-bold bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">{resultLabel}</span>
@@ -927,6 +940,7 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
                           const v = w.id ?? `np:${i}`
                           return v === defId ? null : <option key={v} value={v}>{w.weight ?? '—'} · {w.name}{w.grade ? ` (${w.grade})` : ''}{w.id ? '' : ' — no data yet'}</option>
                         })}
+                        <option value="ff">Open (forfeit)</option>
                       </select>
                     </div>
                   ))}
@@ -1051,7 +1065,10 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
                     {tab === 'h2h' && noProfile && (
                       <p className="text-xs text-slate-500 py-3 text-center italic">Hard to say — no data available for {pickA.startsWith('np:') ? rosterA?.[Number(pickA.slice(3))]?.name : rosterB?.[Number(pickB.slice(3))]?.name} yet.</p>
                     )}
-                    {tab === 'h2h' && !noProfile && (
+                    {tab === 'h2h' && (openA || openB) && (
+                      <p className="text-xs text-slate-500 py-3 text-center italic">{openA && openB ? 'Both open — no points either way.' : `${openA ? schoolA : schoolB} open — 6 points to ${openA ? schoolB : schoolA}.`}</p>
+                    )}
+                    {tab === 'h2h' && !noProfile && !openA && !openB && (
                       <H2HPanel
                         key={`h2h-${effectiveAId ?? 'none'}-${effectiveBId ?? 'none'}`}
                         match={effectiveMatch}
