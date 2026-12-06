@@ -7,7 +7,7 @@
 //   Classes: Fr / So / Jr / Sr, each P4P + each weight; top 7; a freshman opens to his best result in 2026
 //                                                                                  (/api/admin/class-rank)
 //   Off-Season: P4P + each weight; top 7; a row opens to the best off-season finish (the Offseason Hub board)
-// Live data: what's saved in each tool, else its starting order. Mock only.
+// Live data: what's saved in each tool, else its starting order. No WRR shown (Kyle 2026-12-05). Mock only.
 import { useEffect, useState } from 'react'
 import { WEIGHT_ORDER_BOYS, WEIGHT_ORDER_GIRLS } from '@/lib/hammerScore'
 import type { OffseasonBoardData } from '@/lib/offseasonPublic'
@@ -70,7 +70,7 @@ export function MockPreseasonTabs({ gender, mobile, offseason, numberStyle }: { 
     if (main === 'conference' || main === 'county' || main === 'district') {
       get<{ rows?: { name: string; avg: number; post: Post | null; top: { wrestler_id: string; name: string; school: string; wrr: number; weight: string | null }[] }[]; error?: string }>(`/api/admin/group-rank?gender=${gender}&kind=${main}&weight=${wt}`)
         .then(d => { if (d.error) throw new Error(d.error); done((d.rows ?? []).slice(0, 7).map(r => ({
-          key: r.name, title: r.name, value: `Avg WRR ${r.avg.toFixed(2)}`,
+          key: r.name, title: r.name,
           detail: <div className="space-y-2">
             {r.post && <div className="grid grid-cols-4 gap-1 text-center">{([['District champs', r.post.district_champs], ['Region placers', r.post.region_placers], ['State qualifiers', r.post.state_qualifiers], ['State podium', r.post.state_podium]] as const).map(([l, n]) => <div key={l} className="bg-slate-50 py-1"><p className="text-lg font-black tabular-nums text-slate-900">{n}</p><p className="text-[10px] uppercase tracking-wide text-slate-500">{l}</p></div>)}</div>}
             <ol className="text-sm">{r.top.slice(0, 3).map((w, i) => <li key={w.wrestler_id} className="flex gap-2"><span className="w-4 text-slate-400">{i + 1}.</span><span className="font-semibold text-slate-800">{w.name}</span><span className="text-slate-500">{w.school}{wt === '0' && w.weight ? ` · ${w.weight}` : ''}</span></li>)}</ol>
@@ -79,15 +79,15 @@ export function MockPreseasonTabs({ gender, mobile, offseason, numberStyle }: { 
     } else if (main === 'teams') {
       if (!meta?.week || !list) return
       get<{ rows?: { school_id: number; school: string; team_wrr: number }[]; error?: string }>(`/api/admin/team-rank?gender=${gender}&week=${meta.week}&list=${encodeURIComponent(list)}`)
-        .then(d => { if (d.error) throw new Error(d.error); done((d.rows ?? []).slice(0, 25).map(r => ({ key: String(r.school_id), title: r.school, value: `Team WRR ${r.team_wrr.toFixed(2)}` }))) }).catch(fail)
+        .then(d => { if (d.error) throw new Error(d.error); done((d.rows ?? []).slice(0, 25).map(r => ({ key: String(r.school_id), title: r.school }))) }).catch(fail)
     } else if (main === 'individuals') {
       if (!meta?.week || !list) return
       get<{ rows?: { wrestler_id: string; name: string; school: string | null; whiz: number | null; wrr: number; grade: string | null }[]; error?: string }>(`/api/admin/whiz-rank?gender=${gender}&week=${meta.week}&weight=${wt}&section=${encodeURIComponent(list)}`)
-        .then(d => { if (d.error) throw new Error(d.error); done((d.rows ?? []).filter(r => r.whiz != null).map(r => ({ key: r.wrestler_id, title: r.name, sub: [r.school, r.grade].filter(Boolean).join(' · '), value: `WRR ${r.wrr.toFixed(1)}` }))) }).catch(fail)
+        .then(d => { if (d.error) throw new Error(d.error); done((d.rows ?? []).filter(r => r.whiz != null).map(r => ({ key: r.wrestler_id, title: r.name, sub: [r.school, r.grade].filter(Boolean).join(' · ') }))) }).catch(fail)
     } else if (main === 'classes') {
       if (!list) return
       get<{ rows?: { wrestler_id: string; name: string; school: string; wrr: number; weight: string | null; best_result?: string | null }[]; error?: string }>(`/api/admin/class-rank?gender=${gender}&grade=${list}&weight=${wt}`)
-        .then(d => { if (d.error) throw new Error(d.error); done((d.rows ?? []).map(r => ({ key: r.wrestler_id, title: r.name, sub: [r.school, wt === '0' ? r.weight : null].filter(Boolean).join(' · '), value: `WRR ${r.wrr.toFixed(1)}`,
+        .then(d => { if (d.error) throw new Error(d.error); done((d.rows ?? []).map(r => ({ key: r.wrestler_id, title: r.name, sub: [r.school, wt === '0' ? r.weight : null].filter(Boolean).join(' · '),
           detail: list === 'Fr' ? <p className="text-sm text-slate-700"><span className="font-semibold">Best result in 2026:</span> {r.best_result ?? 'none in 2026'}</p> : undefined }))) }).catch(fail)
     } else {
       const ids = offseason?.lists[wt === '0' ? 'overall' : wt] ?? []
