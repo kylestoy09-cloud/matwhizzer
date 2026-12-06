@@ -4,11 +4,12 @@
 // GET ?gender&week&wrestler                a row's drop-down: record for the week + recent bouts against expectation
 // POST  { gender, week, weight, section, order }        save the order (wrestler ids, top 25)
 // PATCH { gender, week, weight, section, submitted }    submit (lock) or reopen; the week is ready when all are in
-// PATCH { gender, week, all: 'weight'|'section', weight|section }   submit every board of a weight or a section
+// PATCH { gender, week, all: 'weight'|'section'|'level', weight|section, level? }   submit many boards: a weight (in a
+//       level), a list, or a whole level ('main' = State + sections, 'regions', 'districts')
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { saveWhizOrder, setSubmitted, submitAll, whizBoard, whizWeeks, wrestlerMatches, whizLists, WHIZ_STATE, type Side } from '@/lib/whizRank'
+import { saveWhizOrder, setSubmitted, submitAll, whizBoard, whizWeeks, wrestlerMatches, whizLists, listOf, WHIZ_STAGES, type Side } from '@/lib/whizRank'
 import { transferSeasons } from '@/lib/transfers'
 
 export const dynamic = 'force-dynamic'
@@ -29,11 +30,11 @@ export async function GET(req: NextRequest) {
     const seasonId = Number(p.get('season')) || (await transferSeasons(db, g)).find(s => s.open)?.id
     if (!seasonId) return bad('No open season')
     const weeks = await whizWeeks(db, g, seasonId)
-    const { data: comp } = await db.from('individual_ranking_completion').select('week_id, weight_class, stage, stage_entity').eq('gender', g).in('stage', ['section', 'state']).in('week_id', weeks.map(w => w.id))
+    const { data: comp } = await db.from('individual_ranking_completion').select('week_id, weight_class, stage, stage_entity').eq('gender', g).in('stage', WHIZ_STAGES).in('week_id', weeks.map(w => w.id)).limit(20000)
     const { data: notes } = await db.from('whiz_rank_notices').select('week_id, weight_class, section').eq('gender', g).in('week_id', weeks.map(w => w.id))   // missing table → none
     return NextResponse.json({
       season: seasonId, ...whizLists(g),   // State + sections; P4P (0) + weights (Kyle 2026-12-05)
-      weeks: weeks.map(w => ({ ...w, submitted: (comp ?? []).filter(c => c.week_id === w.id).map(c => `${c.weight_class}|${c.stage === 'state' ? WHIZ_STATE : c.stage_entity}`), notices: [...new Set((notes ?? []).filter(n => n.week_id === w.id).map(n => `${n.weight_class}|${n.section}`))] })),
+      weeks: weeks.map(w => ({ ...w, submitted: (comp ?? []).filter(c => c.week_id === w.id).map(c => `${c.weight_class}|${listOf(c.stage, c.stage_entity)}`), notices: [...new Set((notes ?? []).filter(n => n.week_id === w.id).map(n => `${n.weight_class}|${n.section}`))] })),
     })
   } catch (e) {
     return bad(e instanceof Error ? e.message : String(e), 500)
@@ -62,7 +63,8 @@ export async function PATCH(req: NextRequest) {
   // submit all (Kyle 2026-12-05): { all: 'weight', weight } or { all: 'section', section }
   if (g && b.week && b.all) {
     try {
-      return NextResponse.json(await submitAll(createSupabaseAdmin(), g, Number(b.week), b.all === 'weight' ? { weight: Number(b.weight) } : { section: String(b.section ?? '') }, user.email ?? ''))
+      const level = ['main', 'regions', 'districts'].includes(b.level) ? b.level as 'main' | 'regions' | 'districts' : undefined
+      return NextResponse.json(await submitAll(createSupabaseAdmin(), g, Number(b.week), b.all === 'weight' ? { weight: Number(b.weight), level } : b.all === 'level' ? { level } : { section: String(b.section ?? '') }, user.email ?? ''))
     } catch (e) {
       return bad(e instanceof Error ? e.message : String(e))
     }

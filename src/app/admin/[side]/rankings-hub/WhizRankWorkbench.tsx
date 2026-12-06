@@ -29,7 +29,11 @@ export function WhizRankWorkbench() {
   const side = gender === 'F' ? 'girls' : 'boys'
   const [weeks, setWeeks] = useState<Week[]>([])
   const [weights, setWeights] = useState<number[]>([])
-  const [sections, setSections] = useState<string[]>([])
+  const [mainLists, setMainLists] = useState<string[]>([])
+  const [regionLists, setRegionLists] = useState<string[]>([])
+  const [districtLists, setDistrictLists] = useState<string[]>([])
+  // which lists the grid shows (Kyle 2026-12-06: regions and districts get their own boards)
+  const [level, setLevel] = useState<'main' | 'regions' | 'districts'>('main')
   const [week, setWeek] = useState<number | null>(null)
   const [weight, setWeight] = useState<number | null>(null)
   const [section, setSection] = useState<string | null>(null)
@@ -45,7 +49,7 @@ export function WhizRankWorkbench() {
   const loadWeeks = useCallback(async () => {
     const d = await (await fetch(`/api/admin/whiz-rank?gender=${gender}`)).json()
     if (d.error) { setMsg({ ok: false, text: d.error }); return }
-    setWeeks(d.weeks); setWeights(d.weights); setSections(d.sections)
+    setWeeks(d.weeks); setWeights(d.weights); setMainLists(d.sections); setRegionLists(d.regions ?? []); setDistrictLists(d.districts ?? [])
     setWeek(w => w ?? (d.weeks.find((x: Week) => !x.published_at) ?? d.weeks[0])?.id ?? null)
     setWeight(w => w ?? d.weights[0]); setSection(s => (s && d.sections.includes(s) ? s : d.sections[0]))
   }, [gender])
@@ -93,14 +97,14 @@ export function WhizRankWorkbench() {
   }
 
   // submit every board of a weight or a section; a board never saved is saved in the order it shows first
-  async function submitGroup(by: { weight?: number; section?: string }) {
-    const what = by.weight != null ? `every section at ${wl(by.weight)}` : `every weight in ${by.section}`
+  async function submitGroup(by: { weight?: number; section?: string; level?: boolean }) {
+    const what = by.level ? `every board in the ${levelName}` : by.weight != null ? `${wl(by.weight)} in the ${levelName}` : `every weight in ${by.section}`
     if (!confirm(`Submit ${what}? Boards you haven't saved are saved in the order they show now (last week's, else ${RATING_SHORT}) and locked.`)) return
     if (dirty && !(await save())) return
     setBusy(true)
     try {
       const d = await (await fetch('/api/admin/whiz-rank', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ gender, week, all: by.weight != null ? 'weight' : 'section', weight: by.weight, section: by.section }) })).json()
+        body: JSON.stringify({ gender, week, all: by.level ? 'level' : by.weight != null ? 'weight' : 'section', weight: by.weight, section: by.section, level }) })).json()
       if (d.error) { setMsg({ ok: false, text: d.error }); return }
       setMsg({ ok: true, text: `Submitted ${d.submitted} (${d.savedFromStart} saved in their starting order first)${d.already ? `; ${d.already} were already in` : ''}${d.total ? ` — ${d.done} of ${d.total}${d.ready ? '. Every board is in: the week is ready to publish.' : '.'}` : '.'}` })
       await Promise.all([loadWeeks(), loadBoard()])
@@ -118,7 +122,9 @@ export function WhizRankWorkbench() {
   }
 
   const wk = weeks.find(w => w.id === week)
-  const total = weights.length * sections.length
+  const sections = level === 'regions' ? regionLists : level === 'districts' ? districtLists : mainLists
+  const total = weights.length * (mainLists.length + regionLists.length + districtLists.length)
+  const levelName = level === 'regions' ? 'regions' : level === 'districts' ? 'districts' : 'State and sections'
   const isIn = (wt: number, s: string) => !!wk?.submitted.includes(`${wt}|${s}`)
   const hasNotice = (wt: number, s: string) => !!wk?.notices?.includes(`${wt}|${s}`)
   const shown = showAll ? order : order.slice(0, Math.max(TOP + 15, 40))
@@ -138,11 +144,21 @@ export function WhizRankWorkbench() {
       </div>
       {wk && (
         <p className="text-xs text-slate-500">
-          Publishes {fmtTime(wk.publish_at)} ET · {wk.published_at ? <strong className="text-emerald-700">Published</strong> : wk.ready_at ? <strong className="text-emerald-700">Ready — every weight submitted</strong> : `${wk.submitted.length} of ${total} weight/sections submitted`}
+          Publishes {fmtTime(wk.publish_at)} ET · {wk.published_at ? <strong className="text-emerald-700">Published</strong> : wk.ready_at ? <strong className="text-emerald-700">Ready — every board submitted</strong> : `${wk.submitted.length} of ${total} boards submitted`}
         </p>
       )}
 
-      {/* weight × section grid: ✓ = submitted */}
+      {/* State and sections / Regions / Districts */}
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        {([['main', 'State & sections', mainLists], ['regions', 'Regions', regionLists], ['districts', 'Districts', districtLists]] as const).filter(([, , l]) => l.length).map(([k, lab, l]) => (
+          <button key={k} onClick={() => { setLevel(k); setSection(l[0]) }} className={`border px-2.5 py-1 font-semibold ${level === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>
+            {lab} <span className="opacity-60">{wk ? wk.submitted.filter(x => l.includes(x.slice(x.indexOf('|') + 1))).length : 0}/{l.length * weights.length}</span>
+          </button>
+        ))}
+        <button onClick={() => submitGroup({ level: true })} disabled={busy || !wk || !!wk.published_at || sections.every(s => weights.every(wt => isIn(wt, s)))} className="ml-2 border border-slate-400 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-30">Submit all {levelName}</button>
+      </div>
+
+      {/* weight × list grid: ✓ = submitted */}
       <div className="overflow-x-auto">
         <table className="text-xs">
           <tbody>
@@ -164,7 +180,7 @@ export function WhizRankWorkbench() {
             <tr>
               <td className="pr-2 text-[10px] uppercase text-slate-400 whitespace-nowrap">Submit all</td>
               {weights.map(wt => (
-                <td key={wt} className="p-0.5"><button onClick={() => submitGroup({ weight: wt })} disabled={busy || !wk || !!wk.published_at || sections.every(s => isIn(wt, s))} title={`Submit every section at ${wl(wt)}`} className="w-11 border border-slate-400 py-0.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-30">{wl(wt)}</button></td>
+                <td key={wt} className="p-0.5"><button onClick={() => submitGroup({ weight: wt })} disabled={busy || !wk || !!wk.published_at || sections.every(s => isIn(wt, s))} title={`Submit ${wl(wt)} in the ${levelName}`} className="w-11 border border-slate-400 py-0.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-30">{wl(wt)}</button></td>
               ))}
             </tr>
           </tbody>
