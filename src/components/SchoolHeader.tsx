@@ -1,7 +1,6 @@
 import Link from 'next/link'
 import mascotIndex from '@/data/mascot-index.json'
 import { Stardos_Stencil } from 'next/font/google'
-import { FollowSchoolButton } from '@/components/FollowSchoolButton'
 import { FollowButton } from '@/components/site/FollowButton'
 import { InlineSeasonPicker } from '@/components/SeasonPicker'
 
@@ -90,7 +89,6 @@ export interface SchoolHeaderProps {
   enrollment?: number | null   // the NJSIAA classification's enrollment, under the address (Kyle 2026-12-04)
   otherGenderHasProgram?: boolean
   stateRank?: number | null   // the State team ranking (top 25), in front of the name (Kyle 2026-12-06)
-  followV2?: boolean          // the new Follow button (Kyle 2026-12-06, mock first)
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -127,7 +125,6 @@ export function SchoolHeader({
   enrollment = null,
   otherGenderHasProgram = true,
   stateRank = null,
-  followV2 = false,
 }: SchoolHeaderProps) {
   const bgColor    = headerBackground ?? colorSecondary ?? '#1a1a2e'
   const textColor  = pickTextColor(bgColor, [colorPrimary, colorSecondary, colorTertiary])
@@ -163,7 +160,7 @@ export function SchoolHeader({
                 {stateRank != null && <span className="mr-2 opacity-80">#{stateRank}</span>}{schoolName}
               </h1>
               {/* the new Follow button sits by the name, as on the wrestler profile (Kyle 2026-12-06) */}
-              {followV2 && <FollowButton kind="school" id={schoolId} color={textColor} />}
+              <FollowButton kind="school" id={schoolId} color={textColor} />
             </div>
             {mascotLine && (
               <p
@@ -248,7 +245,6 @@ export function SchoolHeader({
             {athleticConference}
           </Link>
         )}
-        {!followV2 && <FollowSchoolButton schoolId={schoolId} compact />}
         {websiteUrl && (
           <a
             href={websiteUrl}

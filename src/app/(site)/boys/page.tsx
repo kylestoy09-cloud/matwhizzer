@@ -9,7 +9,10 @@ import { StateChampions } from '@/components/StateChampions'
 import { PageHeader } from '@/components/PageHeader'
 import { getSchoolLogos } from '@/lib/school-logos'
 import { SchoolLogoBadge } from '@/components/SchoolLogoBadge'
-import { SevenThingsCard } from '@/components/site/rankings/SevenThingsCard'
+import { HomeTop } from '@/components/site/HomeTop'
+import { HomeVideo } from '@/components/site/HomeVideo'
+import { currentHomeVideo } from '@/lib/homeVideo'
+import { createSupabaseAdmin } from '@/lib/supabase/service'
 
 type WrestlerRow = { id: string; first_name: string; last_name: string }
 type SchoolRow   = { school: string; school_name: string; school_id: number | null; total_points: number; wrestler_count: number }
@@ -24,6 +27,7 @@ export default async function BoysPage({
   const q  = rawQ?.trim()  ?? ''
   const sq = rawSq?.trim() ?? ''
   const season = await getActiveSeason('M')
+  const homeVideo = await currentHomeVideo(createSupabaseAdmin() as never, 'M')
   const stateTid = await getStateTournamentId(season, 'M')
   const seasonEndYear = (await getSeasons()).find(x => x.id === season)?.end_year ?? 0
 
@@ -102,7 +106,9 @@ export default async function BoysPage({
   return (
     <>
     {/* the 7 Things card (Kyle 2026-12-06: approved from the Aesthetic Tool mock); the score ticker is in the header */}
-    <div className="max-w-3xl mx-auto px-4 pt-8"><SevenThingsCard gender="M" /></div>
+    {/* approved 2026-12-06 ("make all aesthetic updates live"): 7 Things with today's poll beside it (under it on a phone),
+        My Schools / My Wrestlers under 7 Things; then the Classic Match of the Week when its switch is on */}
+    <div className="max-w-5xl mx-auto px-4 pt-8 space-y-10"><HomeTop gender="M" />{homeVideo && <HomeVideo video={homeVideo} />}</div>
     <div className="max-w-5xl mx-auto px-4 py-10">
 
 

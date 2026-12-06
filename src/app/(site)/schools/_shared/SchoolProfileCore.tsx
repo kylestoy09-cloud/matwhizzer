@@ -349,7 +349,6 @@ export async function SchoolProfileCore({
         twitterHandle={profile.twitter_handle}
         streams={streams}
         stateRank={myRank?.state ?? null}
-        followV2={!!preview?.follow}
         headCoach={headCoachName}
         address={profile.address}
         enrollment={enrollment}

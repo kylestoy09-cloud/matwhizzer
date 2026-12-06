@@ -499,7 +499,7 @@ setWrestlers(wrestlerRes.rows ?? [])
       </div>
 
       {/* the score ticker, locked to the header on every page; Top 25 shows each school's rank (Kyle 2026-12-06) */}
-      <ScoreTicker key={isBoys ? 'M' : 'F'} gender={isBoys ? 'M' : 'F'} showRanks />
+      <ScoreTicker key={isBoys ? 'M' : 'F'} gender={isBoys ? 'M' : 'F'} showRanks mine />
     </header>
   )
 }

@@ -11,6 +11,11 @@ import { StateChampions } from '@/components/StateChampions'
 import { PageHeader } from '@/components/PageHeader'
 import { getSchoolLogos } from '@/lib/school-logos'
 import { SchoolLogoBadge } from '@/components/SchoolLogoBadge'
+import { PollCard } from '@/components/site/PollCard'
+import { FollowingCards } from '@/components/site/FollowingCards'
+import { HomeVideo } from '@/components/site/HomeVideo'
+import { currentHomeVideo } from '@/lib/homeVideo'
+import { createSupabaseAdmin } from '@/lib/supabase/service'
 
 type WrestlerRow = { id: string; first_name: string; last_name: string }
 type SchoolRow   = { school: string; school_name: string; school_id: number | null; total_points: number; wrestler_count: number }
@@ -101,8 +106,15 @@ export default async function GirlsPage({
       .slice(0, 20)
   }
 
+  const homeVideo = await currentHomeVideo(createSupabaseAdmin() as never, 'F')
   return (
     <div className="max-w-5xl mx-auto px-4 py-10">
+      {/* approved 2026-12-06: My Schools / My Wrestlers with today's poll beside them (no girls 7 Things yet); the
+          Classic Match of the Week when its switch is on */}
+      <div className="mb-10 space-y-10">
+        <div className="grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2"><FollowingCards gender="F" /></div><PollCard /></div>
+        {homeVideo && <HomeVideo video={homeVideo} />}
+      </div>
 
 
 {/* ── Leaderboards ── */}

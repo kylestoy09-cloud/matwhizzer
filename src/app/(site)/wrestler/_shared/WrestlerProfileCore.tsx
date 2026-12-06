@@ -1305,7 +1305,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
         schoolLink={schoolLink}
         note={statusNote}
         activeText={inMemory && activeIds.length ? `Wrestled ${activeIds[0] - 1}–${activeIds[activeIds.length - 1]}` : null}
-        followId={preview?.follow ? wrestlerId : null}
+        followId={wrestlerId}
       />
       <WorldBanner spots={world} />
       <CollegeBars years={college} linkBase={wrestler.gender === 'F' ? '/girls/college' : '/boys/college'} />
