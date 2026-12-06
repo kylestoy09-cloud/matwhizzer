@@ -16,12 +16,12 @@ import type { createSupabaseAdmin } from '@/lib/supabase/service'
 export const GROUP_TOP = 7
 export const CONF_WEIGHT_TOP = 6
 export const COUNTY_WEIGHT_TOP = 25
-export type GroupKind = 'county' | 'conference' | 'region'
-export const GROUP_KINDS: GroupKind[] = ['county', 'conference', 'region']
+export type GroupKind = 'county' | 'conference' | 'region' | 'district'   // district: Kyle 2026-12-05
+export const GROUP_KINDS: GroupKind[] = ['county', 'conference', 'region', 'district']
 const seasonLabel = (id: number) => `${id - 1}-${String(id).slice(2)}`
 
-// last season's postseason, counted for county and conference lists (Kyle 2026-12-05): district champs, region placers
-// (1st–6th), state qualifiers (a State entry), State podium (1st–8th)
+// last season's postseason (Kyle 2026-12-05): county and conference lists show district champs, region placers
+// (1st–6th), state qualifiers (a State entry) and State podium (1st–8th); region and district lists show State podium
 export type Postseason = { district_champs: number; region_placers: number; state_qualifiers: number; state_podium: number }
 export type GroupRow = {
   name: string; avg: number; wrestlers: number; schools: number; post: Postseason | null
@@ -35,7 +35,7 @@ async function schoolGroups(db: SupabaseClient, g: Side, seasonId: number) {
   const out = new Map<number, Record<GroupKind, string | null> & { name: string }>()
   const { data: schools, error } = await db.from('schools').select('id, display_name, county').eq('is_nj', true)
   if (error) throw new Error(`schools: ${error.message}`)
-  for (const s of schools ?? []) out.set(s.id as number, { name: s.display_name as string, county: (s.county as string | null) ?? null, conference: null, region: null })
+  for (const s of schools ?? []) out.set(s.id as number, { name: s.display_name as string, county: (s.county as string | null) ?? null, conference: null, region: null, district: null })
   // the newest row up to this season
   const newest = async <T extends { school_id: number; season_id: number }>(t: string, col: string) => {
     const rows: T[] = []
@@ -49,16 +49,21 @@ async function schoolGroups(db: SupabaseClient, g: Side, seasonId: number) {
     for (const r of rows) if (!m.has(r.school_id) || m.get(r.school_id)!.season_id < r.season_id) m.set(r.school_id, r)
     return m
   }
-  const [conf, reg, { data: regions }] = await Promise.all([
+  const [conf, reg, dist, { data: regions }, { data: districts }] = await Promise.all([
     newest<{ school_id: number; season_id: number; conference: string | null }>(`${side}_school_conferences`, 'conference'),
     newest<{ school_id: number; season_id: number; region_id: number | null }>(`${side}_school_regions`, 'region_id'),
+    newest<{ school_id: number; season_id: number; district_id: number | null }>(`${side}_school_districts`, 'district_id'),
     db.from('regions').select('id, name'),
+    db.from('districts').select('id, name'),
   ])
+  const districtName = new Map((districts ?? []).map(d => [d.id as number, d.name as string]))
   const regionName = new Map((regions ?? []).map(r => [r.id as number, r.name as string]))
   for (const [id, s] of out) {
     s.conference = conf.get(id)?.conference ?? null
     const r = reg.get(id)?.region_id
     s.region = r != null ? regionName.get(r) ?? null : null
+    const d = dist.get(id)?.district_id
+    s.district = d != null ? districtName.get(d) ?? null : null
   }
   return out
 }
@@ -135,7 +140,7 @@ export async function groupBoard(db: SupabaseClient, g: Side, kind: GroupKind, w
   // 0's in their average"
   const county25 = kind === 'county' && weight > 0
   const counted = [...by.values()].flat()
-  const post = kind === 'region' ? null : await lastPostseason(db, g, season.id, counted.map(w => w.wrestler_id))
+  const post = await lastPostseason(db, g, season.id, counted.map(w => w.wrestler_id))
   const tally = (ws: typeof wrestlers): Postseason | null => {
     if (!post) return null
     const f = ws.map(w => post.get(w.wrestler_id)).filter(x => !!x)

@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-05 — Preseason group rankings: districts
+
+**Tables affected:** `preseason_group_rankings` (kind check now allows `district`). Migration: `docs/migrations/20261205_preseason_group_rankings_district.sql`. **PENDING** (verify: the check lists district).
+
+**Why:** Kyle: "we should also have a district one too" — district lists next to counties, conferences and regions (src/lib/groupRank.ts; a school's district from `{side}_school_districts`).
+
 ## 2026-12-05 — Data only: county and conference filled in for 13 schools; Roselle's conference rows
 
 **Tables affected:** `schools` (13 rows: `county`; 10 of them also `athletic_conference`, where it was empty), `boys_school_conferences` (10 rows added for 2026-27; school 358's 3 rows corrected). No schema change.

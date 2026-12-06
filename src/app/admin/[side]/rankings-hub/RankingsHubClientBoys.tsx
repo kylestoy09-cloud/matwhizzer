@@ -23,7 +23,7 @@ const TABS: { id: Tool; label: string }[] = [
   // power-points tool (and its freeze button) stays as Old Team Rankings
   { id: 'team',       label: 'Team Rankings' },
   // Kyle 2026-12-04: preseason county / conference / region rankings, top 7 overall and by weight
-  { id: 'groups',     label: 'Counties · Conferences · Regions' },
+  { id: 'groups',     label: 'Counties · Conferences · Regions · Districts' },
   { id: 'oldteam',    label: 'Old Team Rankings' },
   { id: 'archive',    label: 'Archive' },
   // Kyle 2026-12-05: the freshman starting points tool is a tab here (was its own page, /freshman-start)
