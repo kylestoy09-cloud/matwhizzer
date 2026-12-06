@@ -3,6 +3,8 @@
 import { SchoolTag } from '@/components/SchoolTag'
 import { NjwhLink } from '@/components/site/NjwhLink'
 import type { TeamHistoryGroup } from '@/lib/teamHistory'
+import { Fragment } from 'react'
+import { MoreTable } from '@/components/site/HistoryLists'
 
 const th = 'px-3 py-1 text-left text-xs font-bold uppercase tracking-wide whitespace-nowrap'
 
@@ -34,11 +36,53 @@ export function TeamHistoryTable({ group, credit }: { group: TeamHistoryGroup; c
           </tbody>
         </table>
       </div>
+      <TitlesBySchool group={group} label={label} />
       {credit && (() => {
         const ours = group.champs.filter(c => !c.njwh).map(c => c.year)
         if (!group.champs.some(c => c.njwh)) return null
         return <p className="mt-2 text-xs text-slate-500">Team champions {ours.length ? `before ${label(Math.min(...ours))} ` : ''}are from <NjwhLink />.</p>
       })()}
     </section>
+  )
+}
+
+// titles by school (Kyle 2026-12-06: "put the school counts here as well. sectional and state titles need to be listed
+// and sortable by section and state"): each school's State titles, its sectional titles in all and in each section, its
+// first and latest; click a count's header to sort by it (State first)
+function TitlesBySchool({ group, label }: { group: TeamHistoryGroup; label: (y: number) => string }) {
+  const sections = group.rows.filter(r => r !== 'State')
+  const by = new Map<string, { id: number | null; name: string; years: number[]; n: Record<string, number> }>()
+  for (const c of group.champs) {
+    const k = c.school_id != null ? String(c.school_id) : `n:${c.school.toLowerCase()}`
+    const cur = by.get(k) ?? { id: c.school_id, name: c.school, years: [], n: {} }
+    cur.years.push(c.year); cur.n[c.row] = (cur.n[c.row] ?? 0) + 1
+    if (c.year === Math.max(...cur.years)) cur.name = c.school   // the school's newest name
+    by.set(k, cur)
+  }
+  const sect = (r: { n: Record<string, number> }) => sections.reduce((t, x) => t + (r.n[x] ?? 0), 0)
+  const list = [...by.values()].sort((a, b) => (b.n.State ?? 0) - (a.n.State ?? 0) || sect(b) - sect(a) || a.name.localeCompare(b.name))
+  if (!list.length) return null
+  const idx = list.map((_, i) => i)
+  const sortBy = (f: (r: (typeof list)[number]) => number) => [...idx].sort((x, y) => f(list[y]) - f(list[x]) || x - y)
+  const sorts: Record<number, number[]> = { 2: idx, 3: sortBy(sect) }
+  sections.forEach((x, k) => { sorts[4 + k] = sortBy(r => r.n[x] ?? 0) })
+  const td = 'px-3 py-1 whitespace-nowrap'
+  const cell = (v: number) => <td className={`${td} tabular-nums ${v ? '' : 'text-slate-300'}`}>{v || '—'}</td>
+  return (
+    <div className="mt-8">
+      <h2 className="mb-0.5 text-base font-semibold text-slate-800">Titles by School</h2>
+      <p className="mb-3 text-xs font-medium text-slate-500">Click State, Sectional or a section to sort by it.</p>
+      <MoreTable head={['#', 'School', 'State', 'Sectional', ...sections, 'First', 'Latest']} first={15} step={20} sorts={sorts}
+        rows={list.map((r, i) => (
+          <Fragment key={i}>
+            <td className={`${td} font-semibold`}>{r.id != null ? <SchoolTag id={r.id} name={r.name} /> : r.name}</td>
+            {cell(r.n.State ?? 0)}
+            {cell(sect(r))}
+            {sections.map(x => <Fragment key={x}>{cell(r.n[x] ?? 0)}</Fragment>)}
+            <td className={`${td} tabular-nums text-slate-500`}>{label(Math.min(...r.years))}</td>
+            <td className={`${td} tabular-nums text-slate-500`}>{label(Math.max(...r.years))}</td>
+          </Fragment>
+        ))} />
+    </div>
   )
 }

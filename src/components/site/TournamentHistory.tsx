@@ -2,6 +2,7 @@
 // (weights down the side, years across the top), the high team scores, leaders, and the quickest pins and techs over
 // time. A year whose weight class isn't one of today's sits in the nearest row, marked. Data: src/lib/tournamentHistory.ts
 import Link from 'next/link'
+import { Fragment } from 'react'
 import { SchoolTag } from '@/components/SchoolTag'
 import { SiteTabs } from '@/components/site/SiteTabs'
 import { mapWeights, tournamentHistory, type TournamentHistoryData, type HistBout, type HistLevel } from '@/lib/tournamentHistory'
@@ -106,6 +107,10 @@ export function TournamentHistory({ gender, level, data, current, seasonWeights,
   const depth = Math.max(0, ...placers.map(p => p.place))
   const podiumBySchool = count(placers, schoolKey).map(v => ({ v, at: Array.from({ length: depth }, (_, k) => v.filter(p => p.place === k + 1).length) }))
     .sort((a, b) => b.v.length - a.v.length || a.at.reduce((d, n, k) => d || b.at[k] - n, 0))
+  // click Medals or a place to sort by it (Kyle 2026-12-06): that count, then all medals, then the places in order
+  const idx = podiumBySchool.map((_, i) => i)
+  const podiumSorts: Record<number, number[]> = { 2: idx }
+  for (let k = 0; k < depth; k++) podiumSorts[3 + k] = [...idx].sort((x, y) => podiumBySchool[y].at[k] - podiumBySchool[x].at[k] || x - y)
   const multi = count(champs, p => p.wrestler_id ?? `${p.name.toLowerCase()}|${schoolKey(p)}`).filter(v => v.length > 1)
     .map(v => [...v].sort((a, b) => a.season - b.season))
     // by the year the wrestler got there (their last title): the state list from the first to do it to the most
@@ -183,15 +188,14 @@ export function TournamentHistory({ gender, level, data, current, seasonWeights,
       </Section>
 
       <Section title={`${levelName} Podium by School`} sub={hasOld ? undefined : since} note={hasOld ? oldCredit(`${levelName} placers`, years) : undefined}>
-        <MoreTable head={['#', 'School', 'Medals', ...Array.from({ length: depth }, (_, k) => ord(k + 1)), 'First', 'Latest']} first={10} step={20} rows={podiumBySchool.map(({ v, at }, i) => { const ys = v.map(p => p.season); return (
-          <tr key={i} className={i % 2 ? 'bg-slate-50' : 'bg-white'}>
-            <td className={`${td} tabular-nums`}>{i + 1}</td>
+        <MoreTable head={['#', 'School', 'Medals', ...Array.from({ length: depth }, (_, k) => ord(k + 1)), 'First', 'Latest']} first={10} step={20} sorts={podiumSorts} rows={podiumBySchool.map(({ v, at }, i) => { const ys = v.map(p => p.season); return (
+          <Fragment key={i}>
             <td className={`${td} font-semibold`}><School id={v[0].school_id} name={v[0].school} old={v[0].old} /></td>
             <td className={`${td} tabular-nums font-semibold`}>{v.length}</td>
             {at.map((n, k) => <td key={k} className={`${td} tabular-nums ${n ? '' : 'text-slate-300'}`}>{n || '—'}</td>)}
             <td className={`${td} tabular-nums text-slate-500`}>{label(Math.min(...ys))}</td>
             <td className={`${td} tabular-nums text-slate-500`}>{label(Math.max(...ys))}</td>
-          </tr>) })} />
+          </Fragment>) })} />
       </Section>
 
       <Section title="High Scores" sub={since} note={calc ? CALCULATED_TEAM_NOTE : undefined}>

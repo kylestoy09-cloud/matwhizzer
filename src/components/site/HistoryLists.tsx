@@ -6,15 +6,23 @@ import { SiteTabs } from '@/components/site/SiteTabs'
 
 const th = 'px-3 py-1 text-left text-xs font-bold uppercase tracking-wide whitespace-nowrap'
 
-export function MoreTable({ head, rows, first = 10, step = 10, empty = 'None' }: { head: string[]; rows: ReactNode[]; first?: number; step?: number; empty?: string }) {
+// sorts (Kyle 2026-12-06: "let me sort that by medal"): column index → the rows' order when that column is clicked (worked
+// out on the server); the first one listed is the starting order. With sorts, the # column is numbered here and the rows
+// come without it.
+export function MoreTable({ head, rows, first = 10, step = 10, empty = 'None', sorts }: { head: string[]; rows: ReactNode[]; first?: number; step?: number; empty?: string; sorts?: Record<number, number[]> }) {
   const [shown, setShown] = useState(first)
-  const left = rows.length - shown
+  const [by, setBy] = useState<number | null>(sorts ? Number(Object.keys(sorts)[0]) : null)
+  const order = sorts && by != null ? sorts[by] : null
+  const list = order ? order.map((k, i) => <Numbered key={k} n={i + 1} odd={i % 2 === 1}>{rows[k]}</Numbered>) : rows
+  const left = list.length - shown
   return (
     <div>
       <div className="overflow-x-auto border border-black">
         <table className="w-full text-[13px]">
-          <thead><tr className="bg-slate-900 text-white">{head.map((h, i) => <th key={i} className={th}>{h}</th>)}</tr></thead>
-          <tbody>{rows.length ? rows.slice(0, shown) : <tr><td className="px-3 py-1 text-slate-400" colSpan={head.length}>{empty}</td></tr>}</tbody>
+          <thead><tr className="bg-slate-900 text-white">{head.map((h, i) => sorts?.[i]
+            ? <th key={i} className={th}><button onClick={() => setBy(i)} className={`uppercase hover:underline ${by === i ? 'text-white' : 'text-white/70'}`}>{h}{by === i ? ' ▼' : ''}</button></th>
+            : <th key={i} className={th}>{h}</th>)}</tr></thead>
+          <tbody>{list.length ? list.slice(0, shown) : <tr><td className="px-3 py-1 text-slate-400" colSpan={head.length}>{empty}</td></tr>}</tbody>
         </table>
       </div>
       {left > 0 && (
@@ -25,6 +33,11 @@ export function MoreTable({ head, rows, first = 10, step = 10, empty = 'None' }:
       )}
     </div>
   )
+}
+
+// a sorted row: its rank in front, the stripe by its new place (sorted rows come as their cells, without the <tr>)
+function Numbered({ n, odd, children }: { n: number; odd: boolean; children: ReactNode }) {
+  return <tr className={odd ? 'bg-slate-50' : 'bg-white'}><td className="px-3 py-1 tabular-nums">{n}</td>{children}</tr>
 }
 
 export function MultiChampTabs({ groups }: { groups: { key: string; label: string; rows: ReactNode[] }[] }) {
