@@ -79,10 +79,15 @@ function SectionHeader({ label, count }: { label: string; count: number }) {
 // preview.splitTables (Kyle 2026-12-03, Aesthetic mock first): one table per kind of event
 // preview.groups (Kyle 2026-12-03, live the same day): a Dual Tournaments table, and each dual tournament / quad / tri drops down
 // to its duals — results once in (from Duals), else each pairing's match card
-export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; preview?: { splitTables?: boolean; groups?: boolean } }) {
+export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; preview?: { splitTables?: boolean; groups?: boolean; ranks?: boolean } }) {
   const split = !!preview?.splitTables
   const groupsOn = split && !!preview?.groups
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
+  // team rankings by the names (Kyle 2026-12-06, mock first): the State rank; with sections picked, one Duals table per
+  // section and each team's own section rank with its section ("2 (South)" vs "4 (Central)")
+  const ranksOn = !!preview?.ranks
+  const [ranks, setRanks] = useState<Record<number, { state: number | null; section: { name: string; rank: number } | null }>>({})
+  const [schoolSection, setSchoolSection] = useState<Map<number, string>>(new Map())
   const supabase = useMemo(() => createSupabaseBrowser(), [])
 
   const [date, setDate]           = useState(todayLocal)
@@ -158,6 +163,12 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
 
     return (data ?? []).map((r: { id: number }) => r.id)
   }, [useMySchools, mySchoolIds, selConfs, selGroups, selSections, supabase])
+
+  useEffect(() => {
+    if (!ranksOn) return
+    fetch(`/api/rankings/insight?gender=${gender}&mode=ranks`).then(r => r.json()).then(d => setRanks(d.ranks ?? {})).catch(() => {})
+    supabase.from('schools').select('id, section').eq('is_nj', true).limit(2000).then(({ data }) => setSchoolSection(new Map((data ?? []).filter(r => r.section).map(r => [r.id as number, r.section as string]))))
+  }, [ranksOn, gender, supabase])
 
   // Fetch events
   const fetchEvents = useCallback(async () => {
@@ -448,7 +459,14 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
               <td className="px-3 py-1"></td>
             </tr>
           ))
-          const meetRow = (m: typeof dualMeets[number], i: number) => {
+          // a team's rank in front of its name: the State top 25, or in a section's table its section rank and section
+          const rankTag = (id: number | null | undefined, bySection: boolean) => {
+            if (!ranksOn || id == null) return null
+            const r = ranks[id]
+            const txt = bySection ? (r?.section ? `${r.section.rank} (${r.section.name})` : null) : r?.state != null ? String(r.state) : null
+            return txt ? <span className="mr-1 text-[11px] font-bold text-slate-500 tabular-nums">{txt}</span> : null
+          }
+          const meetRow = (m: typeof dualMeets[number], i: number, bySection = false) => {
             const t1 = m.team1?.display_name ?? 'TBD'
             const t2 = m.team2?.display_name ?? 'TBD'
             const hasScore = m.team1_score != null && m.team2_score != null
@@ -457,11 +475,11 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
                 className={`border-t border-slate-100 cursor-pointer hover:bg-slate-100 transition-colors ${stripe(i)}`}>
                 <td className="px-3 py-1 whitespace-nowrap">
                   <Link href={`/meets/${m.id}`} className="font-medium text-slate-800 hover:underline" onClick={e => e.stopPropagation()}>
-                    <SchoolTagView id={m.team1?.id} name={t1} badge={badgeOfSchool(m.team1)} className="" />
+                    {rankTag(m.team1?.id, bySection)}<SchoolTagView id={m.team1?.id} name={t1} badge={badgeOfSchool(m.team1)} className="" />
                   </Link>
                   <span className="text-slate-400 mx-1.5 text-xs">vs</span>
                   <Link href={`/meets/${m.id}`} className="font-medium text-slate-800 hover:underline" onClick={e => e.stopPropagation()}>
-                    <SchoolTagView id={m.team2?.id} name={t2} badge={badgeOfSchool(m.team2)} className="" />
+                    {rankTag(m.team2?.id, bySection)}<SchoolTagView id={m.team2?.id} name={t2} badge={badgeOfSchool(m.team2)} className="" />
                   </Link>
                 </td>
                 <td className="px-3 py-1 text-right font-mono text-slate-500 whitespace-nowrap tabular-nums">
@@ -471,7 +489,7 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
               </tr>
             )
           }
-          const playoffRows = playoffMeets.map(meetRow)
+          const playoffRows = playoffMeets.map((m, i) => meetRow(m, i))
           const tournRows = [
             ...tournaments.map((t, i) => (
               <tr key={t.id} onClick={() => router.push(`/tournaments/${t.id}`)}
@@ -521,13 +539,13 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
               </tr>
             )
           }
-          const schedDualRow = (e: ScheduledEvent, i: number) => {
+          const schedDualRow = (e: ScheduledEvent, i: number, bySection = false) => {
             // the home team: stored, else the team named after "@" ("St. Joseph Metuchen @ Monsignor Farrell (NY)")
             const atName = (e.name.split(' @ ')[1] ?? '').toLowerCase().replace(/,\s*[a-z]{2}$/, '').trim()
             const home = e.teams.find(t => t.id === e.home_school_id)
               ?? (atName ? e.teams.find(t => t.display_name.toLowerCase().replace(/\s*\([a-z]{2}\)$/, '').trim() === atName) : undefined) ?? null
             const away = e.teams.filter(t => t.id !== home?.id)
-            const side = (t: ScheduledEvent['teams'][number]) => <SchoolTagView key={t.id} id={t.id} name={t.display_name} badge={badgeOfSchool(t)} className="" />
+            const side = (t: ScheduledEvent['teams'][number]) => <span key={t.id}>{rankTag(t.id, bySection)}<SchoolTagView id={t.id} name={t.display_name} badge={badgeOfSchool(t)} className="" /></span>
             const others = e.other_teams.map(n => <span key={n} className="font-medium text-slate-700">{n}</span>)
             // an out-of-state host ("St. Joseph Metuchen @ Monsignor Farrell"): ours @ theirs
             const oosHome = !home && e.other_teams.find(n => e.name.endsWith(`@ ${n}`))
@@ -546,7 +564,15 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
             )
           }
           const looseMeets = dualMeets.filter(m => !inGroup.has(m.id))
-          const dualRows = [...looseMeets.map(meetRow), ...schedDuals.map((e, i) => schedDualRow(e, looseMeets.length + i))]
+          const dualRows = [...looseMeets.map((m, i) => meetRow(m, i)), ...schedDuals.map((e, i) => schedDualRow(e, looseMeets.length + i))]
+          // sections picked (ranks on): one Duals table per section, a dual in each table one of its teams is from
+          const bySectionTables = ranksOn && split && selSections.size > 0 && !selConfs.size
+          const sectionDuals = bySectionTables ? [...selSections].map(sec => {
+            const inSec = (id: number | null | undefined) => id != null && schoolSection.get(id) === sec
+            const ms = looseMeets.filter(m => inSec(m.team1?.id) || inSec(m.team2?.id))
+            const es = schedDuals.filter(e => e.teams.some(t => inSec(t.id)))
+            return { label: `${sec} Duals`, rows: [...ms.map((m, i) => meetRow(m, i, true)), ...es.map((e, i) => schedDualRow(e, ms.length + i, true))] }
+          }) : null
           // a group's row and, dropped down, its duals (Kyle 2026-12-03)
           const groupRow = (e: ScheduledEvent, i: number) => {
             const open = openGroups.has(e.id)
@@ -599,7 +625,7 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
             { label: 'Jamborees', rows: jams.map(multiRow) },
             { label: 'Quads', rows: groupsOn ? quads.flatMap(groupRow) : quads.map(multiRow), n: quads.length },
             { label: 'Tris', rows: groupsOn ? tris.flatMap(groupRow) : tris.map(multiRow), n: tris.length },
-            { label: 'Duals', rows: dualRows },
+            ...(sectionDuals ?? [{ label: 'Duals', rows: dualRows }]),
           ] : [
             { label: 'Post Season Tournaments', rows: psRows },
             { label: 'Team Playoffs', rows: playoffRows },

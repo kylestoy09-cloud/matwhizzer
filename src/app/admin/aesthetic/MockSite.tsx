@@ -13,6 +13,7 @@ import { boysRegionOfDistrict, girlsRegionOfDistrict, type TileColors } from '@/
 import { SUMMARY_DEFAULTS, type SummaryKey } from '@/lib/siteLook'
 import { AboutClient, type CalendarRow } from '@/app/(site)/about/AboutClient'
 import { ScoreTicker } from '@/components/site/ScoreTicker'
+import { ScheduleClient } from '@/app/(site)/schedule/ScheduleClient'
 import { MockHomeVideo } from './MockHomeVideo'
 import { OffseasonBoard } from '@/components/site/OffseasonBoard'
 import type { OffseasonBoardData } from '@/lib/offseasonPublic'
@@ -37,7 +38,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'conference' | 'group' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
+type Page = 'conference' | 'group' | 'ranked-scores' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -456,6 +457,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     college: previews?.college && !girls ? <div className="-my-10">{previews.college.page}</div> : null,
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
+    // the real Scores page with team ranks by the names (Kyle 2026-12-06, mock first)
+    'ranked-scores': <ScheduleClient key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} preview={{ splitTables: true, groups: true, ranks: true }} />,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
     conference: previews?.conference ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.conference.F : previews.conference.M}</div> : null,
     group: previews?.group ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.group.F : previews.group.M}</div> : null,
@@ -529,7 +532,14 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         {/* the score ticker in the header, as on the live site (Kyle 2026-12-06) */}
         {previews && <ScoreTicker key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} showRanks />}
       </header>
-      {/* the "Not live yet:" bar lists mocks waiting on Kyle; empty since the ticker-in-header and team ranks shipped (2026-12-06) */}
+      {previews && (
+        // live items come off the mock (Kyle 2026-12-03); only what isn't live shows here
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
+          <span className="font-semibold text-amber-800">Not live yet:</span>
+          <button onClick={() => setPage('ranked-scores')} className="underline hover:text-black">Scores · team ranks by the names, a Duals table per section</button>
+          {page === 'ranked-scores' && <span className="text-slate-500">The real Scores page. State rank by each name; pick a Section (or two) for one Duals table each, with section ranks — 2 (South) vs 4 (Central). Ranks: the newest published week. Pick a day with duals (Dec 7 on).</span>}
+        </div>
+      )}
       <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>
     </div>
   )

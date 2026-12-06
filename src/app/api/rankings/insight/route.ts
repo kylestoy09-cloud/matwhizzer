@@ -1,11 +1,12 @@
 // Public rankings (Kyle 2026-12-06): Insight → Rankings and the home page's 7 Things card. src/lib/publicRankings.ts
 //   GET ?gender=M|F&mode=meta                                         → published weeks, the lists, the preseason week
+//   GET ?gender=M|F&mode=ranks                                        → { school_id: { state, section: { name, rank } } }
 //   GET ?gender&mode=preseason&main=conference|county|district|teams|individuals|classes|offseason&wt=0&list=&scope=
 //   GET ?gender&mode=season&week=<id>&kind=team|individual&list=State&wt=0
 // Only published rankings; CDN-cached 5 minutes.
 import { NextRequest, NextResponse } from 'next/server'
 import { PUBLIC_CDN_HEADERS } from '@/lib/supabase/public-cached'
-import { publishedWeeks, rankingLists, individualList, teamList, groupList, classList, offseasonList, preseasonWeek, type Line } from '@/lib/publicRankings'
+import { publishedWeeks, rankingLists, individualList, teamList, groupList, classList, offseasonList, preseasonWeek, teamRanks, type Line } from '@/lib/publicRankings'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -21,6 +22,8 @@ export async function GET(req: NextRequest) {
   if (wt && !lists.weights.includes(wt)) return NextResponse.json({ error: 'Unknown weight' }, { status: 400 })
   try {
     if (mode === 'meta') return ok({ weeks: await publishedWeeks(g), lists, preseason: await preseasonWeek(g) })
+    // each ranked school's State and section rank, newest published week (the Scores page, Kyle 2026-12-06)
+    if (mode === 'ranks') return ok({ ranks: await teamRanks(g) })
     if (mode === 'season') {
       const week = Number(sp.get('week'))
       const list = sp.get('list') ?? 'State'
