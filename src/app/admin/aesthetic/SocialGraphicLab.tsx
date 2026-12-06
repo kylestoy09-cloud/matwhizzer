@@ -15,7 +15,7 @@ const SIZE = 1080
 // for the rows, and above the notch at the bottom right where the MAT WHIZZER logo sits
 // the title block is centred in the space right of the Jersey logo; the list starts further in so the names sit nearer
 // the middle (Kyle 2026-12-06)
-const BOX = { left: 200, right: 950, titleLeft: 255, titleRight: 955, titleTop: 128, rowsTop: 318, rowsBottom: 905 }
+const BOX = { left: 200, right: 950, titleLeft: 255, titleRight: 955, titleTop: 128, rowsTop: 326, rowsBottom: 905 }
 // each template: its open space and its colors (Kyle 2026-12-06: a second template). Template 2 is a light salmon field
 // with blue corners top right and bottom left and the logo bar along the bottom: navy text and number squares read on
 // it, and the list sits clear of the bottom-left corner
@@ -120,15 +120,15 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts }: { bod
       const tw = B.titleRight - B.titleLeft, mid = (B.titleLeft + B.titleRight) / 2
       x.textAlign = 'center'
       x.fillStyle = C.kicker
-      fit(kicker.toUpperCase(), p => `800 ${p}px ${F.kicker}`, 26, tw)
-      x.fillText(kicker.toUpperCase(), mid, B.titleTop + 26)
+      fit(kicker.toUpperCase(), p => `800 ${p}px ${F.kicker}`, 36, tw)   // bigger (Kyle 2026-12-06)
+      x.fillText(kicker.toUpperCase(), mid, B.titleTop + 34)
       x.fillStyle = C.heading
       fit(heading.toUpperCase(), p => `700 ${p}px ${F.heading}`, 64, tw)
-      x.fillText(heading.toUpperCase(), mid, B.titleTop + 98)
-      if (dateText) { x.fillStyle = C.date; x.font = `500 24px ${F.date}`; x.fillText(dateText, mid, B.titleTop + 140) }
+      x.fillText(heading.toUpperCase(), mid, B.titleTop + 108)
+      if (dateText) { x.fillStyle = C.date; x.font = `500 32px ${F.date}`; x.fillText(dateText, mid, B.titleTop + 156) }
       x.textAlign = 'left'
       // a thin red rule under the title, centred
-      x.fillStyle = C.rule; x.fillRect(mid - 150, B.titleTop + 160, 300, 4)
+      x.fillStyle = C.rule; x.fillRect(mid - 150, B.titleTop + 176, 300, 4)
       // the top 7
       const rowH = (B.rowsBottom - B.rowsTop) / 7
       lines.forEach((l, i) => {
