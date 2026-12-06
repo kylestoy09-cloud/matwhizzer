@@ -37,9 +37,10 @@ type Part = 'kicker' | 'heading' | 'date' | 'name' | 'sub'
 const PARTS: [Part, string][] = [['kicker', 'Whiz Rank line'], ['heading', 'Title'], ['date', 'Date'], ['name', 'Name'], ['sub', 'School / grade']]
 
 // fonts: saved with the look (the Aesthetic tool's Save), so a set stays
-export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts }: { bodyFont: string; titleFont?: string; fonts: Record<Part, string>; setFonts: (f: (prev: Record<Part, string>) => Record<Part, string>) => void }) {
+// locked: the Articles → Social Media page — the saved fonts, no font picks (the look is set here, in the Aesthetic Tool)
+export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts, locked = false, gender0 = 'M' }: { bodyFont: string; titleFont?: string; fonts: Record<Part, string>; setFonts?: (f: (prev: Record<Part, string>) => Record<Part, string>) => void; locked?: boolean; gender0?: 'M' | 'F' }) {
   const fontOf = (p: Part) => fontStack(fonts[p]) ?? (p === 'heading' ? titleFont ?? bodyFont : bodyFont)
-  const [gender, setGender] = useState<'M' | 'F'>('M')
+  const [gender, setGender] = useState<'M' | 'F'>(gender0)
   const [meta, setMeta] = useState<Meta | null>(null)
   const [edition, setEdition] = useState<string>('')          // 'pre' or a week id
   const [kind, setKind] = useState<'team' | 'individual'>('team')
@@ -184,16 +185,16 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts }: { bod
         <select value={template} onChange={e => setTemplate(e.target.value)} className={sel}>{SOCIAL_TEMPLATES.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}</select>
         <button onClick={download} disabled={!lines} className="ml-auto bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">Download PNG</button>
       </div>
-      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+      {!locked && setFonts && <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
         {PARTS.map(([k, l]) => (
           <label key={k} className="flex items-center gap-1">{l}
-            <select value={fonts[k]} onChange={e => setFonts(f => ({ ...f, [k]: e.target.value }))} className={sel}>
+            <select value={fonts[k]} onChange={e => setFonts?.(f => ({ ...f, [k]: e.target.value }))} className={sel}>
               <option value="">Site font</option>
               {Object.keys(LOOK_FONTS).map(n => <option key={n} value={n}>{n}</option>)}
             </select>
           </label>
         ))}
-      </div>
+      </div>}
       {err && <p className="text-xs text-red-600">{err}</p>}
       <canvas ref={canvas} width={SIZE} height={SIZE} className="block w-full max-w-[640px] border border-slate-200" />
       <p className="text-xs text-slate-500">1080 × 1080 (Instagram / Facebook square). The newest published rankings; the top 7.</p>
