@@ -33,6 +33,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
+    // shared links credit our X account (Kyle 2026-12-06)
+    site: '@MatWhizzer',
+    creator: '@MatWhizzer',
     images: ['/og-image-2026.jpg'],
   },
 }
