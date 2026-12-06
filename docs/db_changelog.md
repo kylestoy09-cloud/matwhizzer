@@ -4,7 +4,7 @@
 
 ## 2026-12-05 — Preseason group rankings: districts
 
-**Tables affected:** `preseason_group_rankings` (kind check now allows `district`). Migration: `docs/migrations/20261205_preseason_group_rankings_district.sql`. **PENDING** (verify: the check lists district).
+**Tables affected:** `preseason_group_rankings` (kind check now allows `district`). Migration: `docs/migrations/20261205_preseason_group_rankings_district.sql`. **APPLIED 2026-12-05** (verify: the check lists district).
 
 **Why:** Kyle: "we should also have a district one too" — district lists next to counties, conferences and regions (src/lib/groupRank.ts; a school's district from `{side}_school_districts`).
 
