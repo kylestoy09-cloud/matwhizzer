@@ -464,16 +464,16 @@ export async function pullFromBoards(db: SupabaseClient, g: Side, seasonId: numb
 /** A wrestler's Whiz Rank for the profile (Kyle 2026-11-19): his highest group ranking in the latest published week
  *  of the season — State over section over region over district — as "1st in State" / "10th in South". 'unranked'
  *  when a week is out and he isn't on it; null when no week has been published yet (the profile shows a dash). */
-export async function profileWhizRank(db: SupabaseClient, g: Side, seasonId: number, wrestlerId: string): Promise<{ text: string } | 'unranked' | null> {
+export async function profileWhizRank(db: SupabaseClient, g: Side, seasonId: number, wrestlerId: string): Promise<{ text: string; weight: number } | 'unranked' | null> {
   const { data: wk, error } = await db.from('individual_ranking_weeks').select('id').eq('season_id', seasonId).eq('gender', g)
     .not('published_at', 'is', null).order('week_number', { ascending: false }).limit(1).maybeSingle()
   if (error || !wk) return null
-  const { data: rows } = await db.from('individual_rankings').select('stage, stage_entity, manual_rank')
+  const { data: rows } = await db.from('individual_rankings').select('stage, stage_entity, manual_rank, weight_class')
     .eq('week_id', wk.id).eq('gender', g).eq('wrestler_id', wrestlerId).not('manual_rank', 'is', null).gt('weight_class', WHIZ_P4P)   // a weight ranking, not P4P
   const ORDER = ['state', 'section', 'region', 'district']
   const best = [...(rows ?? [])].sort((a, b) => ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) || a.manual_rank - b.manual_rank)[0]
   if (!best) return 'unranked'
   const n = best.manual_rank as number, ord = `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`
   const where = best.stage === 'state' ? 'State' : best.stage === 'region' ? `Region ${best.stage_entity}` : best.stage === 'district' ? `District ${best.stage_entity}` : best.stage_entity
-  return { text: `${ord} in ${where}` }
+  return { text: `${ord} in ${where}`, weight: best.weight_class as number }
 }

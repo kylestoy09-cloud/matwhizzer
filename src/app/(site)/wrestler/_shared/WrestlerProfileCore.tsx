@@ -26,7 +26,7 @@ import { RATING_NAME, RATING_SHORT } from '@/lib/rating'
 import { profileWhizRank } from '@/lib/whizRank'
 import { IconHint } from '@/components/site/IconHint'
 import { placementHint, badgeHint, terminatorHint, tournamentPlaceHint } from '@/lib/awardHints'
-import { wrestlerStatRanks, type StatKey } from '@/lib/wrestlerStatRanks'
+import { wrestlerStatRanks, wrestlerWrrRank, type StatKey } from '@/lib/wrestlerStatRanks'
 import { liveSeasonId, seasonLabel as lookupSeasonLabel, type SeasonInfo } from '@/lib/seasons'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -1060,6 +1060,8 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
   }
   // the stats board's leaderboard ranks: top 25 in the state, else top 25 in the section
   const statRanks = seasonStats[0] ? await wrestlerStatRanks(wrestler.gender === 'F' ? 'F' : 'M', seasonStats[0].seasonId, id) : {}
+  // the WRR box (Kyle 2026-12-06): State rank in the top 100, else section rank in the top 100, over everyone rated
+  if (whizSeason) { const wr = await wrestlerWrrRank(wrestler.gender === 'F' ? 'F' : 'M', whizSeason, id).catch(() => null); if (wr) statRanks.wrr = wr; else delete statRanks.wrr }
   const careerTotals = seasonStats.reduce((acc, s) => ({
     wins: acc.wins + s.wins, losses: acc.losses + s.losses,
     pins: acc.pins + s.pins, tfs: acc.tfs + s.tfs, mds: acc.mds + s.mds,
@@ -1402,7 +1404,10 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
                   <div key={k} className="bg-white px-2 py-3 text-center min-w-0">
                     <div className={`${v.length > 8 ? 'text-sm py-0.5' : 'text-lg'} font-bold tabular-nums text-slate-900 leading-tight`}>{v}</div>
                     <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mt-0.5 leading-tight" title={k.includes(RATING_NAME) ? RATING_SHORT : undefined}>{k}</div>
-                    {r ? <div className="text-[10px] font-semibold text-emerald-600 mt-0.5 leading-tight">#{r.rank} {r.where}</div> : <div className="h-3 mt-0.5" />}
+                    {r ? <div className="text-[10px] font-semibold text-emerald-600 mt-0.5 leading-tight">#{r.rank} {r.where}</div>
+                      // the Whiz Rank box carries the weight too (Kyle 2026-12-06)
+                      : k === 'Whiz Rank' && whiz && whiz !== 'unranked' ? <div className="text-[10px] font-semibold text-emerald-600 mt-0.5 leading-tight">{whiz.weight ? `at ${whiz.weight}` : 'pound for pound'}</div>
+                      : <div className="h-3 mt-0.5" />}
                   </div>
                 )
               })}

@@ -56,3 +56,40 @@ const load = unstable_cache(async (g: 'M' | 'F', season: number): Promise<Record
 export async function wrestlerStatRanks(g: 'M' | 'F', season: number, wrestlerId: string): Promise<Partial<Record<StatKey, StatRank>>> {
   return (await load(g, season))[wrestlerId] ?? {}
 }
+
+// The WRR box's rank (Kyle 2026-12-06): the State rank when the wrestler is in the top 100 by WRR, else the rank in his
+// section when that's in the top 100 — over every wrestler rated this season (preseason included), sections as Whiz Rank
+// has them (a Non-Public school by its home section). Worked out once per side and season, cached an hour.
+export const WRR_TOP = 100
+const loadWrr = unstable_cache(async (g: 'M' | 'F', season: number): Promise<Record<string, StatRank>> => {
+  const { createSupabaseAdmin } = await import('@/lib/supabase/service')
+  const { schoolSections } = await import('@/lib/whizRank')
+  const db = createSupabaseAdmin()
+  const label = `${season - 1}-${String(season).slice(2)}`
+  const rows: { wrestler_id: string; school_id: number | null; hammer_score: number }[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from('wrestler_hammer_scores').select('wrestler_id, school_id, hammer_score').eq('season', label).eq('gender', g).order('hammer_score', { ascending: false }).order('wrestler_id').range(from, from + 999)
+    if (error) throw new Error(error.message)
+    rows.push(...(data ?? []))
+    if (!data || data.length < 1000) break
+  }
+  const sections = await schoolSections(db, g)
+  const rank = (list: typeof rows) => {
+    const m = new Map<string, number>()
+    let r = 0
+    list.filter(x => Number(x.hammer_score) > 0).forEach((x, i, a) => { if (i === 0 || Number(a[i - 1].hammer_score) > Number(x.hammer_score)) r = i + 1; if (r <= WRR_TOP) m.set(x.wrestler_id, r) })
+    return m
+  }
+  const out: Record<string, StatRank> = {}
+  const state = rank(rows.filter(x => x.school_id != null && sections.has(x.school_id)))
+  for (const [id, r] of state) out[id] = { rank: r, where: 'State' }
+  const bySec = new Map<string, typeof rows>()
+  for (const x of rows) { const s = x.school_id != null ? sections.get(x.school_id) : undefined; if (s) bySec.set(s, [...(bySec.get(s) ?? []), x]) }
+  for (const [sec, list] of bySec) for (const [id, r] of rank(list)) if (!out[id]) out[id] = { rank: r, where: sec }
+  return out
+}, ['wrestler-wrr-rank-v1'], { revalidate: 3600 })
+
+/** The wrestler's WRR rank this season: State top 100, else section top 100; null otherwise */
+export async function wrestlerWrrRank(g: 'M' | 'F', season: number, wrestlerId: string): Promise<StatRank | null> {
+  return (await loadWrr(g, season))[wrestlerId] ?? null
+}
