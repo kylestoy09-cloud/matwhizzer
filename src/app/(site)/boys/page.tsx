@@ -1,7 +1,5 @@
 import { schoolDirectory } from '@/lib/schoolDirectory'
 import { schoolNameMatches } from '@/lib/saintNames'
-import { regionLabels } from '@/lib/postseasonSeason'
-import { TournamentButtons } from '@/app/(site)/postseason/individual/IndividualButtons'
 import { supabase } from '@/lib/supabase/public-cached'
 import { getSeasons, getStateTournamentId } from '@/lib/seasons-server'
 import Image from 'next/image'
@@ -26,7 +24,6 @@ export default async function BoysPage({
   const q  = rawQ?.trim()  ?? ''
   const sq = rawSq?.trim() ?? ''
   const season = await getActiveSeason('M')
-  const rl = await regionLabels('M', season)   // the region buttons' labels: the number, or a girls region's name
   const stateTid = await getStateTournamentId(season, 'M')
   const seasonEndYear = (await getSeasons()).find(x => x.id === season)?.end_year ?? 0
 
@@ -145,11 +142,7 @@ export default async function BoysPage({
         </div>
       )}
 
-      {/* ── Tournament buttons: the standard buttons, as on the Individual Post Season page (Kyle 2026-11-16) ── */}
-      <div className="border-t border-slate-200 pt-10">
-        <TournamentButtons side="boys" state regions={rl.order.length ? rl.order : Array.from({ length: 8 }, (_, i) => i + 1)}
-          districts={Array.from({ length: 32 }, (_, i) => i + 1)} regionNames={Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i + 1, rl.button(i + 1)]))} />
-      </div>
+      {/* the State / region / district buttons came off the home page (Kyle 2026-12-06); they stay on Post Season */}
     </div>
     </>
   )
