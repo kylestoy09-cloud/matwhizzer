@@ -31,5 +31,6 @@ export const boysRegionOfDistrict = (district: number) => Math.ceil(district / 4
 export const girlsRegionOfDistrict = (district: number) => Math.ceil(district / 3)
 
 // Stencil fonts the Aesthetic Tool offers for button numbers (all on Google Fonts via next/font)
-export const STENCIL_FONTS = ['Stardos Stencil', 'Saira Stencil One', 'Big Shoulders Stencil', 'Allerta Stencil'] as const
+// + five more (Kyle 2026-12-06), all checked on Google Fonts
+export const STENCIL_FONTS = ['Stardos Stencil', 'Saira Stencil One', 'Big Shoulders Stencil', 'Allerta Stencil', 'Black Ops One', 'Sirin Stencil', 'Wallpoet', 'Stick No Bills', 'Emblema One'] as const
 export type StencilFont = (typeof STENCIL_FONTS)[number]
