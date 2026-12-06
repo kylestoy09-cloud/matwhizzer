@@ -358,11 +358,11 @@ export function SchoolTabs({
   }
 
   // Sticky tab bar — pins below the sticky school logo bar (measured via data-school-bar)
-  const [tabStickyTop, setTabStickyTop] = useState(313) // the header (--header-h) + ~80 logo bar
+  const [tabStickyTop, setTabStickyTop] = useState(247) // the header (--header-h) + ~80 logo bar
   useEffect(() => {
     const bar = document.querySelector('[data-school-bar]')
     if (!bar) return
-    const compute = () => setTabStickyTop((parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 233) + (bar as HTMLElement).offsetHeight)
+    const compute = () => setTabStickyTop((parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 167) + (bar as HTMLElement).offsetHeight)
     compute()
     const ro = new ResizeObserver(compute)
     ro.observe(bar)

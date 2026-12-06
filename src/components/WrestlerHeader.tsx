@@ -102,11 +102,11 @@ export function WrestlerHeader({
   const textColor = pickTextColor(bgColor, [primaryColor, secondaryColor])
 
   // Wrestler bar pins directly below the school bar — measured live
-  const [wrestlerBarTop, setWrestlerBarTop] = useState(277) // the header (--header-h) + ~44 school bar
+  const [wrestlerBarTop, setWrestlerBarTop] = useState(211) // the header (--header-h) + ~44 school bar
   useEffect(() => {
     const bar = document.querySelector('[data-wrestler-school-bar]')
     if (!bar) return
-    const compute = () => setWrestlerBarTop((parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 233) + (bar as HTMLElement).offsetHeight)
+    const compute = () => setWrestlerBarTop((parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 167) + (bar as HTMLElement).offsetHeight)
     compute()
     const ro = new ResizeObserver(compute)
     ro.observe(bar)

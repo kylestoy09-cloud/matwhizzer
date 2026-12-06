@@ -8,19 +8,21 @@ import { FollowingCards } from '@/components/site/FollowingCards'
 
 export function HomeTop({ gender, mobile, font }: { gender: 'M' | 'F'; mobile?: boolean; font?: string }) {
   if (mobile) return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <SevenThingsCard gender={gender} mobile font={font} />
       <PollCard />
       <FollowingCards gender={gender} stacked />
     </div>
   )
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
-      <div className="space-y-6 lg:col-span-2">
+    // min-w-0 on each column: the 7 Things tab rows scroll inside the card instead of stretching it past the screen
+    // (Kyle 2026-12-06: the card was wider than the header on a phone)
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className="min-w-0 space-y-6 lg:col-span-2">
         <SevenThingsCard gender={gender} font={font} />
         <div className="hidden lg:block"><FollowingCards gender={gender} /></div>
       </div>
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6">
         <PollCard />
         <div className="lg:hidden"><FollowingCards gender={gender} stacked /></div>
       </div>

@@ -53,8 +53,12 @@ export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, dem
       if (!data.user) return setFilter('top25')
       const { data: u } = await supabase.from('users').select('primary_school_id, followed_school_ids').eq('id', data.user.id).maybeSingle()
       setPin([...new Set([...(u?.primary_school_id ? [u.primary_school_id as number] : []), ...((u?.followed_school_ids ?? []) as number[])])])
-      if (!u?.primary_school_id) return setFilter('top25')
-      const { data: s } = await supabase.from('schools').select('section').eq('id', u.primary_school_id).maybeSingle()
+      // the default section: their school's, else the school they followed last (Kyle 2026-12-06: "when you select a
+      // school to follow, that school's section should be the default setting for the score board")
+      const followed = (u?.followed_school_ids ?? []) as number[]
+      const home = (u?.primary_school_id as number | null) ?? followed[followed.length - 1] ?? null
+      if (!home) return setFilter('top25')
+      const { data: s } = await supabase.from('schools').select('section').eq('id', home).maybeSingle()
       setFilter(OPTIONS.some(o => o.v === s?.section) ? (s!.section as ScoreFilter) : 'top25')
     }).catch(() => setFilter('top25'))
   }, [])

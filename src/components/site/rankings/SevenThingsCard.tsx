@@ -44,7 +44,7 @@ export function SevenThingsCard({ gender, mobile, font: fontOverride, children }
   const font = fontOverride ?? fontStack(look.font) ?? "'Stardos Stencil', serif"
   const meta = useRankMeta(gender)
   return (
-    <article className="border border-slate-200 bg-white">
+    <article className="min-w-0 max-w-full overflow-hidden border border-slate-200 bg-white">
       <SevenThingsHeader label="Preseason Rankings" issue={1} date={meta?.preseason ? fmtDate(meta.preseason.date) : ''} font={font} mobile={mobile} />
       {children ?? <PreseasonLists gender={gender} mobile={mobile} numberStyle={{ fontFamily: font }} />}
     </article>

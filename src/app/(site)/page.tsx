@@ -1,6 +1,6 @@
 import { FlipbookHero } from '@/components/FlipbookHero'
 
-// Header height: --header-h (HeaderNav measures it; rows 1–3 plus the score ticker).
+// Header height: --header-h (HeaderNav measures it), plus the score ticker under it.
 // dvh (not vh) so mobile browser chrome doesn't cause overflow.
 
 export default function RootPage() {

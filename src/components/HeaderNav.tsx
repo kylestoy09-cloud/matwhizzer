@@ -271,6 +271,7 @@ setWrestlers(wrestlerRes.rows ?? [])
   )
 
   return (
+    <>
     <header ref={headerRef} className={`${rowOneBg} ${typing ? 'relative' : 'sticky top-0'} z-40 shadow-none`}>
 
       {/* ── Row 1 — logo + auth ──────────────────────────────────────────── */}
@@ -287,7 +288,7 @@ setWrestlers(wrestlerRes.rows ?? [])
             priority
           />
           {/* the tagline (Kyle 2026-12-04): a line, then Bebas Neue 20px spaced to the logo's width (253px at h-10), one line.
-              It makes row 1 28px taller; with the score ticker the header is ~233px (measured into --header-h) */}
+              It makes row 1 28px taller: the header is 167px (measured into --header-h; the score ticker sits under it, unpinned) */}
           <span className="h-px bg-white/80 mt-1 mb-[3px]" />
           <span className={`${bebas.className} block whitespace-nowrap leading-none text-white/80`} style={{ fontSize: 20, letterSpacing: '3.2px', marginRight: '-3.2px' }}>Tracking NJSIAA Wrestling</span>
         </Link>
@@ -511,8 +512,10 @@ setWrestlers(wrestlerRes.rows ?? [])
         </div>
       </div>
 
-      {/* the score ticker, locked to the header on every page; Top 25 shows each school's rank (Kyle 2026-12-06) */}
-      <ScoreTicker key={isBoys ? 'M' : 'F'} gender={isBoys ? 'M' : 'F'} showRanks mine />
     </header>
+    {/* the score ticker under the header on every page, no longer pinned (Kyle 2026-12-06: "it takes up too much
+        screen space"); Top 25 shows each school's rank, the fan's schools first in their colors */}
+    <ScoreTicker key={isBoys ? 'M' : 'F'} gender={isBoys ? 'M' : 'F'} showRanks mine />
+    </>
   )
 }
