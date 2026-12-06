@@ -10,7 +10,8 @@ type Item = { headline: string; preview: string; full: string; stats?: string[] 
 type Edition = { key: 'preseason' | 'daily'; label: string; issue: number; date: string; items: Item[] }
 
 const NAVY = '#0c1729', RED = '#d4192a'
-const STENCIL = { fontFamily: "'Stardos Stencil', serif" }   // loaded site-wide in globals.css
+// the stencil type: the Aesthetic Tool's "Stencil font" (Numbers and tiles) when given (Kyle 2026-12-05), else Stardos Stencil
+const DEFAULT_STENCIL = "'Stardos Stencil', serif"
 
 const COUNTIES: [string, number][] = [['Monmouth', 55.78], ['Morris', 49.95], ['Bergen', 49.45], ['Ocean', 37.46], ['Somerset', 31.21], ['Essex', 30.51], ['Gloucester', 28.54]]
 
@@ -39,7 +40,8 @@ const EDITIONS: Edition[] = [
 ]
 
 /** one edition: its own header (7 Things + the edition's title, number, date) and its 7 things */
-function SevenThings({ ed, mobile }: { ed: Edition; mobile: boolean }) {
+function SevenThings({ ed, mobile, font }: { ed: Edition; mobile: boolean; font: string }) {
+  const STENCIL = { fontFamily: font }
   const [open, setOpen] = useState<number | null>(null)
   const px = mobile ? 'px-4' : 'px-6'
   return (
@@ -88,6 +90,6 @@ function SevenThings({ ed, mobile }: { ed: Edition; mobile: boolean }) {
 }
 
 /** both editions, one after the other (each is its own article on the site) */
-export function MockSevenThings({ mobile = false }: { mobile?: boolean }) {
-  return <div className="space-y-8">{EDITIONS.map(ed => <SevenThings key={ed.key} ed={ed} mobile={mobile} />)}</div>
+export function MockSevenThings({ mobile = false, font }: { mobile?: boolean; font?: string }) {
+  return <div className="space-y-8">{EDITIONS.map(ed => <SevenThings key={ed.key} ed={ed} mobile={mobile} font={font || DEFAULT_STENCIL} />)}</div>
 }

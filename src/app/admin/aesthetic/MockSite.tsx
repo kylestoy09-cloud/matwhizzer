@@ -465,8 +465,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         {(['desktop', 'mobile'] as const).map(v => <button key={v} onClick={() => setHomeView(v)} className={`border px-2.5 py-0.5 font-semibold ${homeView === v ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-600'}`}>{v === 'desktop' ? 'Desktop' : 'Mobile (390)'}</button>)}
       </div>
       {homeView === 'desktop'
-        ? <><ScoreTicker key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} /><div className="mx-auto max-w-3xl px-4 py-8"><MockSevenThings /></div><div className="px-8 pb-10 text-center text-sm text-slate-400">The rest of the home page (Concept A) sits below.</div></>
-        : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] overflow-hidden border-[10px] border-slate-900 bg-white shadow-xl"><ScoreTicker key={`m${girls ? 'F' : 'M'}`} gender={girls ? 'F' : 'M'} /><div className="p-3"><MockSevenThings mobile /></div></div></div>}
+        ? <><ScoreTicker key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} /><div className="mx-auto max-w-3xl px-4 py-8"><MockSevenThings font={look.fontFamily} /></div><div className="px-8 pb-10 text-center text-sm text-slate-400">The rest of the home page (Concept A) sits below.</div></>
+        : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] overflow-hidden border-[10px] border-slate-900 bg-white shadow-xl"><ScoreTicker key={`m${girls ? 'F' : 'M'}`} gender={girls ? 'F' : 'M'} /><div className="p-3"><MockSevenThings mobile font={look.fontFamily} /></div></div></div>}
     </div>,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
     conference: previews?.conference ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.conference.F : previews.conference.M}</div> : null,
