@@ -21,12 +21,15 @@ function lines(pg: PageText): Run[][] {
 }
 const HEAD = /^(North I|North II|Central|South),\s*Group\s+(I{1,3}|IV|V)$|^Non-Public\s+(A|B)$/i
 
-/** a line's entries: name runs, an optional 6-digit northing, then the enrollment */
+/** a line's entries: name runs, an optional northing, then the enrollment. The northing is the number right before
+ *  another number (Kyle 2026-12-06: the southernmost schools' northings are 5 digits — Lower Cape May 54144, Middle
+ *  Township 88311 — and were read as their enrollment) */
 function entries(runs: Run[]) {
   const out: { x: number; name: string; enrollment: number }[] = []
   let name: Run[] = [], north = false
-  for (const r of runs) {
-    if (/^\d{6}$/.test(r.s) && name.length) { north = true; continue }
+  for (let i = 0; i < runs.length; i++) {
+    const r = runs[i]
+    if (/^\d{4,6}$/.test(r.s) && name.length && /^[\d,]{2,6}$/.test(runs[i + 1]?.s ?? '')) { north = true; continue }
     if (/^[\d,]{2,6}$/.test(r.s) && name.length) {
       out.push({ x: name[0].x, name: name.map(n => n.s).join(' ').replace(/\s+/g, ' ').trim(), enrollment: Number(r.s.replace(/,/g, '')) })
       name = []; north = false; continue

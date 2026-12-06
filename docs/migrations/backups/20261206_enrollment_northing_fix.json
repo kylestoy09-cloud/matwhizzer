@@ -1,0 +1,50 @@
+[
+ {
+  "gender": "M",
+  "season_id": 2027,
+  "school_id": 281,
+  "section": "South",
+  "classification": "2",
+  "enrollment": 54144,
+  "listed_as": "Lower Cape May Regional High School",
+  "source": "2026-27 Group Classifications.pdf",
+  "created_at": "2026-12-05T05:49:25.187+00:00",
+  "created_by": "kyle.stoy09@gmail.com"
+ },
+ {
+  "gender": "M",
+  "season_id": 2027,
+  "school_id": 283,
+  "section": "South",
+  "classification": "2",
+  "enrollment": 88311,
+  "listed_as": "Middle Township High School",
+  "source": "2026-27 Group Classifications.pdf",
+  "created_at": "2026-12-05T05:49:25.187+00:00",
+  "created_by": "kyle.stoy09@gmail.com"
+ },
+ {
+  "gender": "M",
+  "season_id": 2028,
+  "school_id": 281,
+  "section": "South",
+  "classification": "2",
+  "enrollment": 54144,
+  "listed_as": "Lower Cape May Regional High School",
+  "source": "2026-27 Group Classifications.pdf",
+  "created_at": "2026-12-05T05:49:25.187+00:00",
+  "created_by": "kyle.stoy09@gmail.com"
+ },
+ {
+  "gender": "M",
+  "season_id": 2028,
+  "school_id": 283,
+  "section": "South",
+  "classification": "2",
+  "enrollment": 88311,
+  "listed_as": "Middle Township High School",
+  "source": "2026-27 Group Classifications.pdf",
+  "created_at": "2026-12-05T05:49:25.187+00:00",
+  "created_by": "kyle.stoy09@gmail.com"
+ }
+]

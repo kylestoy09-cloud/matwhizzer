@@ -2,6 +2,24 @@
 
 ---
 
+## 2026-12-06 — Enrollment: two northing numbers read as enrollment
+
+**Tables affected:** `school_classifications` (4 rows updated, `enrollment`). No schema change. Backup: `docs/migrations/backups/20261206_enrollment_northing_fix.json`.
+
+**What changed:**
+- Kyle: the enrollment numbers came from the northing column.
+- The classifications importer treated only 6-digit numbers as northings. The two southernmost schools have 5-digit northings, so those were stored as enrollment:
+  - Lower Cape May (281): 54,144, should be 538.
+  - Middle Township (283): 88,311, should be 609.
+- Both are corrected for 2026-27 and 2027-28. The importer now reads the number right before another number as the northing (`src/lib/classifications/readPdf.ts`).
+
+**Verified?**
+- The fixed importer re-read the PDF: 311 schools, 0 problems.
+- All 622 stored rows were checked against that read: 618 matched and the 4 above were wrong. All 622 match now.
+- The integrity check was unchanged before and after.
+
+---
+
 ## 2026-12-06 — Daily Challenge: answer details
 
 **Tables affected:** `daily_challenges` (+ `option_details text[]`). Migration: `docs/migrations/20261206_daily_challenge_option_details.sql`. **APPLIED 2026-12-06** (option_details, ARRAY).

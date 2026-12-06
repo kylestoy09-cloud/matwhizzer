@@ -22,6 +22,7 @@ type SchoolRow = {
   region_id:      number | null
   section:        string | null
   classification: string | null
+  enrollment?:    number | null
   roster_count:   number
   graded_count:   number
   active:         boolean   // false = marked inactive for this season
@@ -64,6 +65,8 @@ const COLUMNS: ColDef[] = [
   { key: 'region_id',      label: 'Region',         type: 'region',      width: 110 },
   { key: 'classification', label: 'Group',          type: 'group',       width: 90  },
   { key: 'section',        label: 'Section',        type: 'section',     width: 90  },
+  // read-only, from the NJSIAA classifications import (Kyle 2026-12-06); over 6,000 shows red (the largest real one is about 5,000) to catch a misread figure
+  { key: 'enrollment',     label: 'Enrollment',     type: 'readonly',    width: 100 },
 ]
 
 const DROPDOWN_TYPES = new Set(['conference', 'district', 'region', 'group', 'section', 'active', 'dual'])
@@ -126,6 +129,7 @@ export function SchoolDirectoryWorkspaceGirls({ seasonId, coachSeasonId, archive
       return options.regions.find(r => r.id === row.region_id)?.name ?? ''
     }
     if (col.key === 'active') return row.active ? 'Active' : 'Inactive'
+    if (col.key === 'enrollment') return row.enrollment != null ? row.enrollment.toLocaleString() : ''
     if (col.key === 'dual_status') return row.dual_status ? DUAL_LABELS[row.dual_status] : ''
     if (col.key === 'grade_pct') {
       // no wrestlers linked to the school: say so instead of leaving the cell blank
@@ -285,8 +289,9 @@ export function SchoolDirectoryWorkspaceGirls({ seasonId, coachSeasonId, archive
                         : row.graded_count / row.roster_count >= 0.4 ? 'tabular-nums !text-amber-700'
                         : 'tabular-nums !text-red-600'
                       const activeCls = col.key !== 'active' ? '' : row.active ? '!text-green-700' : '!text-slate-400'
+                      const enrollCls = col.key !== 'enrollment' ? '' : `tabular-nums ${(row.enrollment ?? 0) > 6000 ? '!text-red-600 font-semibold' : ''}`
                       return (
-                        <td key={col.key} className={`${baseCls} ${rowBg} ${pctCls} ${activeCls}`} style={{ minWidth: col.width, maxWidth: col.width }}>
+                        <td key={col.key} className={`${baseCls} ${rowBg} ${pctCls} ${activeCls} ${enrollCls}`} style={{ minWidth: col.width, maxWidth: col.width }}>
                           {dispVal || <span className="text-slate-300">—</span>}
                         </td>
                       )

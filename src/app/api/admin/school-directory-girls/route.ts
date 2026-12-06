@@ -91,6 +91,11 @@ export async function GET(req: NextRequest) {
 
   const gradeCounts = await girlsRosterGradeCounts(db, (girlsSchoolsRes.data ?? []).map(bs => bs.school_id))
 
+  // the season's enrollment from the NJSIAA classifications import (Kyle 2026-12-06: "add enrollment to the school
+  // spreadsheet ... so that i can see these numbers there and catch anomalies like 54k enrollment")
+  const { data: enrollRows } = await db.from('school_classifications').select('school_id, enrollment').eq('gender', 'F').eq('season_id', seasonId)
+  const enrollMap = new Map((enrollRows ?? []).map(r => [r.school_id as number, r.enrollment as number | null]))
+
   // Build lookup maps
   const schoolMap        = new Map((schoolsRes.data ?? []).map(s => [s.id, s]))
   const coachMap         = new Map((coachesRes.data ?? []).map(c => [c.school_id, c]))
@@ -125,6 +130,7 @@ export async function GET(req: NextRequest) {
         region_id:      regionMap.get(bs.school_id)     ?? null,
         section:        pr?.section        ?? null,
         classification: pr?.classification ?? null,
+        enrollment:     enrollMap.get(bs.school_id) ?? null,
         roster_count:   gc?.roster ?? 0,
         graded_count:   gc?.graded ?? 0,
         active:         !inactiveSet.has(bs.school_id),
