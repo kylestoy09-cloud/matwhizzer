@@ -232,6 +232,29 @@ export async function setSubmitted(db: SupabaseClient, g: Side, weekId: number, 
   return { ready, done, total }
 }
 
+/** Submit every board for one weight (all sections) or one section (all weights) — Kyle 2026-12-05: "a submit all
+ *  button ... for each weight and each section". A board with no saved order is saved in the order it shows (saved →
+ *  previous week → WRR) first; boards already submitted are left alone. */
+export async function submitAll(db: SupabaseClient, g: Side, weekId: number, by: { weight?: number; section?: string }, who: string) {
+  const { sections, weights } = whizLists(g)
+  const boards = by.weight != null ? sections.map(s => ({ weight: by.weight!, section: s })) : by.section ? weights.map(w => ({ weight: w, section: by.section! })) : []
+  if (!boards.length) throw new Error('Pick a weight or a section')
+  let submitted = 0, savedFromStart = 0, already = 0
+  let last: { ready: boolean; done: number; total: number } | null = null
+  for (const b of boards) {
+    const { data: comp } = await db.from('individual_ranking_completion').select('id').eq('week_id', weekId).eq('gender', g).eq('weight_class', b.weight).eq('stage', stageOf(b.section)).eq('stage_entity', entityOf(b.section)).maybeSingle()
+    if (comp) { already++; continue }
+    if (!(await savedOrder(db, g, weekId, b.weight, b.section)).size) {
+      const board = await whizBoard(db, g, weekId, b.weight, b.section)
+      await saveWhizOrder(db, g, weekId, b.weight, b.section, board.rows.slice(0, WHIZ_TOP).map(r => r.wrestler_id))
+      savedFromStart++
+    }
+    last = await setSubmitted(db, g, weekId, b.weight, b.section, true, who)
+    submitted++
+  }
+  return { submitted, savedFromStart, already, ...(last ?? {}) }
+}
+
 export type WhizMatch = {
   date: string; opponent_id: string | null; opponent: string; opponent_school: string | null
   opponent_whiz: { rank: number; weight: number; section: string } | null; opponent_wrr: number

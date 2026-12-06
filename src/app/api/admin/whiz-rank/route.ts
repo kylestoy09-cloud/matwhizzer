@@ -4,14 +4,15 @@
 // GET ?gender&week&wrestler                a row's drop-down: record for the week + recent bouts against expectation
 // POST  { gender, week, weight, section, order }        save the order (wrestler ids, top 25)
 // PATCH { gender, week, weight, section, submitted }    submit (lock) or reopen; the week is ready when all are in
+// PATCH { gender, week, all: 'weight'|'section', weight|section }   submit every board of a weight or a section
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { saveWhizOrder, setSubmitted, whizBoard, whizWeeks, wrestlerMatches, whizLists, WHIZ_STATE, type Side } from '@/lib/whizRank'
+import { saveWhizOrder, setSubmitted, submitAll, whizBoard, whizWeeks, wrestlerMatches, whizLists, WHIZ_STATE, type Side } from '@/lib/whizRank'
 import { transferSeasons } from '@/lib/transfers'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
+export const maxDuration = 300   // submit all: up to 15 boards, each built if it was never saved
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
 const side = (g: unknown): Side | null => (g === 'M' || g === 'F' ? g : null)
 
@@ -58,6 +59,14 @@ export async function PATCH(req: NextRequest) {
   if (!user) return bad('Forbidden', 403)
   const b = await req.json().catch(() => ({}))
   const g = side(b.gender)
+  // submit all (Kyle 2026-12-05): { all: 'weight', weight } or { all: 'section', section }
+  if (g && b.week && b.all) {
+    try {
+      return NextResponse.json(await submitAll(createSupabaseAdmin(), g, Number(b.week), b.all === 'weight' ? { weight: Number(b.weight) } : { section: String(b.section ?? '') }, user.email ?? ''))
+    } catch (e) {
+      return bad(e instanceof Error ? e.message : String(e))
+    }
+  }
   if (!g || !b.week || b.weight == null || !b.section) return bad('gender, week, weight and section required')
   try {
     return NextResponse.json(await setSubmitted(createSupabaseAdmin(), g, Number(b.week), Number(b.weight), String(b.section), b.submitted !== false, user.email ?? ''))

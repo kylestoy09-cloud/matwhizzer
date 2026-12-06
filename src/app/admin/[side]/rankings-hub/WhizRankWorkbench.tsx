@@ -92,6 +92,21 @@ export function WhizRankWorkbench() {
     } finally { setBusy(false) }
   }
 
+  // submit every board of a weight or a section; a board never saved is saved in the order it shows first
+  async function submitGroup(by: { weight?: number; section?: string }) {
+    const what = by.weight != null ? `every section at ${wl(by.weight)}` : `every weight in ${by.section}`
+    if (!confirm(`Submit ${what}? Boards you haven't saved are saved in the order they show now (last week's, else ${RATING_SHORT}) and locked.`)) return
+    if (dirty && !(await save())) return
+    setBusy(true)
+    try {
+      const d = await (await fetch('/api/admin/whiz-rank', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gender, week, all: by.weight != null ? 'weight' : 'section', weight: by.weight, section: by.section }) })).json()
+      if (d.error) { setMsg({ ok: false, text: d.error }); return }
+      setMsg({ ok: true, text: `Submitted ${d.submitted} (${d.savedFromStart} saved in their starting order first)${d.already ? `; ${d.already} were already in` : ''}${d.total ? ` — ${d.done} of ${d.total}${d.ready ? '. Every board is in: the week is ready to publish.' : '.'}` : '.'}` })
+      await Promise.all([loadWeeks(), loadBoard()])
+    } finally { setBusy(false) }
+  }
+
   async function toggle(r: Row) {
     if (open === r.wrestler_id) { setOpen(null); return }
     setOpen(r.wrestler_id)
@@ -142,8 +157,16 @@ export function WhizRankWorkbench() {
                     </button>
                   </td>
                 ))}
+                <td className="pl-2"><button onClick={() => submitGroup({ section: s })} disabled={busy || !wk || !!wk.published_at || weights.every(wt => isIn(wt, s))} className="border border-slate-400 px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-30 whitespace-nowrap">Submit all {s}</button></td>
               </tr>
             ))}
+            {/* submit every section at a weight (Kyle 2026-12-05) */}
+            <tr>
+              <td className="pr-2 text-[10px] uppercase text-slate-400 whitespace-nowrap">Submit all</td>
+              {weights.map(wt => (
+                <td key={wt} className="p-0.5"><button onClick={() => submitGroup({ weight: wt })} disabled={busy || !wk || !!wk.published_at || sections.every(s => isIn(wt, s))} title={`Submit every section at ${wl(wt)}`} className="w-11 border border-slate-400 py-0.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-30">{wl(wt)}</button></td>
+              ))}
+            </tr>
           </tbody>
         </table>
       </div>
