@@ -15,7 +15,14 @@ import { loadOffseasonBoard } from '@/lib/offseasonPublic'
 import { whizLists, WHIZ_SECTIONS, type Side } from '@/lib/whizRank'
 
 const db = () => createSupabaseAdmin()
-const TTL = 600
+// a list stays built until a save or publish clears it (the pre-build below fills it right back in)
+const TTL = 86400
+/** each list's own cache tag: a save clears just that list (src/lib/rankingsRefresh.ts) */
+export const listTag = {
+  group: (g: Side, kind: string, w: number) => `pr-group-${g}-${kind}-${w}`,
+  class: (g: Side, grade: string, scope: string, w: number) => `pr-class-${g}-${grade}-${scope.replace(/\s+/g, '_')}-${w}`,
+  team: (g: Side, weekId: number, list: string) => `pr-team-${g}-${weekId}-${list.replace(/\s+/g, '_')}`,
+}
 export type Week = { id: number; week_number: number; week_date: string }
 export type Line = {
   key: string; title: string; sub?: string | null; href?: string | null
@@ -67,7 +74,7 @@ export const individualList = (g: Side, weekId: number, list: string, weight: nu
   const rows = data ?? []
   const [nm, sch] = await Promise.all([names(rows.map(r => r.wrestler_id as string)), schoolNames([...new Set(rows.map(r => r.school_id as number).filter(Boolean))])])
   return rows.map(r => ({ key: r.wrestler_id as string, title: nm.get(r.wrestler_id)?.name ?? '—', sub: [r.school_id ? sch.get(r.school_id) : null, nm.get(r.wrestler_id)?.grade].filter(Boolean).join(' · '), href: `/wrestler/${r.wrestler_id}` }))
-}, ['public-rank-ind', g, String(weekId), list, String(weight)], { revalidate: TTL, tags: ['public-rankings'] })()
+}, ['public-rank-ind', g, String(weekId), list, String(weight)], { revalidate: TTL, tags: ['public-rankings', `pr-ind-${g}-${weekId}`] })()
 
 /** a published week's team list (top 25) */
 export const teamList = (g: Side, weekId: number, list: string) => unstable_cache(async (): Promise<Line[] | null> => {
@@ -77,7 +84,7 @@ export const teamList = (g: Side, weekId: number, list: string) => unstable_cach
   const ids = ((data?.school_ids ?? []) as number[]).slice(0, 25)
   const sch = await schoolNames(ids)
   return ids.map(id => ({ key: String(id), title: sch.get(id) ?? '—', href: `/${g === 'F' ? 'girls' : 'boys'}/schools/${id}` }))
-}, ['public-rank-team', g, String(weekId), list], { revalidate: TTL, tags: ['public-rankings'] })()
+}, ['public-rank-team', g, String(weekId), list], { revalidate: TTL, tags: ['public-rankings', listTag.team(g, weekId, list)] })()
 
 /** Conferences / Counties / Districts: Kyle's saved top 7, with last season's postseason counts and the top 3 */
 export const groupList = (g: Side, kind: GroupKind, weight: number) => unstable_cache(async (): Promise<Line[]> => {
@@ -90,7 +97,7 @@ export const groupList = (g: Side, kind: GroupKind, weight: number) => unstable_
     const r = by.get(n)
     return { key: n, title: kind === 'county' ? `${n} County` : n, post: r?.post ?? null, top: (r?.top ?? []).slice(0, 3).map(t => ({ name: t.name, school: t.school, weight: weight ? null : t.weight })) }
   })
-}, ['public-rank-group', g, kind, String(weight)], { revalidate: 3600, tags: ['public-rankings'] })()
+}, ['public-rank-group', g, kind, String(weight)], { revalidate: TTL, tags: ['public-rankings', listTag.group(g, kind, weight)] })()
 
 /** Classes: Kyle's saved top 7 for a grade, State or a section, P4P or a weight */
 export const classList = (g: Side, grade: string, scope: string, weight: number) => unstable_cache(async (): Promise<Line[]> => {
@@ -100,7 +107,7 @@ export const classList = (g: Side, grade: string, scope: string, weight: number)
   const b = await classBoard(db(), g, grade, scope, weight)
   return b.rows.filter(r => r.rank != null).map(r => ({ key: r.wrestler_id, title: r.name, sub: [r.school, weight ? null : r.weight].filter(Boolean).join(' · '), href: `/wrestler/${r.wrestler_id}`,
     note: grade === 'Fr' ? { label: 'Best result in 2026', text: r.best_2026 ?? 'none in 2026' } : null }))
-}, ['public-rank-class', g, grade, scope, String(weight)], { revalidate: 3600, tags: ['public-rankings'] })()
+}, ['public-rank-class', g, grade, scope, String(weight)], { revalidate: TTL, tags: ['public-rankings', listTag.class(g, grade, scope, weight), `pr-class-${g}-${grade}`] })()
 
 /** Off-Season: the Offseason Hub's public board, top 7 (P4P = its overall list), each with the best finish */
 export async function offseasonList(g: Side, weight: number): Promise<Line[]> {
@@ -137,3 +144,21 @@ export const teamRanks = (g: Side) => unstable_cache(async (): Promise<Record<nu
   })
   return out
 }, ['public-team-ranks', g], { revalidate: 120, tags: ['public-rankings'] })()
+
+/** Build every preseason list ahead of time (2026-12-06: the 7 Things preseason edition loaded slowly — each list was
+ *  built on its first click). Run after a save or a publish (src/lib/rankingsRefresh.ts): the lists are cached for a
+ *  day, so every visitor, the first one included, gets a built list. The heavy reads are shared (src/lib/shortMemo.ts). */
+export async function prebuildPreseason(g: Side) {
+  const L = rankingLists(g), t0 = Date.now()
+  let n = 0
+  const run = async (f: () => Promise<unknown>) => { try { await f(); n++ } catch { /* a list that fails builds on its first click */ } }
+  for (const kind of ['conference', 'county', 'district'] as const) for (const w of L.weights) await run(() => groupList(g, kind, w))
+  for (const grade of ['Fr', 'So', 'Jr', 'Sr']) for (const scope of ['State', ...L.individual.Section]) for (const w of L.weights) await run(() => classList(g, grade, scope, w))
+  for (const w of L.weights) await run(() => offseasonList(g, w))
+  const pw = await preseasonWeek(g)
+  if (pw?.published) {
+    for (const l of L.preseasonTeams) await run(() => teamList(g, pw.id, l))
+    for (const l of ['State', ...L.individual.Section]) for (const w of L.weights) await run(() => individualList(g, pw.id, l, w))
+  }
+  return { built: n, ms: Date.now() - t0 }
+}

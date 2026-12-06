@@ -64,7 +64,7 @@ export async function buildOffseasonBoard(gender: 'M' | 'F'): Promise<OffseasonB
 // keyed by deployment too: the data cache outlives deploys, and a board cached before a code change kept showing
 // (Kyle 2026-11-13: Tristan Rosemeyer still at Williamstown after the school fix)
 export const loadOffseasonBoard = (gender: 'M' | 'F') =>
-  unstable_cache(() => buildOffseasonBoard(gender), ['offseason-board', gender, 'v1']   /* version, not the deployment id: bump when the shape changes */, { revalidate: 300, tags: ['offseason-board'] })()
+  unstable_cache(() => buildOffseasonBoard(gender), ['offseason-board', gender, 'v1']   /* version, not the deployment id: bump when the shape changes */, { revalidate: 3600, tags: ['offseason-board'] })()   // an hour (2026-12-06): Kyle's board saves clear it at once
 
 /** One wrestler's offseason entry, when they're on the board. fresh = build it now (admin previews). */
 export async function offseasonFor(wrestlerId: string, gender: 'M' | 'F', fresh = false): Promise<{ season: number; entry: OffseasonEntry } | null> {

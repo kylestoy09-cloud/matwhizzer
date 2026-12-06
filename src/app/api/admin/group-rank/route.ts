@@ -7,6 +7,7 @@ import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { groupBoard, groupSaved, saveGroupList, GROUP_TOP, type GroupKind } from '@/lib/groupRank'
 import { logAdmin } from '@/lib/adminLog'
+import { refreshGroupList } from '@/lib/rankingsRefresh'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -32,6 +33,7 @@ export async function POST(req: NextRequest) {
   const db = createSupabaseAdmin()
   try {
     const out = await saveGroupList(db, g, b.kind as GroupKind, Number(b.weight) || 0, Array.isArray(b.order) ? b.order : [], user.email ?? null)
+    refreshGroupList(g, b.kind as GroupKind, Number(b.weight) || 0)   // the public copy rebuilt right after
     await logAdmin(db, { admin_email: user.email ?? null, action: 'preseason_group_ranking_saved', entity_type: 'preseason_group_rankings', entity_id: null, details: { gender: g, kind: b.kind, weight: b.weight, order: b.order } })
     return NextResponse.json(out)
   } catch (e) {

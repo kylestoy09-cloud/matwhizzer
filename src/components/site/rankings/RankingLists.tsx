@@ -106,7 +106,8 @@ export function PreseasonLists({ gender, mobile, numberStyle }: { gender: 'M' | 
   const [scope, setScope] = useState('State')
   const pick = (m: Main) => { setMain(m); setWt(0); setList(m === 'teams' || m === 'individuals' ? 'State' : m === 'classes' ? 'Fr' : '') }
   const group = main === 'conference' || main === 'county' || main === 'district'
-  const url = meta ? `/api/rankings/insight?gender=${gender}&mode=preseason&main=${main}&wt=${main === 'teams' ? 0 : wt}&list=${encodeURIComponent(list)}&scope=${encodeURIComponent(scope)}` : null
+  // the list request doesn't wait for the lists of tabs (2026-12-06: two requests back to back made it slow)
+  const url = `/api/rankings/insight?gender=${gender}&mode=preseason&main=${main}&wt=${main === 'teams' ? 0 : wt}&list=${encodeURIComponent(list)}&scope=${encodeURIComponent(scope)}`
   const res = useLines(url)
   const weights = meta?.lists.weights ?? []
   return (

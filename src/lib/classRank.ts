@@ -8,6 +8,7 @@ import { getWorkingSeason } from '@/lib/season-context'
 import { schoolSections, offBoards, whizLists, WHIZ_STATE, type Side } from '@/lib/whizRank'
 import { qualifiedFreshmen } from '@/lib/freshmanStart'
 import type { createSupabaseAdmin } from '@/lib/supabase/service'
+import { shortMemo } from '@/lib/shortMemo'
 
 export const CLASS_TOP = 7
 export const GRADES = ['Fr', 'So', 'Jr', 'Sr'] as const
@@ -26,18 +27,20 @@ export async function classBoard(db: SupabaseClient, g: Side, grade: string, sco
   const { sections, weights } = whizLists(g)
   if (!sections.includes(scope) || !weights.includes(weight)) throw new Error(`No ${grade} ${scope} ${weight} list`)
   const season = await getWorkingSeason(g)
-  const sec = await schoolSections(db, g)
+  const sec = await shortMemo(`class-sec|${g}`, 120_000, () => schoolSections(db, g))
   const inScope = (school: number | null) => school != null && (scope === WHIZ_STATE ? sec.has(school) : sec.get(school) === scope)
-  // this season's ratings, best first, in scope; keep the grade
-  const rated: { wrestler_id: string; school_id: number | null; hammer_score: number; weight_class: string | null }[] = []
-  for (let from = 0; ; from += 1000) {
-    let q = db.from('wrestler_hammer_scores').select('wrestler_id, school_id, hammer_score, weight_class').eq('season', season.label).eq('gender', g)
-    if (weight) q = q.eq('weight_class', String(weight))
-    const { data, error } = await q.order('hammer_score', { ascending: false }).order('wrestler_id').range(from, from + 999)
-    if (error) throw new Error(`wrestler_hammer_scores: ${error.message}`)
-    rated.push(...(data ?? []).filter(r => inScope(r.school_id)))
-    if (!data || data.length < 1000) break
-  }
+  // this season's ratings, best first (read once and shared for 2 minutes), in scope at the weight
+  const all = await shortMemo(`class-rated|${g}|${season.label}`, 120_000, async () => {
+    const out: { wrestler_id: string; school_id: number | null; hammer_score: number; weight_class: string | null }[] = []
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await db.from('wrestler_hammer_scores').select('wrestler_id, school_id, hammer_score, weight_class').eq('season', season.label).eq('gender', g).order('hammer_score', { ascending: false }).order('wrestler_id').range(from, from + 999)
+      if (error) throw new Error(`wrestler_hammer_scores: ${error.message}`)
+      out.push(...(data ?? []))
+      if (!data || data.length < 1000) break
+    }
+    return out
+  })
+  const rated = all.filter(r => inScope(r.school_id) && (!weight || r.weight_class === String(weight)))
   const { data: saved } = await db.from('class_ranking_lists').select('wrestler_ids').eq('gender', g).eq('season_id', season.id).eq('grade', grade).eq('scope', scope).eq('weight', weight).maybeSingle()
   const savedIds = (saved?.wrestler_ids as string[] | undefined) ?? []
   const people = new Map<string, { name: string; grade: string | null }>()
@@ -64,7 +67,7 @@ export async function classBoard(db: SupabaseClient, g: Side, grade: string, sco
   const sIds = [...new Set(ordered.map(p => p.school_id).filter((x): x is number => x != null))]
   const { data: sch } = sIds.length ? await db.from('schools').select('id, display_name').in('id', sIds) : { data: [] }
   const nm = new Map((sch ?? []).map(s => [s.id as number, s.display_name as string]))
-  const fr = grade === 'Fr' ? new Map((await qualifiedFreshmen(g, db as ReturnType<typeof createSupabaseAdmin>)).rows.filter(r => r.wrestler_id).map(r => [r.wrestler_id!, r.best_2026])) : null
+  const fr = grade === 'Fr' ? new Map((await shortMemo(`class-fr|${g}`, 120_000, () => qualifiedFreshmen(g, db as ReturnType<typeof createSupabaseAdmin>))).rows.filter(r => r.wrestler_id).map(r => [r.wrestler_id!, r.best_2026])) : null
   const rows: ClassRow[] = ordered.map((p, i) => ({
     wrestler_id: p.wrestler_id, name: people.get(p.wrestler_id)?.name ?? '—', school: p.school_id != null ? nm.get(p.school_id) ?? null : null, weight: p.weight_class,
     wrr: Number(p.hammer_score), wrr_rank: wrrRank.get(p.wrestler_id)!, rank: i < CLASS_TOP ? i + 1 : null, ...(fr ? { best_2026: fr.get(p.wrestler_id) ?? null } : {}),

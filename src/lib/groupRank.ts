@@ -12,6 +12,7 @@ import { seasonRosters } from '@/lib/rolledRoster'
 import { WHIZ_WEIGHTS, type Side } from '@/lib/whizRank'
 import { getWorkingSeason } from '@/lib/season-context'
 import type { createSupabaseAdmin } from '@/lib/supabase/service'
+import { shortMemo } from '@/lib/shortMemo'
 
 export const GROUP_TOP = 7
 export const CONF_WEIGHT_TOP = 6
@@ -121,7 +122,8 @@ async function lastPostseason(db: SupabaseClient, g: Side, seasonId: number, ids
 export async function groupBoard(db: SupabaseClient, g: Side, kind: GroupKind, weight: number) {
   if (!GROUP_KINDS.includes(kind)) throw new Error(`Unknown kind ${kind}`)
   const season = await getWorkingSeason(g)
-  const { wrestlers, groups } = await ratedWrestlers(db, g, season.id)
+  // shared by every list built in the next 2 minutes (the pre-build, tab clicks): one read, not one per list
+  const { wrestlers, groups } = await shortMemo(`group-rated|${g}|${season.id}`, 120_000, () => ratedWrestlers(db, g, season.id))
   const by = new Map<string, typeof wrestlers>()
   for (const w of wrestlers) {
     if (weight && w.weight !== String(weight)) continue
@@ -139,8 +141,8 @@ export async function groupBoard(db: SupabaseClient, g: Side, kind: GroupKind, w
   // counties at a weight (Kyle 2026-12-05): "take the top 25 for each weight and if a county only has 20, give them 5
   // 0's in their average"
   const county25 = kind === 'county' && weight > 0
-  const counted = [...by.values()].flat()
-  const post = await lastPostseason(db, g, season.id, counted.map(w => w.wrestler_id))
+  // last season's postseason for every rated wrestler, read once and shared
+  const post = await shortMemo(`group-post|${g}|${season.id}`, 120_000, () => lastPostseason(db, g, season.id, wrestlers.map(w => w.wrestler_id)))
   const tally = (ws: typeof wrestlers): Postseason | null => {
     if (!post) return null
     const f = ws.map(w => post.get(w.wrestler_id)).filter(x => !!x)

@@ -7,6 +7,7 @@ import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { teamBoard, teamLists, teamPeriods, saveTeamList, TEAM_TOP, TEAM_LINEUP } from '@/lib/teamRank'
 import { logAdmin } from '@/lib/adminLog'
+import { refreshTeamList } from '@/lib/rankingsRefresh'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -32,6 +33,7 @@ export async function POST(req: NextRequest) {
   const db = createSupabaseAdmin()
   try {
     const out = await saveTeamList(db, g, Number(b.week) || 0, String(b.list ?? ''), Array.isArray(b.order) ? b.order : [], user.email ?? null)
+    refreshTeamList(g, Number(b.week) || 0, String(b.list ?? ''))
     await logAdmin(db, { admin_email: user.email ?? null, action: 'team_ranking_saved', entity_type: 'team_ranking_lists', entity_id: null, details: { gender: g, week: b.week, list: b.list, order: b.order } })
     return NextResponse.json(out)
   } catch (e) {

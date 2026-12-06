@@ -9,6 +9,7 @@ import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { classBoard, classSaved, saveClassList, saveAllClass, CLASS_TOP } from '@/lib/classRank'
 import { logAdmin } from '@/lib/adminLog'
+import { refreshClassGrade, refreshClassList } from '@/lib/rankingsRefresh'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300   // save all: up to 75 lists
@@ -36,10 +37,12 @@ export async function POST(req: NextRequest) {
     // save all (Kyle 2026-12-06): { gender, grade, all: true } saves every unsaved list of the grade in WRR order
     if (b.all) {
       const out = await saveAllClass(db, g, String(b.grade ?? ''), user.email ?? null)
+      refreshClassGrade(g, String(b.grade))   // the public copies rebuilt right after
       await logAdmin(db, { admin_email: user.email ?? null, action: 'class_ranking_saved_all', entity_type: 'class_ranking_lists', entity_id: null, details: { gender: g, grade: b.grade, ...out } })
       return NextResponse.json(out)
     }
     const out = await saveClassList(db, g, String(b.grade ?? ''), String(b.scope ?? ''), Number(b.weight) || 0, Array.isArray(b.order) ? b.order : [], user.email ?? null)
+    refreshClassList(g, String(b.grade), String(b.scope), Number(b.weight) || 0)
     await logAdmin(db, { admin_email: user.email ?? null, action: 'class_ranking_saved', entity_type: 'class_ranking_lists', entity_id: null, details: { gender: g, grade: b.grade, scope: b.scope, weight: b.weight, order: b.order } })
     return NextResponse.json(out)
   } catch (e) {
