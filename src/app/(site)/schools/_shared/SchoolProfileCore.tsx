@@ -288,7 +288,11 @@ export async function SchoolProfileCore({
   // the team rankings (Kyle 2026-12-06, approved): State rank in front of the name, section rank in the stat table (boys)
   const rankOn = preview?.teamRank || genderCode === 'M'
   const myRank = rankOn ? (await teamRanks(genderCode))[dataSchoolId] ?? null : null
-  const sectionBox = rankOn ? (myRank?.section ? { place: myRank.section.rank, of: 25, label: myRank.section.name, href: `/${gender}/insight/rankings` } : null) : undefined
+  const rankHref = `/${gender}/insight/rankings`
+  const sectionBox = rankOn ? (myRank?.section ? { place: myRank.section.rank, of: myRank.section.of, label: myRank.section.name, href: rankHref } : null) : undefined
+  // State and Group ranks beside it (Kyle 2026-12-06: "show state/group/section ranks as well")
+  const stateBox = rankOn ? (myRank?.state ? { place: myRank.state, of: 25, label: 'State', href: rankHref } : null) : undefined
+  const groupBox = rankOn ? (myRank?.group ? { place: myRank.group.rank, of: myRank.group.of, label: myRank.group.name, href: rankHref } : null) : undefined
   const [powerBox, confBox] = await Promise.all([
     powerRankBox(genderCode, season, dataSchoolId, profile.section, profile.classification, secSlug && grpSlug ? `/sections/${secSlug}/${grpSlug}?gender=${gender}` : null),
     conferenceRankBox(genderCode, season, dataSchoolId),
@@ -438,7 +442,7 @@ export async function SchoolProfileCore({
           activeSeason={season}
           trophy={preview?.trophyCase ? await loadTrophyCase(schoolId, genderCode) : null}
           grads={preview?.grads ? await loadSchoolGrads(schoolId, genderCode === 'F' ? 'F' : 'M', !!preview?.localTabs) : null}
-          rankBoxes={{ power: powerBox, conference: confBox, section: sectionBox }}
+          rankBoxes={{ power: powerBox, conference: confBox, section: sectionBox, state: stateBox, group: groupBox }}
           localTabs={preview?.localTabs}
           upcoming={preview?.upcoming ? await loadSchoolUpcoming(schoolId, genderCode, season) : null}
         />

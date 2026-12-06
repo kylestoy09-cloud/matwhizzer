@@ -130,20 +130,28 @@ export const preseasonWeek = (g: Side) => unstable_cache(async () => {
 /** Each ranked school's place in the newest published week (Kyle 2026-12-06: the rank in front of the school name on its
  *  profile and the match card; the section rank in the profile's stat table; the ticker's Top 25 box scores).
  *  { school_id: { state: 1–25 | null, section: { name, rank } | null } }; empty until a week is published. */
-export const teamRanks = (g: Side) => unstable_cache(async (): Promise<Record<number, { state: number | null; section: { name: string; rank: number } | null }>> => {
+// group: the school's place on its group list (Group 1-5, Non-Public A/B; Kyle 2026-12-06: the school stat table shows
+// state / group / section ranks); of: how many that list ranks
+export type TeamRank = { state: number | null; section: { name: string; rank: number; of: number } | null; group?: { name: string; rank: number; of: number } | null }
+const GROUP_LISTS = ['Group 1', 'Group 2', 'Group 3', 'Group 4', 'Group 5', 'Non-Public A', 'Non-Public B']
+export const teamRanks = (g: Side) => unstable_cache(async (): Promise<Record<number, TeamRank>> => {
   const weeks = await publishedWeeks(g)
   const wk = weeks[weeks.length - 1]
   if (!wk) return {}
   const season = await getWorkingSeason(g)
-  const { data } = await db().from('team_ranking_lists').select('list, school_ids').eq('gender', g).eq('season_id', season.id).eq('week_id', wk.id).in('list', ['State', ...WHIZ_SECTIONS[g]])
-  const out: Record<number, { state: number | null; section: { name: string; rank: number } | null }> = {}
-  for (const l of data ?? []) ((l.school_ids ?? []) as number[]).slice(0, 25).forEach((id, i) => {
-    const o = out[id] ?? (out[id] = { state: null, section: null })
-    if (l.list === 'State') o.state = i + 1
-    else o.section = { name: l.list as string, rank: i + 1 }
-  })
+  const { data } = await db().from('team_ranking_lists').select('list, school_ids').eq('gender', g).eq('season_id', season.id).eq('week_id', wk.id).in('list', ['State', ...WHIZ_SECTIONS[g], ...GROUP_LISTS])
+  const out: Record<number, TeamRank> = {}
+  for (const l of data ?? []) {
+    const ids = ((l.school_ids ?? []) as number[]).slice(0, 25)
+    ids.forEach((id, i) => {
+      const o = out[id] ?? (out[id] = { state: null, section: null, group: null })
+      if (l.list === 'State') o.state = i + 1
+      else if (GROUP_LISTS.includes(l.list as string)) o.group = { name: l.list as string, rank: i + 1, of: ids.length }
+      else o.section = { name: l.list as string, rank: i + 1, of: ids.length }
+    })
+  }
   return out
-}, ['public-team-ranks', g], { revalidate: 120, tags: ['public-rankings'] })()
+}, ['public-team-ranks-v2', g], { revalidate: 120, tags: ['public-rankings'] })()
 
 /** Build every preseason list ahead of time (2026-12-06: the 7 Things preseason edition loaded slowly — each list was
  *  built on its first click). Run after a save or a publish (src/lib/rankingsRefresh.ts): the lists are cached for a
