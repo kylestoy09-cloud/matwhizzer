@@ -10,7 +10,9 @@ import { LOOK_FONTS, fontStack } from '@/lib/siteLook'
 
 type Frame = { key: string; label: string; url: string; builtIn?: boolean }
 const BUILT_IN: Frame[] = [{ key: 'frame-1', label: 'Frame 1', url: '/social/frames/frame-1.png', builtIn: true }]
-type Layer = { id: 'head' | 'sub'; label: string; text: string; font: string; size: number; color: string; outline: string; outlineW: number; x: number; y: number }
+// outlineOn: the outline can be turned off; a line break in the text starts a new line (Kyle 2026-12-06: "make the
+// headline two lines and should be able to turn outline on and off")
+type Layer = { id: 'head' | 'sub'; label: string; text: string; font: string; size: number; color: string; outline: string; outlineW: number; outlineOn: boolean; x: number; y: number }
 const FONT_NAMES = Object.keys(LOOK_FONTS)
 const MAX_PHOTO = 2400   // big phone photos are shrunk to this first
 
@@ -24,8 +26,8 @@ export function PhotoFrameTool() {
   const [photo, setPhoto] = useState<HTMLImageElement | HTMLCanvasElement | null>(null)
   const [view, setView] = useState({ zoom: 1, dx: 0, dy: 0 })   // the photo: zoom over "fills the frame", offset in frame px
   const [layers, setLayers] = useState<Layer[]>([
-    { id: 'head', label: 'Headline', text: '', font: FONT_NAMES[0], size: 84, color: '#ffffff', outline: '#0b1f3f', outlineW: 5, x: 0.5, y: 0.78 },
-    { id: 'sub', label: 'Second line', text: '', font: FONT_NAMES[0], size: 44, color: '#ffffff', outline: '#0b1f3f', outlineW: 4, x: 0.5, y: 0.87 },
+    { id: 'head', label: 'Headline', text: '', font: FONT_NAMES[0], size: 84, color: '#ffffff', outline: '#0b1f3f', outlineW: 5, outlineOn: true, x: 0.5, y: 0.78 },
+    { id: 'sub', label: 'Second line', text: '', font: FONT_NAMES[0], size: 44, color: '#ffffff', outline: '#0b1f3f', outlineW: 4, outlineOn: true, x: 0.5, y: 0.87 },
   ])
   const [busy, setBusy] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -65,15 +67,18 @@ export function PhotoFrameTool() {
         if (!l.text.trim()) { delete boxes.current[l.id]; continue }
         x.font = `700 ${l.size}px ${fontStack(l.font)}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'
         // wrap to 90% of the width
-        const words = l.text.split(/\s+/), lines: string[] = []
-        let cur = ''
-        for (const w of words) { const t = cur ? `${cur} ${w}` : w; if (x.measureText(t).width > W * 0.9 && cur) { lines.push(cur); cur = w } else cur = t }
-        if (cur) lines.push(cur)
+        // the lines typed (Enter = a new line), each wrapped to 90% of the width
+        const lines: string[] = []
+        for (const para of l.text.split('\n')) {
+          let cur = ''
+          for (const w of para.split(/\s+/).filter(Boolean)) { const t = cur ? `${cur} ${w}` : w; if (x.measureText(t).width > W * 0.9 && cur) { lines.push(cur); cur = w } else cur = t }
+          lines.push(cur)
+        }
         const lh = l.size * 1.08, cx = l.x * W, top = l.y * H - ((lines.length - 1) * lh) / 2
         let wMax = 0
         lines.forEach((ln, i) => {
           const y = top + i * lh
-          if (l.outlineW > 0) { x.strokeStyle = l.outline; x.lineWidth = l.outlineW * 2; x.strokeText(ln, cx, y) }
+          if (l.outlineOn && l.outlineW > 0) { x.strokeStyle = l.outline; x.lineWidth = l.outlineW * 2; x.strokeText(ln, cx, y) }
           x.fillStyle = l.color; x.fillText(ln, cx, y)
           wMax = Math.max(wMax, x.measureText(ln).width)
         })
@@ -187,13 +192,16 @@ export function PhotoFrameTool() {
         {layers.map(l => (
           <section key={l.id} className="space-y-2">
             <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{l.label}</p>
-            <input value={l.text} onChange={e => set(l.id, { text: e.target.value })} placeholder={l.id === 'head' ? 'Headline' : 'Optional'} className={`${input} w-full`} />
+            <textarea value={l.text} onChange={e => set(l.id, { text: e.target.value })} rows={l.id === 'head' ? 2 : 1} placeholder={l.id === 'head' ? 'Headline (Enter for a second line)' : 'Optional'} className={`${input} w-full resize-y`} />
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
               <select value={l.font} onChange={e => set(l.id, { font: e.target.value })} className={input}>{FONT_NAMES.map(n => <option key={n}>{n}</option>)}</select>
               <label className="flex items-center gap-1">Size<input type="range" min={20} max={200} value={l.size} onChange={e => set(l.id, { size: Number(e.target.value) })} /></label>
               <label className="flex items-center gap-1">Color<input type="color" value={l.color} onChange={e => set(l.id, { color: e.target.value })} className="h-7 w-9" /></label>
-              <label className="flex items-center gap-1">Outline<input type="color" value={l.outline} onChange={e => set(l.id, { outline: e.target.value })} className="h-7 w-9" /></label>
-              <label className="flex items-center gap-1">Width<input type="range" min={0} max={16} value={l.outlineW} onChange={e => set(l.id, { outlineW: Number(e.target.value) })} /></label>
+              <label className="flex items-center gap-1"><input type="checkbox" checked={l.outlineOn} onChange={e => set(l.id, { outlineOn: e.target.checked })} />Outline</label>
+              {l.outlineOn && <>
+                <input type="color" value={l.outline} onChange={e => set(l.id, { outline: e.target.value })} className="h-7 w-9" title="Outline color" />
+                <label className="flex items-center gap-1">Width<input type="range" min={1} max={16} value={l.outlineW} onChange={e => set(l.id, { outlineW: Number(e.target.value) })} /></label>
+              </>}
             </div>
           </section>
         ))}

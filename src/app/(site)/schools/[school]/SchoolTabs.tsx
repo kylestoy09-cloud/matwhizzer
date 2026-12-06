@@ -1507,7 +1507,7 @@ export function SchoolTabs({
                       const isExpanded = expandedId === item.id
                       const rowBg = isExpanded ? 'bg-slate-900 text-white' : i % 2 === 0 ? 'bg-white' : 'bg-slate-50'
 
-                      if (item.kind === 'upcoming') return <UpcomingRow key={item.id} u={item.up} bg={rowBg} siteBase={resolvedBase.replace(/\/schools\/.*$/, '')} />
+                      if (item.kind === 'upcoming') return <UpcomingRow key={item.id} u={item.up} bg={rowBg} siteBase={resolvedBase.replace(/\/schools\/.*$/, '')} schoolId={schoolIdNum} gender={genderCode} />
 
                       if (item.kind === 'tournament') {
                         const place = tourPlaces.get(item.event.id)
@@ -1762,39 +1762,121 @@ export function SchoolTabs({
 // a scheduled event in the Schedule tab (Kyle 2026-12-02): date, what it is (a dual's opponent as the result rows show it;
 // a tri / quad by its name with the school's pairings; a tournament linking to its page), the start time, "Upcoming"
 const UP_PILL: Record<string, string> = { tri: 'Tri', quad: 'Quad', tournament: 'Tournament', dual_tournament: 'Dual Tournament', jamboree: 'Jamboree' }
-function UpcomingRow({ u, bg, siteBase }: { u: UpcomingEvent; bg: string; siteBase: string }) {
+// Kyle 2026-12-06: "on the school schedule, last season, you could drop down and look at the match ups there. add that
+// ... tris and quads should drop down to the duals and then the duals can drop down further. clicking on the school
+// should still open the match card". A dual opens to its projected bouts (the match card's lineups and predictions); a
+// tri / quad opens to its duals, each of which opens to its bouts.
+function UpcomingRow({ u, bg, siteBase, schoolId, gender }: { u: UpcomingEvent; bg: string; siteBase: string; schoolId: number; gender: 'M' | 'F' }) {
+  const [open, setOpen] = useState(false)
   const dateStr = new Date(u.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
   // each opponent opens its match card (Kyle 2026-12-03: "links to the match card or tournament table. not the other
   // school's page"); siteBase kept for the signature
   void siteBase
   const opp = (o: UpcomingEvent['opponents'][number]) => (
     u.cards?.[o.id]
-      ? <Link key={o.id} href={`/meets/${u.cards[o.id]}`} className="hover:underline text-slate-800">{o.display_name}</Link>
+      ? <Link key={o.id} href={`/meets/${u.cards[o.id]}`} onClick={e => e.stopPropagation()} className="hover:underline text-slate-800">{o.display_name}</Link>
       : <span key={o.id} className="text-slate-800">{o.display_name}</span>
   )
   const join = (parts: React.ReactNode[]) => parts.flatMap((p, i) => (i ? [<span key={`c${i}`}>, </span>, p] : [p]))
+  const pairs = u.opponents.filter(o => u.cards?.[o.id])
+  const canOpen = (u.kind === 'dual' || u.kind === 'tri' || u.kind === 'quad') && pairs.length > 0
   return (
-    <tr className={`border-t border-slate-100 ${bg}`}>
-      <td className="px-3 py-2 whitespace-nowrap text-xs text-slate-400">{dateStr}</td>
-      <td className="px-3 py-2 font-medium">
-        {u.kind === 'dual' ? (
-          <span className="text-slate-800">
-            {u.where === 'away' && <span className="mr-0.5">@</span>}
-            {u.opponents.length ? join(u.opponents.map(opp)) : u.others.join(', ') || '—'}
-          </span>
-        ) : u.tournamentId ? (
-          <Link href={`/tournaments/${u.tournamentId}`} className="hover:underline text-slate-800">{u.label}</Link>
-        ) : (
-          <span className="text-slate-800">{u.label}</span>
-        )}
-        {u.kind !== 'dual' && <span className="ml-2 text-xs px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500">{UP_PILL[u.kind] ?? u.kind}</span>}
-        {(u.kind === 'tri' || u.kind === 'quad') && (u.opponents.length > 0 || u.others.length > 0) && (
-          <span className="block text-xs font-normal text-slate-500 mt-0.5">vs {join([...u.opponents.map(opp), ...u.others.map(n => <span key={n}>{n}</span>)])}</span>
-        )}
-      </td>
-      <td className="px-3 py-2 text-right tabular-nums text-xs text-slate-500 whitespace-nowrap">{u.time ?? <span className="text-slate-300">—</span>}</td>
-      <td className="px-3 py-2"><span className="text-xs text-slate-400">Upcoming</span></td>
-      <td className="px-3 py-2" />
-    </tr>
+    <>
+      <tr className={`border-t border-slate-100 ${bg} ${canOpen ? 'cursor-pointer hover:bg-slate-100' : ''}`} onClick={canOpen ? () => setOpen(o => !o) : undefined}>
+        <td className="px-3 py-2 whitespace-nowrap text-xs text-slate-400">{dateStr}</td>
+        <td className="px-3 py-2 font-medium">
+          {u.kind === 'dual' ? (
+            <span className="text-slate-800">
+              {u.where === 'away' && <span className="mr-0.5">@</span>}
+              {u.opponents.length ? join(u.opponents.map(opp)) : u.others.join(', ') || '—'}
+            </span>
+          ) : u.tournamentId ? (
+            <Link href={`/tournaments/${u.tournamentId}`} onClick={e => e.stopPropagation()} className="hover:underline text-slate-800">{u.label}</Link>
+          ) : (
+            <span className="text-slate-800">{u.label}</span>
+          )}
+          {u.kind !== 'dual' && <span className="ml-2 text-xs px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500">{UP_PILL[u.kind] ?? u.kind}</span>}
+          {(u.kind === 'tri' || u.kind === 'quad') && (u.opponents.length > 0 || u.others.length > 0) && (
+            <span className="block text-xs font-normal text-slate-500 mt-0.5">vs {join([...u.opponents.map(opp), ...u.others.map(n => <span key={n}>{n}</span>)])}</span>
+          )}
+        </td>
+        <td className="px-3 py-2 text-right tabular-nums text-xs text-slate-500 whitespace-nowrap">{u.time ?? <span className="text-slate-300">—</span>}</td>
+        <td className="px-3 py-2"><span className="text-xs text-slate-400">Upcoming</span>{canOpen && <span className="ml-2 text-xs text-slate-400">{open ? '▲' : '▼'}</span>}</td>
+        <td className="px-3 py-2" />
+      </tr>
+      {open && u.kind === 'dual' && (
+        <tr className="border-t border-slate-200 bg-slate-50"><td colSpan={5} className="px-4 py-3"><ProjectedBouts card={u.cards[pairs[0].id]} schoolId={schoolId} gender={gender} /></td></tr>
+      )}
+      {open && u.kind !== 'dual' && pairs.map(o => <PairRow key={o.id} o={o} card={u.cards[o.id]} schoolId={schoolId} gender={gender} />)}
+    </>
+  )
+}
+
+/** one dual of a tri / quad: the opponent opens the match card; the row opens its projected bouts */
+function PairRow({ o, card, schoolId, gender }: { o: UpcomingEvent['opponents'][number]; card: string; schoolId: number; gender: 'M' | 'F' }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <tr className="border-t border-slate-100 bg-slate-50 cursor-pointer hover:bg-slate-100" onClick={() => setOpen(v => !v)}>
+        <td className="px-3 py-1.5" />
+        <td className="py-1.5 pl-8 pr-3 text-[12px]">vs <Link href={`/meets/${card}`} onClick={e => e.stopPropagation()} className="font-medium text-slate-800 hover:underline">{o.display_name}</Link></td>
+        <td className="px-3 py-1.5" />
+        <td className="px-3 py-1.5 text-xs text-slate-400">Dual {open ? '▲' : '▼'}</td>
+        <td className="px-3 py-1.5" />
+      </tr>
+      {open && <tr className="bg-white"><td colSpan={5} className="py-3 pl-10 pr-4"><ProjectedBouts card={card} schoolId={schoolId} gender={gender} /></td></tr>}
+    </>
+  )
+}
+
+const boutPoints = (label: string) => { const l = label.toLowerCase(); return l.includes('pin') || l.includes('fall') || l.includes('forfeit') ? 6 : l.includes('tech') ? 5 : l.includes('major') ? 4 : 3 }
+type CardSide = { id: string; name: string } | null
+/** a scheduled dual's projected bouts, from the school's side: the match card's lineups (/api/card-bouts) and each
+ *  bout's head-to-head (/api/h2h), added up as the card does */
+function ProjectedBouts({ card, schoolId, gender }: { card: string; schoolId: number; gender: 'M' | 'F' }) {
+  const [d, setD] = useState<{ usName: string; themName: string; rows: { weight: number; us: CardSide; them: CardSide; fav: 'us' | 'them' | 'even' | null; how: string }[] } | null | 'none'>(null)
+  useEffect(() => {
+    let stop = false
+    ;(async () => {
+      const c = await fetch(`/api/card-bouts?id=${card}&gender=${gender}`).then(r => r.json()).catch(() => null)
+      if (!c?.bouts) { if (!stop) setD('none'); return }
+      const weAway = Number(c.away?.id) === schoolId
+      const rows = (c.bouts as { weight: number; a: CardSide; b: CardSide }[]).map(b => ({ weight: b.weight, us: weAway ? b.a : b.b, them: weAway ? b.b : b.a }))
+      const preds = await Promise.all(rows.map(r => (r.us?.id && r.them?.id
+        ? fetch(`/api/h2h?a=${r.us.id}&b=${r.them.id}&gender=${gender}&edge=${weAway ? 'b' : 'a'}&weight=${r.weight}`).then(x => x.json()).then(j => j.prediction ?? null).catch(() => null)
+        : Promise.resolve(null))))
+      if (stop) return
+      setD({
+        usName: weAway ? c.away.name : c.home.name, themName: weAway ? c.home.name : c.away.name,
+        rows: rows.map((r, k) => { const p = preds[k] as { favoredWrestler: 'a' | 'b' | 'even'; outcomeLabel: string } | null; return { ...r, fav: p ? (p.favoredWrestler === 'even' ? 'even' : p.favoredWrestler === 'a' ? 'us' : 'them') : null, how: p?.outcomeLabel ?? '' } }),
+      })
+    })()
+    return () => { stop = true }
+  }, [card, schoolId, gender])
+  if (d === null) return <p className="text-xs text-slate-400">Loading the projected lineups…</p>
+  if (d === 'none') return <p className="text-xs text-slate-400">No lineups to project yet.</p>
+  let us = 0, them = 0
+  for (const r of d.rows) { if (r.fav === 'us') us += boutPoints(r.how); else if (r.fav === 'them') them += boutPoints(r.how) }
+  const name = (w: CardSide) => (w?.id ? <Link href={`/wrestler/${w.id}`} className="hover:underline">{w.name}</Link> : <span className="text-slate-300">—</span>)
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-slate-600"><span className="font-bold text-slate-900">Projected: {d.usName} {us} – {them} {d.themName}</span> · <Link href={`/meets/${card}`} className="underline">Open the match card</Link></p>
+      <table className="w-full text-[12px]">
+        <thead><tr className="text-left border-b border-slate-200">
+          <th className="pb-1 pr-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Wt</th>
+          <th className="pb-1 pr-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Our Wrestler</th>
+          <th className="pb-1 pr-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Projection</th>
+          <th className="pb-1 text-xs font-semibold text-slate-400 uppercase tracking-wide">Opponent</th>
+        </tr></thead>
+        <tbody>{d.rows.map(r => (
+          <tr key={r.weight} className="border-b border-slate-100 last:border-0">
+            <td className="py-1.5 pr-4 tabular-nums text-slate-400">{r.weight}</td>
+            <td className="py-1.5 pr-4 font-medium text-slate-800">{name(r.us)}</td>
+            <td className="py-1.5 pr-4">{r.fav === 'us' ? <span className="font-semibold text-emerald-700">W · {r.how}</span> : r.fav === 'them' ? <span className="font-semibold text-red-600">L · {r.how}</span> : r.fav === 'even' ? <span className="text-slate-500">Toss-up</span> : <span className="text-slate-300">—</span>}</td>
+            <td className="py-1.5 text-slate-700">{name(r.them)}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
   )
 }
