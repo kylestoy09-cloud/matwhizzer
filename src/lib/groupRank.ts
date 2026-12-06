@@ -129,7 +129,8 @@ export async function groupBoard(db: SupabaseClient, g: Side, kind: GroupKind, w
   const sixes = kind === 'conference' && weight > 0
   // counties overall (Kyle 2026-12-05): every county counts as many of its best as the county with the fewest rated
   // wrestlers has ("cumberland has 49 wrestlers so just take the top 49 wrestlers from every county")
-  const even = kind === 'county' && weight === 0 ? Math.min(...[...by.values()].map(ws => ws.length)) : null
+  // conferences overall too (Kyle 2026-12-05: "do an overall min")
+  const even = (kind === 'county' || kind === 'conference') && weight === 0 ? Math.min(...[...by.values()].map(ws => ws.length)) : null
   // counties at a weight (Kyle 2026-12-05): "take the top 25 for each weight and if a county only has 20, give them 5
   // 0's in their average"
   const county25 = kind === 'county' && weight > 0
@@ -160,7 +161,7 @@ export async function groupBoard(db: SupabaseClient, g: Side, kind: GroupKind, w
   const rows: GroupRow[] = ordered.map((a, i) => ({ ...a, rank: i < GROUP_TOP ? i + 1 : null, avg_rank: avgRank.get(a.name)! }))
   // schools on a roster with no county / conference / region on file (left out of this kind)
   const missing = new Set(wrestlers.filter(w => !groups.get(w.school_id)?.[kind]).map(w => groups.get(w.school_id)?.name ?? '')).size
-  return { kind, weight, rows, saved: !!saved, source: saved ? 'saved' : sixes ? `average of the top ${CONF_WEIGHT_TOP}` : county25 ? `average of the top ${COUNTY_WEIGHT_TOP}` : even ? `average of each county's top ${even} (the smallest county's count)` : 'average WRR', missing, counted: sixes ? CONF_WEIGHT_TOP : county25 ? COUNTY_WEIGHT_TOP : even }
+  return { kind, weight, rows, saved: !!saved, source: saved ? 'saved' : sixes ? `average of the top ${CONF_WEIGHT_TOP}` : county25 ? `average of the top ${COUNTY_WEIGHT_TOP}` : even ? `average of each one's top ${even} (the smallest ${kind}'s count)` : 'average WRR', missing, counted: sixes ? CONF_WEIGHT_TOP : county25 ? COUNTY_WEIGHT_TOP : even }
 }
 
 /** which kind/weight lists are saved */
