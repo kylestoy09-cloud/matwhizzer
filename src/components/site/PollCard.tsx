@@ -8,17 +8,18 @@ import { useEffect, useState } from 'react'
 const RED = '#d4192a'
 type Poll = { signedIn: boolean; available?: boolean; id?: number; question?: string; answers?: string[]; voted?: number | null; total?: number; pct?: number[] }
 
-export function PollCard({ empty }: { empty?: string }) {
+// gender: that side's poll (or a general one), never the other side's (review 2026-12-06)
+export function PollCard({ empty, gender }: { empty?: string; gender?: 'M' | 'F' }) {
   const [poll, setPoll] = useState<Poll | null>(null)
   const [pick, setPick] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  useEffect(() => { fetch('/api/poll').then(r => r.json()).then(setPoll).catch(() => setPoll({ signedIn: false, available: false })) }, [])
+  useEffect(() => { fetch(`/api/poll${gender ? `?gender=${gender}` : ''}`).then(r => r.json()).then(setPoll).catch(() => setPoll({ signedIn: false, available: false })) }, [gender])
   async function vote() {
     if (pick == null) return
     setBusy(true); setErr(null)
     try {
-      const d = await (await fetch('/api/poll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ choice: pick }) })).json()
+      const d = await (await fetch('/api/poll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ choice: pick, gender }) })).json()
       if (d.error) setErr(d.error); else setPoll(d)
     } finally { setBusy(false) }
   }

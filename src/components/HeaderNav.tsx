@@ -45,8 +45,10 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
   useEffect(() => {
     const isText = (el: EventTarget | null) => el instanceof HTMLElement && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file'].includes((el as HTMLInputElement).type)) || el.isContentEditable)
     const small = () => window.matchMedia('(max-width: 1023px)').matches
-    const on = (e: FocusEvent) => { if (small() && isText(e.target)) setTyping(true) }
-    const off = () => setTimeout(() => { if (!isText(document.activeElement)) setTyping(false) }, 50)
+    // a box in the page only: the header's own search stays where it is (review 2026-12-06: it scrolled away with the page)
+    const inHeader = (el: EventTarget | null) => el instanceof Node && !!headerRef.current?.contains(el)
+    const on = (e: FocusEvent) => { if (small() && isText(e.target) && !inHeader(e.target)) setTyping(true) }
+    const off = () => setTimeout(() => { if (!isText(document.activeElement) || inHeader(document.activeElement)) setTyping(false) }, 50)
     document.addEventListener('focusin', on)
     document.addEventListener('focusout', off)
     return () => { document.removeEventListener('focusin', on); document.removeEventListener('focusout', off) }

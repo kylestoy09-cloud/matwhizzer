@@ -10,7 +10,7 @@ export function HomeTop({ gender, mobile, font, next = false }: { gender: 'M' | 
   if (mobile) return (
     <div className="min-w-0 space-y-4">
       <SevenThingsCard gender={gender} mobile font={font} />
-      <PollCard />
+      <PollCard gender={gender} />
       <FollowingCards gender={gender} stacked next={next} />
     </div>
   )
@@ -23,7 +23,7 @@ export function HomeTop({ gender, mobile, font, next = false }: { gender: 'M' | 
         <div className="hidden lg:block"><FollowingCards gender={gender} next={next} /></div>
       </div>
       <div className="min-w-0 space-y-6">
-        <PollCard />
+        <PollCard gender={gender} />
         <div className="lg:hidden"><FollowingCards gender={gender} stacked next={next} /></div>
       </div>
     </div>

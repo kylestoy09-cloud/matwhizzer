@@ -418,7 +418,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         : insightTab === 'Rankings'
         ? <InsightRankings gender={girls ? 'F' : 'M'} />   // live 2026-12-06
         : insightTab === 'Polls'
-        ? <div className="max-w-xl"><PollCard empty="No poll today." /></div>   // not live yet (the Polls page)
+        ? <div className="max-w-xl"><PollCard empty="No poll today." gender={girls ? 'F' : 'M'} /></div>   // not live yet (the Polls page)
         : insightTab === 'Off-Season' && previews
         ? <OffseasonBoard data={girls ? previews.offseason.F : previews.offseason.M} side={girls ? 'girls' : 'boys'} />
         : insightTab === 'About'

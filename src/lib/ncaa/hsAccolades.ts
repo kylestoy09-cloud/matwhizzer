@@ -2,6 +2,7 @@
 // followed by their ncaa matches"). Read the way the wrestler profile reads them: a postseason bracket's final / place
 // bouts, a postseason podium with no bracket (history_podiums), and the finishes from before our records
 // (history_finishes, tied to the profile). Seasons hidden from visitors are left out. Oldest first.
+import { isMedal } from '@/lib/medals'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getHistorySeasons } from '@/lib/seasons-server'
 import { canSeeHiddenHistory } from '@/lib/get-season'
@@ -27,6 +28,7 @@ export async function hsAccolades(db: SupabaseClient, g: 'M' | 'F', ids: string[
   const out = new Map<string, HsAccolade[]>()
   const add = (w: string, a: HsAccolade) => {
     if (hidden.has(a.year)) return
+    if (!isMedal(a.level === 0 ? 'district' : a.level === 1 ? 'region' : 'state', a.place)) return   // a district 4th isn't a medal (src/lib/medals.ts)
     const list = out.get(w) ?? out.set(w, []).get(w)!
     if (!list.some(x => x.year === a.year && x.label === a.label)) list.push(a)
   }

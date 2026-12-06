@@ -1,4 +1,5 @@
 import { schoolAlignment } from '@/lib/schoolAlignment'
+import { isMedal, medalLevelOf } from '@/lib/medals'
 import { ROUND_ORDER, ROUND_LABEL, TOURNAMENT_TYPE_LABEL } from '@/lib/supabase'
 import { supabase } from '@/lib/supabase/public-cached'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -1155,6 +1156,9 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
   for (const f of preRecord) {
     placements.push({ tournament: f.level === 'state' ? 'State' : `Region ${f.region}`, place: f.place, tournamentType: f.level === 'state' ? (wrestler.gender === 'F' ? 'girls_state' : 'boys_state') : 'regions', seasonId: f.year })
   }
+  // medals only (src/lib/medals.ts, Kyle 2026-12-06): a district 4th is not a medal, so it leaves the medal counts and the
+  // Medal Bin
+  for (let k = placements.length - 1; k >= 0; k--) { const lv = medalLevelOf(placements[k].tournamentType); if (lv && !isMedal(lv, placements[k].place)) placements.splice(k, 1) }
   const inFirstRecords = recordsFrom != null && entrySeasons.includes(recordsFrom)   // their postseason may have begun before our records
 
   // Primary weight from current season

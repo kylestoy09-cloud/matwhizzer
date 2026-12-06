@@ -42,13 +42,6 @@ export function liveSeasonId(seasons: SeasonInfo[], gender: Gender): number | un
 /** Request header src/proxy.ts sets from the address's ?season= (src/lib/get-season.ts reads it) */
 export const SEASON_HEADER = 'x-mw-season'
 
-/** Pages whose season comes from the address; the proxy carries a session pick onto them (src/proxy.ts) */
-export const SEASON_PAGE = /^\/(?:(?:boys|girls)(?:\/(?:schools|leaderboards|standings|tournaments|districts|regions|state)(?:\/[^/]+)*)?|standings|conferences\/[^/]+|groups\/[^/]+|sections\/[^/]+(?:\/[^/]+)?|ghost-champions|postseason\/team(?:\/girls)?)\/?$/
-
-export function seasonPickCookie(gender: Gender) {
-  return `season_pick_${gender}`
-}
-
 /** Season in progress for a gender: its newest season (by start_year). Backfilled past seasons are older, so never chosen. */
 export function workingSeason(seasons: SeasonInfo[], gender: Gender): SeasonInfo | undefined {
   return seasons.filter(s => s.stages[gender]).sort((a, b) => b.start_year - a.start_year)[0]

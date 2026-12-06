@@ -1,6 +1,7 @@
 // The History tab of a district, region or state page (Kyle 2026-11-14): team champions by year, champions by weight
 // (weights down the side, years across the top), the high team scores, leaders, and the quickest pins and techs over
 // time. A year whose weight class isn't one of today's sits in the nearest row, marked. Data: src/lib/tournamentHistory.ts
+import { isMedal } from '@/lib/medals'
 import Link from 'next/link'
 import { Fragment } from 'react'
 import { SchoolTag } from '@/components/SchoolTag'
@@ -104,8 +105,10 @@ export function TournamentHistory({ gender, level, data, current, seasonWeights,
   // the same wrestler: their profile, else name and school (years before our brackets have no profiles)
   // every podium finish by school (Kyle 2026-11-21: "we have state champions by school but we need state podium by
   // school too"): most medals, then most titles, then most runners-up…
-  const depth = Math.max(0, ...placers.map(p => p.place))
-  const podiumBySchool = count(placers, schoolKey).map(v => ({ v, at: Array.from({ length: depth }, (_, k) => v.filter(p => p.place === k + 1).length) }))
+  // medals only (src/lib/medals.ts, Kyle 2026-12-06): a district 4th isn't a medal
+  const medalists = placers.filter(p => isMedal(level, p.place))
+  const depth = Math.max(0, ...medalists.map(p => p.place))
+  const podiumBySchool = count(medalists, schoolKey).map(v => ({ v, at: Array.from({ length: depth }, (_, k) => v.filter(p => p.place === k + 1).length) }))
     .sort((a, b) => b.v.length - a.v.length || a.at.reduce((d, n, k) => d || b.at[k] - n, 0))
   // click Medals or a place to sort by it (Kyle 2026-12-06): that count, then all medals, then the places in order
   const idx = podiumBySchool.map((_, i) => i)

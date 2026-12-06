@@ -53,7 +53,7 @@ export function FollowingCards({ gender, stacked, next = false }: { gender: 'M' 
         )}
       </Card>
       <Card title="My Wrestlers">
-        {!d.wrestlers?.length ? <p className="px-4 py-4 text-sm text-slate-500">Follow a wrestler from his profile.</p> : (
+        {!d.wrestlers?.length ? <p className="px-4 py-4 text-sm text-slate-500">Follow a wrestler from {gender === 'F' ? 'her' : 'his'} profile.</p> : (
           <ul className="divide-y divide-slate-100">
             {d.wrestlers.map(w => (
               <li key={w.id} className="px-4 py-2.5">
@@ -139,6 +139,8 @@ function EventRow({ e, gender }: { e: NextEvent; gender: 'M' | 'F' }) {
     return (
       <select value={cur} onChange={ev => change(k, side, ev.target.value)} className="w-full min-w-0 border border-slate-200 bg-white px-1 py-0.5 text-[11px] text-slate-800">
         <option value="">{(side === 'a' ? x.a : x.b) && cur === '' ? (side === 'a' ? x.a : x.b)!.name : '— none —'}</option>
+        {/* the projected wrestler when he isn't on the roster list (rolled over, rating-picked): shown, not '— none —' (review 2026-12-06) */}
+        {cur && cur !== 'ff' && !roster.some((w, i) => (w.id ?? `np:${i}`) === cur) && (side === 'a' ? x.a : x.b) && <option value={cur}>{(side === 'a' ? x.a : x.b)!.name}</option>}
         {roster.map((w, i) => { const v = w.id ?? `np:${i}`; return <option key={v} value={v}>{w.weight ?? '—'} · {w.name}{w.id ? '' : ' (no data)'}</option> })}
         <option value="ff">Open (forfeit)</option>
       </select>

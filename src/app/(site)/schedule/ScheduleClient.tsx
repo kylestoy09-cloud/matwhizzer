@@ -141,7 +141,9 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
   useEffect(() => {
     if (!ranksOn) return
     fetch(`/api/rankings/insight?gender=${gender}&mode=ranks`).then(r => r.json()).then(d => setRanks(d.ranks ?? {})).catch(() => {})
-    supabase.from('schools').select('id, section').eq('is_nj', true).limit(2000).then(({ data }) => setSchoolSection(new Map((data ?? []).filter(r => r.section).map(r => [r.id as number, r.section as string]))))
+    // the rankings' sections (whizRank.schoolSections): a Non-Public school by its home section, so a dual's table and its
+    // rank tag agree (review 2026-12-06)
+    supabase.from('schools').select('id, section, locale_section').eq('is_nj', true).limit(2000).then(({ data }) => setSchoolSection(new Map((data ?? []).map(r => [r.id as number, (r.section === 'Non-Public' ? r.locale_section : r.section) as string | null]).filter((x): x is [number, string] => !!x[1]))))
   }, [ranksOn, gender, supabase])
 
   // Fetch events

@@ -65,7 +65,7 @@ export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, dem
       if (!home) return setFilter(f => (picked.current && f ? f : 'top25'))
       const { data: s } = await supabase.from('schools').select('section').eq('id', home).maybeSingle()
       setFilter(f => (picked.current && f ? f : OPTIONS.some(o => o.v === s?.section) ? (s!.section as ScoreFilter) : 'top25'))
-    }).catch(() => setFilter('top25'))
+    }).catch(() => setFilter(f => (picked.current && f ? f : 'top25')))   // keep a picked filter (review 2026-12-06)
   }, [followsV])
   useEffect(() => {
     if (!filter) return

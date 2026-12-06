@@ -32,8 +32,16 @@ export async function followingFor(userId: string, g: Side, withNext = false): P
   const side = g === 'F' ? 'girls' : 'boys'
   const season = await getWorkingSeason(g)
   const today = easternToday()
-  const schoolIds = [...new Set([...(u.primary_school_id ? [u.primary_school_id as number] : []), ...((u.followed_school_ids ?? []) as number[])])].slice(0, 12)
-  const wrestlerIds = [...new Set((u.followed_wrestler_ids ?? []) as string[])].slice(0, 20)
+  // this side's only, then the cap (review 2026-12-06: a boys-only school showed on the girls page; the wrestler list was
+  // cut to 20 before boys and girls were told apart, so 20+ boys could hide every girl followed)
+  const allSchools = [...new Set([...(u.primary_school_id ? [u.primary_school_id as number] : []), ...((u.followed_school_ids ?? []) as number[])])]
+  const { data: onSide } = allSchools.length ? await db.from(`${side}_schools`).select('school_id').in('school_id', allSchools) : { data: [] }
+  const sideSet = new Set((onSide ?? []).map(r => r.school_id as number))
+  const schoolIds = allSchools.filter(id => sideSet.has(id)).slice(0, 12)
+  const allWrestlers = [...new Set((u.followed_wrestler_ids ?? []) as string[])].slice(0, 300)
+  const { data: wg } = allWrestlers.length ? await db.from('wrestlers').select('id, gender').in('id', allWrestlers) : { data: [] }
+  const sideW = new Set((wg ?? []).filter(w => (w.gender ?? 'M') === g).map(w => w.id as string))
+  const wrestlerIds = allWrestlers.filter(id => sideW.has(id)).slice(0, 20)
 
   const [{ data: sch }, ranks] = await Promise.all([
     schoolIds.length ? db.from('schools').select('id, display_name, logo_url, header_background').in('id', schoolIds) : Promise.resolve({ data: [] }),

@@ -173,15 +173,23 @@ export async function projectLineups(db: Db, g: 'M' | 'F', seasonId: number, sch
   const rosters = await seasonRosters(g, seasonId, schoolIds, db as never)
   const ids = [...new Set([...rosters.values()].flatMap(r => [...r.wrestlers]))]
   if (!ids.length) return out
-  const label = `${seasonId - 1}-${String(seasonId).slice(2)}`
-  const [{ data: hs }, { data: ws }, { data: lines }] = await Promise.all([
-    db.from('wrestler_hammer_scores').select('wrestler_id, hammer_score, weight_class').eq('season', label).eq('gender', g).in('wrestler_id', ids),
+  const label = (id: number) => `${id - 1}-${String(id).slice(2)}`
+  const rosterTable = g === 'F' ? 'girls_season_rosters' : 'boys_season_rosters'
+  // review 2026-12-06: a school with no confirmed roster yet rolls last season's over, and those wrestlers have no line
+  // this season, so their weight also comes from last season (rating, then confirmed roster); roster lines confirmed only
+  const [{ data: hs }, { data: ws }, { data: lines }, { data: lastLines }] = await Promise.all([
+    db.from('wrestler_hammer_scores').select('wrestler_id, season, hammer_score, weight_class').in('season', [label(seasonId), label(seasonId - 1)]).eq('gender', g).in('wrestler_id', ids),
     db.from('wrestlers').select('id, first_name, last_name, suffix').in('id', ids),
-    db.from(g === 'F' ? 'girls_season_rosters' : 'boys_season_rosters').select('wrestler_id, weight, last_weight').eq('season_id', seasonId).in('wrestler_id', ids),
+    db.from(rosterTable).select('wrestler_id, weight, last_weight').eq('season_id', seasonId).eq('status', 'confirmed').in('wrestler_id', ids),
+    db.from(rosterTable).select('wrestler_id, weight').eq('season_id', seasonId - 1).eq('status', 'confirmed').in('wrestler_id', ids),
   ])
-  const rate = new Map((hs ?? []).map(h => [h.wrestler_id as string, { v: Number(h.hammer_score) || 0, w: h.weight_class as string | null }]))
+  const rate = new Map((hs ?? []).filter(h => h.season === label(seasonId)).map(h => [h.wrestler_id as string, { v: Number(h.hammer_score) || 0, w: h.weight_class as string | null }]))
+  const lastRateW = new Map((hs ?? []).filter(h => h.season === label(seasonId - 1)).map(h => [h.wrestler_id as string, h.weight_class as string | null]))
   const names = new Map((ws ?? []).map(w => [w.id as string, [w.first_name, w.last_name, w.suffix].filter(Boolean).join(' ')]))
   const track = new Map((lines ?? []).map(l => [l.wrestler_id as string, (l.weight ?? l.last_weight) as number | null]))
+  const lastTrack = new Map((lastLines ?? []).map(l => [l.wrestler_id as string, l.weight as number | null]))
+  // a wrestler's weight: this season's rating, this season's roster, last season's rating, last season's roster
+  const weightOf = (w: string) => Number(rate.get(w)?.w ?? track.get(w) ?? lastRateW.get(w) ?? lastTrack.get(w) ?? NaN)
   const ladder = WEIGHTS[g]
   for (const sid of schoolIds) {
     const r = rosters.get(sid)
@@ -190,8 +198,8 @@ export async function projectLineups(db: Db, g: 'M' | 'F', seasonId: number, sch
     const picks = bestLineup(g, roster.filter(w => (rate.get(w)?.v ?? 0) > 0).map(w => ({ wrestler_id: w, name: names.get(w) ?? '', wrr: rate.get(w)!.v, weight: rate.get(w)!.w })))
     const slots = new Map<number, string>(picks.map(p => [Number(p.slot), p.wrestler_id]))
     const used = new Set(picks.map(p => p.wrestler_id))
-    // the rest, best first: a wrestler's weight is his rating's, else the Track roster's
-    const rest = roster.filter(w => !used.has(w)).map(w => ({ id: w, v: rate.get(w)?.v ?? -1, w: Number(rate.get(w)?.w ?? track.get(w) ?? NaN) })).filter(x => Number.isFinite(x.w)).sort((a, b) => b.v - a.v)
+    // the rest, best first, each at weightOf
+    const rest = roster.filter(w => !used.has(w)).map(w => ({ id: w, v: rate.get(w)?.v ?? -1, w: weightOf(w) })).filter(x => Number.isFinite(x.w)).sort((a, b) => b.v - a.v)
     ladder.forEach((slot, i) => {
       if (slots.has(slot)) return
       const f = rest.find(x => !used.has(x.id) && x.w === slot) ?? (i > 0 ? rest.find(x => !used.has(x.id) && x.w === ladder[i - 1]) : undefined)

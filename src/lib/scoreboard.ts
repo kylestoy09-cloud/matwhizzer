@@ -122,7 +122,7 @@ export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string
         const flip = l.away_school_id != null && l.away_school_id === t.home.id
         t.away.score = Number(flip ? l.home_score : l.away_score); t.home.score = Number(flip ? l.away_score : l.home_score)
         if (l.status === 'final') { t.final = true; t.status = 'Final' }
-        else { t.live = true; t.status = `Live · ${inN.get(l.card_id as string) ?? 0} of ${totalN.get(l.card_id as string) || 14}` }
+        else { t.live = true; t.status = `Live · ${inN.get(l.card_id as string) ?? 0} of ${totalN.get(l.card_id as string) || (g === 'F' ? 12 : 14)}` }   // girls duals have 12 weights (review 2026-12-06)
       }
     }
   }
