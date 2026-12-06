@@ -12,9 +12,14 @@ export async function MatchCardCore({ id, pairHref, preview }: { id: string; pai
   // the State team ranking next to each school's name (Kyle 2026-12-06, approved; live for every card)
   if (preview?.teamRank !== false) {
     const m = (card as unknown as MeetDetail).meet, ranks = await teamRanks(r.g)
-    const rk = (id: number | null) => (id != null ? ranks[id]?.state ?? null : null)
-    if (rk(m.school_a_id)) m.school_a = `#${rk(m.school_a_id)} ${m.school_a}`
-    if (rk(m.school_b_id)) m.school_b = `#${rk(m.school_b_id)} ${m.school_b}`
+    // the State rank in front; the section rank after, always with its section (Kyle 2026-12-06): "#24 Point Pleasant
+    // Boro · 3 (Central)", or "Collingswood · 12 (South)" for a team ranked only in its section
+    const label = (id: number | null, name: string) => {
+      const r = id != null ? ranks[id] : undefined
+      return `${r?.state ? `#${r.state} ` : ''}${name}${r?.section ? ` · ${r.section.rank} (${r.section.name})` : ''}`
+    }
+    m.school_a = label(m.school_a_id, m.school_a)
+    m.school_b = label(m.school_b_id, m.school_b)
   }
   return (
     <>
