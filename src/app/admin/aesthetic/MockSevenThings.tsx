@@ -1,21 +1,22 @@
 'use client'
 // 7 Things (Kyle 2026-12-05): the article column, mock only. A thick navy header built on concept B — a giant 7 with
 // THINGS stacked beside it — mixed with the homepage test's Concept A card (its navy masthead, red issue badge, red
-// numbered items with Read more). Two editions: "Preseason Rankings" (the 7 preseason lists) and "From Yesterday" (the
-// daily article). The subtitle sits under the 7 Things title; the number, date and the article's title are all shown.
+// numbered items with Read more). Each edition gets its title under 7 Things: "Preseason Rankings" (the 7 preseason lists),
+// "From Yesterday" (the daily article); with its number and date. Stencil type (Kyle 2026-12-05); mobile = phone width.
 // Sample text; the county averages are the real top-49 averages from the Rankings Hub (2026-12-05).
 import { useState } from 'react'
 
 type Item = { headline: string; preview: string; full: string; stats?: string[] }
-type Edition = { key: 'preseason' | 'daily'; label: string; issue: number; date: string; title: string; items: Item[] }
+type Edition = { key: 'preseason' | 'daily'; label: string; issue: number; date: string; items: Item[] }
 
 const NAVY = '#0c1729', RED = '#d4192a'
+const STENCIL = { fontFamily: "'Stardos Stencil', serif" }   // loaded site-wide in globals.css
 
 const COUNTIES: [string, number][] = [['Monmouth', 55.78], ['Morris', 49.95], ['Bergen', 49.45], ['Ocean', 37.46], ['Somerset', 31.21], ['Essex', 30.51], ['Gloucester', 28.54]]
 
 const EDITIONS: Edition[] = [
   {
-    key: 'preseason', label: 'Preseason Rankings', issue: 1, date: 'Sunday, December 6, 2026', title: 'The Top 7 Counties Heading Into the Season',
+    key: 'preseason', label: 'Preseason Rankings', issue: 1, date: 'Sunday, December 6, 2026',
     items: COUNTIES.map(([c, avg], i) => ({
       headline: `${c} County`,
       stats: [`Avg WRR ${avg.toFixed(2)}`, `#${i + 1} by WRR`],
@@ -24,7 +25,7 @@ const EDITIONS: Edition[] = [
     })),
   },
   {
-    key: 'daily', label: 'From Yesterday', issue: 2, date: 'Tuesday, December 8, 2026', title: 'A Late Pin Decides It, and Six More From Monday',
+    key: 'daily', label: 'From Yesterday', issue: 2, date: 'Tuesday, December 8, 2026',
     items: [
       { headline: 'Don Bosco dismantles Bergen Catholic 42-21 behind five bonus-point wins', preview: "The depth from 132 to 165 proved too much, even with falls from the Crusaders' top two.", full: 'The difference was a three-bout bonus run in the middle of the lineup. (Sample text.)' },
       { headline: 'St. Augustine edges Delbarton 36-30', preview: 'A third-period fall broke a 30-30 tie with two bouts left.', full: 'The dual was tied four times before the match-winning pin. (Sample text.)' },
@@ -37,63 +38,56 @@ const EDITIONS: Edition[] = [
   },
 ]
 
-export function MockSevenThings() {
-  const [key, setKey] = useState<Edition['key']>('preseason')
+/** one edition: its own header (7 Things + the edition's title, number, date) and its 7 things */
+function SevenThings({ ed, mobile }: { ed: Edition; mobile: boolean }) {
   const [open, setOpen] = useState<number | null>(null)
-  const ed = EDITIONS.find(e => e.key === key)!
+  const px = mobile ? 'px-4' : 'px-6'
   return (
-    <div>
-      <div className="mb-3 flex gap-1 text-xs">
-        {EDITIONS.map(e => (
-          <button key={e.key} onClick={() => { setKey(e.key); setOpen(null) }}
-            className={`border px-2.5 py-1 font-semibold ${e.key === key ? 'border-black bg-black text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>{e.label}</button>
-        ))}
-      </div>
-
-      <article className="border border-slate-200 bg-white">
-        {/* thick navy header: giant 7 + THINGS (concept B), the edition under it, Concept A's red issue badge */}
-        <header style={{ background: NAVY }} className="px-6 py-6">
-          <div className="flex items-end justify-between gap-4">
-            <div className="flex items-end gap-3">
-              <span className="font-black leading-[0.8] text-white" style={{ fontSize: 104, letterSpacing: '-0.04em' }}>7</span>
-              <div className="pb-1">
-                <p className="text-4xl font-black uppercase leading-none tracking-tight text-white">Things</p>
-                <div className="mt-2 h-[3px] w-full" style={{ background: RED }} />
-                <p className="mt-2 text-xs font-bold uppercase tracking-[0.25em] text-slate-300">{ed.label}</p>
-              </div>
-            </div>
-            <div className="shrink-0 text-right">
-              <div style={{ background: RED }} className="ml-auto w-fit px-3 py-2 text-center text-white">
-                <p className="text-[9px] font-bold uppercase tracking-widest leading-tight">No.</p>
-                <p className="text-3xl font-black leading-none tabular-nums">{ed.issue}</p>
-              </div>
-              <p className="mt-2 text-[11px] font-medium text-slate-400">{ed.date}</p>
+    <article className="border border-slate-200 bg-white">
+      {/* thick navy header: giant stencil 7 + THINGS (concept B), the edition's title under it, Concept A's red badge */}
+      <header style={{ background: NAVY }} className={`${px} ${mobile ? 'py-4' : 'py-6'}`}>
+        <div className="flex items-end justify-between gap-3">
+          <div className="flex items-end gap-2.5">
+            <span className="leading-[0.8] text-white" style={{ ...STENCIL, fontSize: mobile ? 76 : 112 }}>7</span>
+            <div className="pb-1">
+              <p className={`${mobile ? 'text-3xl' : 'text-5xl'} uppercase leading-none text-white`} style={STENCIL}>Things</p>
+              <div className="mt-2 h-[3px] w-full" style={{ background: RED }} />
+              <p className={`mt-2 ${mobile ? 'text-[10px] tracking-[0.18em]' : 'text-xs tracking-[0.25em]'} font-bold uppercase text-slate-300`}>{ed.label}</p>
             </div>
           </div>
-        </header>
+          <div className="shrink-0 text-right">
+            <div style={{ background: RED }} className={`ml-auto w-fit ${mobile ? 'px-2 py-1.5' : 'px-3 py-2'} text-center text-white`}>
+              <p className="text-[9px] font-bold uppercase tracking-widest leading-tight">No.</p>
+              <p className={`${mobile ? 'text-2xl' : 'text-3xl'} leading-none tabular-nums`} style={STENCIL}>{ed.issue}</p>
+            </div>
+            <p className={`mt-2 ${mobile ? 'text-[10px]' : 'text-[11px]'} font-medium text-slate-400`}>{mobile ? ed.date.replace(/^\w+, /, '') : ed.date}</p>
+          </div>
+        </div>
+      </header>
 
-        {/* the article's title */}
-        <h2 className="border-b border-slate-200 px-6 py-4 text-xl font-black leading-snug text-slate-900">{ed.title}</h2>
-
-        {/* the 7 things: Concept A's red numbered items with Read more */}
-        <ol className="divide-y divide-slate-100">
-          {ed.items.map((it, i) => {
-            const isOpen = open === i
-            return (
-              <li key={i} className="flex gap-4 px-6 py-4">
-                <span style={{ background: RED }} className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center text-sm font-black text-white">{i + 1}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-base font-bold leading-snug text-slate-900">{it.headline}</p>
-                  {it.stats && <p className="mt-1 flex flex-wrap gap-1.5">{it.stats.map(s => <span key={s} className="bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{s}</span>)}</p>}
-                  <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{it.preview}</p>
-                  {isOpen && <p className="mt-2 border-l-2 pl-3 text-sm leading-relaxed text-slate-700" style={{ borderColor: RED }}>{it.full}</p>}
-                  <button onClick={() => setOpen(isOpen ? null : i)} className="mt-1.5 text-xs font-semibold" style={{ color: RED }}>{isOpen ? '▲ Less' : '▼ Read more'}</button>
-                </div>
-              </li>
-            )
-          })}
-        </ol>
-      </article>
-    </div>
+      {/* the 7 things: Concept A's red numbered items with Read more */}
+      <ol className="divide-y divide-slate-100">
+        {ed.items.map((it, i) => {
+          const isOpen = open === i
+          return (
+            <li key={i} className={`flex ${mobile ? 'gap-3 py-3' : 'gap-4 py-4'} ${px}`}>
+              <span style={{ background: RED, ...STENCIL }} className={`mt-0.5 flex ${mobile ? 'h-7 w-7 text-sm' : 'h-8 w-8 text-base'} shrink-0 items-center justify-center text-white`}>{i + 1}</span>
+              <div className="min-w-0 flex-1">
+                <p className={`${mobile ? 'text-sm' : 'text-base'} font-bold leading-snug text-slate-900`}>{it.headline}</p>
+                {it.stats && <p className="mt-1 flex flex-wrap gap-1.5">{it.stats.map(s => <span key={s} className="bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{s}</span>)}</p>}
+                <p className={`mt-1.5 ${mobile ? 'text-[13px]' : 'text-sm'} leading-relaxed text-slate-600`}>{it.preview}</p>
+                {isOpen && <p className="mt-2 border-l-2 pl-3 text-sm leading-relaxed text-slate-700" style={{ borderColor: RED }}>{it.full}</p>}
+                <button onClick={() => setOpen(isOpen ? null : i)} className="mt-1.5 text-xs font-semibold" style={{ color: RED }}>{isOpen ? '▲ Less' : '▼ Read more'}</button>
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+    </article>
   )
+}
+
+/** both editions, one after the other (each is its own article on the site) */
+export function MockSevenThings({ mobile = false }: { mobile?: boolean }) {
+  return <div className="space-y-8">{EDITIONS.map(ed => <SevenThings key={ed.key} ed={ed} mobile={mobile} />)}</div>
 }
