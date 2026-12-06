@@ -25,8 +25,8 @@ type Meta = { weeks: { id: number; week_number: number; week_date: string }[]; l
 type Part = 'kicker' | 'heading' | 'date' | 'name' | 'sub'
 const PARTS: [Part, string][] = [['kicker', 'Whiz Rank line'], ['heading', 'Title'], ['date', 'Date'], ['name', 'Name'], ['sub', 'School / grade']]
 
-export function SocialGraphicLab({ bodyFont, titleFont }: { bodyFont: string; titleFont?: string }) {
-  const [fonts, setFonts] = useState<Record<Part, string>>({ kicker: '', heading: '', date: '', name: '', sub: '' })
+// fonts: saved with the look (the Aesthetic tool's Save), so a set stays
+export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts }: { bodyFont: string; titleFont?: string; fonts: Record<Part, string>; setFonts: (f: (prev: Record<Part, string>) => Record<Part, string>) => void }) {
   const fontOf = (p: Part) => fontStack(fonts[p]) ?? (p === 'heading' ? titleFont ?? bodyFont : bodyFont)
   const [gender, setGender] = useState<'M' | 'F'>('M')
   const [meta, setMeta] = useState<Meta | null>(null)

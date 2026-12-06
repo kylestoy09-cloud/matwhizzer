@@ -195,7 +195,7 @@ export function AestheticClient({ aboutRows, previews, previewPicker, brackets, 
       </div>
       {view === 'site' && previewPicker}
       {view === 'brackets' && bracketPicker}
-      {view === 'social' ? <SocialGraphicLab bodyFont={fontFamily} titleFont={TITLE_FONTS[s.titleFont]} /> : view === 'intake' ? <IntakeLab /> : view === 'brackets' ? <BracketLab data={brackets ?? null} look={s.bracket} setLook={f => setS(p => ({ ...p, bracket: f(p.bracket) }))} /> : view === 'site' ? (
+      {view === 'social' ? <SocialGraphicLab bodyFont={fontFamily} titleFont={TITLE_FONTS[s.titleFont]} fonts={s.social} setFonts={f => setS(p => ({ ...p, social: f(p.social) }))} /> : view === 'intake' ? <IntakeLab /> : view === 'brackets' ? <BracketLab data={brackets ?? null} look={s.bracket} setLook={f => setS(p => ({ ...p, bracket: f(p.bracket) }))} /> : view === 'site' ? (
         <MockSite look={{ fontFamily, titleFontFamily: TITLE_FONTS[s.titleFont], titleSize: s.titleSize, summaries: s.summaries, size: s.size, radius: s.radius, border, showLogo: s.showLogo, headerLayout: s.headerLayout, boysTile, girlsTile }} aboutRows={aboutRows} previews={previews} />
       ) : (
       <div className="space-y-10 border border-slate-200 bg-white p-6">

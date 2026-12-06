@@ -37,6 +37,9 @@ export type SiteLook = {
   showLogo: boolean
   headerLayout: 'live' | 'proposed'   // proposed: hamburger left of the logo, Boys / Girls left of the search
   bracket: BracketLook        // the bracket format (Aesthetic tool → Brackets)
+  // Social graphics (Aesthetic tool): a font per part of the graphic, '' = the site's (Kyle 2026-12-06: "i need to be able
+  // to save"); used only by the graphics, never the site
+  social: { kicker: string; heading: string; date: string; name: string; sub: string }
 }
 
 export const DEFAULT_LOOK: SiteLook = {
@@ -45,11 +48,12 @@ export const DEFAULT_LOOK: SiteLook = {
   font: 'Saira Stencil One', titleFont: 'Site default', titleSize: 24, summaries: { ...SUMMARY_DEFAULTS },
   size: 72, radius: 0, border: true, showLogo: false, headerLayout: 'proposed',
   bracket: { ...BRACKET_LOOK_DEFAULT },
+  social: { kicker: '', heading: '', date: '', name: '', sub: '' },
 }
 
 // a saved look over the defaults: settings added to the tool later get their default until saved
 export function mergeLook(x: Partial<SiteLook> | null | undefined): SiteLook {
-  return { ...DEFAULT_LOOK, ...(x ?? {}), summaries: { ...DEFAULT_LOOK.summaries, ...(x?.summaries ?? {}) }, bracket: { ...DEFAULT_LOOK.bracket, ...(x?.bracket ?? {}) } }
+  return { ...DEFAULT_LOOK, ...(x ?? {}), summaries: { ...DEFAULT_LOOK.summaries, ...(x?.summaries ?? {}) }, bracket: { ...DEFAULT_LOOK.bracket, ...(x?.bracket ?? {}) }, social: { ...DEFAULT_LOOK.social, ...(x?.social ?? {}) } }
 }
 
 // the fonts the tool offers: Google Fonts family + the weights it loads
