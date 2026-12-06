@@ -112,7 +112,7 @@ export default async function GirlsPage({
       {/* approved 2026-12-06: My Schools / My Wrestlers with today's poll beside them (no girls 7 Things yet); the
           Classic Match of the Week when its switch is on */}
       <div className="mb-10 space-y-10">
-        <div className="grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2"><FollowingCards gender="F" /></div><PollCard /></div>
+        <div className="grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2"><FollowingCards gender="F" next /></div><PollCard /></div>
         {homeVideo && <HomeVideo video={homeVideo} />}
       </div>
 
