@@ -2,6 +2,20 @@
 
 ---
 
+## 2026-12-06 — Daily Challenge: answer details
+
+**Tables affected:** `daily_challenges` (+ `option_details text[]`). Migration: `docs/migrations/20261206_daily_challenge_option_details.sql`. **PENDING** (Kyle runs it).
+
+**What changed:**
+- Kyle: when the answer is revealed, also reveal the total. Example: "who has the most state titles?" with 4 schools.
+- Each option can carry a detail ("34 state titles"), entered on the admin Questions tab.
+- After a player answers or runs out of time, each option's detail shows with the answer. Players never get the details before then.
+
+**Reversible?** Yes (drop the column).
+**Verified?** The migration's last query returns the new column.
+
+---
+
 ## 2026-12-06 — Class rankings lists
 
 **Tables affected:** new `class_ranking_lists` (side, season, grade, scope — State or a section — weight with 0 = P4P, the order, who/when). Migration: `docs/migrations/20261206_class_ranking_lists.sql`. **APPLIED 2026-12-06** (verify: true, 0).

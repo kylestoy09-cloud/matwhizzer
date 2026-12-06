@@ -12,7 +12,7 @@ import { PinsTab, LowSeedTab, SeedsTab } from './BoutsTabs'
 import { NjwhLink } from '@/components/site/NjwhLink'
 import { useHistory, ExplorerTab, SchoolsTab, MedalTableTab, WrestlersTab, TeamTitlesTab, AllFinishesTab, matchWeights, MATCHED_FROM } from './HistoryTabs'
 
-type Q = { id: number; challenge_date: string; topic: 'boys' | 'girls' | 'general'; kind: 'choice' | 'rank'; question: string; options: string[]; correct: number[]; time_limit_sec: number; notes: string | null; plays: number; correct_count?: number }
+type Q = { id: number; challenge_date: string; topic: 'boys' | 'girls' | 'general'; kind: 'choice' | 'rank'; question: string; options: string[]; correct: number[]; time_limit_sec: number; notes: string | null; plays: number; correct_count?: number; option_details?: string[] | null }
 const input = 'border border-slate-300 px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-black'
 const TABS = ['Questions', 'Winners', 'Explorer', 'Schools', 'Medal Table', 'Wrestlers', 'Team titles', 'All finishes', 'Pins & Techs', 'Low-Seed Champs', 'Seeds'] as const
 type Tab = typeof TABS[number]
@@ -170,13 +170,14 @@ function DayRow({ date, today, q, sandbox, editing, onEdit, onDone }: { date: st
   const [f, setF] = useState({
     topic: q?.topic ?? 'boys', kind: q?.kind ?? 'choice', question: q?.question ?? '', options: q?.options ?? ['', '', '', ''],
     correct: q?.correct ?? [] as number[], time: String(q?.time_limit_sec ?? 30), notes: q?.notes ?? '',
+    details: [0, 1, 2, 3].map(i => q?.option_details?.[i] ?? ''),
   })
   const [err, setErr] = useState<string | null>(null)
   const isToday = date === today
   const locked = !sandbox && !!q && q.plays > 0
   async function save() {
     const res = await fetch('/api/admin/daily-challenge', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sandbox, challenge_date: date, topic: f.topic, kind: f.kind, question: f.question, options: f.options, correct: f.correct, time_limit_sec: Number(f.time), notes: f.notes }) })
+      body: JSON.stringify({ sandbox, challenge_date: date, topic: f.topic, kind: f.kind, question: f.question, options: f.options, option_details: f.details, correct: f.correct, time_limit_sec: Number(f.time), notes: f.notes }) })
     const d = await res.json()
     if (!res.ok) return setErr(d.error)
     onDone()
@@ -208,6 +209,7 @@ function DayRow({ date, today, q, sandbox, editing, onEdit, onDone }: { date: st
             ? <input type="radio" checked={f.correct[0] === i} onChange={() => setF({ ...f, correct: [i] })} title="Right answer" />
             : <button onClick={() => toggleRank(i)} className={`w-7 h-7 text-xs border ${rankOf(i) >= 0 ? 'bg-black text-white border-black' : 'border-slate-300'}`}>{rankOf(i) >= 0 ? rankOf(i) + 1 : '–'}</button>}
           <input value={o} onChange={e => setOpt(i, e.target.value)} placeholder={`Option ${i + 1}`} className={`${input} flex-1`} />
+          <input value={f.details[i]} onChange={e => setF({ ...f, details: f.details.map((d, j) => (j === i ? e.target.value : d)) })} placeholder="Shown with the answer (e.g. 34 state titles)" className={`${input} w-64`} />
         </div>
       ))}
       <input value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} placeholder="Notes (how you got it, for later)" className={`${input} w-full`} />

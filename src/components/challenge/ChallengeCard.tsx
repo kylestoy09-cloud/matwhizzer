@@ -12,7 +12,7 @@ export type SandboxOpts = { asOf: string; player: string }
 type State = {
   signedIn: boolean; available?: boolean; status?: 'ready' | 'playing' | 'done'; topic?: string; kind?: 'choice' | 'rank'
   question?: string; options?: string[]; time_limit_sec?: number; ms_left?: number
-  is_correct?: boolean | null; timed_out?: boolean; answer?: number[] | null; correct?: number[]; elapsed_ms?: number | null; error?: string
+  is_correct?: boolean | null; timed_out?: boolean; answer?: number[] | null; correct?: number[]; elapsed_ms?: number | null; error?: string; details?: string[] | null
 }
 
 export const sandboxQuery = (s?: SandboxOpts) => s ? `?sandbox=1&asOf=${s.asOf}&player=${encodeURIComponent(s.player)}` : ''
@@ -114,8 +114,14 @@ export function ChallengeCard({ sandbox, onAnswered }: { sandbox?: SandboxOpts; 
           </p>
           <p className="text-xs text-slate-500 mb-1">{s.kind === 'rank' ? 'The right order:' : 'The answer:'}</p>
           <ol className="text-sm list-decimal ml-5">
-            {(s.kind === 'rank' ? (s.correct ?? []) : (s.correct ?? []).slice(0, 1)).map(i => <li key={i} className={s.kind === 'choice' ? 'list-none -ml-5 font-semibold' : ''}>{opts[i]}</li>)}
+            {(s.kind === 'rank' ? (s.correct ?? []) : (s.correct ?? []).slice(0, 1)).map(i => <li key={i} className={s.kind === 'choice' ? 'list-none -ml-5 font-semibold' : ''}>{opts[i]}{s.details?.[i] ? <span className="font-normal text-slate-500"> — {s.details[i]}</span> : null}</li>)}
           </ol>
+          {/* the other options' details, with the answer (Kyle 2026-12-06: "reveal the total as well") */}
+          {s.kind === 'choice' && opts.some((_, i) => i !== s.correct?.[0] && s.details?.[i]) && (
+            <ul className="mt-2 text-xs text-slate-500 space-y-0.5">
+              {opts.map((o, i) => i === s.correct?.[0] || !s.details?.[i] ? null : <li key={i}>{o} — {s.details[i]}</li>)}
+            </ul>
+          )}
         </>
       )}
       {s.error && <p className="text-xs text-red-600 mt-2">{s.error}</p>}

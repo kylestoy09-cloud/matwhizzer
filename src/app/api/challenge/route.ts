@@ -8,7 +8,7 @@ import { finalizeWeeks, isCorrect, validAnswer, GRACE_MS, type Kind } from '@/li
 export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
 
-type Q = { id: number; challenge_date: string; topic: string; kind: Kind; question: string; options: string[]; correct: number[]; time_limit_sec: number }
+type Q = { id: number; challenge_date: string; topic: string; kind: Kind; question: string; options: string[]; correct: number[]; time_limit_sec: number; option_details?: string[] | null }
 type Play = { started_at: string; answered_at: string | null; answer: number[] | null; is_correct: boolean | null; timed_out: boolean; elapsed_ms: number | null }
 
 async function state(ctx: Ctx) {
@@ -25,9 +25,10 @@ async function state(ctx: Ctx) {
     if (left + GRACE_MS > 0) return { ...base, ...shown, status: 'playing', ms_left: Math.max(0, left) }
     // Ran out of time without answering
     await ctx.db.from('daily_challenge_plays').update({ answered_at: new Date().toISOString(), is_correct: false, timed_out: true }).eq('challenge_id', q.id).eq('player', ctx.player).is('answered_at', null)
-    return { ...base, ...shown, status: 'done', is_correct: false, timed_out: true, answer: null, correct: q.correct }
+    return { ...base, ...shown, status: 'done', is_correct: false, timed_out: true, answer: null, correct: q.correct, details: q.option_details ?? null }
   }
-  return { ...base, ...shown, status: 'done', is_correct: play.is_correct, timed_out: play.timed_out, answer: play.answer, elapsed_ms: play.elapsed_ms, correct: q.correct }
+  // the answer's details (each option's total) only now, after the answer (Kyle 2026-12-06)
+  return { ...base, ...shown, status: 'done', is_correct: play.is_correct, timed_out: play.timed_out, answer: play.answer, elapsed_ms: play.elapsed_ms, correct: q.correct, details: q.option_details ?? null }
 }
 
 export async function GET(req: NextRequest) {

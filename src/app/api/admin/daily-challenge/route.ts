@@ -38,12 +38,14 @@ export async function PUT(req: NextRequest) {
   if (!question) return bad('A question is required')
   if (options.length !== 4 || options.some((o: string) => !o)) return bad('All four options are required')
   if (!validAnswer(kind, b.correct)) return bad(kind === 'rank' ? 'Set the right order for all four' : 'Mark the right answer')
+  // a detail per option, shown with the answer (Kyle 2026-12-06: "reveal the total as well")
+  const details = Array.isArray(b.option_details) ? [0, 1, 2, 3].map(i => String(b.option_details[i] ?? '').trim()) : ['', '', '', '']
   const limit = Number(b.time_limit_sec ?? 30)
   if (!Number.isInteger(limit) || limit < 5 || limit > 300) return bad('Time limit is 5–300 seconds')
   const topic = ['boys', 'girls', 'general'].includes(b.topic) ? b.topic : 'boys'
   if (!sandbox && b.challenge_date < easternDate()) return bad('That date has passed; past challenges are kept as they ran')
   const db = createSupabaseAdmin()
-  const { data: cur } = await db.from('daily_challenges').select('id').eq('sandbox', sandbox).eq('challenge_date', b.challenge_date).maybeSingle()
+  const { data: cur } = await db.from('daily_challenges').select('*').eq('sandbox', sandbox).eq('challenge_date', b.challenge_date).maybeSingle()
   if (cur && !sandbox) {
     const { count } = await db.from('daily_challenge_plays').select('id', { count: 'exact', head: true }).eq('challenge_id', cur.id)
     if (count) return bad(`${count} people have already played this one; it can't be changed`)
@@ -51,6 +53,8 @@ export async function PUT(req: NextRequest) {
   const { data, error } = await db.from('daily_challenges').upsert({
     sandbox, challenge_date: b.challenge_date, topic, kind, question, options, correct: b.correct, time_limit_sec: limit,
     notes: String(b.notes ?? '').trim() || null, updated_at: new Date().toISOString(),
+    // sent only when there are details, or to clear old ones (so a save works before the column exists)
+    ...(details.some(Boolean) ? { option_details: details } : cur?.option_details ? { option_details: null } : {}),
   }, { onConflict: 'sandbox,challenge_date' }).select('*').single()
   if (error) return bad(error.message, 500)
   return NextResponse.json({ row: data })
