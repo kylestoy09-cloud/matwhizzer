@@ -17,7 +17,7 @@ const COUNTIES: [string, number][] = [['Monmouth', 55.78], ['Morris', 49.95], ['
 
 const EDITIONS: Edition[] = [
   {
-    key: 'preseason', label: 'Preseason Rankings', issue: 1, date: 'Sunday, December 6, 2026',
+    key: 'preseason', label: 'Preseason Rankings', issue: 1, date: 'Sun, Dec 6, 2026',
     items: COUNTIES.map(([c, avg], i) => ({
       headline: `${c} County`,
       stats: [`Avg WRR ${avg.toFixed(2)}`, `#${i + 1} by WRR`],
@@ -26,7 +26,7 @@ const EDITIONS: Edition[] = [
     })),
   },
   {
-    key: 'daily', label: 'From Yesterday', issue: 2, date: 'Tuesday, December 8, 2026',
+    key: 'daily', label: 'From Yesterday', issue: 2, date: 'Tue, Dec 8, 2026',
     items: [
       { headline: 'Don Bosco dismantles Bergen Catholic 42-21 behind five bonus-point wins', preview: "The depth from 132 to 165 proved too much, even with falls from the Crusaders' top two.", full: 'The difference was a three-bout bonus run in the middle of the lineup. (Sample text.)' },
       { headline: 'St. Augustine edges Delbarton 36-30', preview: 'A third-period fall broke a 30-30 tie with two bouts left.', full: 'The dual was tied four times before the match-winning pin. (Sample text.)' },
@@ -57,12 +57,13 @@ function SevenThings({ ed, mobile, font }: { ed: Edition; mobile: boolean; font:
               <p className={`mt-2 ${mobile ? 'text-[10px] tracking-[0.18em]' : 'text-xs tracking-[0.25em]'} font-bold uppercase text-slate-300`}>{ed.label}</p>
             </div>
           </div>
+          {/* the date (white, abbreviated) above a smaller red number box (Kyle 2026-12-05) */}
           <div className="shrink-0 text-right">
-            <div style={{ background: RED }} className={`ml-auto w-fit ${mobile ? 'px-2 py-1.5' : 'px-3 py-2'} text-center text-white`}>
-              <p className="text-[9px] font-bold uppercase tracking-widest leading-tight">No.</p>
-              <p className={`${mobile ? 'text-2xl' : 'text-3xl'} leading-none tabular-nums`} style={STENCIL}>{ed.issue}</p>
+            <p className={`${mobile ? 'text-xs' : 'text-sm'} font-semibold text-white`}>{ed.date}</p>
+            <div style={{ background: RED }} className={`ml-auto mt-2 w-fit ${mobile ? 'px-1.5 py-1' : 'px-2 py-1.5'} text-center text-white`}>
+              <p className="text-[8px] font-bold uppercase tracking-widest leading-tight">No.</p>
+              <p className={`${mobile ? 'text-lg' : 'text-2xl'} leading-none tabular-nums`} style={STENCIL}>{ed.issue}</p>
             </div>
-            <p className={`mt-2 ${mobile ? 'text-[10px]' : 'text-[11px]'} font-medium text-slate-400`}>{mobile ? ed.date.replace(/^\w+, /, '') : ed.date}</p>
           </div>
         </div>
       </header>
