@@ -1,5 +1,6 @@
 'use client'
 
+import { ensureUserRow } from '@/lib/ensureUserRow'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -178,15 +179,12 @@ export default function SettingsPage() {
         .eq('id', data.user.id)
         .maybeSingle()
 
-      // Create row if missing (accounts created before the trigger)
+      // Create the row if missing (an admin-invited account has no username, so the sign-up trigger made none; the old
+      // upsert sent a null username and failed silently — Kyle 2026-12-06)
       if (!prof) {
-        const username = data.user.user_metadata?.username ?? null
-        await supabase.from('users').upsert({
-          id: data.user.id,
-          username,
-          wrestling_preference: 'both',
-        })
-        prof = { username, primary_school_id: null, followed_school_ids: null, followed_wrestler_ids: null, wrestling_preference: 'both' }
+        await ensureUserRow(supabase, data.user)
+        const { data: made } = await supabase.from('users').select('username, primary_school_id, followed_school_ids, followed_wrestler_ids, wrestling_preference').eq('id', data.user.id).maybeSingle()
+        prof = made ?? { username: null, primary_school_id: null, followed_school_ids: null, followed_wrestler_ids: null, wrestling_preference: 'both' }
       }
 
       const p = prof as ProfileData

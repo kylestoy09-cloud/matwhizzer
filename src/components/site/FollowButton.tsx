@@ -7,6 +7,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
+import { ensureUserRow } from '@/lib/ensureUserRow'
 
 type Kind = 'school' | 'wrestler'
 const COL: Record<Kind, 'followed_school_ids' | 'followed_wrestler_ids'> = { school: 'followed_school_ids', wrestler: 'followed_wrestler_ids' }
@@ -36,14 +37,17 @@ export function FollowButton({ kind, id, color = '#ffffff' }: { kind: Kind; id: 
     if (!userId) return
     setBusy(true); setErr(null)
     const sb = createSupabaseBrowser()
+    // an account with no fan profile row gets one first (else the save changes nothing)
+    const { data: { user } } = await sb.auth.getUser()
+    if (!user || !(await ensureUserRow(sb, user))) { setErr('Could not save — try again'); setBusy(false); return }
     // read, change, write: the newest list, so a follow made in another tab isn't lost
     const { data: u, error: rErr } = await sb.from('users').select(COL[kind]).eq('id', userId).maybeSingle()
     if (rErr || !u) { setErr('Could not save — try again'); setBusy(false); return }
     const cur = ((u as Record<string, unknown>)[COL[kind]] ?? []) as (number | string)[]
     const val = kind === 'school' ? Number(id) : String(id)
     const next = following ? cur.filter(x => String(x) !== String(id)) : [...cur.filter(x => String(x) !== String(id)), val]
-    const { error } = await sb.from('users').update({ [COL[kind]]: next }).eq('id', userId)
-    if (error) setErr('Could not save — try again')
+    const { data: saved, error } = await sb.from('users').update({ [COL[kind]]: next }).eq('id', userId).select('id')
+    if (error || !saved?.length) setErr('Could not save — try again')   // no row updated = not saved
     else setFollowing(!following)
     setBusy(false)
   }
