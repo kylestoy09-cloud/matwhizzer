@@ -79,7 +79,7 @@ function SectionHeader({ label, count }: { label: string; count: number }) {
 // preview.splitTables (Kyle 2026-12-03, Aesthetic mock first): one table per kind of event
 // preview.groups (Kyle 2026-12-03, live the same day): a Dual Tournaments table, and each dual tournament / quad / tri drops down
 // to its duals — results once in (from Duals), else each pairing's match card
-export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; preview?: { splitTables?: boolean; groups?: boolean; ranks?: boolean } }) {
+export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; preview?: { splitTables?: boolean; groups?: boolean; ranks?: boolean; yourSchools?: boolean } }) {
   const split = !!preview?.splitTables
   const groupsOn = split && !!preview?.groups
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
@@ -88,6 +88,11 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
   const ranksOn = !!preview?.ranks
   const [ranks, setRanks] = useState<Record<number, { state: number | null; section: { name: string; rank: number } | null }>>({})
   const [schoolSection, setSchoolSection] = useState<Map<number, string>>(new Map())
+  // Your Schools (Kyle 2026-12-06, mock first): the signed-in fan's schools (theirs, followed, followed wrestlers')
+  // get their own table on top with the day's tournaments, tris / quads and duals; silent when there are none
+  const yourOn = !!preview?.yourSchools
+  const [yourIds, setYourIds] = useState<number[]>([])
+  useEffect(() => { if (yourOn) fetch(`/api/me/schools?gender=${gender}`).then(r => r.json()).then(d => setYourIds(d.ids ?? [])).catch(() => {}) }, [yourOn, gender])
   const supabase = useMemo(() => createSupabaseBrowser(), [])
 
   const [date, setDate]           = useState(todayLocal)
@@ -617,7 +622,22 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
             ]
           }
           const tris = schedMulti.filter(e => e.kind === 'tri'), quads = schedMulti.filter(e => e.kind === 'quad'), jams = schedMulti.filter(e => e.kind === 'jamboree')
+          // Your Schools: everything today with one of the fan's schools in it, on its own table first
+          const mine = (id: number | null | undefined) => id != null && yourIds.includes(id)
+          const yourRows: ReactNode[] = yourOn && yourIds.length ? [
+            ...schedTourneys.filter(e => e.teams.some(t => mine(t.id))).map(e => (
+              <tr key={`y-${e.id}`} className="border-t border-slate-100 bg-white">
+                <td className="px-3 py-1 font-medium text-slate-800 whitespace-nowrap">{e.tournament_id ? <Link href={`/tournaments/${e.tournament_id}`} className="hover:underline">{e.name}</Link> : e.name}</td>
+                <td className="px-3 py-1 text-right text-xs text-slate-400 whitespace-nowrap">{e.meet_time ?? 'Scheduled'}</td>
+                <td className="px-3 py-1"></td>
+              </tr>
+            )),
+            ...(groupsOn ? groupEvents.filter(e => e.teams.some(t => mine(t.id))).flatMap((e, i) => groupRow(e, i)) : schedMulti.filter(e => e.teams.some(t => mine(t.id))).map(multiRow)),
+            ...looseMeets.filter(m => mine(m.team1?.id) || mine(m.team2?.id)).map((m, i) => meetRow(m, i)),
+            ...schedDuals.filter(e => e.teams.some(t => mine(t.id))).map((e, i) => schedDualRow(e, i)),
+          ] : []
           const sections: { label: string; rows: ReactNode[]; n?: number }[] = split ? [
+            { label: 'Your Schools', rows: yourRows },
             { label: 'Post Season Tournaments', rows: psRows },
             { label: 'Team Playoffs', rows: playoffRows },
             { label: 'Tournaments', rows: tournRows },

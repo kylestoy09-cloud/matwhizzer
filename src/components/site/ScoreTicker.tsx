@@ -14,7 +14,11 @@ const OPTIONS: { v: ScoreFilter; label: string }[] = [
 const dayLabel = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 // showRanks (Kyle 2026-12-06, mock first): with Top 25 picked, each ranked school's place in front of its name
-export function ScoreTicker({ gender = 'M', showRanks = false }: { gender?: 'M' | 'F'; showRanks?: boolean }) {
+// mine (Kyle 2026-12-06, mock first): the fan's schools — their school, followed schools, followed wrestlers' schools —
+// first and lit up (boys light blue, girls light rose) so they stand out
+export function ScoreTicker({ gender = 'M', showRanks = false, mine = false }: { gender?: 'M' | 'F'; showRanks?: boolean; mine?: boolean }) {
+  const [mineIds, setMineIds] = useState<number[]>([])
+  useEffect(() => { if (mine) fetch(`/api/me/schools?gender=${gender}`).then(r => r.json()).then(d => setMineIds(d.ids ?? [])).catch(() => {}) }, [mine, gender])
   const [filter, setFilter] = useState<ScoreFilter | null>(null)
   const [date, setDate] = useState<string | null>(null)
   const [sb, setSb] = useState<Scoreboard | null>(null)
@@ -35,9 +39,10 @@ export function ScoreTicker({ gender = 'M', showRanks = false }: { gender?: 'M' 
   useEffect(() => {
     if (!filter) return
     let off = false
-    fetch(`/api/scoreboard?gender=${gender}&filter=${encodeURIComponent(filter)}${date ? `&date=${date}` : ''}${pin.length ? `&pin=${pin.join(',')}` : ''}`).then(r => r.json()).then(d => { if (!off) setSb(d) }).catch(() => {})
+    const pins = mine && mineIds.length ? mineIds : pin
+    fetch(`/api/scoreboard?gender=${gender}&filter=${encodeURIComponent(filter)}${date ? `&date=${date}` : ''}${pins.length ? `&pin=${pins.join(',')}` : ''}`).then(r => r.json()).then(d => { if (!off) setSb(d) }).catch(() => {})
     return () => { off = true }
-  }, [filter, date, gender, pin])
+  }, [filter, date, gender, pin, mine, mineIds])
 
   return (
     <div className="bg-[#0c1729] border-b border-[#1e2d48]">
@@ -62,9 +67,11 @@ export function ScoreTicker({ gender = 'M', showRanks = false }: { gender?: 'M' 
         )}
         {sb?.tiles.map(m => {
           const awayWins = m.final && (m.away.score ?? 0) > (m.home.score ?? 0), homeWins = m.final && (m.home.score ?? 0) > (m.away.score ?? 0)
-          const tone = (win: boolean) => (!m.final || win ? 'text-white' : 'text-slate-400')
+          // the fan's school in this dual: a light tile (dark text) instead of navy
+          const lit = mine && [m.away.id, m.home.id].some(id => id != null && mineIds.includes(id))
+          const tone = (win: boolean) => (lit ? (!m.final || win ? 'text-slate-900' : 'text-slate-500') : !m.final || win ? 'text-white' : 'text-slate-400')
           return (
-            <Link key={m.id} href={m.href} className="shrink-0 flex flex-col justify-center px-3 py-1.5 border-r border-[#1a2540] hover:bg-[#111f36] transition-colors cursor-pointer min-w-[130px]">
+            <Link key={m.id} href={m.href} className={`shrink-0 flex flex-col justify-center px-3 py-1.5 border-r transition-colors cursor-pointer min-w-[130px] ${lit ? (gender === 'F' ? 'bg-rose-200 hover:bg-rose-100 border-rose-300' : 'bg-sky-200 hover:bg-sky-100 border-sky-300') : 'border-[#1a2540] hover:bg-[#111f36]'}`}>
               <div className="flex items-center justify-between gap-2">
                 <span className={`text-[11px] font-semibold truncate ${tone(awayWins)}`}>{showRanks && sb?.ranks && m.away.id != null && sb.ranks[m.away.id] ? <span className="mr-1 text-[10px] font-bold text-slate-400">{sb.ranks[m.away.id]}</span> : null}{m.away.name}</span>
                 <span className={`text-[11px] font-black tabular-nums ${tone(awayWins)}`}>{m.away.score ?? ''}</span>
@@ -73,7 +80,7 @@ export function ScoreTicker({ gender = 'M', showRanks = false }: { gender?: 'M' 
                 <span className={`text-[11px] font-semibold truncate ${tone(homeWins)}`}>{showRanks && sb?.ranks && m.home.id != null && sb.ranks[m.home.id] ? <span className="mr-1 text-[10px] font-bold text-slate-400">{sb.ranks[m.home.id]}</span> : null}{m.home.name}</span>
                 <span className={`text-[11px] font-black tabular-nums ${tone(homeWins)}`}>{m.home.score ?? ''}</span>
               </div>
-              <span className="text-[9px] text-slate-500 mt-0.5">{m.status}{m.section ? ` · ${m.section}` : ''}</span>
+              <span className={`text-[9px] mt-0.5 ${lit ? 'text-slate-600' : 'text-slate-500'}`}>{m.status}{m.section ? ` · ${m.section}` : ''}</span>
             </Link>
           )
         })}
