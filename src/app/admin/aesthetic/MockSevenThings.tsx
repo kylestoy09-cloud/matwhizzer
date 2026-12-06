@@ -5,6 +5,8 @@
 // "From Yesterday" (the daily article); with its number and date. Stencil type (Kyle 2026-12-05); mobile = phone width.
 // Sample text; the county averages are the real top-49 averages from the Rankings Hub (2026-12-05).
 import { useState } from 'react'
+import type { OffseasonBoardData } from '@/lib/offseasonPublic'
+import { MockPreseasonTabs } from './MockPreseasonTabs'
 
 type Item = { headline: string; preview: string; full: string; stats?: string[] }
 type Edition = { key: 'preseason' | 'daily'; label: string; issue: number; date: string; items: Item[] }
@@ -40,7 +42,8 @@ const EDITIONS: Edition[] = [
 ]
 
 /** one edition: its own header (7 Things + the edition's title, number, date) and its 7 things */
-function SevenThings({ ed, mobile, font }: { ed: Edition; mobile: boolean; font: string }) {
+type Body = { gender: 'M' | 'F'; offseason: OffseasonBoardData | null }
+function SevenThings({ ed, mobile, font, body }: { ed: Edition; mobile: boolean; font: string; body: Body }) {
   const STENCIL = { fontFamily: font }
   const [open, setOpen] = useState<number | null>(null)
   const px = mobile ? 'px-4' : 'px-6'
@@ -68,7 +71,9 @@ function SevenThings({ ed, mobile, font }: { ed: Edition; mobile: boolean; font:
         </div>
       </header>
 
-      {/* the 7 things: Concept A's red numbered items with Read more */}
+      {/* Preseason Rankings: 7 tabs, one per list (Kyle 2026-12-05) */}
+      {ed.key === 'preseason' ? <MockPreseasonTabs gender={body.gender} mobile={mobile} offseason={body.offseason} numberStyle={STENCIL} /> : (
+      /* the 7 things: Concept A's red numbered items with Read more */
       <ol className="divide-y divide-slate-100">
         {ed.items.map((it, i) => {
           const isOpen = open === i
@@ -85,12 +90,12 @@ function SevenThings({ ed, mobile, font }: { ed: Edition; mobile: boolean; font:
             </li>
           )
         })}
-      </ol>
+      </ol>)}
     </article>
   )
 }
 
 /** both editions, one after the other (each is its own article on the site) */
-export function MockSevenThings({ mobile = false, font }: { mobile?: boolean; font?: string }) {
-  return <div className="space-y-8">{EDITIONS.map(ed => <SevenThings key={ed.key} ed={ed} mobile={mobile} font={font || DEFAULT_STENCIL} />)}</div>
+export function MockSevenThings({ mobile = false, font, gender = 'M', offseason = null }: { mobile?: boolean; font?: string; gender?: 'M' | 'F'; offseason?: OffseasonBoardData | null }) {
+  return <div className="space-y-8">{EDITIONS.map(ed => <SevenThings key={ed.key} ed={ed} mobile={mobile} font={font || DEFAULT_STENCIL} body={{ gender, offseason }} />)}</div>
 }

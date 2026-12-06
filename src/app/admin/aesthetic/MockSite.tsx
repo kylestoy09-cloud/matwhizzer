@@ -465,8 +465,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         {(['desktop', 'mobile'] as const).map(v => <button key={v} onClick={() => setHomeView(v)} className={`border px-2.5 py-0.5 font-semibold ${homeView === v ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-600'}`}>{v === 'desktop' ? 'Desktop' : 'Mobile (390)'}</button>)}
       </div>
       {homeView === 'desktop'
-        ? <><ScoreTicker key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} /><div className="mx-auto max-w-3xl px-4 py-8"><MockSevenThings font={look.fontFamily} /></div><div className="px-8 pb-10 text-center text-sm text-slate-400">The rest of the home page (Concept A) sits below.</div></>
-        : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] overflow-hidden border-[10px] border-slate-900 bg-white shadow-xl"><ScoreTicker key={`m${girls ? 'F' : 'M'}`} gender={girls ? 'F' : 'M'} /><div className="p-3"><MockSevenThings mobile font={look.fontFamily} /></div></div></div>}
+        ? <><ScoreTicker key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} /><div className="mx-auto max-w-3xl px-4 py-8"><MockSevenThings font={look.fontFamily} gender={girls ? 'F' : 'M'} offseason={previews ? (girls ? previews.offseason.F : previews.offseason.M) : null} /></div><div className="px-8 pb-10 text-center text-sm text-slate-400">The rest of the home page (Concept A) sits below.</div></>
+        : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] overflow-hidden border-[10px] border-slate-900 bg-white shadow-xl"><ScoreTicker key={`m${girls ? 'F' : 'M'}`} gender={girls ? 'F' : 'M'} /><div className="p-3"><MockSevenThings mobile font={look.fontFamily} gender={girls ? 'F' : 'M'} offseason={previews ? (girls ? previews.offseason.F : previews.offseason.M) : null} /></div></div></div>}
     </div>,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
     conference: previews?.conference ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.conference.F : previews.conference.M}</div> : null,
@@ -544,7 +544,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
           <span className="font-semibold text-amber-800">Not live yet:</span>
           <button onClick={() => setPage('ticker')} className="underline hover:text-black">Home page · score ticker + 7 Things</button>
-          {page === 'ticker' && <span className="text-slate-500">7 Things: the Preseason Rankings edition, then a From Yesterday edition (sample text); Desktop / Mobile above. Ticker: real data. The filter opens on your school&apos;s section (else Top 25); ‹ › move between days that have duals; it opens on the day the 3 PM rule picks. Boys / Girls above switches sides.</span>}
+          {page === 'ticker' && <span className="text-slate-500">7 Things: the Preseason Rankings edition (7 tabs, live from the Rankings Hub, Whiz Rank and the Offseason Hub), then a From Yesterday edition (sample text); Desktop / Mobile above. Ticker: real data. The filter opens on your school&apos;s section (else Top 25); ‹ › move between days that have duals; it opens on the day the 3 PM rule picks. Boys / Girls above switches sides.</span>}
         </div>
       )}
       <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>
