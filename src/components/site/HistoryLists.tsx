@@ -50,3 +50,15 @@ export function MultiChampTabs({ groups }: { groups: { key: string; label: strin
     </div>
   )
 }
+
+// buttons that switch between tables rendered on the server (Kyle 2026-12-06: Titles by School's All Groups / group buttons)
+export function PickTabs({ tabs }: { tabs: { key: string; label: string; content: ReactNode }[] }) {
+  const [tab, setTab] = useState(tabs[0]?.key ?? '')
+  const t = tabs.find(x => x.key === tab) ?? tabs[0]
+  return (
+    <div>
+      {tabs.length > 1 && <SiteTabs level={2} active={t?.key ?? ''} items={tabs.map(x => ({ key: x.key, label: x.label, onClick: () => setTab(x.key) }))} />}
+      <div className="mt-2" key={t?.key}>{t?.content}</div>
+    </div>
+  )
+}

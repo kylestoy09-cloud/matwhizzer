@@ -11,7 +11,7 @@ import { StdHeader } from '@/components/site/StdPage'
 import { ComingSoon } from '@/components/site/ComingSoon'
 import { IconHint } from '@/components/site/IconHint'
 import { HistoryTabs } from '@/components/site/TournamentHistory'
-import { TeamHistoryTable } from '@/components/site/TeamHistory'
+import { TeamHistoryTable, TeamTitlesBySchool } from '@/components/site/TeamHistory'
 import { girlsTeamHistory } from '@/lib/teamHistory'
 
 const BASE = '/postseason/team/girls'
@@ -25,7 +25,7 @@ export default async function GirlsTeamPostseasonPage({ searchParams }: { search
   if (view === 'history') return (
     <div className="max-w-6xl mx-auto px-4 py-10">
       <StdHeader title="Girls Team Post Season" summaryKey="ps-team" tabs={<HistoryTabs base={BASE} view="history" />} />
-      <TeamHistoryTable group={await girlsTeamHistory()} />
+      {await (async () => { const g = await girlsTeamHistory(); return <><TeamHistoryTable group={g} /><TeamTitlesBySchool groups={[g]} /></> })()}
     </div>
   )
   const section = sectionParam === 'north' || sectionParam === 'south' ? sectionParam : ''

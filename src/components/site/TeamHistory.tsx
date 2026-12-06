@@ -4,7 +4,7 @@ import { SchoolTag } from '@/components/SchoolTag'
 import { NjwhLink } from '@/components/site/NjwhLink'
 import type { TeamHistoryGroup } from '@/lib/teamHistory'
 import { Fragment } from 'react'
-import { MoreTable } from '@/components/site/HistoryLists'
+import { MoreTable, PickTabs } from '@/components/site/HistoryLists'
 
 const th = 'px-3 py-1 text-left text-xs font-bold uppercase tracking-wide whitespace-nowrap'
 
@@ -36,7 +36,6 @@ export function TeamHistoryTable({ group, credit }: { group: TeamHistoryGroup; c
           </tbody>
         </table>
       </div>
-      <TitlesBySchool group={group} label={label} />
       {credit && (() => {
         const ours = group.champs.filter(c => !c.njwh).map(c => c.year)
         if (!group.champs.some(c => c.njwh)) return null
@@ -49,6 +48,21 @@ export function TeamHistoryTable({ group, credit }: { group: TeamHistoryGroup; c
 // titles by school (Kyle 2026-12-06: "put the school counts here as well. sectional and state titles need to be listed
 // and sortable by section and state"): each school's State titles, its sectional titles in all and in each section, its
 // first and latest; click a count's header to sort by it (State first)
+// Its own buttons, not the group tab at the top (Kyle 2026-12-06: "we need to be able to compare all schools not just
+// schools within groups"): All Groups, then each group.
+export function TeamTitlesBySchool({ groups }: { groups: TeamHistoryGroup[] }) {
+  const label = (y: number) => `${y - 1}-${String(y).slice(-2)}`
+  const all: TeamHistoryGroup = { key: 'all', label: 'All Groups', rows: [...new Set(groups.flatMap(g => g.rows))], champs: groups.flatMap(g => g.champs) }
+  const views = groups.length > 1 ? [all, ...groups] : groups
+  return (
+    <section className="mb-10">
+      <h2 className="mb-0.5 text-base font-semibold text-slate-800">Titles by School</h2>
+      <p className="mb-3 text-xs font-medium text-slate-500">Click State, Sectional or a section to sort by it.</p>
+      <PickTabs tabs={views.map(g => ({ key: g.key, label: g.label, content: <TitlesBySchool group={g} label={label} /> }))} />
+    </section>
+  )
+}
+
 function TitlesBySchool({ group, label }: { group: TeamHistoryGroup; label: (y: number) => string }) {
   const sections = group.rows.filter(r => r !== 'State')
   const by = new Map<string, { id: number | null; name: string; years: number[]; n: Record<string, number> }>()
@@ -69,9 +83,7 @@ function TitlesBySchool({ group, label }: { group: TeamHistoryGroup; label: (y: 
   const td = 'px-3 py-1 whitespace-nowrap'
   const cell = (v: number) => <td className={`${td} tabular-nums ${v ? '' : 'text-slate-300'}`}>{v || '—'}</td>
   return (
-    <div className="mt-8">
-      <h2 className="mb-0.5 text-base font-semibold text-slate-800">Titles by School</h2>
-      <p className="mb-3 text-xs font-medium text-slate-500">Click State, Sectional or a section to sort by it.</p>
+    <div>
       <MoreTable head={['#', 'School', 'State', 'Sectional', ...sections, 'First', 'Latest']} first={15} step={20} sorts={sorts}
         rows={list.map((r, i) => (
           <Fragment key={i}>

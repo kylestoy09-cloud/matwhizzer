@@ -5,7 +5,7 @@ import { TeamBracketClient } from './TeamBracketClient'
 import { HistoryTabs } from '@/components/site/TournamentHistory'
 import { SiteTabs } from '@/components/site/SiteTabs'
 import { StdHeader } from '@/components/site/StdPage'
-import { TeamHistoryTable } from '@/components/site/TeamHistory'
+import { TeamHistoryTable, TeamTitlesBySchool } from '@/components/site/TeamHistory'
 import { boysTeamHistory } from '@/lib/teamHistory'
 
 export const revalidate = 300
@@ -66,6 +66,7 @@ export default async function PostseasonTeamPage({ searchParams }: { searchParam
           <SiteTabs items={groups.map(g => ({ key: g.key, label: g.label, href: `/postseason/team?view=history&grp=${g.key}` }))} active={group.key} level={2} />
         </div>} />
         <TeamHistoryTable group={group} credit />
+        <TeamTitlesBySchool groups={groups} />
       </div>
     )
   }
