@@ -317,7 +317,7 @@ export async function wrestlerMatches(db: SupabaseClient, g: Side, weekId: numbe
 }
 
 /** Wrestlers off every board this season: status deceased, or out for this season (wrestlers.status) */
-async function offBoards(db: SupabaseClient, ids: string[], seasonId: number): Promise<Set<string>> {
+export async function offBoards(db: SupabaseClient, ids: string[], seasonId: number): Promise<Set<string>> {
   const out = new Set<string>()
   for (let i = 0; i < ids.length; i += 300) {
     const { data, error } = await db.from('wrestlers').select('id, status, status_season_id').in('id', ids.slice(i, i + 300)).not('status', 'is', null)

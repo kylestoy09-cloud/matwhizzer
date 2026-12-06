@@ -4,7 +4,7 @@
 //     region placers, State qualifiers and State podium, and the top 3 wrestlers   (/api/admin/group-rank)
 //   Teams: State, the 4 sections, Groups 1–5; top 25                              (/api/admin/team-rank, week 1)
 //   Individuals: State + the 4 sections, each P4P + each weight; top 25            (/api/admin/whiz-rank, week 1)
-//   Classes: Fr / So / Jr / Sr, each P4P + each weight; top 7; a freshman opens to his best result in 2026
+//   Classes: Fr / So / Jr / Sr × State / each section, each P4P + each weight; top 7; a freshman opens to his best result in 2026
 //                                                                                  (/api/admin/class-rank)
 //   Off-Season: P4P + each weight; top 7; a row opens to the best off-season finish (the Offseason Hub board)
 // Live data: what's saved in each tool, else its starting order. No WRR shown (Kyle 2026-12-05). Mock only.
@@ -48,10 +48,11 @@ export function MockPreseasonTabs({ gender, mobile, offseason, numberStyle }: { 
   const [main, setMain] = useState<Main>('conference')
   const [wt, setWt] = useState('0')
   const [list, setList] = useState('')          // Teams list / Individuals section / Classes grade
+  const [scope, setScope] = useState('State')   // Classes: State or a section (Kyle 2026-12-06)
   const [meta, setMeta] = useState<{ week: number | null; teamLists: string[]; sections: string[] } | null>(null)
   // the loaded list, by what it's for (main tab, sub tabs, side); a list for anything else shows Loading
   const [result, setResult] = useState<{ key: string; lines?: Line[]; err?: string } | null>(null)
-  const want = `${gender}|${main}|${wt}|${list}`
+  const want = `${gender}|${main}|${wt}|${list}|${scope}`
   const [open, setOpen] = useState<string | null>(null)
 
   // week 1 (the preseason edition), the team lists and the Whiz Rank sections
@@ -86,9 +87,9 @@ export function MockPreseasonTabs({ gender, mobile, offseason, numberStyle }: { 
         .then(d => { if (d.error) throw new Error(d.error); done((d.rows ?? []).filter(r => r.whiz != null).map(r => ({ key: r.wrestler_id, title: r.name, sub: [r.school, r.grade].filter(Boolean).join(' · ') }))) }).catch(fail)
     } else if (main === 'classes') {
       if (!list) return
-      get<{ rows?: { wrestler_id: string; name: string; school: string; wrr: number; weight: string | null; best_result?: string | null }[]; error?: string }>(`/api/admin/class-rank?gender=${gender}&grade=${list}&weight=${wt}`)
-        .then(d => { if (d.error) throw new Error(d.error); done((d.rows ?? []).map(r => ({ key: r.wrestler_id, title: r.name, sub: [r.school, wt === '0' ? r.weight : null].filter(Boolean).join(' · '),
-          detail: list === 'Fr' ? <p className="text-sm text-slate-700"><span className="font-semibold">Best result in 2026:</span> {r.best_result ?? 'none in 2026'}</p> : undefined }))) }).catch(fail)
+      get<{ rows?: { wrestler_id: string; name: string; school: string | null; weight: string | null; rank: number | null; best_2026?: string | null }[]; error?: string }>(`/api/admin/class-rank?gender=${gender}&grade=${list}&scope=${encodeURIComponent(scope)}&weight=${wt}`)
+        .then(d => { if (d.error) throw new Error(d.error); done((d.rows ?? []).filter(r => r.rank != null).map(r => ({ key: r.wrestler_id, title: r.name, sub: [r.school, wt === '0' ? r.weight : null].filter(Boolean).join(' · '),
+          detail: list === 'Fr' ? <p className="text-sm text-slate-700"><span className="font-semibold">Best result in 2026:</span> {r.best_2026 ?? 'none in 2026'}</p> : undefined }))) }).catch(fail)
     } else {
       const ids = offseason?.lists[wt === '0' ? 'overall' : wt] ?? []
       const by = new Map((offseason?.entries ?? []).map(e => [e.wrestler_id, e]))
@@ -96,7 +97,7 @@ export function MockPreseasonTabs({ gender, mobile, offseason, numberStyle }: { 
         detail: <p className="text-sm text-slate-700"><span className="font-semibold">Best off-season finish:</span> {e!.best_result ?? 'none on file'}</p> }))))
     }
     return () => { live = false }
-  }, [main, wt, list, gender, meta, offseason, want])
+  }, [main, wt, list, scope, gender, meta, offseason, want])
 
   const lines = result?.key === want ? result.lines ?? null : null
   return (
@@ -106,6 +107,7 @@ export function MockPreseasonTabs({ gender, mobile, offseason, numberStyle }: { 
         {main === 'teams' && <Tabs small items={(meta?.teamLists ?? []).map(l => ({ key: l, label: l }))} active={list} onPick={k => { setList(k); setOpen(null) }} />}
         {main === 'individuals' && <Tabs small items={(meta?.sections ?? []).map(l => ({ key: l, label: l }))} active={list} onPick={k => { setList(k); setOpen(null) }} />}
         {main === 'classes' && <Tabs small items={GRADES.map(g => ({ key: g, label: GRADE_NAME[g] }))} active={list} onPick={k => { setList(k); setOpen(null) }} />}
+        {main === 'classes' && <Tabs small items={(meta?.sections ?? []).map(l => ({ key: l, label: l }))} active={scope} onPick={k => { setScope(k); setOpen(null) }} />}
         {main !== 'teams' && <Tabs small items={main === 'conference' || main === 'county' || main === 'district' ? overallTabs : weightTabs} active={wt} onPick={k => { setWt(k); setOpen(null) }} />}
       </div>
       {result?.key === want && result.err ? <p className="px-6 py-6 text-sm text-red-600">{result.err}</p> : result?.key === 'meta' && result.err ? <p className="px-6 py-6 text-sm text-red-600">{result.err}</p> : !lines ? <p className="px-6 py-6 text-sm text-slate-400">Loading…</p> : !lines.length ? <p className="px-6 py-6 text-sm text-slate-400">Nothing on this list yet.</p> : (

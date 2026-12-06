@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-06 — Class rankings lists
+
+**Tables affected:** new `class_ranking_lists` (side, season, grade, scope — State or a section — weight with 0 = P4P, the order, who/when). Migration: `docs/migrations/20261206_class_ranking_lists.sql`. **PENDING** (verify: true, 0).
+
+**Why:** Kyle: the preseason class lists need a ranking tool, "by section and state". The Rankings Hub's Classes tab (src/lib/classRank.ts) starts each list from WRR and saves Kyle's order here; the 7 Things preseason mock reads it.
+
 ## 2026-12-05 — Kyle's own postseason / tournament points
 
 **Tables affected:** new `wrestler_rating_overrides` (wrestler, season, side, postseason 0–50, tournament 0–20, note, who/when). Migration: `docs/migrations/20261205_wrestler_rating_overrides.sql`. **APPLIED 2026-12-05** (verify: true, 0). Added to the profile merge list (src/lib/historySplitMerge.ts).

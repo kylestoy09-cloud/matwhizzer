@@ -12,8 +12,9 @@ import { WhizRankWorkbench } from './WhizRankWorkbench'
 import { FreshmanStartClient } from '../freshman-start/FreshmanStartClient'
 import { TeamRankWorkbench } from './TeamRankWorkbench'
 import { GroupRankWorkbench } from './GroupRankWorkbench'
+import { ClassRankWorkbench } from './ClassRankWorkbench'
 
-type Tool = 'whiz' | 'hammer' | 'preseed' | 'team' | 'groups' | 'oldteam' | 'archive' | 'freshman'
+type Tool = 'whiz' | 'hammer' | 'preseed' | 'team' | 'groups' | 'classes' | 'oldteam' | 'archive' | 'freshman'
 
 const TABS: { id: Tool; label: string }[] = [
   { id: 'whiz',       label: 'Whiz Rank' },
@@ -26,6 +27,8 @@ const TABS: { id: Tool; label: string }[] = [
   { id: 'team',       label: 'Team Rankings' },
   // Kyle 2026-12-04: preseason county / conference / region rankings, top 7 overall and by weight
   { id: 'groups',     label: 'Counties · Conferences · Regions · Districts' },
+  // Kyle 2026-12-06: class rankings by grade, State and each section
+  { id: 'classes',    label: 'Classes' },
   { id: 'oldteam',    label: 'Old Team Rankings' },
   { id: 'archive',    label: 'Archive' },
   // Kyle 2026-12-05: the freshman starting points tool is a tab here (was its own page, /freshman-start)
@@ -66,6 +69,7 @@ export function RankingsHubClientBoys({ currentSeason }: { currentSeason: string
         {tool === 'preseed' && <DistrictPreseedClientBoys season={currentSeason} />}
         {tool === 'team' && <TeamRankWorkbench />}
         {tool === 'groups' && <GroupRankWorkbench />}
+        {tool === 'classes' && <ClassRankWorkbench />}
         {tool === 'oldteam' && <TeamRankingsClientBoys />}
         {tool === 'archive' && <ArchiveClient />}
         {tool === 'freshman' && (
