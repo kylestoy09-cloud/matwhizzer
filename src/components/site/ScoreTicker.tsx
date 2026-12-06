@@ -4,7 +4,7 @@
 // Top 25), SCORES · N duals, and the day with ‹ › to the days before and after that have duals. The day it opens on
 // follows the 3 PM rule (src/lib/scoreboard.ts). Each tile opens the dual's match card / result.
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
 import type { Scoreboard, ScoreFilter } from '@/lib/scoreboard'
 
@@ -40,28 +40,33 @@ export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, dem
       setPalette(out)
     })
   }, [mineIds.join(',')])   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (mine && !demoMine) fetch(`/api/me/schools?gender=${gender}`).then(r => r.json()).then(d => setMineIds(d.ids ?? [])).catch(() => {}) }, [mine, gender, demoMine])
+  // the fan's follows change in Settings or with a Follow button: re-read them (Kyle 2026-12-06: the ticker sits in the
+  // header, which stays loaded page to page, so it kept the list from before)
+  const [followsV, setFollowsV] = useState(0)
+  useEffect(() => { const f = () => setFollowsV(v => v + 1); window.addEventListener('mw-follows', f); return () => window.removeEventListener('mw-follows', f) }, [])
+  useEffect(() => { if (mine && !demoMine) fetch(`/api/me/schools?gender=${gender}`, { cache: 'no-store' }).then(r => r.json()).then(d => setMineIds(d.ids ?? [])).catch(() => {}) }, [mine, gender, demoMine, followsV])
   const [filter, setFilter] = useState<ScoreFilter | null>(null)
   const [date, setDate] = useState<string | null>(null)
   const [sb, setSb] = useState<Scoreboard | null>(null)
   // the fan's favorite school, then the ones they follow: their duals always first (Kyle 2026-12-04)
   const [pin, setPin] = useState<number[]>([])
-  // the fan's settings: their school's section, else Top 25
+  // the fan's settings: their school's section, else Top 25 — re-read when follows change, unless they picked a filter
+  const picked = useRef(false)
   useEffect(() => {
     const supabase = createSupabaseBrowser()
     supabase.auth.getUser().then(async ({ data }) => {
-      if (!data.user) return setFilter('top25')
+      if (!data.user) return setFilter(f => (picked.current && f ? f : 'top25'))
       const { data: u } = await supabase.from('users').select('primary_school_id, followed_school_ids').eq('id', data.user.id).maybeSingle()
       setPin([...new Set([...(u?.primary_school_id ? [u.primary_school_id as number] : []), ...((u?.followed_school_ids ?? []) as number[])])])
       // the default section: their school's, else the school they followed last (Kyle 2026-12-06: "when you select a
       // school to follow, that school's section should be the default setting for the score board")
       const followed = (u?.followed_school_ids ?? []) as number[]
       const home = (u?.primary_school_id as number | null) ?? followed[followed.length - 1] ?? null
-      if (!home) return setFilter('top25')
+      if (!home) return setFilter(f => (picked.current && f ? f : 'top25'))
       const { data: s } = await supabase.from('schools').select('section').eq('id', home).maybeSingle()
-      setFilter(OPTIONS.some(o => o.v === s?.section) ? (s!.section as ScoreFilter) : 'top25')
+      setFilter(f => (picked.current && f ? f : OPTIONS.some(o => o.v === s?.section) ? (s!.section as ScoreFilter) : 'top25'))
     }).catch(() => setFilter('top25'))
-  }, [])
+  }, [followsV])
   useEffect(() => {
     if (!filter) return
     let off = false
@@ -84,7 +89,7 @@ export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, dem
     <div className="bg-[#0c1729] border-b border-[#1e2d48]">
       <div className="flex items-stretch gap-0 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
         <div className="shrink-0 flex flex-col justify-center gap-0.5 px-3 py-1.5 border-r border-[#1e2d48]">
-          <select value={filter ?? 'top25'} onChange={e => { setFilter(e.target.value as ScoreFilter) }}
+          <select value={filter ?? 'top25'} onChange={e => { picked.current = true; setFilter(e.target.value as ScoreFilter) }}
             className="bg-[#111f36] text-[10px] font-semibold text-slate-200 border border-[#1e2d48] rounded px-1 py-0.5 focus:outline-none cursor-pointer">
             {OPTIONS.map(o => <option key={o.v} value={o.v}>{o.label}</option>)}
           </select>

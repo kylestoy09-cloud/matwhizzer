@@ -233,7 +233,7 @@ export default function SettingsPage() {
     setPreference(newPref)
     setSaving(true)
     const supabase = createSupabaseBrowser()
-    await supabase.from('users').update({ wrestling_preference: newPref }).eq('id', user.id)
+    await supabase.from('users').update({ wrestling_preference: newPref }).eq('id', user.id); window.dispatchEvent(new Event('mw-follows'))   // the ticker re-reads (Kyle 2026-12-06)
     document.cookie = `wrestling_pref=${newPref};path=/;max-age=${60 * 60 * 24 * 365};samesite=lax`
     setSaving(false)
   }
@@ -257,6 +257,7 @@ export default function SettingsPage() {
       return
     }
 
+    window.dispatchEvent(new Event('mw-follows'))
     setPrimarySchool(school)
     setProfile({ ...profile, primary_school_id: school.id })
     setSaving(false)
@@ -266,7 +267,7 @@ export default function SettingsPage() {
     if (!user || !profile) return
     setSaving(true)
     const supabase = createSupabaseBrowser()
-    await supabase.from('users').update({ primary_school_id: null }).eq('id', user.id)
+    await supabase.from('users').update({ primary_school_id: null }).eq('id', user.id); window.dispatchEvent(new Event('mw-follows'))   // the ticker re-reads (Kyle 2026-12-06)
     setPrimarySchool(null)
     setProfile({ ...profile, primary_school_id: null })
     setSaving(false)
@@ -282,6 +283,7 @@ export default function SettingsPage() {
     const updated = [...current, school.id]
     const supabase = createSupabaseBrowser()
     const { error: dbErr } = await supabase.from('users').update({ followed_school_ids: updated }).eq('id', user.id)
+    window.dispatchEvent(new Event('mw-follows'))   // the ticker re-reads (Kyle 2026-12-06)
     if (dbErr) { setError(`Failed to save school: ${dbErr.message}`); setSaving(false); return }
 
     setFollowedSchools([...followedSchools, school])
@@ -293,7 +295,7 @@ export default function SettingsPage() {
     if (!user || !profile) return
     const updated = (profile.followed_school_ids ?? []).filter(id => id !== schoolId)
     const supabase = createSupabaseBrowser()
-    await supabase.from('users').update({ followed_school_ids: updated }).eq('id', user.id)
+    await supabase.from('users').update({ followed_school_ids: updated }).eq('id', user.id); window.dispatchEvent(new Event('mw-follows'))   // the ticker re-reads (Kyle 2026-12-06)
     setProfile({ ...profile, followed_school_ids: updated })
     setFollowedSchools(followedSchools.filter(s => s.id !== schoolId))
   }
@@ -307,7 +309,7 @@ export default function SettingsPage() {
     setSaving(true)
     const updated = [...current, wrestler.id]
     const supabase = createSupabaseBrowser()
-    await supabase.from('users').update({ followed_wrestler_ids: updated }).eq('id', user.id)
+    await supabase.from('users').update({ followed_wrestler_ids: updated }).eq('id', user.id); window.dispatchEvent(new Event('mw-follows'))   // the ticker re-reads (Kyle 2026-12-06)
     setFollowedWrestlers([...followedWrestlers, wrestler])
     setProfile({ ...profile, followed_wrestler_ids: updated })
     setSaving(false)
@@ -317,7 +319,7 @@ export default function SettingsPage() {
     if (!user || !profile) return
     const updated = (profile.followed_wrestler_ids ?? []).filter(id => id !== wrestlerId)
     const supabase = createSupabaseBrowser()
-    await supabase.from('users').update({ followed_wrestler_ids: updated }).eq('id', user.id)
+    await supabase.from('users').update({ followed_wrestler_ids: updated }).eq('id', user.id); window.dispatchEvent(new Event('mw-follows'))   // the ticker re-reads (Kyle 2026-12-06)
     setProfile({ ...profile, followed_wrestler_ids: updated })
     setFollowedWrestlers(followedWrestlers.filter(w => w.id !== wrestlerId))
   }

@@ -48,7 +48,7 @@ export function FollowButton({ kind, id, color = '#ffffff' }: { kind: Kind; id: 
     const next = following ? cur.filter(x => String(x) !== String(id)) : [...cur.filter(x => String(x) !== String(id)), val]
     const { data: saved, error } = await sb.from('users').update({ [COL[kind]]: next }).eq('id', userId).select('id')
     if (error || !saved?.length) setErr('Could not save — try again')   // no row updated = not saved
-    else setFollowing(!following)
+    else { setFollowing(!following); window.dispatchEvent(new Event('mw-follows')) }   // the ticker and cards re-read
     setBusy(false)
   }
 
