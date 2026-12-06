@@ -15,6 +15,7 @@ import { AboutClient, type CalendarRow } from '@/app/(site)/about/AboutClient'
 import { ScoreTicker } from '@/components/site/ScoreTicker'
 import { ScheduleClient } from '@/app/(site)/schedule/ScheduleClient'
 import { HomeTop } from '@/components/site/HomeTop'
+import { InsightRankings } from '@/components/site/rankings/InsightRankings'
 import { PollCard } from '@/components/site/PollCard'
 import { MockHomeVideo } from './MockHomeVideo'
 import { OffseasonBoard } from '@/components/site/OffseasonBoard'
@@ -40,7 +41,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'conference' | 'group' | 'ranked-scores' | 'poll' | 'insight-poll' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
+type Page = 'conference' | 'group' | 'ranked-scores' | 'insight-poll' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -187,29 +188,6 @@ function MockLbFilters() {
 // Schedule controls: the live box (date, then filters, My Schools, Clear), but Conference, Group and
 // Section are three dropdowns instead of checkboxes that open lists. Conference alone; Group and Section
 // can be used together (Kyle, 2026-11-06).
-function MockScheduleControls() {
-  const [c, setC] = useState<Set<string>>(new Set())
-  const [g, setG] = useState<Set<string>>(new Set())
-  const [sec, setSec] = useState<Set<string>>(new Set())
-  const [open, setOpen] = useState<string | null>(null)
-  const confOn = c.size > 0, sgOn = sec.size > 0 || g.size > 0
-  return (
-    <div className="border border-slate-200 bg-slate-50 p-4 mb-6 space-y-3">
-      <div className="flex flex-col sm:flex-row sm:items-start gap-3">
-        <input type="date" className="border border-black px-3 py-2 text-sm rounded-none shrink-0" />
-        <FilterDrop label="Conference" options={F_CONFS} picked={c} setPicked={setC} disabled={sgOn} open={open === 'c'} setOpen={v => setOpen(v ? 'c' : null)} />
-        <FilterDrop label="Group" options={F_GROUPS} picked={g} setPicked={setG} disabled={confOn} open={open === 'g'} setOpen={v => setOpen(v ? 'g' : null)} />
-        <FilterDrop label="Section" options={F_SECS} picked={sec} setPicked={setSec} disabled={confOn} open={open === 's'} setOpen={v => setOpen(v ? 's' : null)} />
-      </div>
-      <div className="flex items-center justify-between">
-        <label className="flex items-center gap-2"><input type="checkbox" className="accent-slate-800" /><span className="text-sm font-medium text-slate-700">My Schools</span></label>
-        {(confOn || sgOn) && <button onClick={() => { setC(new Set()); setG(new Set()); setSec(new Set()); setOpen(null) }} className="text-xs text-slate-400 hover:text-slate-700 underline ml-auto">Clear — show all NJSIAA</button>}
-      </div>
-    </div>
-  )
-}
-
-// sortable table (the leaderboard keeps click-to-sort headers): numbers sort high to low first
 function SortTable({ cols, rows }: { cols: string[]; rows: (string | number)[][] }) {
   const [sort, setSort] = useState<{ i: number; desc: boolean }>({ i: cols.length - 1, desc: true })
   const sorted = [...rows].sort((a, b) => { const x = a[sort.i], y = b[sort.i]; const d = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y)); return sort.desc ? -d : d })
@@ -277,7 +255,7 @@ function openMock(params: Record<string, string>) {
 }
 
 export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; aboutRows?: CalendarRow[]; previews?: MockPreviews }) {
-  const [page, setPage] = useState<Page>('ps-individual')
+  const [page, setPage] = useState<Page>('home')   // opens on the home page, as the site does (Kyle 2026-12-06)
   // ?page=wrestler (etc.) opens the mock on that page (Kyle 2026-11-29: couldn't find the career board)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('page')
@@ -339,31 +317,26 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       </section>
     ),
     home: (
-      // the side's home page stays as live, with one proposed addition at the top: the weekly classic match
-      // video from the Home Video tool (Kyle 2026-11-12). The Boys / Girls toggle lands here
+      // the side's home page as it is live (the score ticker sits in the header above), with the new sections waiting on
+      // Kyle (2026-12-06): today's poll beside 7 Things (under it on a phone) and My Schools / My Wrestlers under 7 Things.
+      // Below: the weekly video from the Home Video tool (proposed 2026-11-12, not live)
       <div className="space-y-10">
-        <MockHomeVideo girls={girls} />
-        <section className="border border-slate-200 bg-slate-50 px-6 py-12 text-center">
-          <p className="text-xs font-bold uppercase tracking-widest text-slate-400">{P} home page</p>
-          <p className="mt-2 text-sm text-slate-600">The rest of the {P.toLowerCase()} home page, as it is on the site now.</p>
-        </section>
+        <div>
+          <div className="mb-4 flex justify-center gap-1 text-xs">
+            {(['desktop', 'mobile'] as const).map(v => <button key={v} onClick={() => setHomeView(v)} className={`border px-2.5 py-0.5 font-semibold ${homeView === v ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-600'}`}>{v === 'desktop' ? 'Desktop' : 'Mobile (390)'}</button>)}
+          </div>
+          {homeView === 'desktop'
+            ? <HomeTop gender={girls ? 'F' : 'M'} font={look.fontFamily} />
+            : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] border-[10px] border-slate-900 bg-white p-3"><HomeTop gender={girls ? 'F' : 'M'} mobile font={look.fontFamily} /></div></div>}
+        </div>
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Home Video (proposed 11/12, not live)</p>
+          <MockHomeVideo girls={girls} />
+        </div>
       </div>
     ),
-    schedule: <>
-      {header(`${P} Scores`, 'schedule')}
-      <MockScheduleControls />
-      <div className="overflow-x-auto border border-black">
-        <table className="w-full text-[13px]">
-          <tbody>
-            <tr className="border-t border-slate-200 bg-slate-100"><td colSpan={3} className="px-3 py-1.5 text-xs font-bold uppercase tracking-widest text-slate-500">Post Season Tournaments — 1</td></tr>
-            <tr className="bg-white"><td className="px-3 py-1">All day</td><td className="px-3 py-1">District 7</td><td className="px-3 py-1">Ridgefield Park</td></tr>
-            <tr className="border-t border-slate-200 bg-slate-100"><td colSpan={3} className="px-3 py-1.5 text-xs font-bold uppercase tracking-widest text-slate-500">Dual Meets — 2</td></tr>
-            <tr className="bg-white"><td className="px-3 py-1">10:00</td><td className="px-3 py-1">Bergen Catholic 42 — 21 Delbarton</td><td className="px-3 py-1">Final</td></tr>
-            <tr className="bg-slate-50"><td className="px-3 py-1">11:30</td><td className="px-3 py-1">Phillipsburg vs Hunterdon Central</td><td className="px-3 py-1">7:00 PM</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </>,
+    // the live Scores page itself (Kyle 2026-12-06: the mock reflects the live site); the ranks version is its own link
+    schedule: <ScheduleClient key={`s${girls ? 'F' : 'M'}`} gender={girls ? 'F' : 'M'} preview={{ splitTables: true, groups: true }} />,
     standings: <>
       {header(`${P} Standings`, 'standings',
         <SiteTabs items={[['group', 'Group'], ['conference', 'Conference']].map(([k, l]) => ({ key: k, label: l, onClick: () => setStandView(k) }))} active={standView} />)}
@@ -445,6 +418,10 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         ? (girls ? <section className="border border-slate-200 bg-slate-50 px-6 py-12 text-center"><p className="text-sm text-slate-600">Women&apos;s freestyle isn&apos;t set up yet.</p></section> : previews.world.list)
         : insightTab === 'Collegiate' && previews?.college
         ? (girls ? previews.college.girlsList : previews.college.list)
+        : insightTab === 'Rankings'
+        ? <InsightRankings gender={girls ? 'F' : 'M'} />   // live 2026-12-06
+        : insightTab === 'Polls'
+        ? <div className="max-w-xl"><PollCard empty="No poll today." /></div>   // not live yet (the Polls page)
         : insightTab === 'Off-Season' && previews
         ? <OffseasonBoard data={girls ? previews.offseason.F : previews.offseason.M} side={girls ? 'girls' : 'boys'} />
         : insightTab === 'About'
@@ -461,16 +438,6 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
     // the real Scores page with team ranks by the names (Kyle 2026-12-06, mock first)
-    // the home page under the ticker (Kyle 2026-12-06, mock first): 7 Things, today's poll to its right (under it on a
-    // phone), My Schools / My Wrestlers under 7 Things
-    poll: <div>
-      <div className="mb-4 flex justify-center gap-1 text-xs">
-        {(['desktop', 'mobile'] as const).map(v => <button key={v} onClick={() => setHomeView(v)} className={`border px-2.5 py-0.5 font-semibold ${homeView === v ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-600'}`}>{v === 'desktop' ? 'Desktop' : 'Mobile (390)'}</button>)}
-      </div>
-      {homeView === 'desktop'
-        ? <HomeTop gender={girls ? 'F' : 'M'} font={look.fontFamily} />
-        : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] border-[10px] border-slate-900 bg-white p-3"><HomeTop gender={girls ? 'F' : 'M'} mobile font={look.fontFamily} /></div></div>}
-    </div>,
     'insight-poll': <div className="max-w-xl"><PollCard empty="No poll today." /></div>,
     'ranked-scores': <ScheduleClient key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} preview={{ splitTables: true, groups: true, ranks: true }} />,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
@@ -551,11 +518,11 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
           <span className="font-semibold text-amber-800">Not live yet:</span>
           <button onClick={() => setPage('ranked-scores')} className="underline hover:text-black">Scores · team ranks by the names, a Duals table per section</button>
-          <button onClick={() => setPage('poll')} className="underline hover:text-black">Home page · poll beside 7 Things, My Schools / My Wrestlers</button>
+          <button onClick={() => setPage('home')} className="underline hover:text-black">Home page · poll beside 7 Things, My Schools / My Wrestlers</button>
           <button onClick={() => setPage('insight-poll')} className="underline hover:text-black">Insight · Polls</button>
           <button onClick={() => setPage('school')} className="underline hover:text-black">School profile · new Follow button</button>
           <button onClick={() => setPage('wrestler')} className="underline hover:text-black">Wrestler profile · Follow button</button>
-          {(page === 'poll' || page === 'insight-poll') && <span className="text-slate-500">Today&apos;s real poll: signed in, a vote here counts. My Schools / My Wrestlers are your own follows (follow from the school and wrestler pages).</span>}
+          {(page === 'home' || page === 'insight-poll') && <span className="text-slate-500">Today&apos;s real poll: signed in, a vote here counts. My Schools / My Wrestlers are your own follows (follow from the school and wrestler pages).</span>}
           {page === 'ranked-scores' && <span className="text-slate-500">The real Scores page. State rank by each name; pick a Section (or two) for one Duals table each, with section ranks — 2 (South) vs 4 (Central). Ranks: the newest published week. Pick a day with duals (Dec 7 on).</span>}
         </div>
       )}
