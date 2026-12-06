@@ -10,7 +10,7 @@ import { RATING_SHORT } from '@/lib/rating'
 
 type Week = { id: number; week_number: number; week_date: string; publish_at: string | null; ready_at: string | null; published_at: string | null; submitted: string[]; notices: string[] }
 type Finish = { district: number | null; region: number | null; state: number | null }
-type Row = { wrestler_id: string; name: string; grade: string | null; school: string | null; whiz: number | null; prev_whiz: number | null; wrr: number; wrr_rank: number; finish: Finish; offseason: { rank: number; score: number } | null }
+type Row = { wrestler_id: string; name: string; grade: string | null; school: string | null; whiz: number | null; prev_whiz: number | null; wrr: number; wrr_rank: number; parts: { postseason: number; tournament: number; match: number }; finish: Finish; offseason: { rank: number; score: number } | null }
 type Board = { rows: Row[]; saved: boolean; submitted: boolean; source: string; unplaced: number; notices: { id: number; message: string; created_at: string }[]; week: { published_at: string | null } }
 type Match = { date: string; opponent_id: string | null; opponent: string; opponent_school: string | null; opponent_whiz: { rank: number; weight: number; section: string } | null; opponent_wrr: number; expected: string; actual: string; vs: 'above' | 'below' | 'met' }
 type Detail = { record: { wins: number; losses: number; from: string; to: string }; notableWins: Match[]; notableLosses: Match[]; matches: Match[] }
@@ -174,14 +174,14 @@ export function WhizRankWorkbench() {
           <table className="min-w-full">
             <thead className="border-b border-slate-200 bg-slate-50"><tr>
               <th className={th}></th><th className={th}>Whiz</th><th className={th}>Last Wk</th><th className={th}>Wrestler</th><th className={th}>School</th>
-              <th className={th}>{RATING_SHORT} #</th><th className={th}>{RATING_SHORT}</th><th className={th}>Dist</th><th className={th}>Reg</th><th className={th}>State</th><th className={th}>Off-Season</th><th className={th}></th>
+              <th className={th}>{RATING_SHORT} #</th><th className={th}>{RATING_SHORT}</th><th className={th} title="Postseason part (0–50)">PS</th><th className={th} title="Tournament part (0–20)">Tour</th><th className={th} title="Match part (0–30)">Match</th><th className={th}>Dist</th><th className={th}>Reg</th><th className={th}>State</th><th className={th}>Off-Season</th><th className={th}></th>
             </tr></thead>
             <tbody>
               {shown.map((r, i) => {
                 const d = detail[`${week}|${r.wrestler_id}`]
                 return (
                   <Fragment key={r.wrestler_id}>
-                    {i === TOP && <tr><td colSpan={12} className="border-t-2 border-slate-900 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-500">Not ranked</td></tr>}
+                    {i === TOP && <tr><td colSpan={15} className="border-t-2 border-slate-900 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-500">Not ranked</td></tr>}
                     <tr className={`border-t border-slate-100 ${i < TOP ? '' : 'text-slate-500'}`}>
                       <td className={`${td} text-slate-400`}>
                         {!locked && <>
@@ -201,6 +201,9 @@ export function WhizRankWorkbench() {
                       <td className={`${td} text-slate-600`}>{r.school ?? '—'}</td>
                       <td className={`${td} tabular-nums`}>{r.wrr_rank}</td>
                       <td className={`${td} tabular-nums`}>{r.wrr.toFixed(1)}</td>
+                      <td className={`${td} tabular-nums text-slate-500`}>{r.parts.postseason.toFixed(1)}</td>
+                      <td className={`${td} tabular-nums text-slate-500`}>{r.parts.tournament.toFixed(1)}</td>
+                      <td className={`${td} tabular-nums text-slate-500`}>{r.parts.match.toFixed(1)}</td>
                       <td className={`${td} tabular-nums`}>{ord(r.finish.district)}</td>
                       <td className={`${td} tabular-nums`}>{ord(r.finish.region)}</td>
                       <td className={`${td} tabular-nums`}>{ord(r.finish.state)}</td>
@@ -208,7 +211,7 @@ export function WhizRankWorkbench() {
                       <td className={td}><button onClick={() => toggle(r)} className="text-xs text-slate-500 underline">{open === r.wrestler_id ? 'hide' : 'matches ▾'}</button></td>
                     </tr>
                     {open === r.wrestler_id && (
-                      <tr><td colSpan={12} className="bg-slate-50 px-4 py-2">
+                      <tr><td colSpan={15} className="bg-slate-50 px-4 py-2">
                         {!d || d === 'loading' ? <p className="text-xs text-slate-400">Loading…</p> : (
                           <div className="space-y-1.5">
                             <p className="text-xs font-semibold text-slate-700">Last 7 days ({fmtDay(d.record.from)} – {fmtDay(d.record.to)}): {d.record.wins}-{d.record.losses}</p>

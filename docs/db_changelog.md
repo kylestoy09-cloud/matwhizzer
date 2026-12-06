@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-05 — Kyle's own postseason / tournament points
+
+**Tables affected:** new `wrestler_rating_overrides` (wrestler, season, side, postseason 0–50, tournament 0–20, note, who/when). Migration: `docs/migrations/20261205_wrestler_rating_overrides.sql`. **PENDING** (verify: true, 0).
+
+**Why:** Kyle: "Anthony Jackson got hurt last year and it killed his post season score even though he was on the podium the year before ... I need to be able to edit a guy's tournament or post season score as I see fit." Set on the Rankings Hub's Whizzer Resume Rating tab (✎ on a row); every ratings run uses a set value in place of the calculated part until it's cleared (src/app/api/admin/recalculate-hammer-scores). A postseason value also carries into the next season like any postseason score.
+
 ## 2026-12-05 — Data only: Anthony Jackson added to Highland's 2026-27 roster
 
 **Tables affected:** `boys_season_rosters` (1 row inserted: school 369, wrestler 513f432b…, Sr, last weight 215). No schema change.

@@ -96,6 +96,7 @@ async function offseasonRanks(g: Side, weight: number): Promise<Map<string, { ra
 export type WhizRow = {
   wrestler_id: string; name: string; grade: string | null; school_id: number | null; school: string | null
   whiz: number | null; prev_whiz: number | null; wrr: number; wrr_rank: number
+  parts: { postseason: number; tournament: number; match: number }   // the WRR's three parts (Kyle 2026-12-05)
   finish: Finish; offseason: { rank: number; score: number } | null
 }
 export type WhizNotice = { id: number; message: string; created_at: string }
@@ -116,9 +117,9 @@ export async function whizBoard(db: SupabaseClient, g: Side, weekId: number, wei
   const week = wk as WhizWeek
   const sections = await schoolSections(db, g)
 
-  const rated: { wrestler_id: string; school_id: number | null; hammer_score: number }[] = []
+  const rated: { wrestler_id: string; school_id: number | null; hammer_score: number; postseason_adjusted: number; tournament_score: number; match_score: number }[] = []
   for (let from = 0; ; from += 1000) {
-    let q = db.from('wrestler_hammer_scores').select('wrestler_id, school_id, hammer_score').eq('season', seasonLabel(week.season_id)).eq('gender', g)
+    let q = db.from('wrestler_hammer_scores').select('wrestler_id, school_id, hammer_score, postseason_adjusted, tournament_score, match_score').eq('season', seasonLabel(week.season_id)).eq('gender', g)
     if (weight !== WHIZ_P4P) q = q.eq('weight_class', String(weight))
     const { data, error } = await q.order('wrestler_id').range(from, from + 999)
     if (error) throw new Error(`wrestler_hammer_scores: ${error.message}`)
@@ -176,6 +177,7 @@ export async function whizBoard(db: SupabaseClient, g: Side, weekId: number, wei
     school_id: r.school_id, school: r.school_id != null ? schools.get(r.school_id) ?? null : null,
     whiz: i < WHIZ_TOP ? i + 1 : null, prev_whiz: prevWeek.get(r.wrestler_id) ?? null,
     wrr: Number(r.hammer_score), wrr_rank: wrrRank.get(r.wrestler_id)!,
+    parts: { postseason: Number(r.postseason_adjusted), tournament: Number(r.tournament_score), match: Number(r.match_score) },
     finish: finishes.get(r.wrestler_id) ?? { district: null, region: null, state: null },
     offseason: offseason.get(r.wrestler_id) ?? null,
   }))

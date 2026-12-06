@@ -2,7 +2,7 @@
 
 const GENDER = 'M' as const
 
-import { useState, useMemo } from 'react'
+import { Fragment, useState, useMemo } from 'react'
 import Link from 'next/link'
 import { RATING_SHORT } from '@/lib/rating'
 
@@ -24,6 +24,9 @@ export type HammerRow = {
   region: number | null
   last_calculated_at: string
 }
+
+// Kyle's own postseason / tournament points by wrestler (2026-12-05); null = the calculation
+export type Overrides = Record<string, { postseason: number | null; tournament: number | null }>
 
 type SortKey = 'hammer_score' | 'postseason_adjusted' | 'tournament_score' | 'match_score' | 'match_count' | 'weight_class' | 'section'
 
@@ -143,7 +146,40 @@ function ChipBar<T extends string | number>({
   )
 }
 
-export function HammerScoresClientBoys({ rows, calculatedAt}: { rows: HammerRow[]; calculatedAt: string | null}) {
+/** edit a wrestler's postseason / tournament points (Kyle 2026-12-05: "let me edit and save new values for those point
+ *  totals"); empty = the calculation. Saved values replace the calculated parts from the next Recalculate on. */
+function OverrideEditor({ r, current, onSaved, onClose }: { r: HammerRow; current?: { postseason: number | null; tournament: number | null }; onSaved: (v: { postseason: number | null; tournament: number | null } | null) => void; onClose: () => void }) {
+  const [ps, setPs] = useState(current?.postseason != null ? String(current.postseason) : '')
+  const [tour, setTour] = useState(current?.tournament != null ? String(current.tournament) : '')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  async function save(clear = false) {
+    setBusy(true); setMsg(null)
+    try {
+      const body = { gender: GENDER, wrestler_id: r.wrestler_id, postseason: clear || ps === '' ? null : Number(ps), tournament: clear || tour === '' ? null : Number(tour) }
+      const d = await (await fetch('/api/admin/hammer-scores/override', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json()
+      if (d.error) { setMsg(d.error); return }
+      onSaved(body.postseason == null && body.tournament == null ? null : { postseason: body.postseason, tournament: body.tournament })
+      setMsg(clear ? 'Cleared — the calculation is back from the next Recalculate.' : 'Saved — it takes effect at the next Recalculate.')
+      if (clear) { setPs(''); setTour('') }
+    } finally { setBusy(false) }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-xs">
+      <span className="font-semibold text-slate-700">{r.first_name} {r.last_name}: your points</span>
+      <label className="flex items-center gap-1">Postseason <input type="number" min={0} max={50} step="0.5" value={ps} placeholder={fmt(r.postseason_adjusted)} onChange={e => setPs(e.target.value)} className="w-20 border border-slate-300 px-1 py-0.5 text-right" /> <span className="text-slate-400">0–50</span></label>
+      <label className="flex items-center gap-1">Tournament <input type="number" min={0} max={20} step="0.5" value={tour} placeholder={fmt(r.tournament_score)} onChange={e => setTour(e.target.value)} className="w-20 border border-slate-300 px-1 py-0.5 text-right" /> <span className="text-slate-400">0–20</span></label>
+      <button onClick={() => save()} disabled={busy} className="bg-slate-900 px-3 py-1 font-semibold text-white disabled:opacity-40">Save</button>
+      {current && <button onClick={() => save(true)} disabled={busy} className="border border-slate-300 px-3 py-1 font-semibold text-slate-700 disabled:opacity-40">Clear (use the calculation)</button>}
+      <button onClick={onClose} className="text-slate-500 underline">close</button>
+      <span className="text-slate-500">Leave a box empty to keep the calculation for that part.</span>
+      {msg && <span className="font-semibold text-slate-800">{msg}</span>}
+    </div>
+  )
+}
+
+export function HammerScoresClientBoys({ rows, calculatedAt, overrides = {}, setOverrides, overridesReady = true }: { rows: HammerRow[]; calculatedAt: string | null; overrides?: Overrides; setOverrides?: (f: (o: Overrides) => Overrides) => void; overridesReady?: boolean }) {
+  const [editing, setEditing] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [weightFilter, setWeightFilter]         = useState<string | null>(null)
   const [sectionFilter, setSectionFilter]       = useState<string | null>(null)
@@ -321,6 +357,8 @@ export function HammerScoresClientBoys({ rows, calculatedAt}: { rows: HammerRow[
       {calculatedAt && (
         <p className="text-xs text-slate-400 mb-3">Last calculated: {new Date(calculatedAt).toLocaleString()}</p>
       )}
+      {!overridesReady && <p className="mb-3 border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">Run docs/migrations/20261205_wrestler_rating_overrides.sql to save your own postseason / tournament points.</p>}
+      <p className="text-xs text-slate-500 mb-3">✎ on a row sets your own postseason or tournament points for him; <span className="font-semibold text-amber-700">amber</span> = your points (they replace the calculation from the next Recalculate on).</p>
 
       <div className="overflow-x-auto border border-slate-200">
         <table className="w-full text-xs">
@@ -336,11 +374,13 @@ export function HammerScoresClientBoys({ rows, calculatedAt}: { rows: HammerRow[
               <SortHeader label="Match"  sortKey="match_score"         current={sortKey} dir={sortDir} onSort={handleSort} />
               <SortHeader label="Matches" sortKey="match_count"        current={sortKey} dir={sortDir} onSort={handleSort} />
               <th className="px-3 py-2 text-right text-slate-500 font-medium">Last Match</th>
+              <th className="px-3 py-2" />
             </tr>
           </thead>
           <tbody>
             {sorted.map((r, i) => (
-              <tr key={r.wrestler_id} className="border-b border-slate-100 hover:bg-slate-50">
+              <Fragment key={r.wrestler_id}>
+              <tr className="border-b border-slate-100 hover:bg-slate-50">
                 <td className="px-3 py-1.5 text-slate-400">{rankOf[i]}</td>
                 <td className="px-3 py-1.5">
                   <Link href={`/wrestler/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">
@@ -350,12 +390,20 @@ export function HammerScoresClientBoys({ rows, calculatedAt}: { rows: HammerRow[
                 <td className="px-3 py-1.5 text-right text-slate-500 whitespace-nowrap">{r.section ?? '—'}</td>
                 <td className="px-3 py-1.5 text-right text-slate-500">{r.weight_class ?? '—'}</td>
                 <td className="px-3 py-1.5 text-right font-semibold text-slate-900">{fmt(r.hammer_score)}</td>
-                <td className="px-3 py-1.5 text-right text-slate-600">{fmt(r.postseason_adjusted)}</td>
-                <td className="px-3 py-1.5 text-right text-slate-600">{fmt(r.tournament_score)}</td>
+                <td className={`px-3 py-1.5 text-right ${overrides[r.wrestler_id]?.postseason != null ? 'font-semibold text-amber-700' : 'text-slate-600'}`} title={overrides[r.wrestler_id]?.postseason != null ? `Your points: ${overrides[r.wrestler_id]!.postseason}` : undefined}>{fmt(r.postseason_adjusted)}</td>
+                <td className={`px-3 py-1.5 text-right ${overrides[r.wrestler_id]?.tournament != null ? 'font-semibold text-amber-700' : 'text-slate-600'}`} title={overrides[r.wrestler_id]?.tournament != null ? `Your points: ${overrides[r.wrestler_id]!.tournament}` : undefined}>{fmt(r.tournament_score)}</td>
                 <td className="px-3 py-1.5 text-right text-slate-600">{fmt(r.match_score)}</td>
                 <td className="px-3 py-1.5 text-right text-slate-400">{r.match_count}</td>
                 <td className="px-3 py-1.5 text-right text-slate-400">{r.last_match_date ?? '—'}</td>
+                <td className="px-3 py-1.5 text-right"><button onClick={() => setEditing(editing === r.wrestler_id ? null : r.wrestler_id)} className="text-slate-400 hover:text-slate-900" title="Set your own postseason / tournament points">✎</button></td>
               </tr>
+              {editing === r.wrestler_id && (
+                <tr className="border-b border-slate-200 bg-amber-50/40"><td colSpan={11} className="px-3 py-2">
+                  <OverrideEditor r={r} current={overrides[r.wrestler_id]} onClose={() => setEditing(null)}
+                    onSaved={v => setOverrides?.(o => { const n = { ...o }; if (v) n[r.wrestler_id] = v; else delete n[r.wrestler_id]; return n })} />
+                </td></tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>

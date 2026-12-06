@@ -148,6 +148,8 @@ type WrestlerState = {
   bootstrapValue:       number
   matchCount:           number
   lastMatchDate:        string | null
+  // Kyle's own tournament points (wrestler_rating_overrides, 2026-12-05): used in place of the calculated part
+  tournamentOverride?:  number | null
 }
 
 function buildScoreWindow(s: WrestlerState): number[] {
@@ -166,6 +168,7 @@ function withinYear(date: string, asOf: string): boolean {
 
 /** The tournament part on a given day: results under a year old. */
 function tournamentPart(s: WrestlerState, asOf: string): number {
+  if (s.tournamentOverride != null) return s.tournamentOverride
   return tournamentAverage([...s.tournaments.values()].filter(t => withinYear(t.date, asOf)))
 }
 
@@ -515,9 +518,26 @@ async function recalc(req: NextRequest) {
       }
     }
   }
+  // Kyle's own postseason / tournament points for a wrestler this season (Kyle 2026-12-05: "I need to be able to edit a
+  // guy's tournament or post season score as I see fit"; set on the Whizzer Resume Rating tab). A set value replaces the
+  // calculated part in every run until he clears it. No table yet (before 20261205_wrestler_rating_overrides.sql) = none.
+  const overrides = new Map<string, { postseason: number | null; tournament: number | null }>()
+  {
+    const { data, error } = await db.from('wrestler_rating_overrides').select('wrestler_id, postseason, tournament').eq('season', CURRENT_SEASON_STR).eq('gender', gender)
+    if (error && !/wrestler_rating_overrides/.test(error.message)) throw new Error(`READ wrestler_rating_overrides failed: ${error.message}`)
+    for (const r of data ?? []) overrides.set(r.wrestler_id as string, { postseason: r.postseason == null ? null : Number(r.postseason), tournament: r.tournament == null ? null : Number(r.tournament) })
+  }
+  const applyOverride = (st: WrestlerState) => {
+    const o = overrides.get(st.wrestlerId)
+    if (!o) return
+    if (o.postseason != null) st.postseasonBase = st.postseasonAdjusted = o.postseason
+    if (o.tournament != null) st.tournamentOverride = o.tournament
+  }
   // The postseason score carried into this season: last season's final one (soup), or its postseason; a freshman's
   // starting points
   const carriedScore = (wId: string): number => {
+    const o = overrides.get(wId)?.postseason
+    if (o != null) return o
     if (soup) return carry.get(wId)?.postseason ?? freshPts.get(wId) ?? 0
     const f = psFactMap.get(wId); return f ? postseasonScore(f) : freshPts.get(wId) ?? 0
   }
@@ -595,6 +615,7 @@ async function recalc(req: NextRequest) {
           matchCount:          0,
           lastMatchDate:       null,
         })
+        applyOverride(states.get(wrestlerId)!)
         return states.get(wrestlerId)!
       }
       const fact = soup ? undefined : psFactMap.get(wrestlerId)
@@ -611,6 +632,7 @@ async function recalc(req: NextRequest) {
         matchCount:          0,
         lastMatchDate:       null,
       })
+      applyOverride(states.get(wrestlerId)!)
     }
     return states.get(wrestlerId)!
   }
@@ -639,6 +661,7 @@ async function recalc(req: NextRequest) {
     const on = r.w > r.l && r.w + r.l >= BUMP_MIN_BOUTS
     const base = carriedScore(s.wrestlerId)
     s.postseasonBase = s.postseasonAdjusted = on ? Math.max(BUMP_SCORE, base) : base
+    applyOverride(s)   // Kyle's own points win
     if (!soup) s.bootstrapValue = on ? BUMP_SCORE * 2 : 0
     if (on && !bumpFirstOn.has(s.wrestlerId)) bumpFirstOn.set(s.wrestlerId, date)
   }
@@ -1028,6 +1051,7 @@ async function recalc(req: NextRequest) {
       s.postseasonAdjusted = med ? (carried + current) / 2 : current
       psRule.set(s.wrestlerId, med ? 'lower, medical (average)' : 'lower (this season)')
     }
+    if (overrides.get(s.wrestlerId)?.postseason != null) { applyOverride(s); psRule.set(s.wrestlerId, "Kyle's own points") }
   }
 
   // Preseason (soup): a wrestler with no bout this season yet keeps last season's school, so their rating

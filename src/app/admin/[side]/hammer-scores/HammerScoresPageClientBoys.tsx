@@ -1,12 +1,14 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { HammerScoresClientBoys, type HammerRow } from './HammerScoresClientBoys'
+import { HammerScoresClientBoys, type HammerRow, type Overrides } from './HammerScoresClientBoys'
 import { RATING_SHORT } from '@/lib/rating'
 
 export function HammerScoresPageClientBoys() {
   const [rows,         setRows]         = useState<HammerRow[]>([])
   const [calculatedAt, setCalculatedAt] = useState<string | null>(null)
+  const [overrides,    setOverrides]    = useState<Overrides>({})
+  const [ovReady,      setOvReady]      = useState(true)
   const [loading,      setLoading]      = useState(true)
   const [fetchError,   setFetchError]   = useState<string | null>(null)
 
@@ -22,6 +24,7 @@ export function HammerScoresPageClientBoys() {
         if (d.error) throw new Error(d.error)
         setRows(d.rows ?? [])
         setCalculatedAt(d.calculatedAt ?? null)
+        setOverrides(d.overrides ?? {}); setOvReady(d.overridesReady !== false)
       })
       .catch(e => setFetchError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false))
@@ -55,5 +58,5 @@ export function HammerScoresPageClientBoys() {
     )
   }
 
-  return <HammerScoresClientBoys rows={rows} calculatedAt={calculatedAt} />
+  return <HammerScoresClientBoys rows={rows} calculatedAt={calculatedAt} overrides={overrides} setOverrides={setOverrides} overridesReady={ovReady} />
 }

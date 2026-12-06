@@ -73,6 +73,9 @@ export async function GET(req: NextRequest) {
     }
   })
 
+  // Kyle's own postseason / tournament points (2026-12-05); no table yet = none
+  const { data: ov, error: ovErr } = await db.from('wrestler_rating_overrides').select('wrestler_id, postseason, tournament').eq('season', season).eq('gender', gender)
+  const overrides = Object.fromEntries((ov ?? []).map(o => [o.wrestler_id, { postseason: o.postseason == null ? null : Number(o.postseason), tournament: o.tournament == null ? null : Number(o.tournament) }]))
   const calculatedAt = (allScores[0]?.last_calculated_at as string | null) ?? null
-  return NextResponse.json({ rows, calculatedAt })
+  return NextResponse.json({ rows, calculatedAt, overrides, overridesReady: !ovErr })
 }
