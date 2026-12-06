@@ -4,7 +4,7 @@
 
 ## 2026-12-06 — Class rankings lists
 
-**Tables affected:** new `class_ranking_lists` (side, season, grade, scope — State or a section — weight with 0 = P4P, the order, who/when). Migration: `docs/migrations/20261206_class_ranking_lists.sql`. **PENDING** (verify: true, 0).
+**Tables affected:** new `class_ranking_lists` (side, season, grade, scope — State or a section — weight with 0 = P4P, the order, who/when). Migration: `docs/migrations/20261206_class_ranking_lists.sql`. **APPLIED 2026-12-06** (verify: true, 0).
 
 **Why:** Kyle: the preseason class lists need a ranking tool, "by section and state". The Rankings Hub's Classes tab (src/lib/classRank.ts) starts each list from WRR and saves Kyle's order here; the 7 Things preseason mock reads it.
 
