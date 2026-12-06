@@ -68,7 +68,7 @@ export function GroupRankWorkbench() {
     } finally { setBusy(false) }
   }
 
-  // county and conference lists carry all four postseason counts; region and district lists State podium (Kyle 2026-12-05)
+  // county and conference lists carry all four postseason counts; region lists State podium, district lists State qualifiers and podium (Kyle 2026-12-05)
   const full = kind === 'county' || kind === 'conference'
   const isSaved = (k: Kind, w: number) => saved.includes(`${k}|${w}`)
 
@@ -110,14 +110,15 @@ export function GroupRankWorkbench() {
             <thead className="border-b border-slate-200 bg-slate-50"><tr>
               <th className={th}></th><th className={th}>Rank</th><th className={th}>{kindLabel.slice(0, -1).replace(/ie$/, 'y')}</th>
               <th className={th}>Avg {RATING_SHORT}</th><th className={th}>Avg #</th><th className={th}>Wrestlers</th><th className={th}>Schools</th>
-              {full && <><th className={th} title="last season">Dist Champs</th><th className={th} title="last season, 1st–6th">Region Placers</th><th className={th} title="last season">State Qualifiers</th></>}
+              {full && <><th className={th} title="last season">Dist Champs</th><th className={th} title="last season, 1st–6th">Region Placers</th></>}
+              {(full || kind === 'district') && <th className={th} title="last season">State Qualifiers</th>}
               <th className={th} title="last season, 1st–8th">State Podium</th>
               <th className={th}></th>
             </tr></thead>
             <tbody>
               {order.map((r, i) => (
                 <Fragment key={r.name}>
-                  {i === top && <tr><td colSpan={full ? 12 : 9} className="border-t-2 border-slate-900 bg-slate-50 px-3 py-0.5 text-[11px] font-semibold uppercase text-slate-500">Not ranked</td></tr>}
+                  {i === top && <tr><td colSpan={full ? 12 : kind === 'district' ? 10 : 9} className="border-t-2 border-slate-900 bg-slate-50 px-3 py-0.5 text-[11px] font-semibold uppercase text-slate-500">Not ranked</td></tr>}
                   <tr className={`border-t border-slate-100 ${i < top ? '' : 'text-slate-500'}`}>
                     <td className={`${td} text-slate-400`}>
                       <button onClick={() => move(i, i - 1)} className="px-1 hover:text-slate-900" title="Up">▲</button>
@@ -135,13 +136,13 @@ export function GroupRankWorkbench() {
                     {full && <>
                       <td className={`${td} tabular-nums`}>{r.post?.district_champs ?? ''}</td>
                       <td className={`${td} tabular-nums`}>{r.post?.region_placers ?? ''}</td>
-                      <td className={`${td} tabular-nums`}>{r.post?.state_qualifiers ?? ''}</td>
                     </>}
+                    {(full || kind === 'district') && <td className={`${td} tabular-nums`}>{r.post?.state_qualifiers ?? ''}</td>}
                     <td className={`${td} tabular-nums`}>{r.post?.state_podium ?? ''}</td>
                     <td className={td}><button onClick={() => setOpen(open === r.name ? null : r.name)} className="text-xs text-slate-500 underline">{open === r.name ? 'hide' : 'top 10 ▾'}</button></td>
                   </tr>
                   {open === r.name && (
-                    <tr><td colSpan={full ? 12 : 9} className="bg-slate-50 px-4 py-2">
+                    <tr><td colSpan={full ? 12 : kind === 'district' ? 10 : 9} className="bg-slate-50 px-4 py-2">
                       <table className="text-xs"><tbody>
                         {r.top.map((w, j) => (
                           <tr key={w.wrestler_id}><td className="px-2 py-0.5 tabular-nums text-slate-400">{j + 1}</td>
