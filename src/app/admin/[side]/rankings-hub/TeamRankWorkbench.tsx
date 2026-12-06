@@ -9,7 +9,7 @@ import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { RATING_SHORT } from '@/lib/rating'
 
 type Period = { week_id: number; label: string; saved: string[] }
-type Row = { school_id: number; school: string; section: string | null; group: string | null; team_wrr: number; rated: number; top: { wrestler_id: string; name: string; wrr: number; weight: string | null }[]; prev_rank: number | null; wrr_rank: number }
+type Row = { school_id: number; school: string; section: string | null; group: string | null; team_wrr: number; rated: number; top: { wrestler_id: string; name: string; wrr: number; weight: string | null; slot: number }[]; prev_rank: number | null; wrr_rank: number }
 type Board = { rows: Row[]; source: string; saved: boolean }
 
 const th = 'px-3 py-1 text-left text-[11px] font-semibold uppercase text-slate-500 whitespace-nowrap'
@@ -74,7 +74,7 @@ export function TeamRankWorkbench() {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-slate-500">Team wrestler quality: team {RATING_SHORT} is the average of the top {lineup} ratings on the school&apos;s roster this season (fewer than {lineup} rated counts the empty spots as 0). Not power points. Move schools up and down, then Save; the top {top} are kept.</p>
+      <p className="text-sm text-slate-500">Team wrestler quality: team {RATING_SHORT} is the school&apos;s best lineup, one wrestler per weight (each at his rating&apos;s weight or one up), averaged over the {lineup} weights (an empty weight counts 0). Not power points. Move schools up and down, then Save; the top {top} are kept.</p>
       {missing && <p className="border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">Run docs/migrations/20261205_team_ranking_lists.sql to save lists.</p>}
       {msg && <div className={`border px-3 py-2 text-sm ${msg.ok ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-800'}`}>{msg.text} <button onClick={() => setMsg(null)} className="ml-2 text-xs underline">dismiss</button></div>}
 
@@ -130,7 +130,7 @@ export function TeamRankWorkbench() {
                     <td className={`${td} tabular-nums font-semibold`}>{r.team_wrr.toFixed(2)}</td>
                     <td className={`${td} tabular-nums`}>{r.wrr_rank}</td>
                     <td className={`${td} tabular-nums ${r.rated < lineup ? 'text-amber-700' : ''}`}>{r.rated}/{lineup}</td>
-                    <td className={td}><button onClick={() => setOpen(open === r.school_id ? null : r.school_id)} className="text-xs text-slate-500 underline">{open === r.school_id ? 'hide' : `top ${lineup} ▾`}</button></td>
+                    <td className={td}><button onClick={() => setOpen(open === r.school_id ? null : r.school_id)} className="text-xs text-slate-500 underline">{open === r.school_id ? 'hide' : 'lineup ▾'}</button></td>
                   </tr>
                   {open === r.school_id && (
                     <tr><td colSpan={10} className="bg-slate-50 px-4 py-2">
@@ -139,7 +139,7 @@ export function TeamRankWorkbench() {
                           {r.top.map((w, j) => (
                             <tr key={w.wrestler_id}><td className="px-2 py-0.5 tabular-nums text-slate-400">{j + 1}</td>
                               <td className="px-2 py-0.5"><Link href={`/admin/${side}/wrestlers/${w.wrestler_id}`} className="hover:underline">{w.name}</Link></td>
-                              <td className="px-2 py-0.5 tabular-nums text-slate-500">{w.weight ?? ''}</td>
+                              <td className="px-2 py-0.5 tabular-nums text-slate-500">{w.slot}{w.weight !== String(w.slot) && <span className="text-amber-700"> (up from {w.weight})</span>}</td>
                               <td className="px-2 py-0.5 tabular-nums font-semibold">{w.wrr.toFixed(1)}</td></tr>
                           ))}
                         </tbody></table>

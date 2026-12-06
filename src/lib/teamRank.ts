@@ -1,6 +1,8 @@
 // Team rankings (Kyle 2026-12-05): "rankings is driven off of team wrestler quality which is based on team wrr ... sorted
-// by state, section, group". Team WRR = "the average of the top 14 wrestlers on the team": the 14 best ratings on the
-// school's roster this season, added up and divided by 14 (a school with fewer than 14 rated counts the empty spots as 0).
+// by state, section, group". Team WRR = "the average of the top 14 wrestlers on the team", one per weight (Kyle
+// 2026-12-05: schools list everyone at one weight; option 2): the strongest lineup from the roster where each wrestler
+// fills his rating's weight or the next one up, one wrestler per weight, added up and divided by 14 (an empty weight
+// counts 0). The weight is the rating's (this season's bouts, else projected, else last season's), never the Track one.
 // Roster: the season's confirmed Track roster, or last season's rolled over with the transfers (src/lib/rolledRoster.ts).
 // Lists (boys): State; North I, North II, Central, South (a Non-Public school by its locale section, as Whiz Rank);
 // Group 1–5 statewide (public schools); Non-Public A, Non-Public B. 25 each. Each list starts from Kyle's saved order,
@@ -11,6 +13,7 @@ import { seasonRosters } from '@/lib/rolledRoster'
 import { schoolSections, WHIZ_SECTIONS, type Side } from '@/lib/whizRank'
 import { getWorkingSeason } from '@/lib/season-context'
 import type { createSupabaseAdmin } from '@/lib/supabase/service'
+import { WEIGHT_ORDER_BOYS, WEIGHT_ORDER_GIRLS } from '@/lib/hammerScore'
 
 export const TEAM_TOP = 25
 export const TEAM_LINEUP = 14
@@ -23,7 +26,7 @@ export function teamLists(g: Side): string[] {
 
 export type TeamRow = {
   school_id: number; school: string; section: string | null; group: string | null
-  team_wrr: number; rated: number; top: { wrestler_id: string; name: string; wrr: number; weight: string | null }[]
+  team_wrr: number; rated: number; top: { wrestler_id: string; name: string; wrr: number; weight: string | null; slot: number }[]
   rank: number | null; prev_rank: number | null; wrr_rank: number
 }
 export type TeamPeriod = { week_id: number; label: string; saved: string[] }
@@ -66,8 +69,7 @@ async function allTeams(db: SupabaseClient, g: Side, seasonId: number) {
   for (const s of schools ?? []) {
     const r = rosters.get(s.id as number)
     if (!r) continue
-    const top = [...r.wrestlers].filter(w => wrr.has(w)).map(w => ({ wrestler_id: w, name: names.get(w) ?? '—', wrr: wrr.get(w)!.v, weight: wrr.get(w)!.weight }))
-      .sort((a, b) => b.wrr - a.wrr).slice(0, TEAM_LINEUP)
+    const top = bestLineup(g, [...r.wrestlers].filter(w => wrr.has(w)).map(w => ({ wrestler_id: w, name: names.get(w) ?? '—', wrr: wrr.get(w)!.v, weight: wrr.get(w)!.weight })))
     const np = s.section === 'Non-Public'
     out.push({
       school_id: s.id as number, school: s.display_name as string, section: sections.get(s.id as number) ?? null,
@@ -76,6 +78,33 @@ async function allTeams(db: SupabaseClient, g: Side, seasonId: number) {
     })
   }
   return out
+}
+
+/** The strongest lineup: one wrestler per weight, each at his weight or the next one up (an empty weight counts 0).
+ *  Weights in order; at each weight the choice is the wrestler moving up from the weight below (the best one left
+ *  there), this weight's best, or nobody — whoever isn't used at his own weight can only move up one. A small DP over
+ *  that carry gives the best total. */
+function bestLineup(g: Side, ws: { wrestler_id: string; name: string; wrr: number; weight: string | null }[]) {
+  type W = (typeof ws)[number]
+  const ladder = g === 'F' ? WEIGHT_ORDER_GIRLS : WEIGHT_ORDER_BOYS
+  const at = ladder.map(w => ws.filter(x => x.weight === String(w)).sort((a, b) => b.wrr - a.wrr))
+  // state: the wrestler carried up into this weight (or none) → the best total so far and the picks
+  let states = new Map<string, { carry: W | null; total: number; picks: { w: W; slot: number }[] }>([['', { carry: null, total: 0, picks: [] }]])
+  ladder.forEach((slot, i) => {
+    const own = at[i], next = new Map<string, { carry: W | null; total: number; picks: { w: W; slot: number }[] }>()
+    const put = (carry: W | null, total: number, picks: { w: W; slot: number }[]) => {
+      const k = carry?.wrestler_id ?? '', cur = next.get(k)
+      if (!cur || total > cur.total) next.set(k, { carry, total, picks })
+    }
+    for (const st of states.values()) {
+      if (st.carry && st.carry.wrr > 0) put(own[0] ?? null, st.total + st.carry.wrr, [...st.picks, { w: st.carry, slot }])   // the one moving up
+      if (own[0] && own[0].wrr > 0) put(own[1] ?? null, st.total + own[0].wrr, [...st.picks, { w: own[0], slot }])          // this weight's best
+      put(own[0] ?? null, st.total, st.picks)                                                                                // nobody
+    }
+    states = next
+  })
+  const best = [...states.values()].sort((a, b) => b.total - a.total)[0]
+  return best.picks.map(p => ({ ...p.w, slot: p.slot }))
 }
 
 async function savedOrder(db: SupabaseClient, g: Side, seasonId: number, weekId: number, list: string): Promise<number[] | null> {
