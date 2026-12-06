@@ -8,6 +8,7 @@ import { teamRanks } from '@/lib/publicRankings'
 import { profileWhizRank } from '@/lib/whizRank'
 import { OUTCOME_LABELS } from '@/lib/hammerScore'
 import { projectLineups } from '@/lib/matchCardSchedule'
+import { roundRank } from '@/lib/snapshot/streaks'
 
 type Side = 'M' | 'F'
 // the next events (Kyle 2026-12-06): a dual / a tri-quad pairing carries its match card id (cardId), which the team-score
@@ -81,11 +82,11 @@ export async function followingFor(userId: string, g: Side, withNext = false): P
     for (const id of wrestlerIds) {
       const w = (ws ?? []).find(x => x.id === id)
       if (!w || (w.gender ?? 'M') !== g) continue
-      const [{ data: lg }, rank] = await Promise.all([
-        db.from('wrestler_match_score_log').select('match_date, opponent_wrestler_id, outcome_rank, is_winner').eq('wrestler_id', id).order('match_date', { ascending: false }).limit(1),
+      const [lg, rank] = await Promise.all([
+        lastBout(db, g, id),
         profileWhizRank(db, g, season.id, id).catch(() => null),
       ])
-      const b = lg?.[0]
+      const b = lg
       let last: MyWrestler['last'] = null
       if (b) {
         const { data: o } = b.opponent_wrestler_id ? await db.from('wrestlers').select('first_name, last_name').eq('id', b.opponent_wrestler_id).maybeSingle() : { data: null }
@@ -173,4 +174,28 @@ async function nextFoes(db: ReturnType<typeof createSupabaseAdmin>, g: Side, sea
     }
   }
   return out.slice(0, 3)
+}
+
+// a bout's place in its day (Kyle 2026-12-06: "the last match of the last day is their last match", not the first): the
+// bracket round, consolation rounds after the championship ones, and finals / placement bouts last
+function dayOrder(round: string | null | undefined): number {
+  const r = (round ?? '').trim()
+  if (r === 'F' || /^(CF|PL|Cons\._3rd|Cross_Bracket|2nd_Place_Match|\d+(?:st|nd|rd|th)_Place)$/i.test(r)) return 500
+  return roundRank(r)
+}
+/** a wrestler's last bout: his latest day, and the last round on it */
+async function lastBout(db: ReturnType<typeof createSupabaseAdmin>, g: Side, wrestlerId: string) {
+  const { data: top } = await db.from('wrestler_match_score_log').select('match_date').eq('wrestler_id', wrestlerId).order('match_date', { ascending: false }).limit(1)
+  const date = top?.[0]?.match_date
+  if (!date) return null
+  const { data: day } = await db.from('wrestler_match_score_log').select('match_date, match_source, source_id, opponent_wrestler_id, outcome_rank, is_winner, created_at').eq('wrestler_id', wrestlerId).eq('match_date', date)
+  const rows = day ?? []
+  if (rows.length <= 1) return rows[0] ?? null
+  const ids = (src: string) => rows.filter(r => r.match_source === src).map(r => r.source_id as string)
+  const [ps, tb] = await Promise.all([
+    ids('postseason').length ? db.from('matches').select('id, round').in('id', ids('postseason')) : Promise.resolve({ data: [] }),
+    ids('tournament_bout').length ? db.from(g === 'F' ? 'tournament_bouts_girls' : 'tournament_bouts').select('id, round').in('id', ids('tournament_bout')) : Promise.resolve({ data: [] }),
+  ])
+  const round = new Map([...(ps.data ?? []), ...(tb.data ?? [])].map(r => [String(r.id), r.round as string | null]))
+  return [...rows].sort((x, y) => dayOrder(round.get(String(y.source_id))) - dayOrder(round.get(String(x.source_id))) || String(y.created_at).localeCompare(String(x.created_at)))[0]
 }
