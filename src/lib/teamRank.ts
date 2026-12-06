@@ -83,12 +83,14 @@ async function allTeams(db: SupabaseClient, g: Side, seasonId: number) {
 /** The strongest lineup: one wrestler per weight, each at his weight or the next one up (an empty weight counts 0).
  *  Weights in order; at each weight the choice is the wrestler moving up from the weight below (the best one left
  *  there), this weight's best, or nobody — whoever isn't used at his own weight can only move up one. A small DP over
- *  that carry gives the best total. */
+ *  that carry gives the best total. A move up costs 1 point in the choice (Kyle 2026-12-05: Akers at 157, not pushed to
+ *  165 for a 0.0 teammate), so wrestlers stay at their own weight unless moving gains more; the total counts real WRR. */
 function bestLineup(g: Side, ws: { wrestler_id: string; name: string; wrr: number; weight: string | null }[]) {
   type W = (typeof ws)[number]
   const ladder = g === 'F' ? WEIGHT_ORDER_GIRLS : WEIGHT_ORDER_BOYS
   const at = ladder.map(w => ws.filter(x => x.weight === String(w)).sort((a, b) => b.wrr - a.wrr))
   // state: the wrestler carried up into this weight (or none) → the best total so far and the picks
+  const MOVE_COST = 1
   let states = new Map<string, { carry: W | null; total: number; picks: { w: W; slot: number }[] }>([['', { carry: null, total: 0, picks: [] }]])
   ladder.forEach((slot, i) => {
     const own = at[i], next = new Map<string, { carry: W | null; total: number; picks: { w: W; slot: number }[] }>()
@@ -97,7 +99,7 @@ function bestLineup(g: Side, ws: { wrestler_id: string; name: string; wrr: numbe
       if (!cur || total > cur.total) next.set(k, { carry, total, picks })
     }
     for (const st of states.values()) {
-      if (st.carry && st.carry.wrr > 0) put(own[0] ?? null, st.total + st.carry.wrr, [...st.picks, { w: st.carry, slot }])   // the one moving up
+      if (st.carry && st.carry.wrr > 0) put(own[0] ?? null, st.total + st.carry.wrr - MOVE_COST, [...st.picks, { w: st.carry, slot }])   // the one moving up
       if (own[0] && own[0].wrr > 0) put(own[1] ?? null, st.total + own[0].wrr, [...st.picks, { w: own[0], slot }])          // this weight's best
       put(own[0] ?? null, st.total, st.picks)                                                                                // nobody
     }
