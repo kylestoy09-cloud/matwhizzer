@@ -48,7 +48,9 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts, locked 
   const [wt, setWt] = useState(0)
   const [template, setTemplate] = useState(SOCIAL_TEMPLATES[0].key)
   const [lines, setLines] = useState<Line[] | null>(null)
-  const [logos, setLogos] = useState<Map<string, HTMLImageElement>>(new Map())
+  // each school's logo and its secondary color: the logo sits in a circle of that color (Kyle 2026-12-06: "the logos sit on
+  // the background pretty raw")
+  const [logos, setLogos] = useState<Map<string, { img: HTMLImageElement; bg: string }>>(new Map())
   const [err, setErr] = useState<string | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
 
@@ -83,11 +85,12 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts, locked 
   useEffect(() => {
     if (kind !== 'team' || !lines?.length) { setLogos(new Map()); return }
     const ids = lines.map(l => Number(l.key)).filter(Boolean)
-    createSupabaseBrowser().from('schools').select('id, logo_url').in('id', ids).then(async ({ data }) => {
-      const m = new Map<string, HTMLImageElement>()
+    createSupabaseBrowser().from('schools').select('id, logo_url, color_secondary, secondary_color, color_primary').in('id', ids).then(async ({ data }) => {
+      const m = new Map<string, { img: HTMLImageElement; bg: string }>()
       await Promise.all((data ?? []).filter(s => s.logo_url).map(s => new Promise<void>(res => {
         const img = new Image(); img.crossOrigin = 'anonymous'
-        img.onload = () => { m.set(String(s.id), img); res() }; img.onerror = () => res()
+        const bg = [s.color_secondary, s.secondary_color, s.color_primary].find(c => typeof c === 'string' && /^#?[0-9a-f]{6}$/i.test(c.trim())) as string | undefined
+        img.onload = () => { m.set(String(s.id), { img, bg: bg ? (bg.trim().startsWith('#') ? bg.trim() : `#${bg.trim()}`) : '#ffffff' }); res() }; img.onerror = () => res()
         img.src = s.logo_url as string
       })))
       setLogos(m)
@@ -138,10 +141,12 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts, locked 
         x.fillStyle = C.num; x.font = `700 ${Math.round(sq * 0.55)}px ${title}`; x.textAlign = 'center'
         x.fillText(String(i + 1), B.left + sq / 2, cy + sq * 0.2); x.textAlign = 'left'
         let tx = B.left + sq + 24
-        const logo = logos.get(l.key)
-        if (logo) {
-          const ls = sq, r = Math.min(ls / logo.width, ls / logo.height)
-          x.drawImage(logo, tx + (ls - logo.width * r) / 2, cy - (logo.height * r) / 2, logo.width * r, logo.height * r)
+        const lg = logos.get(l.key)
+        if (lg) {
+          // a circle in the school's secondary color, the logo inside it
+          const ls = sq, cx = tx + ls / 2, inner = ls * 0.74, logo = lg.img, r = Math.min(inner / logo.width, inner / logo.height)
+          x.fillStyle = lg.bg; x.beginPath(); x.arc(cx, cy, ls / 2, 0, Math.PI * 2); x.fill()
+          x.drawImage(logo, cx - (logo.width * r) / 2, cy - (logo.height * r) / 2, logo.width * r, logo.height * r)
           tx += ls + 18
         }
         const max = B.right - tx
