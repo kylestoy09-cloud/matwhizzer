@@ -20,6 +20,26 @@ const dayLabel = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('e
 export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, demoMine }: { gender?: 'M' | 'F'; showRanks?: boolean; mine?: boolean; demoMine?: number[] }) {
   const [fetchedMine, setMineIds] = useState<number[]>([])
   const mineIds = demoMine ?? fetchedMine
+  // each of the fan's schools in its own colors (Kyle 2026-12-06): the lighter school color fills the box, the darker
+  // one borders it; the text is dark or white, whichever reads on the fill
+  const [palette, setPalette] = useState<Record<number, { fill: string; border: string; text: string; muted: string }>>({})
+  useEffect(() => {
+    if (!mineIds.length) return
+    const hex = (c: unknown) => (typeof c === 'string' && /^#?[0-9a-f]{6}$/i.test(c.trim()) ? (c.trim().startsWith('#') ? c.trim() : `#${c.trim()}`) : null)
+    const lum = (h: string) => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+    createSupabaseBrowser().from('schools').select('id, color_primary, color_secondary, color_tertiary, primary_color, secondary_color').in('id', mineIds).then(({ data }) => {
+      const out: Record<number, { fill: string; border: string; text: string; muted: string }> = {}
+      for (const s of data ?? []) {
+        // the school's colors without white / near-white (nearly every school lists white third)
+        const cs = [...new Set([s.color_primary, s.color_secondary, s.color_tertiary, s.primary_color, s.secondary_color].map(hex).filter((x): x is string => !!x).map(x => x.toLowerCase()))].filter(x => lum(x) < 0.85).sort((a, b) => lum(b) - lum(a))
+        if (!cs.length) continue
+        const fill = cs[0], border = cs[cs.length - 1] === fill ? '#0c1729' : cs[cs.length - 1]
+        const light = lum(fill) > 0.4
+        out[s.id as number] = { fill, border, text: light ? '#0f172a' : '#ffffff', muted: light ? '#475569' : '#cbd5e1' }
+      }
+      setPalette(out)
+    })
+  }, [mineIds.join(',')])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (mine && !demoMine) fetch(`/api/me/schools?gender=${gender}`).then(r => r.json()).then(d => setMineIds(d.ids ?? [])).catch(() => {}) }, [mine, gender, demoMine])
   const [filter, setFilter] = useState<ScoreFilter | null>(null)
   const [date, setDate] = useState<string | null>(null)
@@ -69,11 +89,14 @@ export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, dem
         )}
         {sb?.tiles.map(m => {
           const awayWins = m.final && (m.away.score ?? 0) > (m.home.score ?? 0), homeWins = m.final && (m.home.score ?? 0) > (m.away.score ?? 0)
-          // the fan's school in this dual: a light tile (dark text) instead of navy
-          const lit = mine && [m.away.id, m.home.id].some(id => id != null && mineIds.includes(id))
-          const tone = (win: boolean) => (lit ? (!m.final || win ? 'text-slate-900' : 'text-slate-500') : !m.final || win ? 'text-white' : 'text-slate-400')
+          // the fan's school in this dual: its colors (lighter fill, darker border); light blue / light rose until they load
+          const mineId = mine ? [m.away.id, m.home.id].find(id => id != null && mineIds.includes(id)) ?? null : null
+          const lit = mineId != null
+          const pal = mineId != null ? palette[mineId] : undefined
+          const tone = (win: boolean) => (lit ? (!m.final || win ? '' : 'opacity-60') : !m.final || win ? 'text-white' : 'text-slate-400')
           return (
-            <Link key={m.id} href={m.href} className={`shrink-0 flex flex-col justify-center px-3 py-1.5 border-r transition-colors cursor-pointer min-w-[130px] ${lit ? (gender === 'F' ? 'bg-rose-200 hover:bg-rose-100 border-rose-300' : 'bg-sky-200 hover:bg-sky-100 border-sky-300') : 'border-[#1a2540] hover:bg-[#111f36]'}`}>
+            <Link key={m.id} href={m.href} style={lit && pal ? { background: pal.fill, border: `2px solid ${pal.border}`, color: pal.text } : lit ? { color: '#0f172a' } : undefined}
+              className={`shrink-0 flex flex-col justify-center px-3 py-1.5 transition-colors cursor-pointer min-w-[130px] ${lit ? (pal ? 'hover:brightness-95' : gender === 'F' ? 'bg-rose-200 border-r border-rose-300' : 'bg-sky-200 border-r border-sky-300') : 'border-r border-[#1a2540] hover:bg-[#111f36]'}`}>
               <div className="flex items-center justify-between gap-2">
                 <span className={`text-[11px] font-semibold truncate ${tone(awayWins)}`}>{showRanks && sb?.ranks && m.away.id != null && sb.ranks[m.away.id] ? <span className="mr-1 text-[10px] font-bold text-slate-400">{sb.ranks[m.away.id]}</span> : null}{m.away.name}</span>
                 <span className={`text-[11px] font-black tabular-nums ${tone(awayWins)}`}>{m.away.score ?? ''}</span>
@@ -82,7 +105,7 @@ export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, dem
                 <span className={`text-[11px] font-semibold truncate ${tone(homeWins)}`}>{showRanks && sb?.ranks && m.home.id != null && sb.ranks[m.home.id] ? <span className="mr-1 text-[10px] font-bold text-slate-400">{sb.ranks[m.home.id]}</span> : null}{m.home.name}</span>
                 <span className={`text-[11px] font-black tabular-nums ${tone(homeWins)}`}>{m.home.score ?? ''}</span>
               </div>
-              <span className={`text-[9px] mt-0.5 ${lit ? 'text-slate-600' : 'text-slate-500'}`}>{m.status}{m.section ? ` · ${m.section}` : ''}</span>
+              <span className={`text-[9px] mt-0.5 ${lit ? '' : 'text-slate-500'}`} style={lit ? { color: pal?.muted ?? '#475569' } : undefined}>{m.status}{m.section ? ` · ${m.section}` : ''}</span>
             </Link>
           )
         })}

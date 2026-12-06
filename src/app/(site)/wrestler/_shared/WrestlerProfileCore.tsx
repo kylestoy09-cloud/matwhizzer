@@ -419,7 +419,21 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
   const schoolSelect = 'id, display_name, primary_color, secondary_color, logo_url, section, classification, athletic_conference, mascot, header_background'
   // a profile from the history alone: the school of his latest finish
   const historySchoolId = [...linked].reverse().find(f => f.school_id != null)?.school_id ?? null
-  const headSchoolId = primarySchoolId ?? boutSchoolId ?? dualSchoolId ?? historySchoolId
+  // this season's school first (Kyle 2026-12-06: Matthew Morrissey showed Old Tappan, last season's postseason school, though
+  // he's at Bergen Catholic this year): a transfer logged for the live season, else his confirmed Track roster line, else
+  // this season's rating row (which follows his bouts); only then the school of his tournament entries
+  const liveSchoolId = await (async () => {
+    const g = wrestler.gender === 'F' ? 'F' : 'M', live = liveSeasonId(allSeasons, g)
+    if (!live) return null
+    const adb = createSupabaseAdmin(), side = g === 'F' ? 'girls' : 'boys'
+    const [{ data: tr }, { data: ro }, { data: hr }] = await Promise.all([
+      adb.from(`${side}_transfers`).select('to_school_id').eq('wrestler_id', id).eq('season_id', live).order('created_at', { ascending: false }).limit(1),
+      adb.from(`${side}_season_rosters`).select('school_id').eq('wrestler_id', id).eq('season_id', live).eq('status', 'confirmed').limit(1),
+      adb.from('wrestler_hammer_scores').select('school_id').eq('wrestler_id', id).eq('season', `${live - 1}-${String(live).slice(2)}`).limit(1),
+    ])
+    return (tr?.[0]?.to_school_id as number | undefined) ?? (ro?.[0]?.school_id as number | undefined) ?? (hr?.[0]?.school_id as number | undefined) ?? null
+  })().catch(() => null)
+  const headSchoolId = liveSchoolId ?? primarySchoolId ?? boutSchoolId ?? dualSchoolId ?? historySchoolId
   const [{ data: schoolProfileData }, { data: weightDataAll }] = await Promise.all([
     headSchoolId
       ? supabase.from('schools').select(schoolSelect).eq('id', headSchoolId).maybeSingle()
@@ -1294,7 +1308,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
   return (
     <>
       <WrestlerHeader
-        schoolName={primarySchool ?? (schoolProfile.id > 0 ? (schoolProfile.display_name as string | null) : null)}
+        schoolName={liveSchoolId && schoolProfile.id > 0 ? (schoolProfile.display_name as string | null) : primarySchool ?? (schoolProfile.id > 0 ? (schoolProfile.display_name as string | null) : null)}
         mascotName={mascotName}
         logoUrl={schoolProfile.logo_url as string | null}
         primaryColor={schoolProfile.primary_color as string | null}
