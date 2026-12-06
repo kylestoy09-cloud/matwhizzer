@@ -20,6 +20,7 @@ export type Freshman = {
   wrestler_id: string | null; best_score: number; best_result: string; band_points: number
   best_weight: string | null                                             // the weight of the best result (Kyle 2026-12-05)
   latest_result: string | null; latest_date: string | null               // the most recent result, scored or not
+  best_2026: string | null                                               // the best scored result dated 2026 (Kyle 2026-12-05)
   points: number | null; set_by: string | null; set_at: string | null   // Kyle's, once reviewed
 }
 
@@ -45,6 +46,7 @@ export async function qualifiedFreshmen(g: 'M' | 'F', db: Db = createSupabaseAdm
   const best = new Map<string, { score: number; what: string; weight: string | null }>()
   const latest = new Map<string, { date: string; what: string }>()
   const latest26 = new Map<string, { date: string; weight: number }>()   // newest 2026 result with a weight
+  const best26 = new Map<string, { score: number; what: string }>()       // best scored 2026 result
   for (const pool of [...new Set(links.map(k => k.pool))]) {
     const ids = [...new Set(links.filter(k => k.pool === pool).map(k => k.id))]
     const pl: { prospect_id: number; event_id: number; division: string | null; place: number; weight: string | null }[] = []
@@ -68,6 +70,7 @@ export async function qualifiedFreshmen(g: 'M' | 'F', db: Db = createSupabaseAdm
       if (date > (latest.get(k)?.date ?? '')) latest.set(k, { date, what: `${ord(p.place)} at ${t.name}${br}, ${date}${wt}${score ? ` (score ${score})` : ''}` })
       const w = Number.parseInt(p.weight ?? '')
       if (date.startsWith('2026') && w > 0 && date > (latest26.get(k)?.date ?? '')) latest26.set(k, { date, weight: w })
+      if (date.startsWith('2026') && score > (best26.get(k)?.score ?? 0)) best26.set(k, { score, what: `${ord(p.place)} at ${t.name}${br}, ${date}${wt}` })
     }
   }
   const { data: saved, error } = await db.from('freshman_start_points').select('roster_line_id, points, set_by, set_at').eq('gender', g).eq('season_id', s.id)
@@ -80,6 +83,7 @@ export async function qualifiedFreshmen(g: 'M' | 'F', db: Db = createSupabaseAdm
     const b = links.filter(k => k.line === l.id).map(k => best.get(`${k.pool}:${k.id}`)).filter((x): x is { score: number; what: string; weight: string | null } => !!x).sort((a, b) => b.score - a.score)[0]
     const last = links.filter(k => k.line === l.id).map(k => latest.get(`${k.pool}:${k.id}`)).filter((x): x is { date: string; what: string } => !!x).sort((a, b) => b.date.localeCompare(a.date))[0]
     if (!b) continue
+    const b26 = links.filter(k => k.line === l.id).map(k => best26.get(`${k.pool}:${k.id}`)).filter((x): x is { score: number; what: string } => !!x).sort((a, c) => c.score - a.score)[0]
     // Kyle 2026-12-05: a freshman with no roster weight is placed at the weight of his newest 2026 result ("only the 27
     // without weights"); a roster weight is never replaced. Off weights go to the closest high school weight (Kyle
     // 2026-11-13: "use closest weight")
@@ -87,7 +91,7 @@ export async function qualifiedFreshmen(g: 'M' | 'F', db: Db = createSupabaseAdm
     const band = bandOf(b.score)
     const k = mine.get(l.id)
     rows.push({ roster_line_id: l.id, name: l.name, school_id: l.school_id, school: nm.get(l.school_id) ?? '', weight: l.weight ?? l.last_weight ?? (w26 ? closest(g, w26.weight) : null), grade: l.grade, wrestler_id: l.wrestler_id,
-      best_score: b.score, best_result: b.what, band_points: band?.points ?? 0, best_weight: b.weight, latest_result: last?.what ?? null, latest_date: last?.date ?? null, points: k ? Number(k.points) : null, set_by: k?.set_by ?? null, set_at: k?.set_at ?? null })
+      best_score: b.score, best_result: b.what, band_points: band?.points ?? 0, best_weight: b.weight, latest_result: last?.what ?? null, latest_date: last?.date ?? null, best_2026: b26?.what ?? null, points: k ? Number(k.points) : null, set_by: k?.set_by ?? null, set_at: k?.set_at ?? null })
   }
   rows.sort((a, b) => (a.weight ?? 999) - (b.weight ?? 999) || b.best_score - a.best_score)
   return { season: season.label, seasonId: s.id, rows, saved: !error }

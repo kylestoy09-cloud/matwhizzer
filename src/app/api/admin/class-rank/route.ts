@@ -1,6 +1,6 @@
 // Preseason class rankings, first draft (Kyle 2026-12-05, for the 7 Things preseason article mock): the top 7 by WRR
 // this season for a grade (Fr / So / Jr / Sr) at a weight, or pound-for-pound (weight 0). A freshman row carries his
-// best result on file (the freshman starting points). Admin only. Not a ranking tool yet: no saved order.
+// best result in 2026 (Kyle 2026-12-05; the freshman starting points' results). Admin only. Not a ranking tool yet: no saved order.
 //   GET ?gender=M|F&grade=Fr&weight=0
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
   const nm = new Map((sch ?? []).map(s => [String(s.id), s.display_name as string]))
   for (const o of out) o.school = nm.get(o.school) ?? ''
   if (grade === 'Fr') {
-    const fr = new Map((await qualifiedFreshmen(g, db)).rows.filter(r => r.wrestler_id).map(r => [r.wrestler_id!, r.best_result]))
+    const fr = new Map((await qualifiedFreshmen(g, db)).rows.filter(r => r.wrestler_id).map(r => [r.wrestler_id!, r.best_2026]))
     for (const o of out) o.best_result = fr.get(o.wrestler_id) ?? null
   }
   return NextResponse.json({ grade, weight, rows: out })

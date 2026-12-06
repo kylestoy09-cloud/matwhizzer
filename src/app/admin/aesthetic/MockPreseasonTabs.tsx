@@ -4,7 +4,7 @@
 //     region placers, State qualifiers and State podium, and the top 3 wrestlers   (/api/admin/group-rank)
 //   Teams: State, the 4 sections, Groups 1–5; top 25                              (/api/admin/team-rank, week 1)
 //   Individuals: State + the 4 sections, each P4P + each weight; top 25            (/api/admin/whiz-rank, week 1)
-//   Classes: Fr / So / Jr / Sr, each P4P + each weight; top 7; a freshman opens to his best result on file
+//   Classes: Fr / So / Jr / Sr, each P4P + each weight; top 7; a freshman opens to his best result in 2026
 //                                                                                  (/api/admin/class-rank)
 //   Off-Season: P4P + each weight; top 7; a row opens to the best off-season finish (the Offseason Hub board)
 // Live data: what's saved in each tool, else its starting order. Mock only.
@@ -88,7 +88,7 @@ export function MockPreseasonTabs({ gender, mobile, offseason, numberStyle }: { 
       if (!list) return
       get<{ rows?: { wrestler_id: string; name: string; school: string; wrr: number; weight: string | null; best_result?: string | null }[]; error?: string }>(`/api/admin/class-rank?gender=${gender}&grade=${list}&weight=${wt}`)
         .then(d => { if (d.error) throw new Error(d.error); done((d.rows ?? []).map(r => ({ key: r.wrestler_id, title: r.name, sub: [r.school, wt === '0' ? r.weight : null].filter(Boolean).join(' · '), value: `WRR ${r.wrr.toFixed(1)}`,
-          detail: list === 'Fr' ? <p className="text-sm text-slate-700"><span className="font-semibold">Best result on file:</span> {r.best_result ?? 'none on file'}</p> : undefined }))) }).catch(fail)
+          detail: list === 'Fr' ? <p className="text-sm text-slate-700"><span className="font-semibold">Best result in 2026:</span> {r.best_result ?? 'none in 2026'}</p> : undefined }))) }).catch(fail)
     } else {
       const ids = offseason?.lists[wt === '0' ? 'overall' : wt] ?? []
       const by = new Map((offseason?.entries ?? []).map(e => [e.wrestler_id, e]))
