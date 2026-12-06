@@ -13,7 +13,6 @@ import type { ScheduledEvent } from '@/app/api/schedule/events/route'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type SchoolRow = { id: number; display_name: string }
 
 type DualMeet = {
   id: string
@@ -118,43 +117,13 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
   const [selGroups,   setSelGroups]   = useState<Set<string>>(new Set())
   const [selSections, setSelSections] = useState<Set<string>>(new Set())
 
-  // User profile
-  const [mySchoolIds, setMySchoolIds]   = useState<number[] | null>(null)
-  const [mySchools,   setMySchools]     = useState<SchoolRow[]>([])
-  const [useMySchools, setUseMySchools] = useState(false)
-
-  // Load user profile on mount
-  useEffect(() => {
-    supabase.auth.getUser().then(async ({ data }) => {
-      if (!data.user) return
-      const { data: prof } = await supabase
-        .from('users')
-        .select('primary_school_id, followed_school_ids')
-        .eq('id', data.user.id)
-        .maybeSingle()
-      if (!prof) return
-      const ids = [
-        ...(prof.primary_school_id ? [prof.primary_school_id] : []),
-        ...(prof.followed_school_ids ?? []),
-      ]
-      const unique = [...new Set(ids)] as number[]
-      if (unique.length > 0) {
-        setMySchoolIds(unique)
-        const { data: schools } = await supabase
-          .from('schools')
-          .select('id, display_name')
-          .in('id', unique)
-          .order('display_name')
-        setMySchools((schools ?? []) as SchoolRow[])
-        setUseMySchools(true)
-      }
-    })
-  }, [supabase])
+  // the whole day's schedule and the fan's own duals, whatever filter is picked: the Your Schools table is in addition to
+  // the page, never a filter of it (Kyle 2026-12-06: the old "My Schools" checkbox is gone)
+  const [schedAll, setSchedAll] = useState<ScheduledEvent[]>([])
+  const [yourMeets, setYourMeets] = useState<DualMeet[]>([])
 
   // Resolve school IDs from active filters
   const resolveSchoolIds = useCallback(async (): Promise<number[] | null> => {
-    if (useMySchools && mySchoolIds) return mySchoolIds
-
     // Conference on its own; Group and Section narrow together (Group 3 + North II = North II's Group 3)
     if (!selConfs.size && !selGroups.size && !selSections.size) return null
 
@@ -167,7 +136,7 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
     const { data } = await q
 
     return (data ?? []).map((r: { id: number }) => r.id)
-  }, [useMySchools, mySchoolIds, selConfs, selGroups, selSections, supabase])
+  }, [selConfs, selGroups, selSections, supabase])
 
   useEffect(() => {
     if (!ranksOn) return
@@ -295,11 +264,22 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
       // the master schedule for the date (the school filter applies to its teams too)
       const sched = await schedP
       setScheduled(schoolIds === null ? sched : sched.filter(e => e.teams.some(t => schoolIds.includes(t.id))))
+      setSchedAll(sched)
 
       // Dual meets — split into playoff vs regular
       const allMeets = (meetRes.data ?? []) as unknown as DualMeet[]
       setDualMeets(allMeets.filter(m => !m.is_playoff))
       setPlayoffMeets(allMeets.filter(m => m.is_playoff))
+      // the fan's duals that day, even when the filter leaves them out
+      if (yourOn && yourIds.length && schoolIds !== null) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data: ym } = await (supabase as any).from(dualTable).select(`
+          id, meet_date, team1_score, team2_score, status, is_playoff,
+          team1:schools!team1_school_id(id, display_name, logo_url, header_background),
+          team2:schools!team2_school_id(id, display_name, logo_url, header_background)
+        `).eq('meet_date', date).or(yourIds.map(id => `team1_school_id.eq.${id},team2_school_id.eq.${id}`).join(','))
+        setYourMeets(((ym ?? []) as DualMeet[]).filter(m => !m.is_playoff))
+      } else setYourMeets([])
 
       // In-season tournaments
       if (skipInSeasonTournaments) {
@@ -336,14 +316,14 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
     } finally {
       setLoading(false)
     }
-  }, [date, resolveSchoolIds, supabase, gender])
+  }, [date, resolveSchoolIds, supabase, gender, yourOn, yourIds])
 
   useEffect(() => { fetchEvents() }, [fetchEvents])
 
 
   const activeFilterCount = selConfs.size + selGroups.size + selSections.size
   const clearFilters = () => { setSelConfs(new Set()); setSelGroups(new Set()); setSelSections(new Set()); setOpenDrop(null) }
-  const isFiltered = useMySchools || activeFilterCount > 0
+  const isFiltered = activeFilterCount > 0
 
   const router = useRouter()
 
@@ -355,7 +335,8 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
   const schedTourneys = scheduled.filter(e => (e.kind === 'tournament' || (e.kind === 'dual_tournament' && !groupsOn)) && !(e.tournament_id && tournaments.some(t => t.id === e.tournament_id)))
   // the groups (dual tournaments, quads, tris) and the wrestled duals inside each: both schools among its teams
   const groupEvents = groupsOn ? scheduled.filter(e => e.kind === 'dual_tournament' || e.kind === 'tri' || e.kind === 'quad') : []
-  const meetsOf = (e: ScheduledEvent) => { const ids = new Set(e.teams.map(t => t.id)); return dualMeets.filter(m => m.team1 && m.team2 && ids.has(m.team1.id) && ids.has(m.team2.id)) }
+  const allDuals = [...dualMeets, ...yourMeets.filter(y => !dualMeets.some(m => m.id === y.id))]
+  const meetsOf = (e: ScheduledEvent) => { const ids = new Set(e.teams.map(t => t.id)); return allDuals.filter(m => m.team1 && m.team2 && ids.has(m.team1.id) && ids.has(m.team2.id)) }
   const inGroup = new Set(groupEvents.flatMap(e => meetsOf(e).map(m => m.id)))
   const hasAnyContent = postseasonTourneys.length > 0 || playoffMeets.length > 0 || tournaments.length > 0 || dualMeets.length > 0 || schedDuals.length > 0 || schedMulti.length > 0 || schedTourneys.length > 0
 
@@ -376,8 +357,6 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
 
           {/* Conference, Group, Section: three dropdowns (Kyle, 2026-11-06). Conference alone; Group and
               Section together */}
-          {!useMySchools && (
-            <>
               <FilterDrop label="Conference" options={CONFERENCES.map(c => ({ value: c, label: c }))} picked={selConfs}
                 onChange={v => { setSelConfs(v); setSelGroups(new Set()); setSelSections(new Set()) }}
                 disabled={selGroups.size + selSections.size > 0} open={openDrop === 'c'} setOpen={v => setOpenDrop(v ? 'c' : null)} />
@@ -385,41 +364,11 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
                 disabled={selConfs.size > 0} open={openDrop === 'g'} setOpen={v => setOpenDrop(v ? 'g' : null)} />
               <FilterDrop label="Section" options={SECTIONS.map(x => ({ value: x, label: x }))} picked={selSections} onChange={setSelSections}
                 disabled={selConfs.size > 0} open={openDrop === 's'} setOpen={v => setOpenDrop(v ? 's' : null)} />
-            </>
-          )}
         </div>
 
-        {/* My Schools + Clear */}
-        {(mySchoolIds || isFiltered) && (
-          <div className="flex items-center justify-between">
-            {mySchoolIds && (
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={useMySchools}
-                  onChange={e => {
-                    setUseMySchools(e.target.checked)
-                    if (e.target.checked) clearFilters()
-                  }}
-                  className="accent-slate-800"
-                />
-                <span className="text-sm font-medium text-slate-700">My Schools</span>
-                <span className="text-xs text-slate-400">
-                  ({mySchools.map(s => s.display_name).join(', ')})
-                </span>
-              </label>
-            )}
-            {isFiltered && (
-              <button
-                onClick={() => {
-                  setUseMySchools(false)
-                  clearFilters()
-                }}
-                className="text-xs text-slate-400 hover:text-slate-700 underline ml-auto"
-              >
-                Clear — show all NJSIAA
-              </button>
-            )}
+        {isFiltered && (
+          <div className="flex justify-end">
+            <button onClick={clearFilters} className="text-xs text-slate-400 hover:text-slate-700 underline">Clear — show all NJSIAA</button>
           </div>
         )}
       </div>
@@ -624,17 +573,21 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
           const tris = schedMulti.filter(e => e.kind === 'tri'), quads = schedMulti.filter(e => e.kind === 'quad'), jams = schedMulti.filter(e => e.kind === 'jamboree')
           // Your Schools: everything today with one of the fan's schools in it, on its own table first
           const mine = (id: number | null | undefined) => id != null && yourIds.includes(id)
+          // from the whole day (schedAll, the fan's own duals), so a Conference / Group / Section pick never hides them
+          const yWrestled = new Set(allDuals.map(m => [m.team1?.id ?? 0, m.team2?.id ?? 0].sort((a, b) => a - b).join('|')))
+          const yInGroup = new Set((groupsOn ? schedAll.filter(e => e.kind === 'dual_tournament' || e.kind === 'tri' || e.kind === 'quad') : []).flatMap(e => meetsOf(e).map(m => m.id)))
           const yourRows: ReactNode[] = yourOn && yourIds.length ? [
-            ...schedTourneys.filter(e => e.teams.some(t => mine(t.id))).map(e => (
+            ...schedAll.filter(e => (e.kind === 'tournament' || (e.kind === 'dual_tournament' && !groupsOn)) && !(e.tournament_id && tournaments.some(t => t.id === e.tournament_id)) && e.teams.some(t => mine(t.id))).map(e => (
               <tr key={`y-${e.id}`} className="border-t border-slate-100 bg-white">
                 <td className="px-3 py-1 font-medium text-slate-800 whitespace-nowrap">{e.tournament_id ? <Link href={`/tournaments/${e.tournament_id}`} className="hover:underline">{e.name}</Link> : e.name}</td>
                 <td className="px-3 py-1 text-right text-xs text-slate-400 whitespace-nowrap">{e.meet_time ?? 'Scheduled'}</td>
                 <td className="px-3 py-1"></td>
               </tr>
             )),
-            ...(groupsOn ? groupEvents.filter(e => e.teams.some(t => mine(t.id))).flatMap((e, i) => groupRow(e, i)) : schedMulti.filter(e => e.teams.some(t => mine(t.id))).map(multiRow)),
-            ...looseMeets.filter(m => mine(m.team1?.id) || mine(m.team2?.id)).map((m, i) => meetRow(m, i)),
-            ...schedDuals.filter(e => e.teams.some(t => mine(t.id))).map((e, i) => schedDualRow(e, i)),
+            ...(groupsOn ? schedAll.filter(e => (e.kind === 'dual_tournament' || e.kind === 'tri' || e.kind === 'quad') && e.teams.some(t => mine(t.id))).flatMap((e, i) => groupRow(e, i))
+              : schedAll.filter(e => (e.kind === 'tri' || e.kind === 'quad' || e.kind === 'jamboree') && e.teams.some(t => mine(t.id))).map(multiRow)),
+            ...allDuals.filter(m => !yInGroup.has(m.id) && (mine(m.team1?.id) || mine(m.team2?.id))).map((m, i) => meetRow(m, i)),
+            ...schedAll.filter(e => e.kind === 'dual' && !(e.teams.length === 2 && yWrestled.has(e.teams.map(t => t.id).sort((a, b) => a - b).join('|'))) && e.teams.some(t => mine(t.id))).map((e, i) => schedDualRow(e, i)),
           ] : []
           const sections: { label: string; rows: ReactNode[]; n?: number }[] = split ? [
             { label: 'Your Schools', rows: yourRows },
