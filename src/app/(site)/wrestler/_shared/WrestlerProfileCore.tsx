@@ -1326,7 +1326,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
       <WorldBanner spots={world} />
       <CollegeBars years={college} linkBase={wrestler.gender === 'F' ? '/girls/college' : '/boys/college'} />
 
-      <div className="max-w-3xl mx-auto px-4 py-6">
+      <div className="max-w-7xl mx-auto px-4 py-6">{/* wider on a desktop (Kyle 2026-12-06: tables scrolled sideways next to blank space) */}
       <BackLink gender={wrestler.gender} />
       {historyNote && <p className="mb-3 text-sm text-slate-600">★ {historyNote}</p>}
       {/* where the finishes come from: above everything on the live page; under the Medal Bin in the mock (Kyle

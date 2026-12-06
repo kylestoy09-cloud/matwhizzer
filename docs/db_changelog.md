@@ -4,7 +4,7 @@
 
 ## 2026-12-06 — Photo frames bucket
 
-**Tables affected:** new storage bucket `social-frames` (public, PNG only, 10 MB). Migration: `docs/migrations/20261206_social_frames_bucket.sql`. **PENDING** (Kyle runs it).
+**Tables affected:** new storage bucket `social-frames` (public, PNG only, 10 MB). Migration: `docs/migrations/20261206_social_frames_bucket.sql`. **APPLIED 2026-12-06** (social-frames, public, image/png, 10 MB).
 
 **What changed:**
 - Kyle: a tool that puts photos into his frames with headlines, for social media.

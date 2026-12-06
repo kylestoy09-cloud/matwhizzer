@@ -358,7 +358,7 @@ export async function SchoolProfileCore({
         enrollment={enrollment}
       />
 
-      <div className="max-w-4xl mx-auto px-4 py-6">
+      <div className="max-w-7xl mx-auto px-4 py-6">{/* wider on a desktop (Kyle 2026-12-06: tables scrolled sideways next to blank space) */}
         <Link
           href={`${genderBase}/schools`}
           className="inline-flex items-center text-sm text-slate-500 hover:text-slate-800 mb-6 transition-colors"
