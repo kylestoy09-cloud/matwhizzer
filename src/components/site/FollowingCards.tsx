@@ -83,7 +83,7 @@ const h2h = (a: string, b: string, gender: 'M' | 'F', weight?: number) =>
  *  lineup can be changed to see how the score moves (Kyle 2026-12-06): anyone on either roster, or the weight left open
  *  (6 points to the other side). Only on this screen; nothing is saved. */
 type Side = { id: string | null; name: string } | null
-type Bout = { weight: number; a: Side; b: Side; pa: string; pb: string; pred: Pred | null | 'loading' }
+type Bout = { weight: number; a: Side; b: Side; pa: string; pb: string; pred: Pred | null | 'loading'; touched?: boolean }
 type RosterW = { id: string | null; name: string; weight: number | null; grade: string | null }
 function EventRow({ e, gender }: { e: NextEvent; gender: 'M' | 'F' }) {
   const [open, setOpen] = useState(false)
@@ -114,7 +114,7 @@ function EventRow({ e, gender }: { e: NextEvent; gender: 'M' | 'F' }) {
     const roster = side === 'a' ? rosters?.a : rosters?.b
     const w = v === 'ff' || v === '' ? null : v.startsWith('np:') ? roster?.[Number(v.slice(3))] : roster?.find(x => x.id === v)
     const pick: Side = v === 'ff' ? null : w ? { id: w.id, name: w.name } : null
-    const next = { ...bouts[k], [side]: pick, [side === 'a' ? 'pa' : 'pb']: v, pred: 'loading' as const }
+    const next = { ...bouts[k], [side]: pick, [side === 'a' ? 'pa' : 'pb']: v, pred: 'loading' as const, touched: true }
     setBouts(bs => bs.map((x, i) => (i === k ? next : x)))
     const pr = await predict(next)
     setBouts(bs => bs.map((x, i) => (i === k && x.pa === next.pa && x.pb === next.pb ? { ...x, pred: pr } : x)))
@@ -122,9 +122,12 @@ function EventRow({ e, gender }: { e: NextEvent; gender: 'M' | 'F' }) {
   // the total, as the match card counts it: an open weight is 6 to the other side; no prediction = a toss-up
   let A = 0, B = 0, tossups = 0
   for (const x of bouts) {
-    if (x.pa === 'ff' && x.pb === 'ff') continue
-    if (x.pa === 'ff' || (!x.a && x.b)) { if (x.pa === 'ff') B += 6; continue }
-    if (x.pb === 'ff') { A += 6; continue }
+    // a side with nobody: picked open, or (once the fan changes this weight) no wrestler — a forfeit, 6 to the other side
+    const emptyA = x.pa === 'ff' || (!!x.touched && !x.a), emptyB = x.pb === 'ff' || (!!x.touched && !x.b)
+    if (emptyA && emptyB) continue
+    if (emptyA) { if (x.b) B += 6; continue }
+    if (emptyB) { if (x.a) A += 6; continue }
+    if (!x.a || !x.b) continue
     const q = x.pred
     if (!q || q === 'loading' || q.favoredWrestler === 'even') { if (x.a && x.b) tossups++; continue }
     if (q.favoredWrestler === 'a') A += boutPts(q.outcomeLabel); else B += boutPts(q.outcomeLabel)
@@ -164,7 +167,7 @@ function EventRow({ e, gender }: { e: NextEvent; gender: 'M' | 'F' }) {
                     <table className="mt-1 w-full table-fixed text-[11px]">
                       <thead><tr className="text-slate-400"><th className="px-1 py-0.5 text-left font-semibold">{card.away.name}</th><th className="w-9 px-1 py-0.5 font-semibold">Wt</th><th className="px-1 py-0.5 text-left font-semibold">{card.home.name}</th></tr></thead>
                       <tbody>{bouts.map((x, k) => {
-                        const q = x.pred, fav = x.pa === 'ff' ? 'b' : x.pb === 'ff' ? 'a' : q && q !== 'loading' ? q.favoredWrestler : null
+                        const q = x.pred, fav = x.pa === 'ff' || (x.touched && !x.a && x.b) ? 'b' : x.pb === 'ff' || (x.touched && !x.b && x.a) ? 'a' : q && q !== 'loading' ? q.favoredWrestler : null
                         return (
                           <tr key={x.weight} className="border-t border-slate-100">
                             <td className="px-1 py-0.5" style={fav === 'a' ? { boxShadow: 'inset 3px 0 0 #15803d' } : undefined}>{sel(k, 'a', x)}</td>

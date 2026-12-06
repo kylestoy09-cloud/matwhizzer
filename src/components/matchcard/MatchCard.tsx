@@ -832,18 +832,22 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
   }, [viewer, isOpen, gender, match.school_a_id, match.school_b_id, rosterA, rosterB])
   // a fan's lineup change (Kyle 2026-12-06: "users should be able to edit a match's lineup to adjust the prediction"):
   // anyone on the roster, or the weight left open (forfeit). Only on this screen; nothing is saved.
-  const openA = viewer && pickA === 'ff', openB = viewer && pickB === 'ff'
+  // a side with nobody: picked open, or (once the fan changes this bout) no wrestler listed — Kyle 2026-12-06: putting a
+  // wrestler at a weight the other team can't fill is a sure win, a forfeit, 6 points
+  const touched = viewer && (!!pickA || !!pickB)
+  const openA = viewer && (pickA === 'ff' || (touched && !pickA && !match.wrestler_a_id))
+  const openB = viewer && (pickB === 'ff' || (touched && !pickB && !match.wrestler_b_id))
   const noProfile = viewer && !openA && !openB && (pickA.startsWith('np:') || pickB.startsWith('np:'))
   const pickedName = (pick: string, roster: { id: string | null; name: string }[] | null, def: string | null) =>
     !viewer || !pick ? def : pick === 'ff' ? 'Open (forfeit)' : pick.startsWith('np:') ? roster?.[Number(pick.slice(3))]?.name ?? def : roster?.find(w => w.id === pick)?.name ?? def
   // the team total follows the change: an open weight is 6 to the other side; a wrestler with no data is a toss-up
   useEffect(() => {
-    if (!viewer || phase !== 'future' || (!pickA && !pickB)) return
+    if (!viewer || phase !== 'future' || !touched) return
     if (openA && openB) onBoutPrediction(match.id, 'even', '')
     else if (openA) { setApiPrediction({ winner: 'b', label: 'Forfeit' }); onBoutPrediction(match.id, 'b', 'Forfeit') }
     else if (openB) { setApiPrediction({ winner: 'a', label: 'Forfeit' }); onBoutPrediction(match.id, 'a', 'Forfeit') }
     else if (pickA.startsWith('np:') || pickB.startsWith('np:')) { setApiPrediction(null); onBoutPrediction(match.id, 'even', '') }
-  }, [viewer, phase, pickA, pickB])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [viewer, phase, pickA, pickB, openA, openB])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Effective wrestler IDs (for H2H re-query)
   const effectiveAId = viewer && pickA ? (pickA.startsWith('np:') || pickA === 'ff' ? null : pickA) : overrideA === null ? match.wrestler_a_id
