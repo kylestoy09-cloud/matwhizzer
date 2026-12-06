@@ -82,3 +82,21 @@ export async function saveClassList(db: SupabaseClient, g: Side, grade: string, 
   if (error) throw new Error(/class_ranking_lists/.test(error.message) ? 'Run docs/migrations/20261206_class_ranking_lists.sql first' : error.message)
   return { saved: ids.length }
 }
+
+/** Save every unsaved list of a grade in the order it shows (WRR) — Kyle 2026-12-06: "give me a submit all button".
+ *  Lists already saved are left alone. */
+export async function saveAllClass(db: SupabaseClient, g: Side, grade: string, who: string | null) {
+  if (!(GRADES as readonly string[]).includes(grade)) throw new Error('grade must be Fr, So, Jr or Sr')
+  const { sections, weights } = whizLists(g)
+  const season = await getWorkingSeason(g)
+  const { data: have } = await db.from('class_ranking_lists').select('scope, weight').eq('gender', g).eq('season_id', season.id).eq('grade', grade)
+  const done = new Set((have ?? []).map(r => `${r.scope}|${r.weight}`))
+  let saved = 0
+  for (const sc of sections) for (const w of weights) {
+    if (done.has(`${sc}|${w}`)) continue
+    const b = await classBoard(db, g, grade, sc, w)
+    await saveClassList(db, g, grade, sc, w, b.rows.slice(0, CLASS_TOP).map(r => r.wrestler_id), who)
+    saved++
+  }
+  return { saved, already: done.size, total: sections.length * weights.length }
+}

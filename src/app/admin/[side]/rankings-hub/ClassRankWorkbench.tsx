@@ -61,6 +61,18 @@ export function ClassRankWorkbench() {
       await Promise.all([loadMeta(), loadBoard()])
     } finally { setBusy(false) }
   }
+  // save every unsaved list of the grade in WRR order (Kyle 2026-12-06: "give me a submit all button")
+  async function saveAll() {
+    if (!confirm(`Save every ${gradeName.toLowerCase()} list you haven't saved, in ${RATING_SHORT} order? Lists you've already saved stay as they are.`)) return
+    if (dirty) await save()
+    setBusy(true)
+    try {
+      const d = await (await fetch('/api/admin/class-rank', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, grade, all: true }) })).json()
+      if (d.error) { setMsg({ ok: false, text: d.error }); return }
+      setMsg({ ok: true, text: `${gradeName}: saved ${d.saved} lists in ${RATING_SHORT} order${d.already ? ` (${d.already} were already saved)` : ''} — all ${d.total} done.` })
+      await Promise.all([loadMeta(), loadBoard()])
+    } finally { setBusy(false) }
+  }
   const isSaved = (gr: string, sc: string, w: number) => !!meta?.saved.includes(`${gr}|${sc}|${w}`)
   const total = (meta?.sections.length ?? 0) * (meta?.weights.length ?? 0)
   const savedFor = (gr: string) => (meta?.saved ?? []).filter(k => k.startsWith(`${gr}|`)).length
@@ -73,6 +85,7 @@ export function ClassRankWorkbench() {
 
       <div className="flex flex-wrap gap-1.5">
         {GRADES.map(([k, l]) => <button key={k} onClick={() => setGrade(k)} className={`border px-2.5 py-1 text-xs font-medium ${k === grade ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>{l} <span className="opacity-60">{savedFor(k)}/{total}</span></button>)}
+        <button onClick={saveAll} disabled={busy || !meta || meta.tableMissing || savedFor(grade) === total} className="ml-auto border border-slate-400 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-30">{busy ? 'Working…' : `Save all ${gradeName}`}</button>
       </div>
       {/* scope × weight grid: ✓ = saved */}
       <div className="overflow-x-auto">
