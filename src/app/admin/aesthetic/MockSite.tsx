@@ -274,6 +274,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   const [insightTab, setInsightTab] = useState('Daily Report')
   const [reportTab, setReportTab] = useState('7 Things')
   const [homeView, setHomeView] = useState<'desktop' | 'mobile'>('desktop')   // the home page mock: phone width too
+  // the ticker as a fan following Kingsway sees it (Kyle 2026-12-06: "show me this with kingsway")
+  const [tickerDemo, setTickerDemo] = useState(false)
   const [teamSection, setTeamSection] = useState('')
   const P = girls ? 'Girls' : 'Boys'
   const tile = (r: number) => (girls ? look.girlsTile(r) : look.boysTile(r))
@@ -503,9 +505,15 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           </div>
         </div>
         {/* the score ticker in the header, as on the live site (Kyle 2026-12-06) */}
-        {previews && <ScoreTicker key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} showRanks mine />}
+        {previews && <ScoreTicker key={`${girls ? 'F' : 'M'}${tickerDemo}`} gender={girls ? 'F' : 'M'} showRanks mine demoMine={tickerDemo ? [girls ? 0 : 260] : undefined} />}
       </header>
       {/* the "Not live yet:" bar lists mocks waiting on Kyle; empty since everything shipped 2026-12-06 */}
+      {previews && !girls && (
+        <div className="bg-sky-50 border-b border-sky-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3">
+          <label className="flex items-center gap-1.5"><input type="checkbox" checked={tickerDemo} onChange={e => setTickerDemo(e.target.checked)} /> Ticker: show it as a fan following Kingsway sees it</label>
+          {tickerDemo && <span className="text-slate-500">Kingsway&apos;s duals go first, in light blue, on every filter (Top 25 too). Pick Mon, Dec 7 to see one.</span>}
+        </div>
+      )}
       <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>
     </div>
   )

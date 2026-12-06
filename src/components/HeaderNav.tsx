@@ -39,15 +39,28 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
   const navRef = useRef<HTMLDivElement>(null)
   // the header's height as --header-h (the sticky school / wrestler / conference bars pin under it)
   const headerRef = useRef<HTMLElement>(null)
+  // typing on a phone (Kyle 2026-12-06: the keyboard took half the screen and the pinned header + ticker the other half):
+  // while a text box has focus on a small screen, the header stops pinning and scrolls away with the page
+  const [typing, setTyping] = useState(false)
+  useEffect(() => {
+    const isText = (el: EventTarget | null) => el instanceof HTMLElement && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file'].includes((el as HTMLInputElement).type)) || el.isContentEditable)
+    const small = () => window.matchMedia('(max-width: 1023px)').matches
+    const on = (e: FocusEvent) => { if (small() && isText(e.target)) setTyping(true) }
+    const off = () => setTimeout(() => { if (!isText(document.activeElement)) setTyping(false) }, 50)
+    document.addEventListener('focusin', on)
+    document.addEventListener('focusout', off)
+    return () => { document.removeEventListener('focusin', on); document.removeEventListener('focusout', off) }
+  }, [])
   useEffect(() => {
     const h = headerRef.current
     if (!h) return
-    const set = () => document.documentElement.style.setProperty('--header-h', `${h.offsetHeight}px`)
+    // while typing on a phone the header scrolls away, so the bars under it pin to the top
+    const set = () => document.documentElement.style.setProperty('--header-h', typing ? '0px' : `${h.offsetHeight}px`)
     set()
     const ro = new ResizeObserver(set)
     ro.observe(h)
     return () => ro.disconnect()
-  }, [])
+  }, [typing])
 
   // ── Search state ─────────────────────────────────────────────────────────
   const [searchQuery, setSearchQuery] = useState('')
@@ -258,7 +271,7 @@ setWrestlers(wrestlerRes.rows ?? [])
   )
 
   return (
-    <header ref={headerRef} className={`${rowOneBg} sticky top-0 z-40 shadow-none`}>
+    <header ref={headerRef} className={`${rowOneBg} ${typing ? 'relative' : 'sticky top-0'} z-40 shadow-none`}>
 
       {/* ── Row 1 — logo + auth ──────────────────────────────────────────── */}
       <div className={`px-4 py-2 flex items-center border-b border-black/30 ${proposed ? 'justify-start gap-2' : 'justify-between'}`}>

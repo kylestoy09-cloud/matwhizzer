@@ -16,9 +16,11 @@ const dayLabel = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('e
 // showRanks (Kyle 2026-12-06, mock first): with Top 25 picked, each ranked school's place in front of its name
 // mine (Kyle 2026-12-06, mock first): the fan's schools — their school, followed schools, followed wrestlers' schools —
 // first and lit up (boys light blue, girls light rose) so they stand out
-export function ScoreTicker({ gender = 'M', showRanks = false, mine = false }: { gender?: 'M' | 'F'; showRanks?: boolean; mine?: boolean }) {
-  const [mineIds, setMineIds] = useState<number[]>([])
-  useEffect(() => { if (mine) fetch(`/api/me/schools?gender=${gender}`).then(r => r.json()).then(d => setMineIds(d.ids ?? [])).catch(() => {}) }, [mine, gender])
+// demoMine: the Aesthetic Tool's preview — these schools shown as if the fan follows them
+export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, demoMine }: { gender?: 'M' | 'F'; showRanks?: boolean; mine?: boolean; demoMine?: number[] }) {
+  const [fetchedMine, setMineIds] = useState<number[]>([])
+  const mineIds = demoMine ?? fetchedMine
+  useEffect(() => { if (mine && !demoMine) fetch(`/api/me/schools?gender=${gender}`).then(r => r.json()).then(d => setMineIds(d.ids ?? [])).catch(() => {}) }, [mine, gender, demoMine])
   const [filter, setFilter] = useState<ScoreFilter | null>(null)
   const [date, setDate] = useState<string | null>(null)
   const [sb, setSb] = useState<Scoreboard | null>(null)
