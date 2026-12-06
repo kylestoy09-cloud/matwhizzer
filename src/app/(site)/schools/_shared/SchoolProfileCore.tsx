@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { loadTrophyCase } from '@/lib/trophyCase'
 import { loadSchoolUpcoming } from '@/lib/schoolUpcoming'
 import { powerRankBox, conferenceRankBox } from '@/lib/schoolRankBoxes'
+import { teamRanks } from '@/lib/publicRankings'
 import { notFound } from 'next/navigation'
 import { getActiveSeason } from '@/lib/get-season'
 import { getSchoolSeasonName } from '@/lib/schoolSeasonNames'
@@ -108,7 +109,7 @@ export async function SchoolProfileCore({
   gender: 'boys' | 'girls'
   activeTab: string
   // the Trophy Case tab (Kyle 2026-11-13; live 2026-11-14: the site routes pass it); tabs that switch in place (the Aesthetic Tool)
-  preview?: { trophyCase?: boolean; localTabs?: boolean; grads?: boolean; upcoming?: boolean }
+  preview?: { trophyCase?: boolean; localTabs?: boolean; grads?: boolean; upcoming?: boolean; teamRank?: boolean }
 }) {
   const schoolId = parseInt(schoolParam, 10)
   if (!schoolId) notFound()
@@ -284,6 +285,9 @@ export async function SchoolProfileCore({
     : null
 
   // the Power Rankings and Conference Rankings boxes (Kyle 2026-11-16)
+  // the team rankings (Kyle 2026-12-06, mock first): State rank in front of the name, section rank in the stat table
+  const myRank = preview?.teamRank ? (await teamRanks(genderCode))[dataSchoolId] ?? null : null
+  const sectionBox = preview?.teamRank ? (myRank?.section ? { place: myRank.section.rank, of: 25, label: myRank.section.name, href: `/${gender}/insight/rankings` } : null) : undefined
   const [powerBox, confBox] = await Promise.all([
     powerRankBox(genderCode, season, dataSchoolId, profile.section, profile.classification, secSlug && grpSlug ? `/sections/${secSlug}/${grpSlug}?gender=${gender}` : null),
     conferenceRankBox(genderCode, season, dataSchoolId),
@@ -343,6 +347,7 @@ export async function SchoolProfileCore({
         websiteUrl={profile.website_url}
         twitterHandle={profile.twitter_handle}
         streams={streams}
+        stateRank={myRank?.state ?? null}
         headCoach={headCoachName}
         address={profile.address}
         enrollment={enrollment}
@@ -432,7 +437,7 @@ export async function SchoolProfileCore({
           activeSeason={season}
           trophy={preview?.trophyCase ? await loadTrophyCase(schoolId, genderCode) : null}
           grads={preview?.grads ? await loadSchoolGrads(schoolId, genderCode === 'F' ? 'F' : 'M', !!preview?.localTabs) : null}
-          rankBoxes={{ power: powerBox, conference: confBox }}
+          rankBoxes={{ power: powerBox, conference: confBox, section: sectionBox }}
           localTabs={preview?.localTabs}
           upcoming={preview?.upcoming ? await loadSchoolUpcoming(schoolId, genderCode, season) : null}
         />

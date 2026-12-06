@@ -119,3 +119,21 @@ export const preseasonWeek = (g: Side) => unstable_cache(async () => {
   const { data } = await db().from('individual_ranking_weeks').select('id, week_date, published_at').eq('gender', g).eq('season_id', season.id).eq('week_number', 1).maybeSingle()
   return data ? { id: data.id as number, date: data.week_date as string, published: !!data.published_at } : null
 }, ['public-rank-preseason-week', g], { revalidate: 120, tags: ['public-rankings'] })()
+
+/** Each ranked school's place in the newest published week (Kyle 2026-12-06: the rank in front of the school name on its
+ *  profile and the match card; the section rank in the profile's stat table; the ticker's Top 25 box scores).
+ *  { school_id: { state: 1–25 | null, section: { name, rank } | null } }; empty until a week is published. */
+export const teamRanks = (g: Side) => unstable_cache(async (): Promise<Record<number, { state: number | null; section: { name: string; rank: number } | null }>> => {
+  const weeks = await publishedWeeks(g)
+  const wk = weeks[weeks.length - 1]
+  if (!wk) return {}
+  const season = await getWorkingSeason(g)
+  const { data } = await db().from('team_ranking_lists').select('list, school_ids').eq('gender', g).eq('season_id', season.id).eq('week_id', wk.id).in('list', ['State', ...WHIZ_SECTIONS[g]])
+  const out: Record<number, { state: number | null; section: { name: string; rank: number } | null }> = {}
+  for (const l of data ?? []) ((l.school_ids ?? []) as number[]).slice(0, 25).forEach((id, i) => {
+    const o = out[id] ?? (out[id] = { state: null, section: null })
+    if (l.list === 'State') o.state = i + 1
+    else o.section = { name: l.list as string, rank: i + 1 }
+  })
+  return out
+}, ['public-team-ranks', g], { revalidate: 120, tags: ['public-rankings'] })()

@@ -236,7 +236,7 @@ export function SchoolTabs({
   trophy?: TrophyCaseData | null
   grads?: SchoolGrads | null
   localTabs?: boolean
-  rankBoxes?: { power: RankBox | null; conference: RankBox | null }   // place in the section/group and conference division lists
+  rankBoxes?: { power: RankBox | null; conference: RankBox | null; section?: RankBox | null }   // place in the section/group and conference division lists; section: the team ranking (undefined = not shown)
   // the season's scheduled events (Kyle 2026-12-02 season turnover; Aesthetic mock first): shown in Schedule until wrestled
   upcoming?: UpcomingEvent[] | null
 }) {
@@ -761,13 +761,14 @@ export function SchoolTabs({
   return (
     <>
       {/* Stats board */}
-      <StatBoard cols="grid-cols-4 sm:grid-cols-7">
+      <StatBoard cols={rankBoxes?.section !== undefined ? 'grid-cols-4 sm:grid-cols-8' : 'grid-cols-4 sm:grid-cols-7'}>
         <BoardStat
           label="Record"
           value={dualStats ? `${dualStats.teamWins}-${dualStats.teamLosses}${dualStats.teamTies ? `-${dualStats.teamTies}` : ''}` : null}
         />
         <BoardRank label="Power Rankings" box={rankBoxes?.power} />
         <BoardRank label="Conf. Rankings" box={rankBoxes?.conference} />
+        {rankBoxes?.section !== undefined && <BoardRank label="Section Rank" box={rankBoxes.section} />}
         <BoardStat label="Pts / Dual" value={dualStats ? (dualStats.meets > 0 ? (dualStats.totalPts / dualStats.meets).toFixed(1) : '—') : null} rank={dualStats?.ptsDualRank} />
         <BoardStat label="Pins" value={seasonLoaded ? String(seasonTotals.pins) : null} rank={dualStats?.pinsRank} />
         <BoardStat label="Tech Falls" value={seasonLoaded ? String(seasonTotals.techs) : null} rank={dualStats?.techsRank} />

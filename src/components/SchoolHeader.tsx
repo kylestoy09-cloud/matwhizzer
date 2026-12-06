@@ -88,6 +88,7 @@ export interface SchoolHeaderProps {
   address?: string | null      // street address, under the mascot
   enrollment?: number | null   // the NJSIAA classification's enrollment, under the address (Kyle 2026-12-04)
   otherGenderHasProgram?: boolean
+  stateRank?: number | null   // the State team ranking (top 25), in front of the name (Kyle 2026-12-06)
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -123,6 +124,7 @@ export function SchoolHeader({
   address,
   enrollment = null,
   otherGenderHasProgram = true,
+  stateRank = null,
 }: SchoolHeaderProps) {
   const bgColor    = headerBackground ?? colorSecondary ?? '#1a1a2e'
   const textColor  = pickTextColor(bgColor, [colorPrimary, colorSecondary, colorTertiary])
@@ -154,7 +156,7 @@ export function SchoolHeader({
               className={`${stardos.className} text-2xl md:text-3xl uppercase tracking-tight leading-none`}
               style={{ color: textColor }}
             >
-              {schoolName}
+              {stateRank != null && <span className="mr-2 opacity-80">#{stateRank}</span>}{schoolName}
             </h1>
             {mascotLine && (
               <p

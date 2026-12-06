@@ -13,7 +13,8 @@ const OPTIONS: { v: ScoreFilter; label: string }[] = [
 ]
 const dayLabel = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-export function ScoreTicker({ gender = 'M' }: { gender?: 'M' | 'F' }) {
+// showRanks (Kyle 2026-12-06, mock first): with Top 25 picked, each ranked school's place in front of its name
+export function ScoreTicker({ gender = 'M', showRanks = false }: { gender?: 'M' | 'F'; showRanks?: boolean }) {
   const [filter, setFilter] = useState<ScoreFilter | null>(null)
   const [date, setDate] = useState<string | null>(null)
   const [sb, setSb] = useState<Scoreboard | null>(null)
@@ -65,11 +66,11 @@ export function ScoreTicker({ gender = 'M' }: { gender?: 'M' | 'F' }) {
           return (
             <Link key={m.id} href={m.href} className="shrink-0 flex flex-col justify-center px-3 py-1.5 border-r border-[#1a2540] hover:bg-[#111f36] transition-colors cursor-pointer min-w-[130px]">
               <div className="flex items-center justify-between gap-2">
-                <span className={`text-[11px] font-semibold truncate ${tone(awayWins)}`}>{m.away.name}</span>
+                <span className={`text-[11px] font-semibold truncate ${tone(awayWins)}`}>{showRanks && sb?.ranks && m.away.id != null && sb.ranks[m.away.id] ? <span className="mr-1 text-[10px] font-bold text-slate-400">{sb.ranks[m.away.id]}</span> : null}{m.away.name}</span>
                 <span className={`text-[11px] font-black tabular-nums ${tone(awayWins)}`}>{m.away.score ?? ''}</span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className={`text-[11px] font-semibold truncate ${tone(homeWins)}`}>{m.home.name}</span>
+                <span className={`text-[11px] font-semibold truncate ${tone(homeWins)}`}>{showRanks && sb?.ranks && m.home.id != null && sb.ranks[m.home.id] ? <span className="mr-1 text-[10px] font-bold text-slate-400">{sb.ranks[m.home.id]}</span> : null}{m.home.name}</span>
                 <span className={`text-[11px] font-black tabular-nums ${tone(homeWins)}`}>{m.home.score ?? ''}</span>
               </div>
               <span className="text-[9px] text-slate-500 mt-0.5">{m.status}{m.section ? ` · ${m.section}` : ''}</span>

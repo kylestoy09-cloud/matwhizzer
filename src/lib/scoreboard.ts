@@ -13,7 +13,7 @@ type Db = ReturnType<typeof createSupabaseAdmin>
 export const FILTERS = ['top25', 'North I', 'North II', 'Central', 'South'] as const
 export type ScoreFilter = (typeof FILTERS)[number]
 export type Tile = { id: string; href: string; away: { id: number | null; name: string; score: number | null }; home: { id: number | null; name: string; score: number | null }; status: string; section: string | null; final: boolean }
-export type Scoreboard = { date: string; prev: string | null; next: string | null; filter: ScoreFilter; total: number; tiles: Tile[] }
+export type Scoreboard = { date: string; prev: string | null; next: string | null; filter: ScoreFilter; total: number; tiles: Tile[]; ranks?: Record<number, number> }   // ranks: Top 25 place by school (Kyle 2026-12-06)
 
 const easternNow = () => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]))
@@ -108,10 +108,11 @@ export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string
   const total = tiles.length
   let shown = tiles
   const pinRank = (x: Tile) => { const r = [x.away.id, x.home.id].map(id => (id == null ? -1 : pin.indexOf(id))).filter(i => i >= 0); return r.length ? Math.min(...r) : Infinity }
-  if (filter === 'top25') { const t = new Set(await top25(g)); shown = tiles.filter(x => pinRank(x) < Infinity || (x.away.id != null && t.has(x.away.id)) || (x.home.id != null && t.has(x.home.id))) }
+  let ranks: Record<number, number> | undefined
+  if (filter === 'top25') { const list = await top25(g); ranks = Object.fromEntries(list.map((id, i) => [id, i + 1])); const t = new Set(list); shown = tiles.filter(x => pinRank(x) < Infinity || (x.away.id != null && t.has(x.away.id)) || (x.home.id != null && t.has(x.home.id))) }
   else shown = tiles.filter(x => pinRank(x) < Infinity || [x.away.id, x.home.id].some(id => id != null && info.get(id)?.section === filter))
   // finals first, then by start time
   const mins = (t: string) => { const m = /(\d{1,2})(?::(\d{2}))?\s*([ap])/i.exec(t); return m ? (Number(m[1]) % 12 + (m[3].toLowerCase() === 'p' ? 12 : 0)) * 60 + Number(m[2] ?? 0) : 9999 }
   shown.sort((a, b) => pinRank(a) - pinRank(b) || Number(b.final) - Number(a.final) || mins(a.status) - mins(b.status) || a.home.name.localeCompare(b.home.name))
-  return { date: day, prev, next, filter, total, tiles: shown }
+  return { date: day, prev, next, filter, total, tiles: shown, ...(ranks ? { ranks } : {}) }
 }

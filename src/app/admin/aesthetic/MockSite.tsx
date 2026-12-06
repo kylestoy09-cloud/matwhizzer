@@ -12,6 +12,7 @@ import { boysRegionOfDistrict, girlsRegionOfDistrict, type TileColors } from '@/
 
 import { SUMMARY_DEFAULTS, type SummaryKey } from '@/lib/siteLook'
 import { AboutClient, type CalendarRow } from '@/app/(site)/about/AboutClient'
+import { ScoreTicker } from '@/components/site/ScoreTicker'
 import { MockHomeVideo } from './MockHomeVideo'
 import { OffseasonBoard } from '@/components/site/OffseasonBoard'
 import type { OffseasonBoardData } from '@/lib/offseasonPublic'
@@ -36,7 +37,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'conference' | 'group' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
+type Page = 'conference' | 'group' | 'ranked-school' | 'ranked-meet' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -257,6 +258,8 @@ export type MockPreviews = {
   // Conference and section/group pages (Kyle 2026-12-04, mock first): the real pages, opened from the Standings tiles
   conference?: { M: ReactNode; F: ReactNode }
   group?: { M: ReactNode; F: ReactNode }
+  // team rankings (Kyle 2026-12-06, mock first): a ranked school's profile and a match card with ranked teams (boys)
+  ranked?: { school: ReactNode; meet: ReactNode }
 }
 
 // the Standings tiles open the real conference / group page in the mock (a reload: the page is built on the server)
@@ -277,7 +280,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   // ?page=wrestler (etc.) opens the mock on that page (Kyle 2026-11-29: couldn't find the career board)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('page')
-    if (q && previews && ['tournament', 'conference', 'group'].includes(q)) setPage(q as Page)
+    if (q && previews && ['tournament', 'conference', 'group', 'ranked-school', 'ranked-meet'].includes(q)) setPage(q as Page)
     if (new URLSearchParams(window.location.search).get('gender') === 'girls') setGirls(true)
   }, [previews])
   const [girls, setGirls] = useState(false)
@@ -455,6 +458,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     college: previews?.college && !girls ? <div className="-my-10">{previews.college.page}</div> : null,
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
+    'ranked-school': previews?.ranked && !girls ? <div className="-mx-4 sm:-mx-8 -mt-8">{previews.ranked.school}</div> : null,
+    'ranked-meet': previews?.ranked && !girls ? previews.ranked.meet : null,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
     conference: previews?.conference ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.conference.F : previews.conference.M}</div> : null,
     group: previews?.group ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.group.F : previews.group.M}</div> : null,
@@ -525,8 +530,19 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
             </div>
           </div>
         </div>
+        {/* the score ticker locked to the header on every page, with Top 25 numbers (Kyle 2026-12-06, mock first) */}
+        {previews && <ScoreTicker key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} showRanks />}
       </header>
-      {/* the "Not live yet:" bar lists mocks waiting on Kyle; empty since the score ticker and 7 Things shipped (2026-12-06) */}
+      {previews && (
+        // live items come off the mock (Kyle 2026-12-03); only what isn't live shows here
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
+          <span className="font-semibold text-amber-800">Not live yet:</span>
+          <span>Score ticker in the header on every page, Top 25 numbers in its boxes (above)</span>
+          <button onClick={() => setPage('ranked-school')} className="underline hover:text-black">School profile · State rank + Section Rank</button>
+          <button onClick={() => setPage('ranked-meet')} className="underline hover:text-black">Match card · ranks by the names</button>
+          {(page === 'ranked-school' || page === 'ranked-meet') && <span className="text-slate-500">Boys. Pick another school or card under Preview pages (Ranked school id / Match card id). Ranks: the newest published week&apos;s State and section team lists.</span>}
+        </div>
+      )}
       <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>
     </div>
   )
