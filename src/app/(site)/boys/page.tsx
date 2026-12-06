@@ -11,6 +11,8 @@ import { StateChampions } from '@/components/StateChampions'
 import { PageHeader } from '@/components/PageHeader'
 import { getSchoolLogos } from '@/lib/school-logos'
 import { SchoolLogoBadge } from '@/components/SchoolLogoBadge'
+import { ScoreTicker } from '@/components/site/ScoreTicker'
+import { SevenThingsCard } from '@/components/site/rankings/SevenThingsCard'
 
 type WrestlerRow = { id: string; first_name: string; last_name: string }
 type SchoolRow   = { school: string; school_name: string; school_id: number | null; total_points: number; wrestler_count: number }
@@ -102,6 +104,10 @@ export default async function BoysPage({
   }
 
   return (
+    <>
+    {/* the score ticker and the 7 Things card (Kyle 2026-12-06: approved from the Aesthetic Tool mock, "we can ship") */}
+    <ScoreTicker gender="M" />
+    <div className="max-w-3xl mx-auto px-4 pt-8"><SevenThingsCard gender="M" /></div>
     <div className="max-w-5xl mx-auto px-4 py-10">
 
 
@@ -147,5 +153,6 @@ export default async function BoysPage({
           districts={Array.from({ length: 32 }, (_, i) => i + 1)} regionNames={Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i + 1, rl.button(i + 1)]))} />
       </div>
     </div>
+    </>
   )
 }

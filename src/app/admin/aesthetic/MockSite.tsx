@@ -11,8 +11,6 @@ import { NumberTileGrid, type NumberTile } from '@/components/site/NumberTileGri
 import { boysRegionOfDistrict, girlsRegionOfDistrict, type TileColors } from '@/lib/siteTheme'
 
 import { SUMMARY_DEFAULTS, type SummaryKey } from '@/lib/siteLook'
-import { ScoreTicker } from '@/components/site/ScoreTicker'
-import { MockSevenThings } from './MockSevenThings'
 import { AboutClient, type CalendarRow } from '@/app/(site)/about/AboutClient'
 import { MockHomeVideo } from './MockHomeVideo'
 import { OffseasonBoard } from '@/components/site/OffseasonBoard'
@@ -38,7 +36,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'conference' | 'group' | 'ticker' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
+type Page = 'conference' | 'group' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -279,7 +277,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   // ?page=wrestler (etc.) opens the mock on that page (Kyle 2026-11-29: couldn't find the career board)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('page')
-    if (q && previews && ['tournament', 'ticker', 'conference', 'group'].includes(q)) setPage(q as Page)
+    if (q && previews && ['tournament', 'conference', 'group'].includes(q)) setPage(q as Page)
     if (new URLSearchParams(window.location.search).get('gender') === 'girls') setGirls(true)
   }, [previews])
   const [girls, setGirls] = useState(false)
@@ -294,7 +292,6 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   const [teamGroup, setTeamGroup] = useState('')
   const [insightTab, setInsightTab] = useState('Daily Report')
   const [reportTab, setReportTab] = useState('7 Things')
-  const [homeView, setHomeView] = useState<'desktop' | 'mobile'>('desktop')   // home page mock: phone width too (Kyle 2026-12-05)
   const [teamSection, setTeamSection] = useState('')
   const P = girls ? 'Girls' : 'Boys'
   const tile = (r: number) => (girls ? look.girlsTile(r) : look.boysTile(r))
@@ -458,16 +455,6 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     college: previews?.college && !girls ? <div className="-my-10">{previews.college.page}</div> : null,
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
-    // the home page score ticker (Kyle 2026-12-04, Concept A's bar with real data), over a slice of the page
-    // and the 7 Things article under it (Kyle 2026-12-05: concept B's giant 7 mixed with Concept A's article card)
-    ticker: <div className="-mx-4 sm:-mx-8 -mt-8">
-      <div className="flex justify-center gap-1 border-b border-slate-200 bg-slate-50 py-1.5 text-xs">
-        {(['desktop', 'mobile'] as const).map(v => <button key={v} onClick={() => setHomeView(v)} className={`border px-2.5 py-0.5 font-semibold ${homeView === v ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-600'}`}>{v === 'desktop' ? 'Desktop' : 'Mobile (390)'}</button>)}
-      </div>
-      {homeView === 'desktop'
-        ? <><ScoreTicker key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} /><div className="mx-auto max-w-3xl px-4 py-8"><MockSevenThings font={look.fontFamily} gender={girls ? 'F' : 'M'} offseason={previews ? (girls ? previews.offseason.F : previews.offseason.M) : null} /></div><div className="px-8 pb-10 text-center text-sm text-slate-400">The rest of the home page (Concept A) sits below.</div></>
-        : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] overflow-hidden border-[10px] border-slate-900 bg-white shadow-xl"><ScoreTicker key={`m${girls ? 'F' : 'M'}`} gender={girls ? 'F' : 'M'} /><div className="p-3"><MockSevenThings mobile font={look.fontFamily} gender={girls ? 'F' : 'M'} offseason={previews ? (girls ? previews.offseason.F : previews.offseason.M) : null} /></div></div></div>}
-    </div>,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
     conference: previews?.conference ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.conference.F : previews.conference.M}</div> : null,
     group: previews?.group ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.group.F : previews.group.M}</div> : null,
@@ -539,14 +526,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           </div>
         </div>
       </header>
-      {previews && (
-        // live items come off the mock (Kyle 2026-12-03); only what isn't live shows here
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
-          <span className="font-semibold text-amber-800">Not live yet:</span>
-          <button onClick={() => setPage('ticker')} className="underline hover:text-black">Home page · score ticker + 7 Things</button>
-          {page === 'ticker' && <span className="text-slate-500">7 Things: the Preseason Rankings edition (7 tabs, live from the Rankings Hub, Whiz Rank and the Offseason Hub), then a From Yesterday edition (sample text); Desktop / Mobile above. Ticker: real data. The filter opens on your school&apos;s section (else Top 25); ‹ › move between days that have duals; it opens on the day the 3 PM rule picks. Boys / Girls above switches sides.</span>}
-        </div>
-      )}
+      {/* the "Not live yet:" bar lists mocks waiting on Kyle; empty since the score ticker and 7 Things shipped (2026-12-06) */}
       <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>
     </div>
   )
