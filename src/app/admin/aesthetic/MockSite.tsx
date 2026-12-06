@@ -14,6 +14,8 @@ import { SUMMARY_DEFAULTS, type SummaryKey } from '@/lib/siteLook'
 import { AboutClient, type CalendarRow } from '@/app/(site)/about/AboutClient'
 import { ScoreTicker } from '@/components/site/ScoreTicker'
 import { ScheduleClient } from '@/app/(site)/schedule/ScheduleClient'
+import { SevenThingsCard } from '@/components/site/rankings/SevenThingsCard'
+import { PollCard } from '@/components/site/PollCard'
 import { MockHomeVideo } from './MockHomeVideo'
 import { OffseasonBoard } from '@/components/site/OffseasonBoard'
 import type { OffseasonBoardData } from '@/lib/offseasonPublic'
@@ -38,7 +40,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'conference' | 'group' | 'ranked-scores' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
+type Page = 'conference' | 'group' | 'ranked-scores' | 'poll' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -458,6 +460,11 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
     // the real Scores page with team ranks by the names (Kyle 2026-12-06, mock first)
+    // today's poll (Kyle 2026-12-06, mock first): under the 7 Things card on the home page, and Insight · Polls
+    poll: <div className="space-y-10">
+      <div><p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Home page</p><div className="mx-auto max-w-3xl space-y-6"><SevenThingsCard gender={girls ? 'F' : 'M'} font={look.fontFamily} /><PollCard /></div></div>
+      <div><p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Insight · Polls</p><div className="max-w-xl"><PollCard empty="No poll today." /></div></div>
+    </div>,
     'ranked-scores': <ScheduleClient key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} preview={{ splitTables: true, groups: true, ranks: true }} />,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
     conference: previews?.conference ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.conference.F : previews.conference.M}</div> : null,
@@ -537,6 +544,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
           <span className="font-semibold text-amber-800">Not live yet:</span>
           <button onClick={() => setPage('ranked-scores')} className="underline hover:text-black">Scores · team ranks by the names, a Duals table per section</button>
+          <button onClick={() => setPage('poll')} className="underline hover:text-black">Today&apos;s poll · under 7 Things and on Insight · Polls</button>
+          {page === 'poll' && <span className="text-slate-500">Today&apos;s real poll (one per day, by its date). Signed in you can vote here — it counts, it&apos;s the live poll.</span>}
           {page === 'ranked-scores' && <span className="text-slate-500">The real Scores page. State rank by each name; pick a Section (or two) for one Duals table each, with section ranks — 2 (South) vs 4 (Central). Ranks: the newest published week. Pick a day with duals (Dec 7 on).</span>}
         </div>
       )}

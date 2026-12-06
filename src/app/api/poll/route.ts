@@ -2,6 +2,8 @@
 // vote once (signed in). Sandbox: { sandbox, asOf, player } (admin).
 import { NextRequest, NextResponse } from 'next/server'
 import { challengeContext, type Ctx } from '@/lib/challengeServer'
+import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { easternDate } from '@/lib/challenge'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +21,14 @@ async function state(ctx: Ctx) {
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams
   const ctx = await challengeContext({ sandbox: sp.get('sandbox'), asOf: sp.get('asOf'), player: sp.get('player') })
-  if (!ctx) return NextResponse.json({ signedIn: false })
+  if (!ctx) {
+    // signed out: today's question and answers, to see (voting needs an account) — Kyle 2026-12-06: the poll shows under
+    // 7 Things and on Insight · Polls for everyone
+    if (sp.get('sandbox')) return NextResponse.json({ signedIn: false })
+    const db = createSupabaseAdmin()
+    const { data: poll } = await db.from('polls').select('id, question, answers').eq('sandbox', false).eq('poll_date', easternDate()).eq('archived', false).order('id', { ascending: false }).limit(1).maybeSingle()
+    return NextResponse.json(poll ? { signedIn: false, available: true, id: poll.id, question: poll.question, answers: poll.answers, voted: null } : { signedIn: false, available: false })
+  }
   return NextResponse.json({ signedIn: true, ...(await state(ctx)) })
 }
 
