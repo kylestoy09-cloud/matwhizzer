@@ -9,8 +9,8 @@ export async function MatchCardCore({ id, pairHref, preview }: { id: string; pai
   if (!r) return <p className="text-sm text-slate-500 text-center py-12">Not a scheduled dual or tri / quad pairing (pushed). Pick another card id.</p>
   const card = await scheduledCard(r.g, id)
   if (!card) return null
-  // the State team ranking next to each school's name (Kyle 2026-12-06, mock first)
-  if (preview?.teamRank) {
+  // the State team ranking next to each school's name (Kyle 2026-12-06, approved; live for every card)
+  if (preview?.teamRank !== false) {
     const m = (card as unknown as MeetDetail).meet, ranks = await teamRanks(r.g)
     const rk = (id: number | null) => (id != null ? ranks[id]?.state ?? null : null)
     if (rk(m.school_a_id)) m.school_a = `#${rk(m.school_a_id)} ${m.school_a}`

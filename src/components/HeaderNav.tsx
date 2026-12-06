@@ -8,6 +8,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
+import { ScoreTicker } from '@/components/site/ScoreTicker'
 import type { User } from '@supabase/supabase-js'
 import { Bebas_Neue } from 'next/font/google'
 
@@ -36,6 +37,17 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
   const [isAdmin, setIsAdmin]   = useState(false)
   const [openMenu, setOpenMenu] = useState<string | null>(null)   // header menu opened by tap/click
   const navRef = useRef<HTMLDivElement>(null)
+  // the header's height as --header-h (the sticky school / wrestler / conference bars pin under it)
+  const headerRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const h = headerRef.current
+    if (!h) return
+    const set = () => document.documentElement.style.setProperty('--header-h', `${h.offsetHeight}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(h)
+    return () => ro.disconnect()
+  }, [])
 
   // ── Search state ─────────────────────────────────────────────────────────
   const [searchQuery, setSearchQuery] = useState('')
@@ -246,7 +258,7 @@ setWrestlers(wrestlerRes.rows ?? [])
   )
 
   return (
-    <header className={`${rowOneBg} sticky top-0 z-40 shadow-none`}>
+    <header ref={headerRef} className={`${rowOneBg} sticky top-0 z-40 shadow-none`}>
 
       {/* ── Row 1 — logo + auth ──────────────────────────────────────────── */}
       <div className={`px-4 py-2 flex items-center border-b border-black/30 ${proposed ? 'justify-start gap-2' : 'justify-between'}`}>
@@ -262,7 +274,7 @@ setWrestlers(wrestlerRes.rows ?? [])
             priority
           />
           {/* the tagline (Kyle 2026-12-04): a line, then Bebas Neue 20px spaced to the logo's width (253px at h-10), one line.
-              It makes row 1 28px taller: the header is 167px (see HEADER_H users) */}
+              It makes row 1 28px taller; with the score ticker the header is ~233px (measured into --header-h) */}
           <span className="h-px bg-white/80 mt-1 mb-[3px]" />
           <span className={`${bebas.className} block whitespace-nowrap leading-none text-white/80`} style={{ fontSize: 20, letterSpacing: '3.2px', marginRight: '-3.2px' }}>Tracking NJSIAA Wrestling</span>
         </Link>
@@ -486,6 +498,8 @@ setWrestlers(wrestlerRes.rows ?? [])
         </div>
       </div>
 
+      {/* the score ticker, locked to the header on every page; Top 25 shows each school's rank (Kyle 2026-12-06) */}
+      <ScoreTicker key={isBoys ? 'M' : 'F'} gender={isBoys ? 'M' : 'F'} showRanks />
     </header>
   )
 }

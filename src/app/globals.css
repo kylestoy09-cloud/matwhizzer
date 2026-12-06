@@ -10,6 +10,8 @@
 }
 
 :root {
+  /* the site header's height (HeaderNav measures it; the score ticker made it taller, Kyle 2026-12-06): sticky bars pin under it */
+  --header-h: 233px;
   --background: #ffffff;
   --foreground: #171717;
 }

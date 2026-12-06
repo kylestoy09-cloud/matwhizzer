@@ -19,7 +19,7 @@ export function OrgHeader({ name, subtitle, bg, fg, gender, season, otherHref, b
 }) {
   return (
     <>
-      <div data-school-bar className="sticky z-20 w-full shadow-md" style={{ top: '167px', backgroundColor: bg }}>
+      <div data-school-bar className="sticky z-20 w-full shadow-md" style={{ top: 'var(--header-h)', backgroundColor: bg }}>
         <div className="px-4 sm:px-6 py-3 sm:py-4">
           <h1 className={`${stardos.className} text-2xl md:text-3xl uppercase tracking-tight leading-none`} style={{ color: fg }}>{name}</h1>
           <p className={`${stardos.className} text-base md:text-lg mt-0.5`} style={{ color: fg, opacity: 0.9 }}>{subtitle}</p>

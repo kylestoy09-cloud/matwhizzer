@@ -285,9 +285,10 @@ export async function SchoolProfileCore({
     : null
 
   // the Power Rankings and Conference Rankings boxes (Kyle 2026-11-16)
-  // the team rankings (Kyle 2026-12-06, mock first): State rank in front of the name, section rank in the stat table
-  const myRank = preview?.teamRank ? (await teamRanks(genderCode))[dataSchoolId] ?? null : null
-  const sectionBox = preview?.teamRank ? (myRank?.section ? { place: myRank.section.rank, of: 25, label: myRank.section.name, href: `/${gender}/insight/rankings` } : null) : undefined
+  // the team rankings (Kyle 2026-12-06, approved): State rank in front of the name, section rank in the stat table (boys)
+  const rankOn = preview?.teamRank || genderCode === 'M'
+  const myRank = rankOn ? (await teamRanks(genderCode))[dataSchoolId] ?? null : null
+  const sectionBox = rankOn ? (myRank?.section ? { place: myRank.section.rank, of: 25, label: myRank.section.name, href: `/${gender}/insight/rankings` } : null) : undefined
   const [powerBox, confBox] = await Promise.all([
     powerRankBox(genderCode, season, dataSchoolId, profile.section, profile.classification, secSlug && grpSlug ? `/sections/${secSlug}/${grpSlug}?gender=${gender}` : null),
     conferenceRankBox(genderCode, season, dataSchoolId),
