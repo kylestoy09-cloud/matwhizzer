@@ -163,6 +163,7 @@ function buildGender(side: AdminSide): RailEntry[] {
       { heading: 'Season Tools', items: [
         { label: 'Groups & Alignment',  href: a('/groups') },
         { label: 'Bulk Schedule',       href: a('/schedule/bulk-import') },
+        { label: 'Schedule Check',      href: a('/schedule-check') },
         { label: 'Import Hub',          href: a('/import-hub') },
         { label: 'Team Scores',         href: a('/team-scores') },
         { label: 'Post-Season Bracket', href: a('/bracket') },
