@@ -12,6 +12,7 @@ import { boysRegionOfDistrict, girlsRegionOfDistrict, type TileColors } from '@/
 
 import { SUMMARY_DEFAULTS, type SummaryKey } from '@/lib/siteLook'
 import { ScoreTicker } from '@/components/site/ScoreTicker'
+import { MockSevenThings } from './MockSevenThings'
 import { AboutClient, type CalendarRow } from '@/app/(site)/about/AboutClient'
 import { MockHomeVideo } from './MockHomeVideo'
 import { OffseasonBoard } from '@/components/site/OffseasonBoard'
@@ -457,7 +458,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
     // the home page score ticker (Kyle 2026-12-04, Concept A's bar with real data), over a slice of the page
-    ticker: <div className="-mx-4 sm:-mx-8 -mt-8"><ScoreTicker key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} /><div className="px-8 py-10 text-center text-sm text-slate-400">The rest of the home page (Concept A) sits below the ticker.</div></div>,
+    // and the 7 Things article under it (Kyle 2026-12-05: concept B's giant 7 mixed with Concept A's article card)
+    ticker: <div className="-mx-4 sm:-mx-8 -mt-8"><ScoreTicker key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} /><div className="mx-auto max-w-3xl px-4 py-8"><MockSevenThings /></div><div className="px-8 pb-10 text-center text-sm text-slate-400">The rest of the home page (Concept A) sits below.</div></div>,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
     conference: previews?.conference ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.conference.F : previews.conference.M}</div> : null,
     group: previews?.group ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.group.F : previews.group.M}</div> : null,
@@ -533,8 +535,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         // live items come off the mock (Kyle 2026-12-03); only what isn't live shows here
         <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3 flex-wrap">
           <span className="font-semibold text-amber-800">Not live yet:</span>
-          <button onClick={() => setPage('ticker')} className="underline hover:text-black">Home page · Concept A score ticker</button>
-          {page === 'ticker' && <span className="text-slate-500">Real data. The filter opens on your school&apos;s section (else Top 25); ‹ › move between days that have duals; it opens on the day the 3 PM rule picks. Boys / Girls above switches sides.</span>}
+          <button onClick={() => setPage('ticker')} className="underline hover:text-black">Home page · score ticker + 7 Things</button>
+          {page === 'ticker' && <span className="text-slate-500">7 Things: switch Preseason Rankings / From Yesterday above the article (sample text). Ticker: real data. The filter opens on your school&apos;s section (else Top 25); ‹ › move between days that have duals; it opens on the day the 3 PM rule picks. Boys / Girls above switches sides.</span>}
         </div>
       )}
       <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>
