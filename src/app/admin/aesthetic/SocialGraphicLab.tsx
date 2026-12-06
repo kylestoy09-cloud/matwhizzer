@@ -16,7 +16,18 @@ const SIZE = 1080
 // the title block is centred in the space right of the Jersey logo; the list starts further in so the names sit nearer
 // the middle (Kyle 2026-12-06)
 const BOX = { left: 200, right: 950, titleLeft: 255, titleRight: 955, titleTop: 128, rowsTop: 318, rowsBottom: 905 }
-export const SOCIAL_TEMPLATES = [{ key: 'template-1', label: 'Template 1', src: '/social/template-1.png' }]
+// each template: its open space and its colors (Kyle 2026-12-06: a second template). Template 2 is a light salmon field
+// with blue corners top right and bottom left and the logo bar along the bottom: navy text and number squares read on
+// it, and the list sits clear of the bottom-left corner
+type Box = typeof BOX
+type Colors = { kicker: string; heading: string; date: string; name: string; sub: string; square: string; num: string; rule: string; line: string }
+const DARK: Colors = { kicker: RED, heading: '#ffffff', date: 'rgba(255,255,255,0.65)', name: '#ffffff', sub: 'rgba(255,255,255,0.65)', square: RED, num: '#ffffff', rule: RED, line: 'rgba(255,255,255,0.10)' }
+const NAVY = '#0b1f3f'
+const LIGHT: Colors = { kicker: '#ffffff', heading: NAVY, date: 'rgba(11,31,63,0.75)', name: NAVY, sub: 'rgba(11,31,63,0.75)', square: NAVY, num: '#ffffff', rule: NAVY, line: 'rgba(11,31,63,0.15)' }
+export const SOCIAL_TEMPLATES: { key: string; label: string; src: string; box: Box; colors: Colors }[] = [
+  { key: 'template-1', label: 'Template 1', src: '/social/template-1.png', box: BOX, colors: DARK },
+  { key: 'template-2', label: 'Template 2', src: '/social/template-2.png', box: { left: 250, right: 1000, titleLeft: 80, titleRight: 800, titleTop: 48, rowsTop: 262, rowsBottom: 888 }, colors: LIGHT },
+]
 
 type Line = { key: string; title: string; sub?: string | null }
 type Meta = { weeks: { id: number; week_number: number; week_date: string }[]; lists: { team: string[]; individual: Record<string, string[]>; weights: number[]; preseasonTeams: string[] }; preseason: { id: number; published: boolean } | null }
@@ -105,43 +116,44 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts }: { bod
       x.textBaseline = 'alphabetic'
       // title block, right of the Jersey logo
       const fit = (text: string, font: (px: number) => string, px: number, max: number) => { let p = px; do { x.font = font(p); if (x.measureText(text).width <= max) break; p -= 2 } while (p > 18); return p }
-      const tw = BOX.titleRight - BOX.titleLeft, mid = (BOX.titleLeft + BOX.titleRight) / 2
+      const B = tpl.box, C = tpl.colors
+      const tw = B.titleRight - B.titleLeft, mid = (B.titleLeft + B.titleRight) / 2
       x.textAlign = 'center'
-      x.fillStyle = RED
+      x.fillStyle = C.kicker
       fit(kicker.toUpperCase(), p => `800 ${p}px ${F.kicker}`, 26, tw)
-      x.fillText(kicker.toUpperCase(), mid, BOX.titleTop + 26)
-      x.fillStyle = '#ffffff'
+      x.fillText(kicker.toUpperCase(), mid, B.titleTop + 26)
+      x.fillStyle = C.heading
       fit(heading.toUpperCase(), p => `700 ${p}px ${F.heading}`, 64, tw)
-      x.fillText(heading.toUpperCase(), mid, BOX.titleTop + 98)
-      if (dateText) { x.fillStyle = 'rgba(255,255,255,0.65)'; x.font = `500 24px ${F.date}`; x.fillText(dateText, mid, BOX.titleTop + 140) }
+      x.fillText(heading.toUpperCase(), mid, B.titleTop + 98)
+      if (dateText) { x.fillStyle = C.date; x.font = `500 24px ${F.date}`; x.fillText(dateText, mid, B.titleTop + 140) }
       x.textAlign = 'left'
       // a thin red rule under the title, centred
-      x.fillStyle = RED; x.fillRect(mid - 150, BOX.titleTop + 160, 300, 4)
+      x.fillStyle = C.rule; x.fillRect(mid - 150, B.titleTop + 160, 300, 4)
       // the top 7
-      const rowH = (BOX.rowsBottom - BOX.rowsTop) / 7
+      const rowH = (B.rowsBottom - B.rowsTop) / 7
       lines.forEach((l, i) => {
-        const y = BOX.rowsTop + i * rowH, sq = Math.min(64, rowH - 16), cy = y + rowH / 2
-        x.fillStyle = RED; x.fillRect(BOX.left, cy - sq / 2, sq, sq)
-        x.fillStyle = '#ffffff'; x.font = `700 ${Math.round(sq * 0.55)}px ${title}`; x.textAlign = 'center'
-        x.fillText(String(i + 1), BOX.left + sq / 2, cy + sq * 0.2); x.textAlign = 'left'
-        let tx = BOX.left + sq + 24
+        const y = B.rowsTop + i * rowH, sq = Math.min(64, rowH - 16), cy = y + rowH / 2
+        x.fillStyle = C.square; x.fillRect(B.left, cy - sq / 2, sq, sq)
+        x.fillStyle = C.num; x.font = `700 ${Math.round(sq * 0.55)}px ${title}`; x.textAlign = 'center'
+        x.fillText(String(i + 1), B.left + sq / 2, cy + sq * 0.2); x.textAlign = 'left'
+        let tx = B.left + sq + 24
         const logo = logos.get(l.key)
         if (logo) {
           const ls = sq, r = Math.min(ls / logo.width, ls / logo.height)
           x.drawImage(logo, tx + (ls - logo.width * r) / 2, cy - (logo.height * r) / 2, logo.width * r, logo.height * r)
           tx += ls + 18
         }
-        const max = BOX.right - tx
-        x.fillStyle = '#ffffff'
+        const max = B.right - tx
+        x.fillStyle = C.name
         const p = fit(l.title, q => `700 ${q}px ${F.name}`, 38, max)
         if (l.sub) {
           x.fillText(l.title, tx, cy - 2)
-          x.fillStyle = 'rgba(255,255,255,0.65)'; fit(l.sub, q => `400 ${q}px ${F.sub}`, 24, max); x.fillText(l.sub, tx, cy + 28)
+          x.fillStyle = C.sub; fit(l.sub, q => `400 ${q}px ${F.sub}`, 24, max); x.fillText(l.sub, tx, cy + 28)
         } else x.fillText(l.title, tx, cy + p * 0.35)
         // a faint line between rows
-        if (i < 6) { x.fillStyle = 'rgba(255,255,255,0.10)'; x.fillRect(BOX.left, y + rowH - 1, BOX.right - BOX.left, 1) }
+        if (i < 6) { x.fillStyle = C.line; x.fillRect(B.left, y + rowH - 1, B.right - B.left, 1) }
       })
-      if (!lines.length) { x.fillStyle = 'rgba(255,255,255,0.7)'; x.font = `500 30px ${bodyFont}`; x.fillText('No one ranked on this list yet.', BOX.left, BOX.rowsTop + 60) }
+      if (!lines.length) { x.fillStyle = C.name; x.font = `500 30px ${bodyFont}`; x.fillText('No one ranked on this list yet.', B.left, B.rowsTop + 60) }
     })()
     return () => { stop = true }
   }, [lines, logos, template, heading, kicker, dateText, bodyFont, titleFont, fonts])   // eslint-disable-line react-hooks/exhaustive-deps
