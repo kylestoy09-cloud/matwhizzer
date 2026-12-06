@@ -19,6 +19,16 @@ export const WHIZ_TOP = 25
 export const WHIZ_SECTIONS: Record<Side, string[]> = { M: ['North I', 'North II', 'Central', 'South'], F: ['North', 'South'] }
 export const WHIZ_WEIGHTS: Record<Side, number[]> = { M: WEIGHT_ORDER_BOYS, F: WEIGHT_ORDER_GIRLS }
 const STAGE = 'section'
+// State and pound-for-pound (Kyle 2026-12-05: "add state and p4p to whiz rank"; spec 12/04: state + each section, each
+// P4P + every weight, 25 deep). The State boards are stage 'state' (stage_entity 'state'); P4P is weight 0, its pool
+// every rated wrestler there whatever the weight (the top P4P_POOL by WRR, to keep the board quick).
+export const WHIZ_STATE = 'State'
+export const WHIZ_P4P = 0
+const P4P_POOL = 200
+const stageOf = (section: string) => (section === WHIZ_STATE ? 'state' : STAGE)
+const entityOf = (section: string) => (section === WHIZ_STATE ? 'state' : section)
+/** the boards: State then the sections; P4P then the weights */
+export const whizLists = (g: Side) => ({ sections: [WHIZ_STATE, ...WHIZ_SECTIONS[g]], weights: [WHIZ_P4P, ...WHIZ_WEIGHTS[g]] })
 const seasonLabel = (id: number) => `${id - 1}-${String(id).slice(2)}`
 
 export type WhizWeek = { id: number; season_id: number; week_number: number; week_date: string; publish_at: string | null; ready_at: string | null; published_at: string | null }
@@ -79,7 +89,7 @@ async function offseasonRanks(g: Side, weight: number): Promise<Map<string, { ra
   const board = await loadOffseasonBoard(g)
   if (!board) return out
   const score = new Map(board.entries.map(e => [e.wrestler_id, e.score]))
-  ;(board.lists[String(weight)] ?? []).forEach((id, i) => out.set(id, { rank: i + 1, score: score.get(id) ?? 0 }))
+  ;(board.lists[weight === WHIZ_P4P ? 'overall' : String(weight)] ?? []).forEach((id, i) => out.set(id, { rank: i + 1, score: score.get(id) ?? 0 }))
   return out
 }
 
@@ -93,7 +103,7 @@ export type WhizBoard = { week: WhizWeek; weight: number; section: string; rows:
 
 async function savedOrder(db: SupabaseClient, g: Side, weekId: number, weight: number, section: string): Promise<Map<string, number>> {
   const { data, error } = await db.from('individual_rankings').select('wrestler_id, manual_rank')
-    .eq('week_id', weekId).eq('gender', g).eq('weight_class', weight).eq('stage', STAGE).eq('stage_entity', section).not('manual_rank', 'is', null)
+    .eq('week_id', weekId).eq('gender', g).eq('weight_class', weight).eq('stage', stageOf(section)).eq('stage_entity', entityOf(section)).not('manual_rank', 'is', null)
   if (error) throw new Error(`individual_rankings: ${error.message}`)
   return new Map((data ?? []).map(r => [r.wrestler_id as string, r.manual_rank as number]))
 }
@@ -108,8 +118,9 @@ export async function whizBoard(db: SupabaseClient, g: Side, weekId: number, wei
 
   const rated: { wrestler_id: string; school_id: number | null; hammer_score: number }[] = []
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from('wrestler_hammer_scores').select('wrestler_id, school_id, hammer_score')
-      .eq('season', seasonLabel(week.season_id)).eq('gender', g).eq('weight_class', String(weight)).order('wrestler_id').range(from, from + 999)
+    let q = db.from('wrestler_hammer_scores').select('wrestler_id, school_id, hammer_score').eq('season', seasonLabel(week.season_id)).eq('gender', g)
+    if (weight !== WHIZ_P4P) q = q.eq('weight_class', String(weight))
+    const { data, error } = await q.order('wrestler_id').range(from, from + 999)
     if (error) throw new Error(`wrestler_hammer_scores: ${error.message}`)
     rated.push(...(data ?? []))
     if ((data ?? []).length < 1000) break
@@ -118,7 +129,9 @@ export async function whizBoard(db: SupabaseClient, g: Side, weekId: number, wei
   const moved = await latestTransfers(db, rated.map(r => r.wrestler_id))
   for (const r of rated) { const t = moved.get(r.wrestler_id); if (t && t.season_id <= week.season_id) r.school_id = t.school_id }
   const off = await offBoards(db, rated.map(r => r.wrestler_id), week.season_id)
-  const pool = rated.filter(r => !off.has(r.wrestler_id) && r.school_id != null && sections.get(r.school_id) === section).sort((a, b) => b.hammer_score - a.hammer_score)
+  const inList = (school: number) => (section === WHIZ_STATE ? sections.has(school) : sections.get(school) === section)
+  const pool = rated.filter(r => !off.has(r.wrestler_id) && r.school_id != null && inList(r.school_id)).sort((a, b) => b.hammer_score - a.hammer_score)
+    .slice(0, weight === WHIZ_P4P ? P4P_POOL : undefined)
   // rated at this weight but on no board: no school on the rating row, or a school with no section (Non-Public without its locale section)
   const unplaced = rated.filter(r => !off.has(r.wrestler_id) && (r.school_id == null || !sections.has(r.school_id))).length
   const ids = pool.map(r => r.wrestler_id)
@@ -144,7 +157,7 @@ export async function whizBoard(db: SupabaseClient, g: Side, weekId: number, wei
     })(),
     lastSeasonFinishes(db, g, week.season_id, ids),
     offseasonRanks(g, weight),
-    db.from('individual_ranking_completion').select('id').eq('week_id', weekId).eq('gender', g).eq('weight_class', weight).eq('stage', STAGE).eq('stage_entity', section).maybeSingle(),
+    db.from('individual_ranking_completion').select('id').eq('week_id', weekId).eq('gender', g).eq('weight_class', weight).eq('stage', stageOf(section)).eq('stage_entity', entityOf(section)).maybeSingle(),
     boardNotices(db, g, weekId, weight, section),
   ])
 
@@ -175,15 +188,16 @@ export async function saveWhizOrder(db: SupabaseClient, g: Side, weekId: number,
   const { data: wk } = await db.from('individual_ranking_weeks').select('season_id, published_at').eq('id', weekId).maybeSingle()
   if (!wk) throw new Error('Week not found')
   if (wk.published_at) throw new Error('This week is published')
-  const { data: comp } = await db.from('individual_ranking_completion').select('id').eq('week_id', weekId).eq('gender', g).eq('weight_class', weight).eq('stage', STAGE).eq('stage_entity', section).maybeSingle()
+  if (!whizLists(g).sections.includes(section) || !whizLists(g).weights.includes(weight)) throw new Error(`No ${weight} ${section} board`)
+  const { data: comp } = await db.from('individual_ranking_completion').select('id').eq('week_id', weekId).eq('gender', g).eq('weight_class', weight).eq('stage', stageOf(section)).eq('stage_entity', entityOf(section)).maybeSingle()
   if (comp) throw new Error('Submitted: reopen it to change the order')
   const { data: ratings } = ids.length ? await db.from('wrestler_hammer_scores').select('wrestler_id, school_id, hammer_score').eq('season', seasonLabel(wk.season_id)).eq('gender', g).in('wrestler_id', ids) : { data: [] }
   const rating = new Map((ratings ?? []).map(r => [r.wrestler_id as string, r]))
-  const { error: dErr } = await db.from('individual_rankings').delete().eq('week_id', weekId).eq('gender', g).eq('weight_class', weight).eq('stage', STAGE).eq('stage_entity', section)
+  const { error: dErr } = await db.from('individual_rankings').delete().eq('week_id', weekId).eq('gender', g).eq('weight_class', weight).eq('stage', stageOf(section)).eq('stage_entity', entityOf(section))
   if (dErr) throw new Error(dErr.message)
   if (!ids.length) return
   const { error } = await db.from('individual_rankings').insert(ids.map((id, i) => ({
-    week_id: weekId, gender: g, weight_class: weight, stage: STAGE, stage_entity: section, wrestler_id: id,
+    week_id: weekId, gender: g, weight_class: weight, stage: stageOf(section), stage_entity: entityOf(section), wrestler_id: id,
     school_id: rating.get(id)?.school_id ?? null, manual_rank: i + 1, hammer_score_snapshot: rating.get(id)?.hammer_score ?? null,
   })))
   if (error) throw new Error(error.message)
@@ -194,7 +208,7 @@ export async function setSubmitted(db: SupabaseClient, g: Side, weekId: number, 
   const { data: wk } = await db.from('individual_ranking_weeks').select('published_at').eq('id', weekId).maybeSingle()
   if (!wk) throw new Error('Week not found')
   if (wk.published_at) throw new Error('This week is published')
-  const key = { week_id: weekId, gender: g, weight_class: weight, stage: STAGE, stage_entity: section }
+  const key = { week_id: weekId, gender: g, weight_class: weight, stage: stageOf(section), stage_entity: entityOf(section) }
   if (on) {
     const saved = await savedOrder(db, g, weekId, weight, section)
     if (!saved.size) throw new Error('Save the order before submitting')
@@ -206,9 +220,11 @@ export async function setSubmitted(db: SupabaseClient, g: Side, weekId: number, 
     const { error } = await db.from('individual_ranking_completion').delete().match(key)
     if (error) throw new Error(error.message)
   }
-  const { data: all } = await db.from('individual_ranking_completion').select('weight_class, stage_entity').eq('week_id', weekId).eq('gender', g).eq('stage', STAGE)
-  const total = WHIZ_WEIGHTS[g].length * WHIZ_SECTIONS[g].length
-  const done = new Set((all ?? []).filter(c => WHIZ_WEIGHTS[g].includes(c.weight_class) && WHIZ_SECTIONS[g].includes(c.stage_entity)).map(c => `${c.weight_class}|${c.stage_entity}`)).size
+  const { data: all } = await db.from('individual_ranking_completion').select('weight_class, stage, stage_entity').eq('week_id', weekId).eq('gender', g).in('stage', [STAGE, 'state'])
+  const { sections, weights } = whizLists(g)
+  const total = weights.length * sections.length
+  const done = new Set((all ?? []).map(c => ({ w: c.weight_class as number, s: c.stage === 'state' ? WHIZ_STATE : c.stage_entity as string }))
+    .filter(c => weights.includes(c.w) && sections.includes(c.s)).map(c => `${c.w}|${c.s}`)).size
   const ready = done === total
   await db.from('individual_ranking_weeks').update(ready ? { ready_at: new Date().toISOString(), ready_by: by } : { ready_at: null, ready_by: null }).eq('id', weekId)
   return { ready, done, total }
@@ -249,7 +265,7 @@ export async function wrestlerMatches(db: SupabaseClient, g: Side, weekId: numbe
     (async () => {
       const { data: prev } = await db.from('individual_ranking_weeks').select('id').eq('season_id', wk.season_id).eq('gender', g).eq('week_number', wk.week_number - 1).maybeSingle()
       return db.from('individual_rankings').select('week_id, wrestler_id, weight_class, stage_entity, manual_rank')
-        .in('week_id', [weekId, prev?.id ?? -1]).eq('gender', g).eq('stage', STAGE).in('wrestler_id', oppIds.length ? oppIds : ['00000000-0000-0000-0000-000000000000'])
+        .in('week_id', [weekId, prev?.id ?? -1]).eq('gender', g).eq('stage', STAGE).gt('weight_class', WHIZ_P4P).in('wrestler_id', oppIds.length ? oppIds : ['00000000-0000-0000-0000-000000000000'])
     })(),
   ])
   const oppName = new Map((opps ?? []).map(o => [o.id, [o.first_name, o.last_name, o.suffix].filter(Boolean).join(' ')]))
@@ -300,21 +316,22 @@ export async function pullFromBoards(db: SupabaseClient, g: Side, seasonId: numb
   const { data: weeks } = await db.from('individual_ranking_weeks').select('id').eq('season_id', seasonId).eq('gender', g).is('published_at', null)
   const weekIds = (weeks ?? []).map(w => w.id as number)
   if (!weekIds.length) return 0
-  const { data: rows, error } = await db.from('individual_rankings').select('id, week_id, weight_class, stage_entity, manual_rank')
-    .eq('wrestler_id', wrestlerId).eq('gender', g).eq('stage', STAGE).in('week_id', weekIds)
+  const { data: rows, error } = await db.from('individual_rankings').select('id, week_id, weight_class, stage, stage_entity, manual_rank')
+    .eq('wrestler_id', wrestlerId).eq('gender', g).in('stage', [STAGE, 'state']).in('week_id', weekIds)
   if (error) throw new Error(`individual_rankings: ${error.message}`)
   let pulled = 0
   for (const r of rows ?? []) {
-    if (newSection && r.stage_entity === newSection) continue   // same section: only the school name changes
-    const board = { week_id: r.week_id, gender: g, weight_class: r.weight_class, stage: STAGE, stage_entity: r.stage_entity }
+    if (newSection && (r.stage === 'state' || r.stage_entity === newSection)) continue   // same section, or the State board: only the school name changes
+    const board = { week_id: r.week_id, gender: g, weight_class: r.weight_class, stage: r.stage, stage_entity: r.stage_entity }
+    const listName = r.stage === 'state' ? WHIZ_STATE : r.stage_entity
     await db.from('individual_rankings').delete().eq('id', r.id)
     // everyone below moves up one
     const { data: below } = await db.from('individual_rankings').select('id, manual_rank').match(board).gt('manual_rank', r.manual_rank ?? 0).order('manual_rank')
     for (const b of below ?? []) await db.from('individual_rankings').update({ manual_rank: (b.manual_rank as number) - 1 }).eq('id', b.id)
     const { data: comp } = await db.from('individual_ranking_completion').delete().match(board).select('id')
     if ((comp ?? []).length) await db.from('individual_ranking_weeks').update({ ready_at: null, ready_by: null }).eq('id', r.week_id)
-    const notices = [{ week_id: r.week_id, gender: g, weight_class: r.weight_class, section: r.stage_entity, wrestler_id: wrestlerId, message: `Removed from #${r.manual_rank}: ${why}${(comp ?? []).length ? ' — board reopened' : ''}` }]
-    if (newSection) notices.push({ week_id: r.week_id, gender: g, weight_class: r.weight_class, section: newSection, wrestler_id: wrestlerId, message: `Transferred in (was #${r.manual_rank} in ${r.stage_entity}): ${why} — place him` })
+    const notices = [{ week_id: r.week_id, gender: g, weight_class: r.weight_class, section: listName, wrestler_id: wrestlerId, message: `Removed from #${r.manual_rank}: ${why}${(comp ?? []).length ? ' — board reopened' : ''}` }]
+    if (newSection) notices.push({ week_id: r.week_id, gender: g, weight_class: r.weight_class, section: newSection, wrestler_id: wrestlerId, message: `Transferred in (was #${r.manual_rank} in ${listName}): ${why} — place him` })
     const { error: nErr } = await db.from('whiz_rank_notices').insert(notices)
     if (nErr && !tableMissing(nErr)) throw new Error(`whiz_rank_notices: ${nErr.message}`)
     pulled++
@@ -330,7 +347,7 @@ export async function profileWhizRank(db: SupabaseClient, g: Side, seasonId: num
     .not('published_at', 'is', null).order('week_number', { ascending: false }).limit(1).maybeSingle()
   if (error || !wk) return null
   const { data: rows } = await db.from('individual_rankings').select('stage, stage_entity, manual_rank')
-    .eq('week_id', wk.id).eq('gender', g).eq('wrestler_id', wrestlerId).not('manual_rank', 'is', null)
+    .eq('week_id', wk.id).eq('gender', g).eq('wrestler_id', wrestlerId).not('manual_rank', 'is', null).gt('weight_class', WHIZ_P4P)   // a weight ranking, not P4P
   const ORDER = ['state', 'section', 'region', 'district']
   const best = [...(rows ?? [])].sort((a, b) => ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) || a.manual_rank - b.manual_rank)[0]
   if (!best) return 'unranked'

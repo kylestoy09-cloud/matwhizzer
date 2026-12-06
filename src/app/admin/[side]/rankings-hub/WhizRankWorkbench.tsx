@@ -16,6 +16,8 @@ type Match = { date: string; opponent_id: string | null; opponent: string; oppon
 type Detail = { record: { wins: number; losses: number; from: string; to: string }; notableWins: Match[]; notableLosses: Match[]; matches: Match[] }
 
 const TOP = 25
+// weight 0 is pound-for-pound (Kyle 2026-12-05: State and P4P boards)
+const wl = (w: number | null) => (w === 0 ? 'P4P' : String(w ?? ''))
 const th = 'px-2 py-1 text-left text-[11px] font-semibold uppercase text-slate-500 whitespace-nowrap'
 const td = 'px-2 py-1 text-sm whitespace-nowrap'
 const ord = (n: number | null) => (n == null ? '—' : n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`)
@@ -50,7 +52,7 @@ export function WhizRankWorkbench() {
   useEffect(() => { setWeek(null); setWeight(null); setSection(null); setBoard(null); loadWeeks() }, [gender, loadWeeks])
 
   const loadBoard = useCallback(async () => {
-    if (!week || !weight || !section) return
+    if (!week || weight == null || !section) return
     setBusy(true); setOpen(null)
     try {
       const d = await (await fetch(`/api/admin/whiz-rank?gender=${gender}&week=${week}&weight=${weight}&section=${encodeURIComponent(section)}`)).json()
@@ -73,7 +75,7 @@ export function WhizRankWorkbench() {
       const d = await (await fetch('/api/admin/whiz-rank', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ gender, week, weight, section, order: order.slice(0, TOP).map(r => r.wrestler_id) }) })).json()
       if (d.error) { setMsg({ ok: false, text: d.error }); return false }
-      setDirty(false); setMsg({ ok: true, text: `${weight} ${section} saved.` })
+      setDirty(false); setMsg({ ok: true, text: `${wl(weight)} ${section} saved.` })
       return true
     } finally { setBusy(false) }
   }
@@ -85,7 +87,7 @@ export function WhizRankWorkbench() {
       const d = await (await fetch('/api/admin/whiz-rank', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ gender, week, weight, section, submitted: on }) })).json()
       if (d.error) { setMsg({ ok: false, text: d.error }); return }
-      setMsg({ ok: true, text: on ? `${weight} ${section} submitted — ${d.done} of ${d.total}${d.ready ? '. Every weight is in: the week is ready to publish.' : '.'}` : `${weight} ${section} reopened.` })
+      setMsg({ ok: true, text: on ? `${wl(weight)} ${section} submitted — ${d.done} of ${d.total}${d.ready ? '. Every board is in: the week is ready to publish.' : '.'}` : `${wl(weight)} ${section} reopened.` })
       await Promise.all([loadWeeks(), loadBoard()])
     } finally { setBusy(false) }
   }
@@ -136,7 +138,7 @@ export function WhizRankWorkbench() {
                   <td key={wt} className="p-0.5">
                     <button onClick={() => { setWeight(wt); setSection(s) }}
                       className={`w-11 border py-0.5 tabular-nums ${wt === weight && s === section ? 'border-slate-900 bg-slate-900 text-white' : isIn(wt, s) ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
-                      {wt}{isIn(wt, s) ? '✓' : ''}{hasNotice(wt, s) && <span className="text-amber-600">!</span>}
+                      {wl(wt)}{isIn(wt, s) ? '✓' : ''}{hasNotice(wt, s) && <span className="text-amber-600">!</span>}
                     </button>
                   </td>
                 ))}
@@ -148,14 +150,14 @@ export function WhizRankWorkbench() {
 
       {board && (
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-sm font-semibold text-slate-800">{weight} · {section}</h2>
+          <h2 className="text-sm font-semibold text-slate-800">{wl(weight)} · {section}</h2>
           <span className="text-xs text-slate-400">Order from: {board.source}{dirty ? ' (unsaved changes)' : ''}</span>
-          {board.unplaced > 0 && <span className="text-xs text-amber-700">{board.unplaced} rated at {weight} aren&apos;t on any section&apos;s board: no school on their rating, or a Non-Public school without a locale section</span>}
+          {board.unplaced > 0 && weight !== 0 && <span className="text-xs text-amber-700">{board.unplaced} rated at {weight} aren&apos;t on any section&apos;s board: no school on their rating, or a Non-Public school without a locale section</span>}
           <div className="ml-auto flex gap-2">
             {!locked && <button onClick={save} disabled={busy || !dirty} className="border border-slate-400 px-3 py-1 text-xs font-medium hover:bg-slate-50 disabled:opacity-40">Save</button>}
             {!board.week.published_at && (board.submitted
               ? <button onClick={() => submit(false)} disabled={busy} className="border border-slate-400 px-3 py-1 text-xs font-medium hover:bg-slate-50 disabled:opacity-40">Reopen</button>
-              : <button onClick={() => submit(true)} disabled={busy} className="bg-slate-900 px-3 py-1 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-40">Submit {weight} {section}</button>)}
+              : <button onClick={() => submit(true)} disabled={busy} className="bg-slate-900 px-3 py-1 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-40">Submit {wl(weight)} {section}</button>)}
           </div>
         </div>
       )}
