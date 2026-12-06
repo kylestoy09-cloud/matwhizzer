@@ -49,6 +49,12 @@ export function AdminTopBar() {
         <AdminSearch />
       </div>
 
+      {/* back to the live site, on the side being worked (Kyle 2026-12-06) */}
+      <Link href={isGirls ? '/girls' : '/boys'}
+        className="shrink-0 border border-slate-500 px-3 py-1 text-xs font-bold text-slate-200 hover:bg-white/10 hover:text-white transition-colors">
+        Live site →
+      </Link>
+
       <div className="flex-1" />
 
       {/* Gender toggle */}
