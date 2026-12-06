@@ -12,5 +12,5 @@ export async function GET(req: NextRequest) {
   const date = sp.get('date')
   // pin: the fan's schools (favorite, then followed) — their duals first, whatever the filter
   const pin = (sp.get('pin') ?? '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0).slice(0, 20)
-  return NextResponse.json(await scoreboard(g, f, date && /^\d{4}-\d\d-\d\d$/.test(date) ? date : null, undefined, pin), { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=60' } })
+  return NextResponse.json(await scoreboard(g, f, date && /^\d{4}-\d\d-\d\d$/.test(date) ? date : null, undefined, pin), { headers: { 'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=10' } })   // live scores: a 10-second shared copy (Kyle 2026-12-06)
 }

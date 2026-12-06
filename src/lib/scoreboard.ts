@@ -12,7 +12,7 @@ import { seasonRosters } from '@/lib/rolledRoster'
 type Db = ReturnType<typeof createSupabaseAdmin>
 export const FILTERS = ['top25', 'North I', 'North II', 'Central', 'South'] as const
 export type ScoreFilter = (typeof FILTERS)[number]
-export type Tile = { id: string; href: string; away: { id: number | null; name: string; score: number | null }; home: { id: number | null; name: string; score: number | null }; status: string; section: string | null; final: boolean }
+export type Tile = { id: string; href: string; away: { id: number | null; name: string; score: number | null }; home: { id: number | null; name: string; score: number | null }; status: string; section: string | null; final: boolean; live?: boolean }
 export type Scoreboard = { date: string; prev: string | null; next: string | null; filter: ScoreFilter; total: number; tiles: Tile[]; ranks?: Record<number, number> }   // ranks: Top 25 place by school (Kyle 2026-12-06)
 
 const easternNow = () => {
@@ -105,6 +105,27 @@ export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string
     tiles.push({ id: d.id, href: `/meets/${d.id}`, away: { id: d.team2_school_id, name: nm(d.team2_school_id), score: final ? d.team2_score : null }, home: { id: d.team1_school_id, name: nm(d.team1_school_id), score: final ? d.team1_score : null },
       status: final ? 'Final' : 'Scheduled', section: d.team1_school_id ? info.get(d.team1_school_id)?.section ?? null : null, final })
   }
+  // live scoring (Kyle 2026-12-06: "make the ticker update live"): a dual an admin is scoring shows its running score and
+  // how many bouts are in; a scored dual awaiting its import shows Final from the live score
+  {
+    const ids = tiles.filter(t => !t.final).map(t => t.id)
+    const { data: lives } = ids.length ? await db.from('live_duals').select('card_id, status, away_school_id, home_school_id, away_score, home_score').in('card_id', ids) : { data: [] }
+    if (lives?.length) {
+      const { data: bouts } = await db.from('live_bouts').select('card_id, winner').in('card_id', lives.map(l => l.card_id))
+      const inN = new Map<string, number>()
+      for (const b of bouts ?? []) if (b.winner) inN.set(b.card_id as string, (inN.get(b.card_id as string) ?? 0) + 1)
+      const totalN = new Map<string, number>()
+      for (const b of bouts ?? []) totalN.set(b.card_id as string, (totalN.get(b.card_id as string) ?? 0) + 1)
+      for (const l of lives) {
+        const t = tiles.find(x => x.id === l.card_id)
+        if (!t) continue
+        const flip = l.away_school_id != null && l.away_school_id === t.home.id
+        t.away.score = Number(flip ? l.home_score : l.away_score); t.home.score = Number(flip ? l.away_score : l.home_score)
+        if (l.status === 'final') { t.final = true; t.status = 'Final' }
+        else { t.live = true; t.status = `Live · ${inN.get(l.card_id as string) ?? 0} of ${totalN.get(l.card_id as string) || 14}` }
+      }
+    }
+  }
   const total = tiles.length
   let shown = tiles
   const pinRank = (x: Tile) => { const r = [x.away.id, x.home.id].map(id => (id == null ? -1 : pin.indexOf(id))).filter(i => i >= 0); return r.length ? Math.min(...r) : Infinity }
@@ -113,6 +134,6 @@ export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string
   else shown = tiles.filter(x => pinRank(x) < Infinity || [x.away.id, x.home.id].some(id => id != null && info.get(id)?.section === filter))
   // finals first, then by start time
   const mins = (t: string) => { const m = /(\d{1,2})(?::(\d{2}))?\s*([ap])/i.exec(t); return m ? (Number(m[1]) % 12 + (m[3].toLowerCase() === 'p' ? 12 : 0)) * 60 + Number(m[2] ?? 0) : 9999 }
-  shown.sort((a, b) => pinRank(a) - pinRank(b) || Number(b.final) - Number(a.final) || mins(a.status) - mins(b.status) || a.home.name.localeCompare(b.home.name))
+  shown.sort((a, b) => pinRank(a) - pinRank(b) || Number(!!b.live) - Number(!!a.live) || Number(b.final) - Number(a.final) || mins(a.status) - mins(b.status) || a.home.name.localeCompare(b.home.name))
   return { date: day, prev, next, filter, total, tiles: shown, ...(ranks ? { ranks } : {}) }
 }

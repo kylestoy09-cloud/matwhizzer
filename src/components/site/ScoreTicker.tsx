@@ -62,9 +62,19 @@ export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, dem
     if (!filter) return
     let off = false
     const pins = mine && mineIds.length ? mineIds : pin
-    fetch(`/api/scoreboard?gender=${gender}&filter=${encodeURIComponent(filter)}${date ? `&date=${date}` : ''}${pins.length ? `&pin=${pins.join(',')}` : ''}`).then(r => r.json()).then(d => { if (!off) setSb(d) }).catch(() => {})
-    return () => { off = true }
-  }, [filter, date, gender, pin, mine, mineIds])
+    const url = `/api/scoreboard?gender=${gender}&filter=${encodeURIComponent(filter)}${date ? `&date=${date}` : ''}${pins.length ? `&pin=${pins.join(',')}` : ''}`
+    // live (Kyle 2026-12-06): refreshes itself — every 15 s while a dual on it is being scored, else every minute;
+    // not while the tab is hidden
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const load = () => fetch(url).then(r => r.json()).then((d: Scoreboard) => {
+      if (off) return
+      setSb(d)
+      timer = setTimeout(tick, d.tiles?.some(t => t.live) ? 15_000 : 60_000)
+    }).catch(() => { if (!off) timer = setTimeout(tick, 60_000) })
+    const tick = () => { if (off) return; if (document.hidden) { timer = setTimeout(tick, 15_000); return } load() }
+    load()
+    return () => { off = true; if (timer) clearTimeout(timer) }
+  }, [filter, date, gender, pin, mine, mineIds.join(',')])   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="bg-[#0c1729] border-b border-[#1e2d48]">
@@ -105,7 +115,7 @@ export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, dem
                 <span className={`text-[11px] font-semibold truncate ${tone(homeWins)}`}>{showRanks && sb?.ranks && m.home.id != null && sb.ranks[m.home.id] ? <span className="mr-1 text-[10px] font-bold text-slate-400">{sb.ranks[m.home.id]}</span> : null}{m.home.name}</span>
                 <span className={`text-[11px] font-black tabular-nums ${tone(homeWins)}`}>{m.home.score ?? ''}</span>
               </div>
-              <span className={`text-[9px] mt-0.5 ${lit ? '' : 'text-slate-500'}`} style={lit ? { color: pal?.muted ?? '#475569' } : undefined}>{m.status}{m.section ? ` · ${m.section}` : ''}</span>
+              <span className={`text-[9px] mt-0.5 ${m.live ? 'font-bold' : ''} ${lit ? '' : m.live ? 'text-emerald-400' : 'text-slate-500'}`} style={lit ? { color: pal?.muted ?? '#475569' } : undefined}>{m.live ? '● ' : ''}{m.status}{m.section ? ` · ${m.section}` : ''}</span>
             </Link>
           )
         })}
