@@ -73,7 +73,9 @@ export function ScheduleCheckClient({ gender, side }: { gender: 'M' | 'F'; side:
           {section('Home team differs', 'check who hosts', res.homeDiff, 'bg-amber-50')}
           {section('On ours but held', 'push it in the Schedule Import review if it’s real', res.notPushed, 'bg-amber-50')}
           {section('Inside our tri / quad, pairing not set', 'set the pairing in the review', res.inGroup, 'bg-amber-50')}
-          {section('On our schedule, not on Track’s list', 'tri / quad pairings often aren’t on Track’s list; a dual here may be cancelled or moved', res.oursOnly, 'bg-slate-50')}
+          {section('On our schedule, not on Track’s list', 'a dual here may be cancelled or moved — or past the end of the list', res.oursOnly, 'bg-slate-50')}
+          {res.groupNotListed > 0 && <p className="text-xs text-slate-500">{res.groupNotListed} tri / quad / dual tournament pairings on our schedule weren’t compared: Track’s list is duals only.</p>}
+          {res.track >= 250 && <p className="text-xs font-semibold text-amber-700">Track’s list may stop at 250 results — this one has {res.track}. Pull shorter date ranges so the last days aren’t cut off.</p>}
           {res.trackProblems.length > 0 && section('Track’s own slips', 'listed twice, or a school against itself — not counted', res.trackProblems, 'bg-slate-50')}
         </>
       )}

@@ -19,7 +19,8 @@ export type ScheduleCheck = {
   otherDate: CheckRow[]        // the same two schools on a different date in ours (within the list's dates)
   homeDiff: CheckRow[]         // a dual on both, the home team differs
   notPushed: CheckRow[]        // on ours but held (not pushed)
-  oursOnly: CheckRow[]         // pushed on ours, not on Track's list (dates the list covers)
+  oursOnly: CheckRow[]         // pushed duals on ours, not on Track's list (dates the list covers)
+  groupNotListed: number       // tri / quad / dual tournament pairings on ours: Track's list is duals only (Kyle 2026-12-06), not compared
   unmatched: { name: string; count: number }[]   // Track names we couldn't match to a school
   trackProblems: CheckRow[]    // Track's own slips: the same dual twice, a school against itself
 }
@@ -75,7 +76,7 @@ export async function checkSchedule(db: Db, g: 'M' | 'F', seasonId: number, dual
   }
   const dates = duals.map(d => d.date).sort()
   const from = dates[0] ?? '', to = dates[dates.length - 1] ?? ''
-  const empty: ScheduleCheck = { from, to, track: duals.length, matched: 0, trackOnly: [], inGroup: [], otherDate: [], homeDiff: [], notPushed: [], oursOnly: [], unmatched: [], trackProblems: [] }
+  const empty: ScheduleCheck = { from, to, track: duals.length, matched: 0, trackOnly: [], inGroup: [], otherDate: [], homeDiff: [], notPushed: [], oursOnly: [], groupNotListed: 0, unmatched: [], trackProblems: [] }
   if (!duals.length) return empty
 
   // ours: every event in the list's dates (and a week either side, to find a dual on another date)
@@ -130,6 +131,7 @@ export async function checkSchedule(db: Db, g: 'M' | 'F', seasonId: number, dual
   // pushed on ours, on the dates the list covers, not on the list
   for (const [k, o] of ours) {
     if (o.status !== 'pushed' || o.date < from || o.date > to || seen.has(k)) continue
+    if (o.kind !== 'dual') { out.groupNotListed++; continue }   // Track's list is duals only
     // the same two schools on the list on another date is already under "other date"
     if (out.otherDate.some(r => r.away.id != null && r.home.id != null && `${Math.min(r.away.id, r.home.id)}|${Math.max(r.away.id, r.home.id)}` === `${Math.min(o.a, o.b)}|${Math.max(o.a, o.b)}`)) continue
     // a dual: its home team; a group pairing: the host when it's in the pairing, else as listed
