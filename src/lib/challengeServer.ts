@@ -5,7 +5,7 @@ import { Resend } from 'resend'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
-import { easternDate, type Db } from '@/lib/challenge'
+import { easternDate, weekName, type Db } from '@/lib/challenge'
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://matwhizzer.com'
 
@@ -38,7 +38,7 @@ export async function notifyWinner(db: Db, claim: { id: number; user_id: string 
     const r = await new Resend(process.env.RESEND_API_KEY).emails.send({
       from: 'Mat Whizzer <noreply@matwhizzer.com>', to: email,
       subject: 'You won the Mat Whizzer Daily Challenge!',
-      html: `<p>Congratulations! You ${how} in the Daily Challenge for the week of ${claim.week_start}.</p>
+      html: `<p>Congratulations! You ${how} in ${weekName(claim.week_start)} of the Daily Challenge (the week of ${claim.week_start}).</p>
 <p>Your prize is a Mat Whizzer hat and t-shirt. To get it, tell us your shirt size and where to mail it: <a href="${SITE}/challenge/claim">${SITE}/challenge/claim</a> (you'll also see a notice on the site the next time you sign in).</p>
 <p>— Mat Whizzer</p>`,
     })

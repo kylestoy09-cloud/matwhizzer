@@ -112,6 +112,10 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
       ))}
     </div>
   )
+  // the question and answer box stands out on top; the records and ranks sit under it (Kyle 2026-12-07: "have the
+  // question and answer box standout and then the ranking table underneath")
+  const qbox = (c: React.ReactNode) => <div className="mb-3 border-2 bg-white p-4 shadow-md" style={{ borderColor: RED }}>{c}</div>
+  const stats = (rec || rk) ? <div><p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-slate-600">Your record and rank</p>{rec}{rk}</div> : null
   if (!s) return shell(<p className="text-sm text-slate-400">Loading…</p>)
   if (!s.signedIn) return shell(<>
     {about}
@@ -119,7 +123,7 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
     <Link href="/signup" className={`inline-block ${btn}`} style={{ background: RED }}>Create login</Link>
     <p className="mt-2 text-xs text-slate-500">Already have one? <Link href="/signin" className="font-semibold underline">Sign in</Link></p>
   </>)
-  if (!s.available) return shell(<>{about}{rec}{rk}<p className="text-sm text-slate-600">No challenge today. Check back tomorrow.</p></>)
+  if (!s.available) return shell(<>{about}{qbox(<p className="text-sm text-slate-700">No challenge today. Check back tomorrow.</p>)}{stats}</>)
 
   const opts = s.options ?? []
   const clock = s.status === 'playing' ? <p className={`rounded bg-white px-2 text-sm font-bold tabular-nums ${left < 10000 ? 'text-red-600' : 'text-slate-800'}`}>{Math.ceil(left / 1000)}s</p> : undefined
@@ -127,13 +131,16 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
     <>
       {s.status === 'ready' && (
         <>
-          {about}{rec}{rk}
-          <p className="mb-3 text-sm text-slate-700">You get one try and {s.time_limit_sec} seconds once the question shows.</p>
-          <button onClick={() => post({ action: 'start' })} disabled={busy} className={btn} style={{ background: RED }}>Start Daily Challenge</button>
+          {about}
+          {qbox(<>
+            <p className="mb-3 text-sm text-slate-700">You get one try and {s.time_limit_sec} seconds once the question shows.</p>
+            <button onClick={() => post({ action: 'start' })} disabled={busy} className={btn} style={{ background: RED }}>Start Daily Challenge</button>
+          </>)}
+          {stats}
         </>
       )}
 
-      {s.status === 'playing' && (
+      {s.status === 'playing' && qbox(
         <>
           <p className="font-semibold text-slate-900 mb-3">{s.question}</p>
           {s.kind === 'rank' ? (
@@ -161,8 +168,7 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
 
       {s.status === 'done' && (
         <>
-          {rec}
-          {rk}
+          {qbox(<>
           <p className="font-semibold text-slate-900 mb-2">{s.question}</p>
           <p className={`text-sm font-semibold mb-2 ${s.is_correct ? 'text-emerald-700' : 'text-red-600'}`}>
             {s.is_correct ? `Correct! ${((s.elapsed_ms ?? 0) / 1000).toFixed(2)} seconds.` : s.timed_out ? 'Out of time.' : 'Not this time.'}
@@ -177,6 +183,8 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
               {opts.map((o, i) => s.correct?.includes(i) || !s.details?.[i] ? null : <li key={i}>{o} — {s.details[i]}</li>)}
             </ul>
           )}
+          </>)}
+          {stats}
         </>
       )}
       {s.error && <p className="text-xs text-red-600 mt-2">{s.error}</p>}

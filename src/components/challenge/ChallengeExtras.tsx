@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { sandboxBody, sandboxQuery, type SandboxOpts } from './ChallengeCard'
-import { addDays, easternDate, weekStart } from '@/lib/challenge'
+import { easternDate, weekStart, weekName } from '@/lib/challenge'
 
 const box = 'border border-slate-200 bg-white p-5'
 const input = 'border border-slate-300 px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-black'
@@ -87,7 +87,7 @@ type Claim = { id: number; week_start: string; kind: 'top' | 'random'; submitted
 const SIZE_LABEL: Record<string, string> = { S: 'Small', M: 'Medium', L: 'Large', XL: 'X Large', XXL: 'XX Large' }
 
 // demo: the Aesthetic Tool's Winner view — a sample prize, and Send only shows the thank-you (nothing saved)
-const demoClaim = (kind: 'top' | 'random') => ({ signedIn: true, sizes: ['S', 'M', 'L', 'XL', 'XXL'], claims: [{ id: 0, week_start: weekStart(addDays(easternDate(), -7)), kind, submitted_at: null, shirt_size: null }] })
+const demoClaim = (kind: 'top' | 'random') => ({ signedIn: true, sizes: ['S', 'M', 'L', 'XL', 'XXL'], claims: [{ id: 0, week_start: weekStart(easternDate()), kind, submitted_at: null, shirt_size: null }] })
 // two winner boxes (Kyle 2026-12-07: "one actually won and the other wasn't smart, but we randomly picked them anyway"):
 // the challenge winner in red, the random draw in powder blue, each with its own words
 const WIN = {
@@ -129,7 +129,7 @@ export function ClaimForm({ sandbox, refresh = 0, demo }: { sandbox?: SandboxOpt
     <div className="border" style={{ borderColor: '#b9dcf2', background: '#e8f4fc' }}>
       <p className="px-5 py-2 text-center text-lg font-bold uppercase tracking-wide text-white" style={{ background: WIN[c.kind].bg, fontFamily: "'Stardos Stencil', sans-serif" }}>{WIN[c.kind].head}</p>
       <div className="p-5">
-      <p className="text-sm text-slate-700 mb-1">{weekLabel(c.week_start)}. {WIN[c.kind].line} Your prize is a Mat Whizzer hat and t-shirt.</p>
+      <p className="text-sm text-slate-700 mb-1"><b>{weekName(c.week_start)}</b> ({weekLabel(c.week_start).replace('Week of ', 'week of ')}). {WIN[c.kind].line} Your prize is a Mat Whizzer hat and t-shirt.</p>
       <p className="text-sm font-semibold text-slate-900 mb-3">Tell us your shirt size and where to send.</p>
       <div className="grid gap-2 max-w-md">
         <label className="text-xs font-semibold text-slate-600">Shirt size

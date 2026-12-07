@@ -24,18 +24,28 @@ function Card({ title, children, fresh }: { title: string; children: React.React
 // a school's color as a row: the color, and white or dark text that reads on it
 const hex = (c: string | null | undefined) => (c && /^#?[0-9a-f]{6}$/i.test(c.trim()) ? (c.trim().startsWith('#') ? c.trim() : `#${c.trim()}`) : null)
 const onColor = (c: string) => { const n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 160 ? '#0f172a' : '#ffffff' }
-function Badge({ logo, bg }: { logo?: string | null; bg?: string | null }) {
-  return <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/60" style={{ background: hex(bg) ? `color-mix(in srgb, ${hex(bg)} 90%, white)` : '#fff' }}>{logo ? <img src={logo} alt="" className="h-5 w-5 object-contain" /> : null}</span>
+function Badge({ logo }: { logo?: string | null; bg?: string | null }) {
+  return <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white bg-white">{logo ? <img src={logo} alt="" className="h-5 w-5 object-contain" /> : null}</span>
 }
+// the row band: the school's main color, its second color as a stripe down the left (Kyle 2026-12-07: "make the line
+// the school is on the schools colors and throw a graphic before the school")
+const band = (c?: string | null, c2?: string | null) => { const m = hex(c)!; return { background: m, color: onColor(m), borderLeft: `5px solid ${hex(c2) ?? m}` } }
 
 // next (Kyle 2026-12-06, mock first): each school's next 3 events (a dual opens a team-score prediction) and each
 // wrestler's next 3 likely opponents (each opens the head-to-head)
-// signedOut: show it as a signed-out visitor sees it (the Aesthetic Tool's Signed out view)
-export function FollowingCards({ gender, stacked, next = false, fresh = false, signedOut = false }: { gender: 'M' | 'F'; stacked?: boolean; next?: boolean; fresh?: boolean; signedOut?: boolean }) {
-  const [d, setD] = useState<{ signedIn: boolean; schools?: MySchool[]; wrestlers?: MyWrestler[] } | null>(signedOut ? { signedIn: false } : null)
-  useEffect(() => { if (signedOut) return; fetch(`/api/me/following?gender=${gender}${next ? '&next=1' : ''}`).then(r => r.json()).then(setD).catch(() => setD({ signedIn: false })) }, [gender, next, signedOut])
+// signedOut: show it as a signed-out visitor sees it; sample: made-up follows (the Aesthetic Tool's views)
+export function FollowingCards({ gender, stacked, next = false, fresh = false, signedOut = false, sample }: { gender: 'M' | 'F'; stacked?: boolean; next?: boolean; fresh?: boolean; signedOut?: boolean; sample?: { schools: MySchool[]; wrestlers: MyWrestler[] } | null }) {
+  const [d, setD] = useState<{ signedIn: boolean; schools?: MySchool[]; wrestlers?: MyWrestler[] } | null>(signedOut ? { signedIn: false } : sample ? { signedIn: true, ...sample } : null)
+  useEffect(() => { if (signedOut || sample) return; fetch(`/api/me/following?gender=${gender}${next ? '&next=1' : ''}`).then(r => r.json()).then(setD).catch(() => setD({ signedIn: false })) }, [gender, next, signedOut, sample])
   const side = gender === 'F' ? 'girls' : 'boys'
   if (!d) return null
+  if (!d.signedIn && fresh) return (
+    <div className={stacked ? 'space-y-4' : 'grid gap-4 sm:grid-cols-2'}>
+      {['My Schools', 'My Wrestlers'].map(t => (
+        <Card key={t} title={t} fresh><p className="px-4 py-4 text-sm text-slate-600"><Link href="/signin" className="font-semibold underline">Sign in</Link> or <Link href="/signup" className="font-semibold underline">sign up</Link> to follow {t === 'My Schools' ? 'your schools — their next events and latest results' : 'your wrestlers — their rankings and latest bouts'} show here.</p></Card>
+      ))}
+    </div>
+  )
   if (!d.signedIn) return (
     <section className="border border-slate-200 bg-slate-50 px-4 py-4 text-sm text-slate-600">
       <Link href="/signin" className="font-semibold underline">Sign in</Link> or <Link href="/signup" className="font-semibold underline">sign up</Link> to follow your schools and wrestlers — their next events and latest results show here.
@@ -48,8 +58,8 @@ export function FollowingCards({ gender, stacked, next = false, fresh = false, s
           <ul className="divide-y divide-slate-100">
             {d.schools.map(s => (
               <li key={s.id} className="px-4 py-2.5">
-                {fresh && hex(s.bg) ? (
-                  <div className="-mx-4 -mt-2.5 mb-1.5 flex items-center gap-2 px-4 py-1.5" style={{ background: hex(s.bg)!, color: onColor(hex(s.bg)!) }}>
+                {fresh && hex(s.color) ? (
+                  <div className="-mx-4 -mt-2.5 mb-1.5 flex items-center gap-2 px-3 py-1.5" style={band(s.color, s.color2)}>
                     <Badge logo={s.logo} bg={s.bg} />
                     {s.rank != null && <span className="text-xs font-bold tabular-nums opacity-80">#{s.rank}</span>}
                     <Link href={`/${side}/schools/${s.id}`} className="text-sm font-bold hover:underline">{s.name}</Link>
@@ -78,8 +88,8 @@ export function FollowingCards({ gender, stacked, next = false, fresh = false, s
           <ul className="divide-y divide-slate-100">
             {d.wrestlers.map(w => (
               <li key={w.id} className="px-4 py-2.5">
-                {fresh && hex(w.bg) ? (
-                  <div className="-mx-4 -mt-2.5 mb-1.5 flex items-center gap-2 px-4 py-1.5" style={{ background: hex(w.bg)!, color: onColor(hex(w.bg)!) }}>
+                {fresh && hex(w.color) ? (
+                  <div className="-mx-4 -mt-2.5 mb-1.5 flex items-center gap-2 px-3 py-1.5" style={band(w.color, w.color2)}>
                     <Badge logo={w.logo} bg={w.bg} />
                     <Link href={`/wrestler/${w.id}`} className="text-sm font-bold hover:underline">{w.name}</Link>
                     {w.rank && <span className="ml-auto shrink-0 text-[11px] font-semibold opacity-85">{w.rank}</span>}

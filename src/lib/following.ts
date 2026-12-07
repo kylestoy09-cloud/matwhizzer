@@ -14,13 +14,13 @@ type Side = 'M' | 'F'
 // the next events (Kyle 2026-12-06): a dual / a tri-quad pairing carries its match card id (cardId), which the team-score
 // prediction reads; a tournament links to its page
 export type NextEvent = { date: string; kind: 'dual' | 'tournament'; label: string; href: string | null; cardId: string | null }
-export type MySchool = { id: number; name: string; logo: string | null; bg: string | null; primary: boolean; rank: number | null
+export type MySchool = { id: number; name: string; logo: string | null; bg: string | null; color?: string | null; color2?: string | null; primary: boolean; rank: number | null
   next: { date: string; label: string; href: string | null } | null; last: { date: string; label: string; href: string } | null
   events?: NextEvent[] }
 // the next 3 likely opponents (Kyle 2026-12-06): one per dual (the other team's projected starter at his weight, as the
 // match card has it), then a tournament's top foes at his weight (by WRR) for the slots left
 export type Foe = { date: string; event: string; kind: 'dual' | 'tournament'; id: string; name: string; school: string | null }
-export type MyWrestler = { id: string; name: string; school: string | null; weight: string | null; rank: string | null; logo?: string | null; bg?: string | null
+export type MyWrestler = { id: string; name: string; school: string | null; weight: string | null; rank: string | null; logo?: string | null; bg?: string | null; color?: string | null; color2?: string | null
   last: { date: string; won: boolean; how: string; opponent: string } | null; foes?: Foe[] }
 
 const easternToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date())
@@ -44,7 +44,7 @@ export async function followingFor(userId: string, g: Side, withNext = false): P
   const wrestlerIds = allWrestlers.filter(id => sideW.has(id)).slice(0, 20)
 
   const [{ data: sch }, ranks] = await Promise.all([
-    schoolIds.length ? db.from('schools').select('id, display_name, logo_url, header_background').in('id', schoolIds) : Promise.resolve({ data: [] }),
+    schoolIds.length ? db.from('schools').select('id, display_name, logo_url, header_background, color_primary, color_secondary').in('id', schoolIds) : Promise.resolve({ data: [] }),
     teamRanks(g),
   ])
   const byId = new Map((sch ?? []).map(s => [s.id as number, s]))
@@ -76,7 +76,7 @@ export async function followingFor(userId: string, g: Side, withNext = false): P
       const nm = await name([oppId])
       last = { date: m.meet_date as string, label: `${us > them ? 'W' : us < them ? 'L' : 'T'} ${us}–${them} vs ${nm.get(oppId) ?? ''}`, href: `/meets/${m.id}` }
     }
-    return { id, name: s.display_name as string, logo: s.logo_url as string | null, bg: s.header_background as string | null, primary: id === u.primary_school_id, rank: ranks[id]?.state ?? null, next, last }
+    return { id, name: s.display_name as string, logo: s.logo_url as string | null, bg: s.header_background as string | null, color: s.color_primary as string | null, color2: s.color_secondary as string | null, primary: id === u.primary_school_id, rank: ranks[id]?.state ?? null, next, last }
   }))
 
   const wrestlers: MyWrestler[] = []
@@ -89,7 +89,7 @@ export async function followingFor(userId: string, g: Side, withNext = false): P
     const schNames = await name([...new Set((hs ?? []).map(r => r.school_id as number).filter(Boolean))])
     // the school's logo and color for the row (Kyle 2026-12-07: "do the same for wrestlers with logo and colors")
     const wsIds = [...new Set((hs ?? []).map(r => r.school_id as number).filter(Boolean))]
-    const look = new Map(((wsIds.length ? (await db.from('schools').select('id, logo_url, header_background').in('id', wsIds)).data : []) ?? []).map(s => [s.id as number, { logo: s.logo_url as string | null, bg: s.header_background as string | null }]))
+    const look = new Map(((wsIds.length ? (await db.from('schools').select('id, logo_url, header_background, color_primary, color_secondary').in('id', wsIds)).data : []) ?? []).map(s => [s.id as number, { logo: s.logo_url as string | null, bg: s.header_background as string | null, color: s.color_primary as string | null, color2: s.color_secondary as string | null }]))
     for (const id of wrestlerIds) {
       const w = (ws ?? []).find(x => x.id === id)
       if (!w || (w.gender ?? 'M') !== g) continue
@@ -106,7 +106,8 @@ export async function followingFor(userId: string, g: Side, withNext = false): P
       const hr = h.get(id)
       wrestlers.push({ id, name: [w.first_name, w.last_name, w.suffix].filter(Boolean).join(' '), school: hr?.school_id ? schNames.get(hr.school_id as number) ?? null : null,
         weight: (hr?.weight_class as string | null) ?? null, rank: rank && typeof rank === 'object' ? rank.text : null, last,
-        logo: hr?.school_id ? look.get(hr.school_id as number)?.logo ?? null : null, bg: hr?.school_id ? look.get(hr.school_id as number)?.bg ?? null : null })
+        logo: hr?.school_id ? look.get(hr.school_id as number)?.logo ?? null : null, bg: hr?.school_id ? look.get(hr.school_id as number)?.bg ?? null : null,
+        color: hr?.school_id ? look.get(hr.school_id as number)?.color ?? null : null, color2: hr?.school_id ? look.get(hr.school_id as number)?.color2 ?? null : null })
     }
   }
   if (withNext) {

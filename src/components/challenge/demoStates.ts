@@ -27,3 +27,21 @@ export function demoPoll(v: DemoView) {
   if (v === 'ready' || v === 'playing') return { signedIn: true, voted: null, ...base }
   return { signedIn: true, ...base, voted: 0, total: 214, pct: [52.3, 31.8, 15.9] }
 }
+
+// sample follows for My Schools / My Wrestlers (real schools' logos and colors; made-up events and bouts)
+// sample dates from today (no fixed dates)
+const inDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' }) }
+const LOGO = (id: number) => `https://vhffduvgcljvhtlyqgcd.supabase.co/storage/v1/object/public/school-logos/colored/512/${id}.png`
+export function demoFollowing(v: DemoView) {
+  if (v === 'live' || v === 'out') return null
+  const sch = [
+    { id: 7, name: 'Phillipsburg', logo: LOGO(7), bg: null, color: '#52000E', color2: '#454444', primary: true, rank: 3, next: { date: inDays(5), label: 'vs Hunterdon Central', href: null }, last: null },
+    { id: 21, name: 'Bergen Catholic', logo: LOGO(21), bg: null, color: '#CC0022', color2: '#C8880A', primary: false, rank: 1, next: { date: inDays(4), label: '@ Don Bosco Prep', href: null }, last: null },
+    { id: 252, name: 'Southern Regional', logo: LOGO(252), bg: null, color: '#000000', color2: '#C8880A', primary: false, rank: 7, next: { date: inDays(9), label: 'vs Toms River North', href: null }, last: null },
+  ]
+  const wr = [
+    { id: 'demo-1', name: 'Sample Wrestler', school: 'Phillipsburg', weight: '144', rank: '#2 State', logo: LOGO(7), bg: null, color: '#52000E', color2: '#454444', last: { date: inDays(-2), won: true, how: 'Fall', opponent: 'A. Opponent' } },
+    { id: 'demo-2', name: 'Another Wrestler', school: 'Bergen Catholic', weight: '157', rank: '#5 State', logo: LOGO(21), bg: null, color: '#CC0022', color2: '#C8880A', last: { date: inDays(-2), won: false, how: 'Dec 3-2', opponent: 'B. Opponent' } },
+  ]
+  return { schools: sch, wrestlers: wr } as never
+}

@@ -6,19 +6,19 @@ import { SevenThingsCard } from '@/components/site/rankings/SevenThingsCard'
 import { PollCard } from '@/components/site/PollCard'
 import { FollowingCards } from '@/components/site/FollowingCards'
 import { ChallengeCard } from '@/components/challenge/ChallengeCard'
-import { demoChallenge, demoPoll, type DemoView } from '@/components/challenge/demoStates'
+import { demoChallenge, demoPoll, demoFollowing, type DemoView } from '@/components/challenge/demoStates'
 
 // challenge: the Daily Challenge above the poll — one contest for boys and girls (Kyle 2026-12-07; the Aesthetic Tool mock
 // first, not live yet)
 // view: the Aesthetic Tool's sample views (signed out, signed in, playing, answered, winner); 'live' = the real cards
 export function HomeTop({ gender, mobile, font, next = false, challenge = false, view = 'live' }: { gender: 'M' | 'F'; mobile?: boolean; font?: string; next?: boolean; challenge?: boolean; view?: DemoView }) {
-  const dc = demoChallenge(view), dp = demoPoll(view)
+  const dc = demoChallenge(view), dp = demoPoll(view), df = demoFollowing(view)
   if (mobile) return (
     <div className="min-w-0 space-y-4">
       <SevenThingsCard gender={gender} mobile font={font} />
       {challenge && <ChallengeCard key={`challenge-${view}`} demo={dc} />}
       <PollCard key={`poll-${view}`} gender={gender} fresh={challenge} demo={dp} />
-      <FollowingCards gender={gender} stacked next={next} fresh={challenge} signedOut={view === 'out'} key={`follow-${view === 'out'}`} />
+      <FollowingCards gender={gender} stacked next={next} fresh={challenge} signedOut={view === 'out'} sample={df} key={`follow-${view}`} />
     </div>
   )
   return (
@@ -27,12 +27,12 @@ export function HomeTop({ gender, mobile, font, next = false, challenge = false,
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div className="min-w-0 space-y-6 lg:col-span-2">
         <SevenThingsCard gender={gender} font={font} />
-        <div className="hidden lg:block"><FollowingCards gender={gender} next={next} fresh={challenge} signedOut={view === 'out'} key={`follow-${view === 'out'}`} /></div>
+        <div className="hidden lg:block"><FollowingCards gender={gender} next={next} fresh={challenge} signedOut={view === 'out'} sample={df} key={`follow-${view}`} /></div>
       </div>
       <div className="min-w-0 space-y-6">
         {challenge && <ChallengeCard key={`challenge-${view}`} demo={dc} />}
         <PollCard key={`poll-${view}`} gender={gender} fresh={challenge} demo={dp} />
-        <div className="lg:hidden"><FollowingCards gender={gender} stacked next={next} fresh={challenge} signedOut={view === 'out'} key={`follow-${view === 'out'}`} /></div>
+        <div className="lg:hidden"><FollowingCards gender={gender} stacked next={next} fresh={challenge} signedOut={view === 'out'} sample={df} key={`follow-${view}`} /></div>
       </div>
     </div>
   )

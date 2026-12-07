@@ -17,6 +17,11 @@ export const TZ = 'America/New_York'
 export const easternDate = (d = new Date()) => d.toLocaleDateString('en-CA', { timeZone: TZ })
 export function addDays(iso: string, n: number) { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 /** The Monday of the week a date falls in. */
+// Week numbers (Kyle 2026-12-07: "number the daily challenge weeks with this one being the first week. next monday will
+// start Week 2"): the week starting Monday, December 7, 2026 is Week 1
+export const WEEK_ONE = '2026-12-07'   // season-literal-ok: the game's first week, not a season
+export const weekNumber = (weekStartIso: string) => Math.floor((Date.parse(`${weekStartIso}T12:00:00Z`) - Date.parse(`${WEEK_ONE}T12:00:00Z`)) / (7 * 864e5)) + 1
+export const weekName = (weekStartIso: string) => `Week ${weekNumber(weekStartIso)}`
 export function weekStart(iso: string) { const day = new Date(`${iso}T12:00:00Z`).getUTCDay(); return addDays(iso, -((day + 6) % 7)) }
 
 export type Kind = 'choice' | 'rank'

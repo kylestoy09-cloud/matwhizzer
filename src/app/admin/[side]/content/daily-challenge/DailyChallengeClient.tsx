@@ -5,6 +5,7 @@
 // ranking of four, with a time limit (30 s default); past dates are the archive. Winners: each week's two
 // winners and their prize details. The research tabs hold the NJ boys wrestling history to write from.
 // "Sandbox" switches the Questions and Winners tabs to the test copies the Challenge Sandbox page plays.
+import { weekName } from '@/lib/challenge'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
@@ -253,7 +254,7 @@ function WinnersTab({ sandbox }: { sandbox: boolean }) {
     setPicking(true); setPickMsg(null)
     const r = await (await fetch('/api/admin/challenge-winners', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'pick', sandbox }) })).json()
     setPicking(false)
-    setPickMsg(r.error ?? (r.decided?.length ? `Picked: week of ${r.decided.map(dayLabel).join(', ')}` : 'No finished week is waiting — nothing to pick.'))
+    setPickMsg(r.error ?? (r.decided?.length ? `Picked: ${r.decided.map((w: string) => weekName(w)).join(', ')}` : 'No finished week is waiting — nothing to pick.'))
     load()
   }
   if (!d) return <p className="text-sm text-slate-400">Loading…</p>
@@ -272,7 +273,7 @@ function WinnersTab({ sandbox }: { sandbox: boolean }) {
         const cs = d.claims.filter(c => c.week_start === w.week_start)
         return (
           <div key={w.week_start} className="border border-slate-200">
-            <p className="px-4 py-2 bg-slate-50 text-sm font-semibold border-b border-slate-200">Week of {dayLabel(w.week_start)} · {w.entrants} players</p>
+            <p className="px-4 py-2 bg-slate-50 text-sm font-semibold border-b border-slate-200">{weekName(w.week_start)} · week of {dayLabel(w.week_start)} · {w.entrants} players</p>
             {!cs.length && <p className="px-4 py-2 text-sm text-slate-400">No one answered that week.</p>}
             {cs.map(c => (
               <div key={c.id} className="px-4 py-2 text-sm border-b border-slate-100 last:border-0 flex gap-4 flex-wrap">
@@ -299,7 +300,7 @@ function LeaderboardTab({ sandbox }: { sandbox: boolean }) {
     if (scope === 'winners') return
     fetch(`/api/challenge/leaderboard?scope=${scope}${sandbox ? `&sandbox=1&asOf=${new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}&player=admin` : ''}`).then(r => r.json()).then(setD).catch(() => setD({ rows: [], week: '', today: '', error: 'Could not load' }))
   }, [scope, sandbox])
-  const label = scope === 'day' ? `Today${d?.today ? ` · ${d.today}` : ''}` : scope === 'week' ? `This week${d?.week ? ` · from Monday ${d.week}` : ''}` : 'All time'
+  const label = scope === 'day' ? `Today${d?.today ? ` · ${d.today}` : ''}` : scope === 'week' ? `This week${d?.week ? ` · ${weekName(d.week)}, from Monday ${d.week}` : ''}` : 'All time'
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-1.5">
@@ -335,13 +336,13 @@ function WinnersHistory({ sandbox }: { sandbox: boolean }) {
   return (
     <div className="space-y-5">
       <table className="text-sm">
-        <thead><tr className="border-b border-slate-200 text-left text-xs text-slate-500"><th className="px-3 py-1">Week of</th><th className="px-3 py-1">Challenge winner</th><th className="px-3 py-1">Random winner</th><th className="px-3 py-1">Players</th></tr></thead>
+        <thead><tr className="border-b border-slate-200 text-left text-xs text-slate-500"><th className="px-3 py-1">Week</th><th className="px-3 py-1">Challenge winner</th><th className="px-3 py-1">Random winner</th><th className="px-3 py-1">Players</th></tr></thead>
         <tbody className="divide-y divide-slate-100">
           {d.weeks.map(w => {
             const top = d.claims.find(c => c.week_start === w.week_start && c.kind === 'top'), rnd = d.claims.find(c => c.week_start === w.week_start && c.kind === 'random')
             return (
               <tr key={w.week_start} className="align-top">
-                <td className="px-3 py-1.5 whitespace-nowrap">{dayLabel(w.week_start)}</td>
+                <td className="px-3 py-1.5 whitespace-nowrap"><b>{weekName(w.week_start)}</b> <span className="text-xs text-slate-500">{dayLabel(w.week_start)}</span></td>
                 <td className="px-3 py-1.5">{top ? <><b>{top.name}</b>{w.top_correct != null && <span className="text-slate-500"> · {w.top_correct} right, {((w.top_ms ?? 0) / 1000).toFixed(2)}s</span>}<div className="text-xs text-slate-400">{prize(top)}</div></> : <span className="text-slate-400">—</span>}</td>
                 <td className="px-3 py-1.5">{rnd ? <><b>{rnd.name}</b><div className="text-xs text-slate-400">{prize(rnd)}</div></> : <span className="text-slate-400">—</span>}</td>
                 <td className="px-3 py-1.5 tabular-nums text-slate-600">{w.entrants}</td>
