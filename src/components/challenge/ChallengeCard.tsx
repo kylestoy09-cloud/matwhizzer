@@ -18,7 +18,7 @@ type State = {
   question?: string; options?: string[]; time_limit_sec?: number; ms_left?: number; picks?: number
   is_correct?: boolean | null; timed_out?: boolean; answer?: number[] | null; correct?: number[]; elapsed_ms?: number | null; error?: string; details?: string[] | null
   record?: { week: { right: number; wrong: number }; all: { right: number; wrong: number } }
-  ranks?: { day: { rank: number; of: number } | null; week: { rank: number; of: number } | null; all: { rank: number; of: number } | null }
+  ranks?: { day: { rank: number; of: number } | null; week: { rank: number; of: number } | null; all: { rank: number; of: number } | null; admin?: boolean }
 }
 
 // Kyle 2026-12-07: a deeper light blue body, "almost like the chargers powder blue", and the header letters in it
@@ -102,7 +102,7 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
     </div>
   )
   // where the player ranks — today, this week, all time — only their own rank and how many played (Kyle 2026-12-07)
-  const rk = s?.ranks && (s.ranks.day || s.ranks.week || s.ranks.all) && (
+  const rk = s?.ranks?.admin ? <p className="border-b bg-white px-4 py-1.5 text-center text-xs text-slate-600" style={{ borderColor: SKY_LINE }}>Admins play but aren&apos;t ranked and can&apos;t win.</p> : s?.ranks && (s.ranks.day || s.ranks.week || s.ranks.all) && (
     <div className="grid grid-cols-3 border-b bg-white text-center" style={{ borderColor: SKY_LINE }}>
       {([['Today', s.ranks.day], ['This week', s.ranks.week], ['All time', s.ranks.all]] as const).map(([l, r], k) => (
         <div key={l} className={`px-1 py-1.5 ${k ? 'border-l' : ''}`} style={{ borderColor: SKY_LINE }}>

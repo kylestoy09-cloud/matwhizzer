@@ -2,6 +2,8 @@
 //   GET  ?gender=M|F                     → the ranking weeks (week 1 = the preseason edition) and the lists
 //   GET  ?gender=M|F&week=<id>&list=State   → that list: schools in order (saved → previous week → team WRR)
 //   POST { gender, week, list, order: school_id[] } → saves the top 25
+import { teamModel, predictOrder } from '@/lib/rankPredict'
+import { revalidateTag } from 'next/cache'
 import { teamWeekReport } from '@/lib/teamWeekReport'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
@@ -24,7 +26,12 @@ export async function GET(req: NextRequest) {
     // the week at a glance: dual grades and triangles (src/lib/teamWeekReport.ts)
     // judged against the State list's order (a section or group list reads the State board for it)
     const ref = b.list === 'State' ? undefined : (await teamBoard(db, g, b.week_id, 'State')).rows.map(r => r.school_id)
-    return NextResponse.json({ ...b, report: await teamWeekReport(db, g, b.week_id, b.rows.map(r => r.school_id), ref) })
+    const report = await teamWeekReport(db, g, b.week_id, b.rows.map(r => r.school_id), ref)
+    // the prediction: learned from the season's finished weeks (src/lib/rankPredict.ts)
+    const { data: wk } = await db.from('individual_ranking_weeks').select('season_id').eq('id', b.week_id).maybeSingle()
+    const model = wk ? await teamModel(g, wk.season_id).catch(() => null) : null
+    const pred = model ? Object.fromEntries(predictOrder(b.rows.map(r => ({ id: String(r.school_id), wrr: r.team_wrr, grade: report[r.school_id]?.grade ?? null })), model)) : null
+    return NextResponse.json({ ...b, report, predict: { pred, weeks: model?.pairs ?? 0, accuracy: model?.accuracy ?? [] } })
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 })
   }
@@ -39,6 +46,7 @@ export async function POST(req: NextRequest) {
   try {
     const out = await saveTeamList(db, g, Number(b.week) || 0, String(b.list ?? ''), Array.isArray(b.order) ? b.order : [], user.email ?? null)
     refreshTeamList(g, Number(b.week) || 0, String(b.list ?? ''))
+    revalidateTag(`rp-t-${g}-${Number(b.week) || 0}`, { expire: 0 })   // the predictions relearn the weeks this save touches
     await logAdmin(db, { admin_email: user.email ?? null, action: 'team_ranking_saved', entity_type: 'team_ranking_lists', entity_id: null, details: { gender: g, week: b.week, list: b.list, order: b.order } })
     return NextResponse.json(out)
   } catch (e) {

@@ -6,6 +6,8 @@
 // PATCH { gender, week, weight, section, submitted }    submit (lock) or reopen; the week is ready when all are in
 // PATCH { gender, week, all: 'weight'|'section'|'level', weight|section, level? }   submit many boards: a weight (in a
 //       level), a list, or a whole level ('main' = State + sections, 'regions', 'districts')
+import { wrestlerModel, predictOrder } from '@/lib/rankPredict'
+import { revalidateTag } from 'next/cache'
 import { whizWeekReport } from '@/lib/whizWeekReport'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
@@ -33,7 +35,10 @@ export async function GET(req: NextRequest) {
       // judged against the State board at the weight (a section / region / district board reads it for that)
       const ref = b.section === 'State' ? undefined : (await whizBoard(db, g, week, b.weight, 'State')).rows.map(r => r.wrestler_id)
       const report = await whizWeekReport(db, g, b.week, b.rows.map(r => ({ wrestler_id: r.wrestler_id, wrr: r.wrr })), ref)
-      return NextResponse.json({ ...b, report })
+      // the prediction: learned from the season's finished weeks (src/lib/rankPredict.ts)
+      const model = await wrestlerModel(g, b.week.season_id).catch(() => null)
+      const pred = model ? Object.fromEntries(predictOrder(b.rows.map(r => ({ id: r.wrestler_id, wrr: r.wrr, grade: report[r.wrestler_id]?.grade ?? null })), model)) : null
+      return NextResponse.json({ ...b, report, predict: { pred, weeks: model?.pairs ?? 0, accuracy: model?.accuracy ?? [] } })
     }
     const seasonId = Number(p.get('season')) || (await transferSeasons(db, g)).find(s => s.open)?.id
     if (!seasonId) return bad('No open season')
@@ -57,6 +62,7 @@ export async function POST(req: NextRequest) {
   if (!g || !b.week || b.weight == null || !b.section || !Array.isArray(b.order)) return bad('gender, week, weight, section and order required')
   try {
     await saveWhizOrder(createSupabaseAdmin(), g, Number(b.week), Number(b.weight), String(b.section), b.order.map(String))
+    revalidateTag(`rp-w-${g}-${Number(b.week)}`, { expire: 0 })   // the predictions relearn the weeks this save touches
     return NextResponse.json({ ok: true })
   } catch (e) {
     return bad(e instanceof Error ? e.message : String(e))
