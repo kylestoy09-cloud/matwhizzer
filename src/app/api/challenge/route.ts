@@ -39,7 +39,7 @@ async function ranks(ctx: Ctx) {
 
 async function state(ctx: Ctx) {
   // the real game's winners are picked by hand on Monday mornings (Kyle 2026-12-07: "this will be something that is
-  // manually pushed") — Daily Challenge · Prizes · Pick last week's winners; the sandbox still picks by itself
+  // manually pushed") — Daily Challenge · Winners · Pick last week's winners; the sandbox still picks by itself
   if (ctx.sandbox) await finalizeWeeks(ctx.db, ctx.sandbox, ctx.today, c => notifyWinner(ctx.db, c))
   const rec = await record(ctx)
   const { data: q } = await ctx.db.from('daily_challenges').select('*').eq('sandbox', ctx.sandbox).eq('challenge_date', ctx.today).maybeSingle() as { data: Q | null }
