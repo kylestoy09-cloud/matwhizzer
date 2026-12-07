@@ -25,8 +25,9 @@ export async function GET(req: NextRequest) {
   const db = createSupabaseAdmin()
 
   const query = db.from('app_users').select('id, role, display_name, created_at')
+  // two lists (Kyle 2026-12-07): admins, and users (everyone else — never an admin)
   const { data: appUsers, error: appErr } = view === 'all'
-    ? await query
+    ? await query.neq('role', 'admin')
     : await query.eq('role', 'admin')
 
   if (appErr) return NextResponse.json({ error: appErr.message }, { status: 500 })
@@ -55,7 +56,10 @@ export async function GET(req: NextRequest) {
 
   // the All Users card (Kyle 2026-12-07): every account signed up, and how many in the last 7 days
   const weekAgo = Date.now() - 7 * 864e5
-  const stats = view === 'all' ? { total: authUsers.length, last7: authUsers.filter(u => Date.parse(u.created_at) >= weekAgo).length } : null
+  // the Users card: the user accounts (not admins), all of them and the last 7 days' sign-ups
+  const userIds = new Set((appUsers ?? []).map(a => a.id))
+  const users = authUsers.filter(u => userIds.has(u.id))
+  const stats = view === 'all' ? { total: users.length, last7: users.filter(u => Date.parse(u.created_at) >= weekAgo).length } : null
 
   return NextResponse.json({ profiles, stats })
 }

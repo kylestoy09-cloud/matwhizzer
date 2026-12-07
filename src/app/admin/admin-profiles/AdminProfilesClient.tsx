@@ -33,8 +33,6 @@ export function AdminProfilesClient() {
   const [editName, setEditName] = useState('')
   const [savingId, setSavingId] = useState<string | null>(null)
 
-  // Promote to admin
-  const [promotingId, setPromotingId] = useState<string | null>(null)
 
   // Add form
   const [showAdd, setShowAdd] = useState(false)
@@ -130,23 +128,6 @@ export function AdminProfilesClient() {
     }
   }
 
-  async function handlePromote(id: string) {
-    setPromotingId(id)
-    try {
-      const res = await fetch('/api/admin/admin-profiles', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, role: 'admin' }),
-      })
-      const json = await res.json()
-      if (!res.ok) throw new Error(json.error ?? 'Failed')
-      setProfiles(prev => prev.map(p => p.id === id ? { ...p, role: 'admin' } : p))
-    } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : 'Error promoting user')
-    } finally {
-      setPromotingId(null)
-    }
-  }
 
   function fmt(iso: string | null) {
     if (!iso) return '—'
@@ -167,7 +148,7 @@ export function AdminProfilesClient() {
                 : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}
           >
-            {t === 'admins' ? 'Admins' : 'All Users'}
+            {t === 'admins' ? 'Admins' : 'Users'}
           </button>
         ))}
       </div>
@@ -252,7 +233,6 @@ export function AdminProfilesClient() {
               <tr className="border-b border-slate-200 dark:border-slate-700">
                 <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">Display Name</th>
                 <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">Email</th>
-                {tab === 'all' && <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">Role</th>}
                 <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">Last Sign-in</th>
                 <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">Created</th>
                 <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">Actions</th>
@@ -294,30 +274,10 @@ export function AdminProfilesClient() {
                   <td className="px-3 py-1 text-slate-700 dark:text-slate-300 font-mono text-xs">
                     {p.email ?? '—'}
                   </td>
-                  {tab === 'all' && (
-                    <td className="px-3 py-1">
-                      <span className={`inline-block px-2 py-0.5 text-xs rounded-full font-medium ${
-                        p.role === 'admin'
-                          ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
-                          : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
-                      }`}>
-                        {p.role}
-                      </span>
-                    </td>
-                  )}
                   <td className="px-3 py-1 text-slate-600 dark:text-slate-400">{fmt(p.last_sign_in)}</td>
                   <td className="px-3 py-1 text-slate-600 dark:text-slate-400">{fmt(p.created_at)}</td>
                   <td className="px-3 py-1">
                     <div className="flex items-center gap-2">
-                      {tab === 'all' && p.role !== 'admin' && (
-                        <button
-                          onClick={() => handlePromote(p.id)}
-                          disabled={promotingId === p.id}
-                          className="px-2 py-0.5 text-xs bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white rounded transition-colors"
-                        >
-                          {promotingId === p.id ? '…' : 'Make Admin'}
-                        </button>
-                      )}
                       {tab === 'all' && p.role !== 'admin' && (
                         <button onClick={() => { setDelError(null); setDelStep(st => (st[p.id] ? (() => { const n = { ...st }; delete n[p.id]; return n })() : { ...st, [p.id]: 1 })) }} title="Delete this account" className={`px-1.5 text-sm font-bold ${delStep[p.id] ? 'text-red-600' : 'text-slate-400 hover:text-red-600'}`}>✕</button>
                       )}
@@ -341,7 +301,7 @@ export function AdminProfilesClient() {
                 {/* the delete confirmation on its own line under the row (Kyle 2026-12-07: a long email pushed it off the screen) */}
                 {tab === 'all' && delStep[p.id] && (
                   <tr className="bg-red-50 dark:bg-red-950/30">
-                    <td colSpan={6} className="px-3 py-1.5 text-xs">
+                    <td colSpan={5} className="px-3 py-1.5 text-xs">
                       {delStep[p.id] === 1 ? (
                         <span className="flex flex-wrap items-center gap-2"><span className="text-red-700">Delete <b className="break-all">{p.email ?? p.display_name ?? 'this account'}</b>? Are you sure?</span>
                           <button onClick={() => setDelStep(st => ({ ...st, [p.id]: 2 }))} className="rounded bg-red-600 px-2 py-0.5 text-white">Yes</button>
