@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { Fragment, useEffect, useState, useCallback } from 'react'
 
 type Profile = {
   id: string
@@ -260,7 +260,8 @@ export function AdminProfilesClient() {
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {profiles.map(p => (
-                <tr key={p.id}>
+                <Fragment key={p.id}>
+                <tr>
                   <td className="px-3 py-1 text-slate-800 dark:text-slate-200">
                     {editingId === p.id ? (
                       <div className="flex items-center gap-1">
@@ -318,23 +319,7 @@ export function AdminProfilesClient() {
                         </button>
                       )}
                       {tab === 'all' && p.role !== 'admin' && (
-                        !delStep[p.id] ? (
-                          <button onClick={() => { setDelError(null); setDelStep(s => ({ ...s, [p.id]: 1 })) }} title="Delete this account" className="px-1.5 text-sm font-bold text-slate-400 hover:text-red-600">✕</button>
-                        ) : delStep[p.id] === 1 ? (
-                          <span className="flex items-center gap-1 text-xs"><span className="text-red-700">Are you sure?</span>
-                            <button onClick={() => setDelStep(s => ({ ...s, [p.id]: 2 }))} className="rounded bg-red-600 px-1.5 py-0.5 text-white">Yes</button>
-                            <button onClick={() => setDelStep(s => { const n = { ...s }; delete n[p.id]; return n })} className="px-1 text-slate-500 underline">No</button></span>
-                        ) : (
-                          <span className="flex items-center gap-1 text-xs"><span className="font-semibold text-red-700">Are you sure, sure? {p.email ?? ''} is deleted for good.</span>
-                            <button disabled={deleting === p.id} onClick={async () => {
-                              setDeleting(p.id); setDelError(null)
-                              const r = await fetch('/api/admin/admin-profiles', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id }) })
-                              const j = await r.json().catch(() => ({}))
-                              setDeleting(null); setDelStep(s => { const n = { ...s }; delete n[p.id]; return n })
-                              if (!r.ok) setDelError(j.error ?? 'Couldn’t delete'); else await load(tab)
-                            }} className="rounded bg-red-700 px-1.5 py-0.5 font-semibold text-white disabled:opacity-50">{deleting === p.id ? 'Deleting…' : 'Yes — delete'}</button>
-                            <button onClick={() => setDelStep(s => { const n = { ...s }; delete n[p.id]; return n })} className="px-1 text-slate-500 underline">No</button></span>
-                        )
+                        <button onClick={() => { setDelError(null); setDelStep(st => (st[p.id] ? (() => { const n = { ...st }; delete n[p.id]; return n })() : { ...st, [p.id]: 1 })) }} title="Delete this account" className={`px-1.5 text-sm font-bold ${delStep[p.id] ? 'text-red-600' : 'text-slate-400 hover:text-red-600'}`}>✕</button>
                       )}
                       {p.email && (
                         <div className="flex items-center gap-2">
@@ -353,6 +338,29 @@ export function AdminProfilesClient() {
                     </div>
                   </td>
                 </tr>
+                {/* the delete confirmation on its own line under the row (Kyle 2026-12-07: a long email pushed it off the screen) */}
+                {tab === 'all' && delStep[p.id] && (
+                  <tr className="bg-red-50 dark:bg-red-950/30">
+                    <td colSpan={6} className="px-3 py-1.5 text-xs">
+                      {delStep[p.id] === 1 ? (
+                        <span className="flex flex-wrap items-center gap-2"><span className="text-red-700">Delete <b className="break-all">{p.email ?? p.display_name ?? 'this account'}</b>? Are you sure?</span>
+                          <button onClick={() => setDelStep(st => ({ ...st, [p.id]: 2 }))} className="rounded bg-red-600 px-2 py-0.5 text-white">Yes</button>
+                          <button onClick={() => setDelStep(st => { const n = { ...st }; delete n[p.id]; return n })} className="px-1 text-slate-500 underline">No</button></span>
+                      ) : (
+                        <span className="flex flex-wrap items-center gap-2"><span className="font-semibold text-red-700">Are you sure, sure? It’s deleted for good.</span>
+                          <button disabled={deleting === p.id} onClick={async () => {
+                            setDeleting(p.id); setDelError(null)
+                            const r = await fetch('/api/admin/admin-profiles', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id }) })
+                            const j = await r.json().catch(() => ({}))
+                            setDeleting(null); setDelStep(st => { const n = { ...st }; delete n[p.id]; return n })
+                            if (!r.ok) setDelError(j.error ?? 'Couldn’t delete'); else await load(tab)
+                          }} className="rounded bg-red-700 px-2 py-0.5 font-semibold text-white disabled:opacity-50">{deleting === p.id ? 'Deleting…' : 'Yes — delete'}</button>
+                          <button onClick={() => setDelStep(st => { const n = { ...st }; delete n[p.id]; return n })} className="px-1 text-slate-500 underline">No</button></span>
+                      )}
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>
