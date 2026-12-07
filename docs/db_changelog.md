@@ -43,6 +43,21 @@
 
 ---
 
+## 2026-12-07 — data: Toms River East (girls co-op) gets last season's region and district
+
+**Tables affected:** `girls_school_regions` (+1 row), `girls_school_districts` (+1 row). No schema change; inserts only (nothing to back up).
+
+**What changed:**
+- Kyle: "toms river needs to go into the region/district they had last year". Toms River North (254) and South (255) are merged into Toms River East (253) for girls in 2026-27, and East had never had a girls region or district, so the co-op was left out of the Region and District rankings.
+- Added school 253, season 2026: region_id 12 (Girls Region South) and district_id 10 (District 10), the same as North and South's 2025-26 rows.
+- Roselle (358), St. Joseph's Hammonton (356) and Camden Catholic (278), with one girl each, are still left out until the 2026-27 girls alignment is known.
+
+**Reversible?** Yes: DELETE FROM girls_school_regions WHERE school_id=253 AND season_id=2026; same for girls_school_districts.
+
+**Verified?** Both rows read back. Integrity check failures identical before and after.
+
+---
+
 ## 2026-12-07 — data: Aryana Osorio's roster line linked; girls schoolless list filled
 
 **Tables affected:** `girls_season_rosters` (1 row), `schoolless_wrestlers` (367 rows inserted). No schema change.
