@@ -5,7 +5,7 @@
 //   counts as wrong. The correct answer shows once they've answered.
 // - Weeks run Monday–Sunday Eastern. Standings: most correct, then least total time on correct answers,
 //   then whoever finished first. Two winners: the top player and one random player who answered at least
-//   once that week (not the top player). Picked the first time the game is used after the week ends.
+//   once that week (not the top player). One win a season: a past winner (either kind) is passed over. Picked the first time the game is used after the week ends.
 // - sandbox: the admin test page's own questions, plays and winners, kept apart and never emailed.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Db = { from: (t: string) => any; auth: { admin: { getUserById: (id: string) => Promise<any> } } }
@@ -101,8 +101,13 @@ export async function finalizeWeeks(db: Db, sandbox: boolean, today: string, not
   const finalized: string[] = []
   for (const week of weeks.filter(w => !decided.has(w)).sort()) {
     const s = await standings(db, sandbox, week)
-    const top = s.find(x => x.correct > 0) ?? null
-    const pool = s.filter(x => x.answered > 0 && x.player !== top?.player)
+    // one win a season, the challenge or the random draw (Kyle 2026-12-07: "you can only win 1 time a season - both random
+    // and winning folks"): a season runs July to June, as the wrestling season; a past winner is passed over
+    const y = Number(week.slice(0, 4)), from = Number(week.slice(5, 7)) >= 7 ? `${y}-07-01` : `${y - 1}-07-01`
+    const { data: won } = await db.from('daily_challenge_claims').select('player').eq('sandbox', sandbox).gte('week_start', from).lt('week_start', week)
+    const already = new Set(((won ?? []) as { player: string }[]).map(w => w.player))
+    const top = s.find(x => x.correct > 0 && !already.has(x.player)) ?? null
+    const pool = s.filter(x => x.answered > 0 && x.player !== top?.player && !already.has(x.player))
     const random = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null
     const { error } = await db.from('daily_challenge_weeks').insert({
       sandbox, week_start: week, top_player: top?.player ?? null, top_correct: top?.correct ?? null, top_ms: top?.ms ?? null,
