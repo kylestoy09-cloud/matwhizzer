@@ -112,7 +112,7 @@ export async function SchoolProfileCore({
   gender: 'boys' | 'girls'
   activeTab: string
   // the Trophy Case tab (Kyle 2026-11-13; live 2026-11-14: the site routes pass it); tabs that switch in place (the Aesthetic Tool)
-  preview?: { trophyCase?: boolean; localTabs?: boolean; grads?: boolean; upcoming?: boolean; teamRank?: boolean; follow?: boolean }
+  preview?: { trophyCase?: boolean; localTabs?: boolean; grads?: boolean; upcoming?: boolean; teamRank?: boolean; follow?: boolean; ranked?: boolean }
 }) {
   const schoolId = parseInt(schoolParam, 10)
   if (!schoolId) notFound()
@@ -453,6 +453,7 @@ export async function SchoolProfileCore({
           rankBoxes={{ power: powerBox, conference: confBox, section: sectionBox, state: stateBox, ...(genderCode === 'F' ? {} : { group: groupBox }) /* girls have no groups (Kyle 2026-12-07) */ }}
           localTabs={preview?.localTabs}
           upcoming={preview?.upcoming ? await loadSchoolUpcoming(schoolId, genderCode, season) : null}
+          rankedTab={!!preview?.ranked}
         />
       </div>
     </>

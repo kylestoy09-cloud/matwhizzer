@@ -35,9 +35,9 @@ const LOGO = (id: number) => `https://vhffduvgcljvhtlyqgcd.supabase.co/storage/v
 export function demoFollowing(v: DemoView) {
   if (v === 'live' || v === 'out') return null
   const sch = [
-    { id: 7, name: 'Phillipsburg', logo: LOGO(7), bg: null, color: '#52000E', color2: '#454444', primary: true, rank: 3, next: { date: inDays(5), label: 'vs Hunterdon Central', href: null }, last: null },
-    { id: 21, name: 'Bergen Catholic', logo: LOGO(21), bg: null, color: '#CC0022', color2: '#C8880A', primary: false, rank: 1, next: { date: inDays(4), label: '@ Don Bosco Prep', href: null }, last: null },
-    { id: 252, name: 'Southern Regional', logo: LOGO(252), bg: null, color: '#000000', color2: '#C8880A', primary: false, rank: 7, next: { date: inDays(9), label: 'vs Toms River North', href: null }, last: null },
+    { id: 7, name: 'Phillipsburg', logo: LOGO(7), bg: null, color: '#52000E', color2: '#454444', primary: true, rank: 3, rankText: '3rd in State', next: { date: inDays(5), label: 'vs Hunterdon Central', href: null }, last: null },
+    { id: 21, name: 'Bergen Catholic', logo: LOGO(21), bg: null, color: '#CC0022', color2: '#C8880A', primary: false, rank: 1, rankText: '1st in State', next: { date: inDays(4), label: '@ Don Bosco Prep', href: null }, last: null },
+    { id: 252, name: 'Southern Regional', logo: LOGO(252), bg: null, color: '#000000', color2: '#C8880A', primary: false, rank: 7, rankText: '7th in State', next: { date: inDays(9), label: 'vs Toms River North', href: null }, last: null },
   ]
   const wr = [
     { id: 'demo-1', name: 'Sample Wrestler', school: 'Phillipsburg', weight: '144', rank: '#2 State', logo: LOGO(7), bg: null, color: '#52000E', color2: '#454444', last: { date: inDays(-2), won: true, how: 'Fall', opponent: 'A. Opponent' } },

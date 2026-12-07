@@ -14,7 +14,7 @@ type Side = 'M' | 'F'
 // the next events (Kyle 2026-12-06): a dual / a tri-quad pairing carries its match card id (cardId), which the team-score
 // prediction reads; a tournament links to its page
 export type NextEvent = { date: string; kind: 'dual' | 'tournament'; label: string; href: string | null; cardId: string | null }
-export type MySchool = { id: number; name: string; logo: string | null; bg: string | null; color?: string | null; color2?: string | null; primary: boolean; rank: number | null
+export type MySchool = { rankText?: string | null; id: number; name: string; logo: string | null; bg: string | null; color?: string | null; color2?: string | null; primary: boolean; rank: number | null
   next: { date: string; label: string; href: string | null } | null; last: { date: string; label: string; href: string } | null
   events?: NextEvent[] }
 // the next 3 likely opponents (Kyle 2026-12-06): one per dual (the other team's projected starter at his weight, as the
@@ -23,6 +23,10 @@ export type Foe = { date: string; event: string; kind: 'dual' | 'tournament'; id
 export type MyWrestler = { id: string; name: string; school: string | null; weight: string | null; rank: string | null; logo?: string | null; bg?: string | null; color?: string | null; color2?: string | null
   last: { date: string; won: boolean; how: string; opponent: string } | null; foes?: Foe[] }
 
+// a school's best team ranking in words (Kyle 2026-12-07: as the wrestlers' "16th in South")
+const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`
+const rankWords = (r?: { state: number | null; section: { name: string; rank: number } | null } | null) =>
+  !r ? null : r.state != null ? `${ordinal(r.state)} in State` : r.section ? `${ordinal(r.section.rank)} in ${r.section.name}` : null
 const easternToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date())
 
 export async function followingFor(userId: string, g: Side, withNext = false): Promise<{ schools: MySchool[]; wrestlers: MyWrestler[] }> {
@@ -76,7 +80,7 @@ export async function followingFor(userId: string, g: Side, withNext = false): P
       const nm = await name([oppId])
       last = { date: m.meet_date as string, label: `${us > them ? 'W' : us < them ? 'L' : 'T'} ${us}–${them} vs ${nm.get(oppId) ?? ''}`, href: `/meets/${m.id}` }
     }
-    return { id, name: s.display_name as string, logo: s.logo_url as string | null, bg: s.header_background as string | null, color: s.color_primary as string | null, color2: s.color_secondary as string | null, primary: id === u.primary_school_id, rank: ranks[id]?.state ?? null, next, last }
+    return { id, name: s.display_name as string, logo: s.logo_url as string | null, bg: s.header_background as string | null, color: s.color_primary as string | null, color2: s.color_secondary as string | null, primary: id === u.primary_school_id, rank: ranks[id]?.state ?? null, rankText: rankWords(ranks[id]), next, last }
   }))
 
   const wrestlers: MyWrestler[] = []

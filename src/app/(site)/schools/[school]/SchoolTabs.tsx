@@ -3,7 +3,7 @@
 import { StatBoard, BoardCell } from '@/components/site/StatBoard'
 import { NjwhLink } from '@/components/site/NjwhLink'
 import { groupTrophyRows, cleanTrophyName } from '@/lib/trophyRows'
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { TrophyCaseData } from '@/lib/trophyCase'
 import type { SchoolGrads } from '@/lib/schoolGrads'
 import type { RankBox } from '@/lib/schoolRankBoxes'
@@ -219,7 +219,7 @@ export function SchoolTabs({
   totalPts, totalWins, stateMedalists, tourneyLabel,
   activeSeason: activeSeason,
   basePath,
-  trophy, grads = null, localTabs = false, rankBoxes, upcoming = null,
+  trophy, grads = null, localTabs = false, rankBoxes, upcoming = null, rankedTab = false,
 }: {
   school: string; gender: string; activeTab: string; primaryColor: string
   schoolData: SchoolData
@@ -233,6 +233,8 @@ export function SchoolTabs({
   basePath?: string
   // preview (Aesthetic mock only until Kyle approves, 2026-11-13): the Trophy Case tab, and tabs that switch in
   // place (the mock can't follow the site's tab links)
+  // the Ranked tab, after Leaders (Kyle 2026-12-07; the Aesthetic Tool mock first)
+  rankedTab?: boolean
   trophy?: TrophyCaseData | null
   grads?: SchoolGrads | null
   localTabs?: boolean
@@ -247,7 +249,8 @@ export function SchoolTabs({
   activeTab = localTab
   // Grads (Kyle 2026-12-01): only for a school with a wrestler in the college or world data
   const hasGrads = !!grads && (grads.college.length > 0 || grads.world.length > 0)
-  const tabs = [...TABS, ...(trophy ? [{ id: 'trophy', label: 'Trophy Case' }] : []), ...(hasGrads ? [{ id: 'grads', label: 'Grads' }] : [])]
+  const base = rankedTab ? TABS.flatMap(t => (t.id === 'leaders' ? [t, { id: 'ranked', label: 'Ranked' }] : [t])) : TABS
+  const tabs = [...base, ...(trophy ? [{ id: 'trophy', label: 'Trophy Case' }] : []), ...(hasGrads ? [{ id: 'grads', label: 'Grads' }] : [])]
   const [gradsSub, setGradsSub] = useState<'college' | 'world'>(grads?.college.length ? 'college' : 'world')
   const [gradsLevel, setGradsLevel] = useState('year')   // By year first (2026-12-01)
   const [trophySub, setTrophySub] = useState<'team' | 'individual'>('team')
@@ -1160,6 +1163,9 @@ export function SchoolTabs({
         </div>
       )}
 
+      {/* ── Tab: Ranked (preview) ── */}
+      {activeTab === 'ranked' && rankedTab && <RankedTab schoolId={schoolIdNum} gender={genderCode} />}
+
       {/* ── Tab: Leaders ── */}
       {activeTab === 'leaders' && (
         <div className="space-y-4">
@@ -1885,5 +1891,45 @@ function ProjectedBouts({ card, schoolId, gender }: { card: string; schoolId: nu
       </table>
       <div className="border-t border-slate-200 bg-slate-50 px-3 py-1.5 text-right"><Link href={`/meets/${card}`} className="text-xs font-semibold text-[#d4192a] hover:underline">Open the match card →</Link></div>
     </div>
+  )
+}
+
+// The Ranked tab (Kyle 2026-12-07): every wrestler of the school on a ranking list in the newest published week; each row
+// shows the best ranking, and opens to the rest (lower levels, P4P). Data: /api/rankings/school
+type Spot = { level: string; where: string; weight: string; rank: number }
+type RankedW = { wrestler_id: string; name: string; grade: string | null; weight: string | null; best: Spot; others: Spot[] }
+const spotText = (s: Spot) => `${ordinal(s.rank)} in ${s.where}${s.weight === 'P4P' ? ' · P4P' : ` at ${s.weight}`}`
+function RankedTab({ schoolId, gender }: { schoolId: number; gender: 'M' | 'F' }) {
+  const [d, setD] = useState<{ week: { week_number: number; week_date: string } | null; rows: RankedW[] } | null>(null)
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  useEffect(() => { fetch(`/api/rankings/school?gender=${gender}&school_id=${schoolId}`).then(r => r.json()).then(setD).catch(() => setD({ week: null, rows: [] })) }, [schoolId, gender])
+  if (!d) return <p className="text-sm text-slate-400">Loading…</p>
+  if (!d.week) return <p className="text-sm text-slate-500">No rankings have been published yet this season.</p>
+  if (!d.rows.length) return <p className="text-sm text-slate-500">No wrestlers ranked this week.</p>
+  return (
+    <section>
+      <p className="mb-2 text-xs text-slate-500">{d.week.week_number === 1 ? 'Preseason rankings' : `Week ${d.week.week_number} rankings`} · {d.rows.length} ranked</p>
+      <table className="w-full text-sm">
+        <thead><tr className="border-b border-slate-200 text-left text-xs text-slate-500"><th className="px-3 py-1">Wrestler</th><th className="px-3 py-1">Wt</th><th className="px-3 py-1">Best ranking</th><th className="px-3 py-1"></th></tr></thead>
+        <tbody>
+          {d.rows.map(w => {
+            const on = open.has(w.wrestler_id)
+            return (
+              <Fragment key={w.wrestler_id}>
+                <tr className="border-b border-slate-100">
+                  <td className="px-3 py-1"><Link href={`/wrestler/${w.wrestler_id}`} className="font-semibold text-slate-900 hover:underline">{w.name}</Link>{w.grade && <span className="ml-1 text-xs text-slate-500">{w.grade}</span>}</td>
+                  <td className="px-3 py-1 tabular-nums text-slate-600">{w.weight ?? '—'}</td>
+                  <td className="px-3 py-1 font-semibold text-slate-800">{spotText(w.best)}</td>
+                  <td className="px-3 py-1 text-right">{w.others.length > 0 && <button onClick={() => setOpen(o => { const n = new Set(o); if (n.has(w.wrestler_id)) n.delete(w.wrestler_id); else n.add(w.wrestler_id); return n })} className="text-xs text-sky-700 underline">{on ? 'Hide' : `+${w.others.length} more`}</button>}</td>
+                </tr>
+                {on && w.others.map((o, i) => (
+                  <tr key={i} className="border-b border-slate-50 bg-slate-50/60"><td className="px-3 py-1" /><td className="px-3 py-1" /><td className="px-3 py-1 text-slate-600" colSpan={2}>{spotText(o)}</td></tr>
+                ))}
+              </Fragment>
+            )
+          })}
+        </tbody>
+      </table>
+    </section>
   )
 }

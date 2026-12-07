@@ -171,3 +171,31 @@ export async function prebuildPreseason(g: Side) {
   }
   return { built: n, ms: Date.now() - t0 }
 }
+
+/** A school's ranked wrestlers (Kyle 2026-12-07: the school page's Ranked tab — "any ranked wrestler on any list ...
+ *  show the best one of the row and then give an expand option to see rankings at lower levels"): every wrestler of
+ *  the school on a list in the newest published week, each with all their rankings, best first (State, then section,
+ *  region, district; a weight before P4P), and the wrestlers in order of their best ranking. */
+export type RankedSpot = { level: string; where: string; weight: string; rank: number }
+export type RankedWrestler = { wrestler_id: string; name: string; grade: string | null; weight: string | null; best: RankedSpot; others: RankedSpot[] }
+export const schoolRanked = (g: Side, schoolId: number) => unstable_cache(async (): Promise<{ week: Week | null; rows: RankedWrestler[] }> => {
+  const weeks = await publishedWeeks(g)
+  const wk = weeks[weeks.length - 1] ?? null
+  if (!wk) return { week: null, rows: [] }
+  const { data } = await db().from('individual_rankings').select('wrestler_id, stage, stage_entity, weight_class, manual_rank').eq('week_id', wk.id).eq('gender', g).eq('school_id', schoolId).not('manual_rank', 'is', null)
+  const ORDER = ['state', 'section', 'region', 'district']
+  const spot = (r: { stage: string; stage_entity: string; weight_class: number; manual_rank: number }): RankedSpot & { o: number } => ({
+    level: r.stage, where: r.stage === 'state' ? 'State' : r.stage === 'region' ? `Region ${r.stage_entity}` : r.stage === 'district' ? `District ${r.stage_entity}` : r.stage_entity,
+    weight: r.weight_class ? String(r.weight_class) : 'P4P', rank: r.manual_rank, o: ORDER.indexOf(r.stage) * 1000 + (r.weight_class ? 0 : 500) + r.manual_rank,
+  })
+  const by = new Map<string, (RankedSpot & { o: number })[]>()
+  for (const r of data ?? []) by.set(r.wrestler_id as string, [...(by.get(r.wrestler_id as string) ?? []), spot(r as never)])
+  const nm = await names([...by.keys()])
+  const rows = [...by].map(([id, spots]) => {
+    const s = spots.sort((a, b) => a.o - b.o)
+    const strip = ({ o: _o, ...x }: RankedSpot & { o: number }) => x   // eslint-disable-line @typescript-eslint/no-unused-vars
+    const w = s.find(x => x.weight !== 'P4P')?.weight ?? null
+    return { wrestler_id: id, name: nm.get(id)?.name ?? '—', grade: nm.get(id)?.grade ?? null, weight: w, best: strip(s[0]), others: s.slice(1).map(strip), o: s[0].o }
+  }).sort((a, b) => a.o - b.o).map(({ o: _o, ...r }) => r)   // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { week: wk, rows }
+}, ['public-rank-school', g, String(schoolId)], { revalidate: TTL, tags: ['public-rankings'] })()

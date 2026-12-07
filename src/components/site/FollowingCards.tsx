@@ -62,9 +62,9 @@ export function FollowingCards({ gender, stacked, next = false, fresh = false, s
                 {fresh && hex(s.color) ? (
                   <div className="-mx-4 -mt-2.5 mb-1.5 flex items-center gap-2 px-3 py-1.5" style={band(s.color, s.color2)}>
                     <Badge logo={s.logo} bg={s.bg} />
-                    {s.rank != null && <span className="text-xs font-bold tabular-nums opacity-80">#{s.rank}</span>}
                     <Link href={`/${side}/schools/${s.id}`} className="text-sm font-bold hover:underline">{s.name}</Link>
-                    {s.primary && <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide opacity-80">Your school</span>}
+                    {s.primary && <span className="text-[10px] font-semibold uppercase tracking-wide opacity-80">Your school</span>}
+                    {s.rankText && <span className="ml-auto shrink-0 text-[11px] font-semibold opacity-85">{s.rankText}</span>}
                   </div>
                 ) : (
                 <div className="flex items-center gap-2">
