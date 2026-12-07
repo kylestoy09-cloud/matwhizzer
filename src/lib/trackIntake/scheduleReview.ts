@@ -157,7 +157,7 @@ export function planSchedules(schedules: { schoolId: number; schedule: TrackSche
   const { resolve, scan, initialsOf, fuzzy } = makeResolver(our)
   const nameOf = (id: number | null) => (id == null ? '?' : our.schools.get(id)?.name ?? `school ${id}`)
   const listings: Listing[] = []
-  const TOURNEY_WORDS = /tournament|tourney|classic|invitational|\binv\b|memorial|holiday|championship|conference|county|brawl|beast|battle|\bcup\b|\bopen\b|iron ?man|pride|cell block|scuffle|kick-?off|duals?\b|jamboree/i
+  const TOURNEY_WORDS = /tournament|tourney|classic|invitational|\binv\b|memorial|holiday|championship|conference|county|brawl|beast|battle|\bcup\b|\bopen\b|iron ?man|pride|cell block|scuffle|kick-?off|duals?\b|jamboree|\b(?:queens?|kings?) of the\b|grapple|melee|takedown|clash|showdown|challenge|shoot-?out|rumble|throw-?down|\bbash\b/i   // + the girls' names (Kyle 2026-12-07: "Queen of the Hill" became a 10-team quad: "Queen" → Queen of Peace, "Hill" → Hillsborough); "of the" keeps Queen of Peace a school
   // the schools that posted the same line that day: a short name on it is one of them before any school statewide
   // ("Lata , Ville , N.Plainfield, Monty Quad" on Immaculata, Montgomery, North Plainfield, Somerville — Kyle 2026-12-02)
   const posters = new Map<string, number[]>()
