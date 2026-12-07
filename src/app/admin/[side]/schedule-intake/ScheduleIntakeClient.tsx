@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { rtfToText } from '@/lib/hubFiles'
 import { readTrackSchedules, parseTrackDualList, masterListToSchedules } from '@/lib/trackIntake/schedules'
+import { US_STATES } from '@/lib/usStates'
 import type { Side } from '@/lib/trackIntake/teamReview'
 
 type Ev = {
@@ -186,7 +187,8 @@ function EventCard({ e, busy, post, schools, oos, hub, side }: { e: Ev; busy: bo
         <div key={o} className="mt-1 flex flex-wrap items-center gap-1.5">
           <span className="border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-amber-900">“{o}”</span>
           <span className="text-slate-500">is</span>
-          <SchoolSearch schools={schools} oos={[]} busy={busy} placeholder="which school? (saved as its name)" onPick={id => post({ action: 'name', name: o, schoolId: id }, 'name')} />
+          <SchoolSearch schools={schools} oos={oos} busy={busy} placeholder="which school? (saved as its name)" onPick={id => post({ action: 'name', name: o, schoolId: id }, 'name')} />
+          <NewOos name={o} busy={busy} post={post} />
           <button disabled={busy} onClick={() => post({ action: 'name', name: o, ignore: true }, 'name')} className="border border-slate-300 px-1.5 py-0.5 text-slate-500 hover:bg-slate-50">not a team</button>
         </div>
       ))}
@@ -547,5 +549,24 @@ function Venues({ events, schools, busy, post }: { events: Ev[]; schools: { id: 
       })}
       {rows.length === 0 && <p className="text-slate-500">Nothing on this day.</p>}
     </div>
+  )
+}
+
+/** a new out-of-state school for a name only a schedule gives (Kyle 2026-12-06: "we need to create the new oos profile"):
+ *  its name (Track's spelling, "Hs" / "High School" dropped, to fix up) and its state → "Name (ST)"; Track's spelling is
+ *  saved to it, so every round, the master list and the results find it */
+function NewOos({ name, busy, post }: { name: string; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown> }) {
+  const [open, setOpen] = useState(false)
+  const [display, setDisplay] = useState(name.replace(/\s+(hs|h\.s\.|high school|high)$/i, '').trim())
+  const [st, setSt] = useState('')
+  if (!open) return <button disabled={busy} onClick={() => setOpen(true)} className="border border-sky-300 bg-sky-50 px-1.5 py-0.5 text-sky-800 hover:bg-sky-100">+ new out-of-state school</button>
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1 border border-sky-300 bg-sky-50 px-1.5 py-0.5">
+      <input value={display} onChange={e => setDisplay(e.target.value)} className="w-48 border border-slate-300 bg-white px-1 py-0.5" />
+      <select value={st} onChange={e => setSt(e.target.value)} className="border border-slate-300 bg-white px-1 py-0.5"><option value="">state</option>{US_STATES.map(x => <option key={x}>{x}</option>)}</select>
+      <span className="text-slate-500">→ {display || '…'}{st ? ` (${st})` : ''}</span>
+      <button disabled={busy || !display.trim() || !st} onClick={async () => { await post({ action: 'new_oos', name, displayName: display.trim(), state: st }, 'name'); setOpen(false) }} className="bg-slate-900 px-1.5 py-0.5 font-semibold text-white disabled:opacity-40">create</button>
+      <button onClick={() => setOpen(false)} className="text-slate-500 underline">cancel</button>
+    </span>
   )
 }

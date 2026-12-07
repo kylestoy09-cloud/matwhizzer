@@ -7,6 +7,8 @@
 //          schedule load (the tracker's schedule size and rounds come from the schools' own pages)
 //   POST { side, action: 'name', name, schoolId }          → a name in the schedules is this school (saved as its
 //                                                            alias), then everything is sorted again
+//   POST { side, action: 'new_oos', name, displayName, state } → a new out-of-state school ("Mechanicsburg Area (PA)"), the
+//          schedules' spelling saved as its name, then everything is sorted again (Kyle 2026-12-06)
 //   POST { side, action: 'decide', id, status, date?, homeId?, hostId?, name? }
 //          status: ready | held | hidden | review | pushed. Kyle's date / home / host / name stay through later rounds.
 //   POST { side, action: 'push-ready' }                    → every ready event onto the master schedule
@@ -28,6 +30,7 @@ import { boysProgramSchoolIds, girlsProgramSchoolIds } from '@/lib/genderProgram
 import type { TrackSchedule } from '@/lib/trackIntake/schedules'
 import { loadOurData, type Side } from '@/lib/trackIntake/teamReview'
 import { schoolOfTeam } from '@/lib/trackIntake/rosterReview'
+import { createOosSchool, addOosAlias, isState } from '@/lib/oosSchool'
 import { sameText } from '@/lib/trackIntake/scheduleReview'
 import { applySlate, matchSlate, previousSeasonLabel, type Candidate } from '@/lib/tournamentSlate'
 import { ensureJamboreeEvent, ensureTournamentEvent, mergeScheduleEvents, setTournamentTeams, tournamentTableOf } from '@/lib/tournamentSchedule'
@@ -217,11 +220,24 @@ export async function POST(req: NextRequest) {
         const { data: clash } = await db.from('school_aliases').select('school_id').eq('alias', name).maybeSingle()
         if (clash && clash.school_id !== schoolId) return fail(`“${name}” already names another school`, 400)
         if (!clash) {
-          const { error } = await db.from('school_aliases').insert({ school_id: schoolId, alias: name, alias_type: 'track_name', notes: `Track schedules ${season.label}`, confirmed_at: now })
+          // an out-of-state school's name is an 'oos' alias (the re-sort links opponents by those); ours a Track name
+          const { data: sch } = await db.from('schools').select('is_nj').eq('id', schoolId).maybeSingle()
+          const { error } = await db.from('school_aliases').insert({ school_id: schoolId, alias: name, alias_type: sch?.is_nj === false ? 'oos' : 'track_name', notes: `Track schedules ${season.label}`, confirmed_at: now })
           if (error) return fail(error.message)
         }
         await replan(db, side, season, who)
         return NextResponse.json(await state(db, side, season))
+      }
+      case 'new_oos': {
+        // Kyle 2026-12-06: "we need to create the new oos profile" — from the review, for an opponent only a schedule names
+        const name = String(body.name ?? '').trim(), display = String(body.displayName ?? '').trim(), st = String(body.state ?? '').toUpperCase()
+        if (!name || !display) return fail('A name is needed', 400)
+        if (!isState(st)) return fail('Pick the state', 400)   // NJ is allowed: NJ preps are "Name (NJ)"
+        const school = await createOosSchool(db as never, display, st)
+        await addOosAlias(db as never, name, school.id, school.display_name)
+        await logAdmin(db, { admin_email: who, action: 'schedule_new_oos', entity_type: 'schools', entity_id: String(school.id), details: { name, display: school.display_name } })
+        await replan(db, side, season, who)
+        return NextResponse.json({ ...(await state(db, side, season)), created: school })
       }
       case 'decide': {
         const status = String(body.status)
