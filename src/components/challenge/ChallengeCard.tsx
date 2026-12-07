@@ -81,9 +81,10 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
   const shell = (body: React.ReactNode, right?: React.ReactNode) => (
     <section className="border" style={{ borderColor: SKY_LINE, background: SKY, fontFamily: TEXT }}>
       {fontLink && <link rel="stylesheet" href={fontLink} precedence="default" />}
-      <div className="flex items-center justify-between px-4 py-2" style={{ background: RED }}>
+      {/* the title centered (Kyle 2026-12-07); the clock sits at the right */}
+      <div className="relative px-4 py-2 text-center" style={{ background: RED }}>
         <p className="text-lg font-bold uppercase tracking-wide text-white" style={{ fontFamily: HEAD }}>Daily Challenge</p>
-        {right}
+        {right && <div className="absolute right-3 top-1/2 -translate-y-1/2">{right}</div>}
       </div>
       <div className="px-4 py-3">{body}</div>
     </section>

@@ -35,9 +35,9 @@ export function PollCard({ empty, gender, fresh = false, demo }: { empty?: strin
     <section className="border border-slate-200 bg-white" style={fresh ? { borderColor: BLUE, fontFamily: "'Roboto Condensed', sans-serif" } : undefined}>
       {fresh && <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700&display=swap" precedence="default" />}
       {fresh ? (
-        <div className="flex items-center justify-between px-4 py-2" style={{ background: BLUE }}>
+        <div className="relative px-4 py-2 text-center" style={{ background: BLUE }}>
           <p className="text-lg font-bold uppercase tracking-wide text-white" style={{ fontFamily: "'Stardos Stencil', sans-serif" }}>Fan Poll</p>
-          {voted && poll.total != null && <span className="text-[11px] font-semibold" style={{ color: ORANGE }}>{poll.total.toLocaleString()} vote{poll.total === 1 ? '' : 's'}</span>}
+          {voted && poll.total != null && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold" style={{ color: ORANGE }}>{poll.total.toLocaleString()} vote{poll.total === 1 ? '' : 's'}</span>}
         </div>
       ) : (
       <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">

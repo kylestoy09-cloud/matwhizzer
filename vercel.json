@@ -19,10 +19,6 @@
     {
       "path": "/api/cron/publish",
       "schedule": "0 * * * *"
-    },
-    {
-      "path": "/api/cron/challenge-week",
-      "schedule": "5 5 * * 1"
     }
   ]
 }

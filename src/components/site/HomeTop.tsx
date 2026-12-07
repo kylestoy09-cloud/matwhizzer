@@ -18,7 +18,7 @@ export function HomeTop({ gender, mobile, font, next = false, challenge = false,
       <SevenThingsCard gender={gender} mobile font={font} />
       {challenge && <ChallengeCard key={`challenge-${view}`} demo={dc} />}
       <PollCard key={`poll-${view}`} gender={gender} fresh={challenge} demo={dp} />
-      <FollowingCards gender={gender} stacked next={next} />
+      <FollowingCards gender={gender} stacked next={next} fresh={challenge} signedOut={view === 'out'} key={`follow-${view === 'out'}`} />
     </div>
   )
   return (
@@ -27,12 +27,12 @@ export function HomeTop({ gender, mobile, font, next = false, challenge = false,
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div className="min-w-0 space-y-6 lg:col-span-2">
         <SevenThingsCard gender={gender} font={font} />
-        <div className="hidden lg:block"><FollowingCards gender={gender} next={next} /></div>
+        <div className="hidden lg:block"><FollowingCards gender={gender} next={next} fresh={challenge} signedOut={view === 'out'} key={`follow-${view === 'out'}`} /></div>
       </div>
       <div className="min-w-0 space-y-6">
         {challenge && <ChallengeCard key={`challenge-${view}`} demo={dc} />}
         <PollCard key={`poll-${view}`} gender={gender} fresh={challenge} demo={dp} />
-        <div className="lg:hidden"><FollowingCards gender={gender} stacked next={next} /></div>
+        <div className="lg:hidden"><FollowingCards gender={gender} stacked next={next} fresh={challenge} signedOut={view === 'out'} key={`follow-${view === 'out'}`} /></div>
       </div>
     </div>
   )

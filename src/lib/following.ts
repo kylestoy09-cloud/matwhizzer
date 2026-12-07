@@ -20,7 +20,7 @@ export type MySchool = { id: number; name: string; logo: string | null; bg: stri
 // the next 3 likely opponents (Kyle 2026-12-06): one per dual (the other team's projected starter at his weight, as the
 // match card has it), then a tournament's top foes at his weight (by WRR) for the slots left
 export type Foe = { date: string; event: string; kind: 'dual' | 'tournament'; id: string; name: string; school: string | null }
-export type MyWrestler = { id: string; name: string; school: string | null; weight: string | null; rank: string | null
+export type MyWrestler = { id: string; name: string; school: string | null; weight: string | null; rank: string | null; logo?: string | null; bg?: string | null
   last: { date: string; won: boolean; how: string; opponent: string } | null; foes?: Foe[] }
 
 const easternToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date())
@@ -87,6 +87,9 @@ export async function followingFor(userId: string, g: Side, withNext = false): P
     ])
     const h = new Map((hs ?? []).map(r => [r.wrestler_id as string, r]))
     const schNames = await name([...new Set((hs ?? []).map(r => r.school_id as number).filter(Boolean))])
+    // the school's logo and color for the row (Kyle 2026-12-07: "do the same for wrestlers with logo and colors")
+    const wsIds = [...new Set((hs ?? []).map(r => r.school_id as number).filter(Boolean))]
+    const look = new Map(((wsIds.length ? (await db.from('schools').select('id, logo_url, header_background').in('id', wsIds)).data : []) ?? []).map(s => [s.id as number, { logo: s.logo_url as string | null, bg: s.header_background as string | null }]))
     for (const id of wrestlerIds) {
       const w = (ws ?? []).find(x => x.id === id)
       if (!w || (w.gender ?? 'M') !== g) continue
@@ -102,7 +105,8 @@ export async function followingFor(userId: string, g: Side, withNext = false): P
       }
       const hr = h.get(id)
       wrestlers.push({ id, name: [w.first_name, w.last_name, w.suffix].filter(Boolean).join(' '), school: hr?.school_id ? schNames.get(hr.school_id as number) ?? null : null,
-        weight: (hr?.weight_class as string | null) ?? null, rank: rank && typeof rank === 'object' ? rank.text : null, last })
+        weight: (hr?.weight_class as string | null) ?? null, rank: rank && typeof rank === 'object' ? rank.text : null, last,
+        logo: hr?.school_id ? look.get(hr.school_id as number)?.logo ?? null : null, bg: hr?.school_id ? look.get(hr.school_id as number)?.bg ?? null : null })
     }
   }
   if (withNext) {

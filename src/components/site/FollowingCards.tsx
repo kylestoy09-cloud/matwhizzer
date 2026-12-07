@@ -9,20 +9,31 @@ import type { MySchool, MyWrestler, NextEvent, Foe } from '@/lib/following'
 const RED = '#d4192a'
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
+// fresh (Kyle 2026-12-07, the Aesthetic Tool mock first): a red header with the white title centered (the social
+// graphics' stencil), and each row in its school's color with the school's logo in front
+function Card({ title, children, fresh }: { title: string; children: React.ReactNode; fresh?: boolean }) {
   return (
-    <section className="border border-slate-200 bg-white">
-      <div className="border-b border-slate-200 px-4 py-2.5"><p className="text-[11px] font-black uppercase tracking-widest" style={{ color: RED }}>{title}</p></div>
+    <section className="border border-slate-200 bg-white" style={fresh ? { borderColor: RED } : undefined}>
+      {fresh
+        ? <div className="px-4 py-2 text-center" style={{ background: RED }}><p className="text-lg font-bold uppercase tracking-wide text-white" style={{ fontFamily: "'Stardos Stencil', sans-serif" }}>{title}</p></div>
+        : <div className="border-b border-slate-200 px-4 py-2.5"><p className="text-[11px] font-black uppercase tracking-widest" style={{ color: RED }}>{title}</p></div>}
       {children}
     </section>
   )
 }
+// a school's color as a row: the color, and white or dark text that reads on it
+const hex = (c: string | null | undefined) => (c && /^#?[0-9a-f]{6}$/i.test(c.trim()) ? (c.trim().startsWith('#') ? c.trim() : `#${c.trim()}`) : null)
+const onColor = (c: string) => { const n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 160 ? '#0f172a' : '#ffffff' }
+function Badge({ logo, bg }: { logo?: string | null; bg?: string | null }) {
+  return <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/60" style={{ background: hex(bg) ? `color-mix(in srgb, ${hex(bg)} 90%, white)` : '#fff' }}>{logo ? <img src={logo} alt="" className="h-5 w-5 object-contain" /> : null}</span>
+}
 
 // next (Kyle 2026-12-06, mock first): each school's next 3 events (a dual opens a team-score prediction) and each
 // wrestler's next 3 likely opponents (each opens the head-to-head)
-export function FollowingCards({ gender, stacked, next = false }: { gender: 'M' | 'F'; stacked?: boolean; next?: boolean }) {
-  const [d, setD] = useState<{ signedIn: boolean; schools?: MySchool[]; wrestlers?: MyWrestler[] } | null>(null)
-  useEffect(() => { fetch(`/api/me/following?gender=${gender}${next ? '&next=1' : ''}`).then(r => r.json()).then(setD).catch(() => setD({ signedIn: false })) }, [gender, next])
+// signedOut: show it as a signed-out visitor sees it (the Aesthetic Tool's Signed out view)
+export function FollowingCards({ gender, stacked, next = false, fresh = false, signedOut = false }: { gender: 'M' | 'F'; stacked?: boolean; next?: boolean; fresh?: boolean; signedOut?: boolean }) {
+  const [d, setD] = useState<{ signedIn: boolean; schools?: MySchool[]; wrestlers?: MyWrestler[] } | null>(signedOut ? { signedIn: false } : null)
+  useEffect(() => { if (signedOut) return; fetch(`/api/me/following?gender=${gender}${next ? '&next=1' : ''}`).then(r => r.json()).then(setD).catch(() => setD({ signedIn: false })) }, [gender, next, signedOut])
   const side = gender === 'F' ? 'girls' : 'boys'
   if (!d) return null
   if (!d.signedIn) return (
@@ -32,16 +43,26 @@ export function FollowingCards({ gender, stacked, next = false }: { gender: 'M' 
   )
   return (
     <div className={stacked ? 'space-y-4' : 'grid gap-4 sm:grid-cols-2'}>
-      <Card title="My Schools">
+      <Card title="My Schools" fresh={fresh}>
         {!d.schools?.length ? <p className="px-4 py-4 text-sm text-slate-500">Follow a school from its page, or pick your school in <Link href="/settings" className="underline">Settings</Link>.</p> : (
           <ul className="divide-y divide-slate-100">
             {d.schools.map(s => (
               <li key={s.id} className="px-4 py-2.5">
+                {fresh && hex(s.bg) ? (
+                  <div className="-mx-4 -mt-2.5 mb-1.5 flex items-center gap-2 px-4 py-1.5" style={{ background: hex(s.bg)!, color: onColor(hex(s.bg)!) }}>
+                    <Badge logo={s.logo} bg={s.bg} />
+                    {s.rank != null && <span className="text-xs font-bold tabular-nums opacity-80">#{s.rank}</span>}
+                    <Link href={`/${side}/schools/${s.id}`} className="text-sm font-bold hover:underline">{s.name}</Link>
+                    {s.primary && <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide opacity-80">Your school</span>}
+                  </div>
+                ) : (
                 <div className="flex items-center gap-2">
+                  {fresh && <Badge logo={s.logo} bg={s.bg} />}
                   {s.rank != null && <span className="text-xs font-bold tabular-nums text-slate-500">#{s.rank}</span>}
                   <Link href={`/${side}/schools/${s.id}`} className="text-sm font-bold text-slate-900 hover:underline">{s.name}</Link>
                   {s.primary && <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Your school</span>}
                 </div>
+                )}
                 <p className="mt-0.5 text-xs text-slate-600">
                   {s.next ? <>Next: {day(s.next.date)} · {s.next.href ? <Link href={s.next.href} className="hover:underline">{s.next.label}</Link> : s.next.label}</> : 'Nothing scheduled yet'}
                 </p>
@@ -52,15 +73,23 @@ export function FollowingCards({ gender, stacked, next = false }: { gender: 'M' 
           </ul>
         )}
       </Card>
-      <Card title="My Wrestlers">
+      <Card title="My Wrestlers" fresh={fresh}>
         {!d.wrestlers?.length ? <p className="px-4 py-4 text-sm text-slate-500">Follow a wrestler from {gender === 'F' ? 'her' : 'his'} profile.</p> : (
           <ul className="divide-y divide-slate-100">
             {d.wrestlers.map(w => (
               <li key={w.id} className="px-4 py-2.5">
+                {fresh && hex(w.bg) ? (
+                  <div className="-mx-4 -mt-2.5 mb-1.5 flex items-center gap-2 px-4 py-1.5" style={{ background: hex(w.bg)!, color: onColor(hex(w.bg)!) }}>
+                    <Badge logo={w.logo} bg={w.bg} />
+                    <Link href={`/wrestler/${w.id}`} className="text-sm font-bold hover:underline">{w.name}</Link>
+                    {w.rank && <span className="ml-auto shrink-0 text-[11px] font-semibold opacity-85">{w.rank}</span>}
+                  </div>
+                ) : (
                 <div className="flex items-baseline justify-between gap-2">
                   <Link href={`/wrestler/${w.id}`} className="text-sm font-bold text-slate-900 hover:underline">{w.name}</Link>
                   {w.rank && <span className="shrink-0 text-[11px] font-semibold text-slate-500">{w.rank}</span>}
                 </div>
+                )}
                 <p className="text-xs text-slate-500">{[w.school, w.weight].filter(Boolean).join(' · ')}</p>
                 {w.last && <p className="text-xs text-slate-600"><span className="font-bold" style={{ color: w.last.won ? '#15803d' : RED }}>{w.last.won ? 'W' : 'L'}</span> {w.last.how} vs {w.last.opponent} · {day(w.last.date)}</p>}
                 {next && !!w.foes?.length && <><p className="mt-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">Next likely opponents</p><ul className="mt-0.5 space-y-1">{w.foes.map((f, i) => <FoeRow key={i} me={w} f={f} gender={gender} />)}</ul></>}

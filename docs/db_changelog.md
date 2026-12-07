@@ -43,6 +43,16 @@
 
 ---
 
+## 2026-12-07 — daily_challenge_claims.declined_at
+
+**Tables affected:** `daily_challenge_claims` (+ `declined_at timestamptz`). Migration: `docs/migrations/20261207_challenge_claims_declined.sql`. **PENDING** (Kyle runs it in the SQL editor).
+
+**What changed:** a Daily Challenge winner can say "No thanks" to the prize (Kyle 2026-12-07). The claim form (src/components/challenge/ChallengeExtras.tsx, /api/challenge/claim) sets declined_at instead of the size and address; the "You won" notice stops; the Winners tab shows "declined". The form now asks for shirt size (S, M, L, XL, XXL), name, address, city and ZIP.
+
+**Reversible?** Yes: drop the column (see the file).
+
+---
+
 ## 2026-12-07 — data: girls preseason team lists reset (week 20)
 
 **Tables affected:** `team_ranking_lists` (3 rows deleted: girls, season 2027, week 20 — State, North, South). No schema change.

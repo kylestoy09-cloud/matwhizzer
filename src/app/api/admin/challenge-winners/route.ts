@@ -3,7 +3,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { playerNames, type Db } from '@/lib/challenge'
+import { playerNames, finalizeWeeks, easternDate, type Db } from '@/lib/challenge'
+import { notifyWinner } from '@/lib/challengeServer'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,6 +24,19 @@ export async function GET(req: NextRequest) {
     weeks: weeks ?? [],
     claims: (claims ?? []).map(c => ({ ...c, name: c.player.startsWith('sandbox:') ? c.player.slice(8) : names.get(c.user_id) ?? 'Player', email: c.user_id ? emails.get(c.user_id) ?? null : null })),
   })
+}
+
+// POST { action: 'pick' } — pick the winners of every finished week not yet decided (Kyle 2026-12-07: pushed by hand on
+// Monday mornings): the top player (most correct, least time) and one random player who played that week; each gets the
+// "You won" notice on the site and an email. A week is decided once.
+export async function POST(req: NextRequest) {
+  if (!(await getAdminUser())) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const b = await req.json().catch(() => null)
+  if (b?.action !== 'pick') return NextResponse.json({ error: 'action must be pick' }, { status: 400 })
+  const sandbox = b.sandbox === true
+  const db = createSupabaseAdmin() as unknown as Db
+  const weeks = await finalizeWeeks(db, sandbox, easternDate(), c => notifyWinner(db, c))
+  return NextResponse.json({ ok: true, decided: weeks })
 }
 
 export async function PATCH(req: NextRequest) {

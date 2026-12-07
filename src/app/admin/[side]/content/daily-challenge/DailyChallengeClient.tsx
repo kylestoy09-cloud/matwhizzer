@@ -234,7 +234,7 @@ function DayRow({ date, today, q, sandbox, editing, onEdit, onDone }: { date: st
 
 // ── Winners ──────────────────────────────────────────────────────────────────
 
-type Claim = { id: number; week_start: string; kind: 'top' | 'random'; name: string; email: string | null; notified_at: string | null; notify_error: string | null; full_name: string | null; shirt_size: string | null; address1: string | null; address2: string | null; city: string | null; state: string | null; zip: string | null; submitted_at: string | null; mailed_at: string | null }
+type Claim = { declined_at?: string | null; id: number; week_start: string; kind: 'top' | 'random'; name: string; email: string | null; notified_at: string | null; notify_error: string | null; full_name: string | null; shirt_size: string | null; address1: string | null; address2: string | null; city: string | null; state: string | null; zip: string | null; submitted_at: string | null; mailed_at: string | null }
 type Week = { week_start: string; top_correct: number | null; top_ms: number | null; entrants: number }
 
 function WinnersTab({ sandbox }: { sandbox: boolean }) {
@@ -245,10 +245,29 @@ function WinnersTab({ sandbox }: { sandbox: boolean }) {
     await fetch('/api/admin/challenge-winners', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, mailed: !c.mailed_at }) })
     load()
   }
+  const [picking, setPicking] = useState(false)
+  const [pickMsg, setPickMsg] = useState<string | null>(null)
+  // Monday mornings, by hand (Kyle 2026-12-07)
+  async function pick() {
+    if (!confirm('Pick the winners of every finished week not yet decided? Each winner gets the "You won" notice and an email.')) return
+    setPicking(true); setPickMsg(null)
+    const r = await (await fetch('/api/admin/challenge-winners', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'pick', sandbox }) })).json()
+    setPicking(false)
+    setPickMsg(r.error ?? (r.decided?.length ? `Picked: week of ${r.decided.map(dayLabel).join(', ')}` : 'No finished week is waiting — nothing to pick.'))
+    load()
+  }
   if (!d) return <p className="text-sm text-slate-400">Loading…</p>
-  if (!d.weeks.length) return <p className="text-sm text-slate-400">No week has finished yet. Winners are picked automatically once a week (Monday–Sunday) ends.</p>
+  const pickBar = (
+    <div className="flex items-center gap-3">
+      <button onClick={pick} disabled={picking} className="bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{picking ? 'Picking…' : 'Pick last week\'s winners'}</button>
+      <span className="text-xs text-slate-500">Monday morning: the top player (most correct, least time) and one random player who played. Each gets the &ldquo;You won&rdquo; notice and an email.</span>
+      {pickMsg && <span className="text-xs font-semibold text-slate-700">{pickMsg}</span>}
+    </div>
+  )
+  if (!d.weeks.length) return <div className="space-y-3">{pickBar}<p className="text-sm text-slate-400">No week has been picked yet.</p></div>
   return (
     <div className="space-y-4">
+      {pickBar}
       {d.weeks.map(w => {
         const cs = d.claims.filter(c => c.week_start === w.week_start)
         return (
@@ -259,7 +278,7 @@ function WinnersTab({ sandbox }: { sandbox: boolean }) {
               <div key={c.id} className="px-4 py-2 text-sm border-b border-slate-100 last:border-0 flex gap-4 flex-wrap">
                 <div className="w-56"><b>{c.kind === 'top' ? 'Top player' : 'Random winner'}:</b> {c.name}{c.kind === 'top' && w.top_correct != null && <span className="text-slate-500"> ({w.top_correct} correct, {((w.top_ms ?? 0) / 1000).toFixed(2)}s)</span>}<div className="text-xs text-slate-400">{c.email ?? (sandbox ? 'sandbox player' : 'no email')}</div></div>
                 <div className="w-40 text-xs">{sandbox ? 'not emailed (sandbox)' : c.notified_at ? `emailed ${new Date(c.notified_at).toLocaleDateString()}` : <span className="text-red-600">email failed: {c.notify_error}</span>}</div>
-                <div className="flex-1 text-xs">{c.submitted_at ? <>{c.full_name} · size {c.shirt_size}<br />{c.address1}{c.address2 ? `, ${c.address2}` : ''}, {c.city}, {c.state} {c.zip}</> : <span className="text-amber-700">waiting for size and address</span>}</div>
+                <div className="flex-1 text-xs">{c.submitted_at ? <>{c.full_name} · size {c.shirt_size}<br />{c.address1}{c.address2 ? `, ${c.address2}` : ''}, {c.city}{c.state ? `, ${c.state}` : ''} {c.zip}</> : c.declined_at ? <span className="text-slate-500">said no thanks</span> : <span className="text-amber-700">waiting for size and address</span>}</div>
                 <label className="text-xs flex items-center gap-1"><input type="checkbox" checked={!!c.mailed_at} onChange={() => mailed(c)} disabled={!c.submitted_at} /> Mailed</label>
               </div>
             ))}
