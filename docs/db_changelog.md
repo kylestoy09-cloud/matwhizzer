@@ -2,6 +2,20 @@
 
 ---
 
+## 2026-12-06 — Mustang Invitational: stray "Mustang Classic" name removed
+
+**Tables affected:** `boys_schedule_events` (1 row, `aliases`). No schema change. Backup: `docs/migrations/backups/20261206_mustang_invitational_event.json`.
+
+**What changed:**
+- Kyle: "is there two mustang classics?"
+- The Mustang Invitational's schedule event (Dec 19, Clifton) carried "Mustang Classic" as one of its names, so the schedules' "Mustang Classic" lines matched two Hub records.
+- The importer then built a separate, unlinked Classic event (16 teams, in Review) beside the Hub's Classic event (0 teams).
+- The stray name is removed. The Invitational keeps "Clifton Mustang Inv." and "Mustang Invitational".
+
+**Verified?** A read-only replay of the plan links the 16 Classic lines to the Hub's Mustang Classic. The next re-sort, run by Kyle, folds the duplicate into it.
+
+---
+
 ## 2026-12-06 — Photo frames bucket
 
 **Tables affected:** new storage bucket `social-frames` (public, PNG only, 10 MB). Migration: `docs/migrations/20261206_social_frames_bucket.sql`. **APPLIED 2026-12-06** (social-frames, public, image/png, 10 MB).
