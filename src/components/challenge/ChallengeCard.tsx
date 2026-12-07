@@ -120,9 +120,11 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
   if (!s) return shell(<p className="text-sm text-slate-400">Loading…</p>)
   if (!s.signedIn) return shell(<>
     {about}
-    <p className="mb-2 text-sm font-semibold text-slate-800">You must be signed in to play.</p>
-    <Link href="/signup" className={`inline-block ${btn}`} style={{ background: RED }}>Create login</Link>
-    <p className="mt-2 text-xs text-slate-500">Already have one? <Link href="/signin" className="font-semibold underline">Sign in</Link></p>
+    <div className="text-center">
+      <p className="mb-2 text-sm font-semibold text-slate-800">You must be signed in to play.</p>
+      <Link href="/signup" className={`inline-block ${btn}`} style={{ background: RED }}>Create login</Link>
+      <p className="mt-2 text-xs text-slate-500">Already have one? <Link href="/signin" className="font-semibold underline">Sign in</Link></p>
+    </div>
   </>)
   if (!s.available) return shell(<>{about}{qbox(<p className="text-sm text-slate-700">No challenge today. Check back tomorrow.</p>)}{stats}</>)
 
@@ -134,8 +136,10 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
         <>
           {about}
           {qbox(<>
-            <p className="mb-3 text-sm text-slate-700">You get one try and {s.time_limit_sec} seconds once the question shows.</p>
-            <button onClick={() => post({ action: 'start' })} disabled={busy} className={btn} style={{ background: RED }}>Start Daily Challenge</button>
+            <div className="text-center">
+              <p className="mb-3 text-sm text-slate-700">You get one try and {s.time_limit_sec} seconds once the question shows.</p>
+              <button onClick={() => post({ action: 'start' })} disabled={busy} className={btn} style={{ background: RED }}>Start Daily Challenge</button>
+            </div>
           </>)}
           {stats}
         </>
@@ -153,7 +157,7 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
                   return <button key={i} disabled={n >= 0 || busy} onClick={() => setOrder([...order, i])} className={`text-left px-3 py-2 border text-sm ${n >= 0 ? 'border-black bg-white' : 'border-slate-300 bg-white hover:border-black'}`}>{n >= 0 && <b className="mr-2">{n + 1}.</b>}{o}</button>
                 })}
               </div>
-              <button onClick={() => post({ action: 'answer', answer: order })} disabled={order.length !== 4 || busy} className={`mt-3 ${btn}`} style={{ background: RED }}>Submit</button>
+              <button onClick={() => post({ action: 'answer', answer: order })} disabled={order.length !== 4 || busy} className={`mx-auto mt-3 block ${btn}`} style={{ background: RED }}>Submit</button>
             </>
           ) : (
             <>
@@ -161,7 +165,7 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
               <div className="grid gap-2">
                 {opts.map((o, i) => { const on = picked.includes(i); return <button key={i} disabled={busy} onClick={() => setPicked(p => on ? p.filter(x => x !== i) : (s.picks ?? 1) > 1 ? [...p, i].slice(-(s.picks ?? 1)) : [i])} className={`text-left px-3 py-2 border text-sm ${on ? 'border-black bg-white font-semibold' : 'border-slate-300 bg-white hover:border-black'}`}>{o}</button> })}
               </div>
-              <button onClick={() => picked.length === (s.picks ?? 1) && post({ action: 'answer', answer: picked })} disabled={picked.length !== (s.picks ?? 1) || busy} className={`mt-3 ${btn}`} style={{ background: RED }}>Submit</button>
+              <button onClick={() => picked.length === (s.picks ?? 1) && post({ action: 'answer', answer: picked })} disabled={picked.length !== (s.picks ?? 1) || busy} className={`mx-auto mt-3 block ${btn}`} style={{ background: RED }}>Submit</button>
             </>
           )}
         </>
