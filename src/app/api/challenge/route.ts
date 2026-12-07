@@ -31,15 +31,7 @@ async function record(ctx: Ctx) {
 
 /** where the player ranks, today and this week — only the rank and how many played, never anyone else's info (Kyle
  *  2026-12-07: "12 of 87 and have this update as new users participate") */
-// an admin plays but is never ranked (src/lib/challenge.ts standings): the card says so instead of showing dashes
-async function isAdminPlayer(ctx: Ctx) {
-  if (!ctx.userId || ctx.sandbox) return false
-  const { data } = await ctx.db.from('app_users').select('role').eq('id', ctx.userId).maybeSingle()
-  return data?.role === 'admin'
-}
-
 async function ranks(ctx: Ctx) {
-  if (await isAdminPlayer(ctx)) return { day: null, week: null, all: null, admin: true }
   const [day, week, all] = await Promise.all([dayStandings(ctx.db, ctx.sandbox, ctx.today), standings(ctx.db, ctx.sandbox, weekStart(ctx.today)), allTimeStandings(ctx.db, ctx.sandbox)])
   const at = (list: { player: string }[]) => { const i = list.findIndex(x => x.player === ctx.player); return i < 0 ? null : { rank: i + 1, of: list.length } }
   return { day: at(day), week: at(week), all: at(all) }
