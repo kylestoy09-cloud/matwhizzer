@@ -4,20 +4,29 @@ import { useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { RankingsClientGirls } from '../rankings/RankingsClientGirls'
 import { HammerScoresPageClientGirls } from '../hammer-scores/HammerScoresPageClientGirls'
-import { IndividualRankingsShellGirls } from '../rankings/individual/IndividualRankingsShellGirls'
+import { DistrictPreseedClientGirls } from '../district-preseed/DistrictPreseedClientGirls'
 import { TeamRankingsClientGirls } from '../rankings/team/TeamRankingsClientGirls'
 import { ArchiveClient } from '../rankings/archive/ArchiveClient'
 import { RATING_NAME } from '@/lib/rating'
 import { WhizRankWorkbench } from './WhizRankWorkbench'
 import { FreshmanStartClient } from '../freshman-start/FreshmanStartClient'
+import { TeamRankWorkbench } from './TeamRankWorkbench'
+import { GroupRankWorkbench } from './GroupRankWorkbench'
+import { ClassRankWorkbench } from './ClassRankWorkbench'
 
-type Tool = 'whiz' | 'hammer' | 'individual' | 'team' | 'archive' | 'freshman'
+type Tool = 'whiz' | 'hammer' | 'preseed' | 'team' | 'groups' | 'classes' | 'oldteam' | 'archive' | 'freshman'
 
 const TABS: { id: Tool; label: string }[] = [
   { id: 'whiz',       label: 'Whiz Rank' },
   { id: 'hammer',     label: RATING_NAME },
-  { id: 'individual', label: 'Old Individual Rankings' },
+  // the girls hub as the boys' (Kyle 2026-12-07: "girl's ranking hub has none of the 7 things preseason tools"): the
+  // old individual rankings down to its District Pre-Seeds; team WRR rankings (State, North, South); counties,
+  // conferences, regions and districts; classes. The old power-points team tool stays as Old Team Rankings
+  { id: 'preseed',    label: 'District Pre-Seeds' },
   { id: 'team',       label: 'Team Rankings' },
+  { id: 'groups',     label: 'Counties · Conferences · Regions · Districts' },
+  { id: 'classes',    label: 'Classes' },
+  { id: 'oldteam',    label: 'Old Team Rankings' },
   { id: 'archive',    label: 'Archive' },
   // Kyle 2026-12-05: the freshman starting points tool is a tab here (was its own page, /freshman-start)
   { id: 'freshman',   label: 'Freshman Starting Points' },
@@ -54,8 +63,11 @@ export function RankingsHubClientGirls({ currentSeason }: { currentSeason: strin
             <HammerScoresPageClientGirls />
           </div>
         )}
-        {tool === 'individual' && <IndividualRankingsShellGirls currentSeason={currentSeason} />}
-        {tool === 'team' && <TeamRankingsClientGirls />}
+        {tool === 'preseed' && <DistrictPreseedClientGirls season={currentSeason} />}
+        {tool === 'team' && <TeamRankWorkbench />}
+        {tool === 'groups' && <GroupRankWorkbench />}
+        {tool === 'classes' && <ClassRankWorkbench />}
+        {tool === 'oldteam' && <TeamRankingsClientGirls />}
         {tool === 'archive' && <ArchiveClient />}
         {tool === 'freshman' && (
           <div className="max-w-5xl">
