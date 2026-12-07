@@ -2,6 +2,20 @@
 
 ---
 
+## 2026-12-06 — Girls PH Mini Jam #2 and #3 unlinked from #1
+
+**Tables affected:** `girls_schedule_events` (1 row: `aliases`, `teams`), `girls_schedule_listings` (13 rows: `event_id`, `pinned_event_id` → null). No schema change. Backup: `docs/migrations/backups/20261206_ph_mini_jam_unlink.json`.
+
+**What changed:**
+- Kyle: "i just confirmed a mini jam, can you reverse that?" In the review, "PH Mini Jam #3" (Jan 25) had been linked to the Hub's "PH Mini Jam #1" (Jan 4). "PH Mini Jam #2" (Jan 11) was in it too.
+- The #1 event carried both as names and held their 3 extra schools.
+- The #1 event now keeps only its own name and its 7 schools.
+- The 13 #2/#3 lines are released, and the next re-sort rebuilds #2 and #3 as their own events.
+
+**Verified?** The #1 event read back with aliases ["PH Mini Jam #1"] and teams [30,139,52,63,78,109,113]. 13 lines released.
+
+---
+
 ## 2026-12-06 — inactive_school_seasons: primary key includes gender
 
 **Tables affected:** `inactive_school_seasons` (primary key `(school_id, season_id)` → `(school_id, season_id, gender)`). Migration: `docs/migrations/20261206_inactive_school_seasons_gender_pk.sql`. **APPLIED 2026-12-06** (pkey: school_id, season_id, gender).
