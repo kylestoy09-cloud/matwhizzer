@@ -1,0 +1,15 @@
+[
+ {
+  "id": 10,
+  "challenge_id": 5,
+  "sandbox": false,
+  "player": "a27db7eb-3019-4d58-9a5e-027cfab787d3",
+  "user_id": "a27db7eb-3019-4d58-9a5e-027cfab787d3",
+  "started_at": "2026-12-07T17:44:30.508663+00:00",
+  "answered_at": "2026-12-07T17:47:22.765+00:00",
+  "answer": null,
+  "is_correct": false,
+  "timed_out": true,
+  "elapsed_ms": null
+ }
+]

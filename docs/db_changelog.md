@@ -43,6 +43,16 @@
 
 ---
 
+## 2026-12-07 — data: Kyle's test play of the Daily Challenge removed
+
+**Tables affected:** `daily_challenge_plays` (1 row deleted, real game). No schema change.
+
+**Why:** Kyle started today's question from the Aesthetic Tool mock while its challenge card was still the real one (before the sample views), and it timed out — a 0–1 record on his account. Kyle: "yeah" (remove it). Backup: docs/migrations/backups/20261207_daily_challenge_test_play_before.json. No other real plays exist.
+
+**Reversible?** Yes: re-insert the row from the backup.
+
+---
+
 ## 2026-12-07 — daily_challenge_claims.declined_at
 
 **Tables affected:** `daily_challenge_claims` (+ `declined_at timestamptz`). Migration: `docs/migrations/20261207_challenge_claims_declined.sql`. **APPLIED 2026-12-07** (verify: has_declined_at 1).
