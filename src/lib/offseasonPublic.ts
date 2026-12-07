@@ -40,6 +40,22 @@ export async function buildOffseasonBoard(gender: 'M' | 'F'): Promise<OffseasonB
       notable: r.notable, finishes: r.finishes.filter(f => f.season === season), score: r.score, wrestled: r.wrestled.filter(x => x.season === season),
     }))
     .sort((a, b) => b.score - a.score || b.titles - a.titles || b.notable.filter(n => n.kind === 'win').length - a.notable.filter(n => n.kind === 'win').length || a.name.localeCompare(b.name))
+  // girls (Kyle 2026-12-07: "reordered to the girls this season, ella paolillo removed"): each girl at her weight this
+  // season (her rating's weight), and no one held silent this season (src/lib/schoolless.ts: not wrestling)
+  if (gender === 'F' && entries.length) {
+    const ids = entries.map(e => e.wrestler_id), label = `${yearEnd - 1}-${String(yearEnd).slice(2)}`
+    const nowW = new Map<string, string>(), silent = new Set<string>()
+    for (let i = 0; i < ids.length; i += 300) {
+      const [{ data: hs }, { data: sl }] = await Promise.all([
+        db.from('wrestler_hammer_scores').select('wrestler_id, weight_class').eq('season', label).eq('gender', 'F').in('wrestler_id', ids.slice(i, i + 300)),
+        db.from('schoolless_wrestlers').select('wrestler_id').eq('gender', 'F').eq('season_id', yearEnd).eq('status', 'silent').in('wrestler_id', ids.slice(i, i + 300)),
+      ])
+      for (const h of hs ?? []) if (h.weight_class) nowW.set(h.wrestler_id, String(h.weight_class))
+      for (const x of sl ?? []) silent.add(x.wrestler_id)
+    }
+    for (const e of entries) e.weight = nowW.get(e.wrestler_id) ?? e.weight
+    entries.splice(0, entries.length, ...entries.filter(e => !silent.has(e.wrestler_id)))
+  }
   const weightOrder = (gender === 'F' ? WEIGHT_ORDER_GIRLS : WEIGHT_ORDER_BOYS).map(String)
   const weights = weightOrder.filter(w => entries.some(e => e.weight === w))
   // Kyle's order, where set (no table yet = none)

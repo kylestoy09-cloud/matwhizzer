@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
     if (mode === 'preseason') {
       const main = sp.get('main'), list = sp.get('list') ?? '', scope = sp.get('scope') ?? 'State'
       let lines: Line[] | null = []
-      if (main === 'conference' || main === 'county' || main === 'district') lines = await groupList(g, main, wt)
+      if (main === 'conference' || main === 'county' || main === 'district' || main === 'region') lines = await groupList(g, main, wt)
       else if (main === 'offseason') lines = await offseasonList(g, wt)
       else if (main === 'classes') {
         if (!GRADES.includes(list) || !['State', ...lists.individual.Section].includes(scope)) return NextResponse.json({ error: 'Unknown list' }, { status: 400 })

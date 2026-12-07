@@ -160,7 +160,8 @@ export async function prebuildPreseason(g: Side) {
   const L = rankingLists(g), t0 = Date.now()
   let n = 0
   const run = async (f: () => Promise<unknown>) => { try { await f(); n++ } catch { /* a list that fails builds on its first click */ } }
-  for (const kind of ['conference', 'county', 'district'] as const) for (const w of L.weights) await run(() => groupList(g, kind, w))
+  // girls: counties, districts, regions (no girls conferences — Kyle 2026-12-07)
+  for (const kind of (g === 'F' ? ['county', 'district', 'region'] : ['conference', 'county', 'district']) as GroupKind[]) for (const w of L.weights) await run(() => groupList(g, kind, w))
   for (const grade of ['Fr', 'So', 'Jr', 'Sr']) for (const scope of ['State', ...L.individual.Section]) for (const w of L.weights) await run(() => classList(g, grade, scope, w))
   for (const w of L.weights) await run(() => offseasonList(g, w))
   const pw = await preseasonWeek(g)

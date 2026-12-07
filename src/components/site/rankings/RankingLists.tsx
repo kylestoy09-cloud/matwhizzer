@@ -89,23 +89,25 @@ export function RankLines({ res, mobile, numberStyle, empty }: { res: ReturnType
   )
 }
 
-type Main = 'conference' | 'county' | 'district' | 'teams' | 'individuals' | 'classes' | 'offseason'
-const MAINS: { key: Main; label: string }[] = [
-  { key: 'conference', label: 'Conferences' }, { key: 'county', label: 'Counties' }, { key: 'district', label: 'Districts' },
-  { key: 'teams', label: 'Teams' }, { key: 'individuals', label: 'Individuals' }, { key: 'classes', label: 'Classes' }, { key: 'offseason', label: 'Off-Season' },
-]
+type Main = 'conference' | 'county' | 'district' | 'region' | 'teams' | 'individuals' | 'classes' | 'offseason'
+const LAST: { key: Main; label: string }[] = [{ key: 'teams', label: 'Teams' }, { key: 'individuals', label: 'Individuals' }, { key: 'classes', label: 'Classes' }, { key: 'offseason', label: 'Off-Season' }]
+// boys: Conferences, Counties, Districts …; girls (Kyle 2026-12-07): Counties, Districts, Regions … (no girls conferences)
+const MAINS: Record<'M' | 'F', { key: Main; label: string }[]> = {
+  M: [{ key: 'conference', label: 'Conferences' }, { key: 'county', label: 'Counties' }, { key: 'district', label: 'Districts' }, ...LAST],
+  F: [{ key: 'county', label: 'Counties' }, { key: 'district', label: 'Districts' }, { key: 'region', label: 'Regions' }, ...LAST],
+}
 const GRADES: [string, string][] = [['Fr', 'Freshmen'], ['So', 'Sophomores'], ['Jr', 'Juniors'], ['Sr', 'Seniors']]
 const wl = (w: number, overall?: boolean) => (w === 0 ? (overall ? 'Overall' : 'P4P') : String(w))
 
 /** the preseason edition's 7 categories */
 export function PreseasonLists({ gender, mobile, numberStyle }: { gender: 'M' | 'F'; mobile?: boolean; numberStyle?: CSSProperties }) {
   const meta = useRankMeta(gender)
-  const [main, setMain] = useState<Main>('conference')
+  const [main, setMain] = useState<Main>(MAINS[gender][0].key)
   const [wt, setWt] = useState(0)
   const [list, setList] = useState('')
   const [scope, setScope] = useState('State')
   const pick = (m: Main) => { setMain(m); setWt(0); setList(m === 'teams' || m === 'individuals' ? 'State' : m === 'classes' ? 'Fr' : '') }
-  const group = main === 'conference' || main === 'county' || main === 'district'
+  const group = main === 'conference' || main === 'county' || main === 'district' || main === 'region'
   // the list request doesn't wait for the lists of tabs (2026-12-06: two requests back to back made it slow)
   const url = `/api/rankings/insight?gender=${gender}&mode=preseason&main=${main}&wt=${main === 'teams' ? 0 : wt}&list=${encodeURIComponent(list)}&scope=${encodeURIComponent(scope)}`
   const res = useLines(url)
@@ -113,7 +115,7 @@ export function PreseasonLists({ gender, mobile, numberStyle }: { gender: 'M' | 
   return (
     <div>
       <div className={`space-y-1.5 border-b border-slate-200 ${mobile ? 'px-3 py-3' : 'px-6 py-4'}`}>
-        <Tabs items={MAINS} active={main} onPick={k => pick(k as Main)} />
+        <Tabs items={MAINS[gender]} active={main} onPick={k => pick(k as Main)} />
         {main === 'teams' && <Tabs small items={(meta?.lists.preseasonTeams ?? []).map(l => ({ key: l, label: l }))} active={list} onPick={setList} />}
         {main === 'individuals' && <Tabs small items={['State', ...(meta?.lists.individual.Section ?? [])].map(l => ({ key: l, label: l }))} active={list} onPick={setList} />}
         {main === 'classes' && <Tabs small items={GRADES.map(([k, l]) => ({ key: k, label: l }))} active={list} onPick={setList} />}
