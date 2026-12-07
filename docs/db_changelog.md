@@ -43,6 +43,16 @@
 
 ---
 
+## 2026-12-07 — data: girls preseason team lists reset (week 20)
+
+**Tables affected:** `team_ranking_lists` (3 rows deleted: girls, season 2027, week 20 — State, North, South). No schema change.
+
+**Why:** Kyle: "reset the team rankings so that we can run that again and get the rule set". The lists were saved before the 10-wrestler minimum (src/lib/teamRank.ts GIRLS_MIN_TEAM); North held St. Mary (Rutherford) and Paramus Catholic, South Point Pleasant Boro, all under 10. The Team Rankings tab now starts each list from team WRR with only 10+ teams (State 143, North 70, South 73). Week 20 is published: the public girls team lists are empty until Kyle saves them again.
+
+**Reversible?** Yes: re-insert from docs/migrations/backups/20261207_girls_team_lists_week20_before_reset.json.
+
+---
+
 ## 2026-12-07 — Data only: profiles for the 47 reviewed girls freshmen; girls WRR rerun
 
 **Tables affected:** `wrestlers` (47 rows inserted), `girls_season_rosters` (47 rows: `wrestler_id` set), `wrestler_hammer_scores` (2026-27 girls rerun: 1,950 rated, the 47 freshmen included). No schema change.
