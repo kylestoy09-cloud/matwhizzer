@@ -73,7 +73,6 @@ export function TrackTeamsReview({ side }: { side: Side }) {
         {msg && <p className="mt-2 border-l-4 border-sky-500 bg-sky-50 px-2 py-1 text-xs text-sky-900">{msg}</p>}
       </div>
 
-      <CoopBuilder schools={data.schools ?? []} busy={!!busy} post={post} season={data.season?.label ?? ''} />
       <div className="flex flex-wrap items-center gap-2">
         {([['review', `To review · ${groups.review.length}`], ['confirmed', `Confirmed · ${groups.confirmed.length}`], ['skipped', `Skipped · ${groups.skipped.length}`], ['missing', `Ours, not on Track’s list${readAll ? ` · ${data.summary?.ourMissing.length ?? 0}` : ''}`], ['inactive', `Inactive this season · ${data.summary?.inactive.length ?? 0}`]] as const).map(([k, l]) => (
           <button key={k} onClick={() => setShow(k)} className={`border px-2 py-1 text-xs ${show === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>
@@ -90,7 +89,7 @@ export function TrackTeamsReview({ side }: { side: Side }) {
             </div>
           )}
           <p className="text-[11px] text-slate-500">Districts and regions are this season’s NJSIAA alignment (ours), not Track’s: Track still lists last season’s, so they aren’t compared. A school the NJSIAA list doesn’t place doesn’t wrestle districts: that’s a match, noted on its card.</p>
-          {groups.review.filter(r => !clean(r)).map(r => <TeamCard key={r.key} row={r} schools={data.schools ?? []} busy={!!busy} post={post} />)}
+          {groups.review.filter(r => !clean(r)).map(r => <TeamCard key={r.key} row={r} schools={data.schools ?? []} busy={!!busy} post={post} season={data.season?.label ?? ''} />)}
           {groups.review.length > 0 && groups.review.every(clean) && <p className="text-xs text-slate-500">Nothing else to settle.</p>}
           {groups.review.length === 0 && <p className="text-xs text-slate-500">{rows.length ? 'Every team read so far is reviewed.' : 'Load Track’s Teams page to start.'}</p>}
         </>
@@ -134,13 +133,11 @@ function SimpleList({ rows, busy, post }: { rows: ReviewRow[]; busy: boolean; po
   )
 }
 
-function TeamCard({ row, schools, busy, post }: { row: ReviewRow; schools: School[]; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown> }) {
+function TeamCard({ row, schools, busy, post, season = '' }: { row: ReviewRow; schools: School[]; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown>; season?: string }) {
   const [pick, setPick] = useState<number | null>(row.schoolId)
   const [q, setQ] = useState('')
   // a program with no district / region this season: Kyle picks the number (Track's are last season's)
   const [setTo, setSetTo] = useState<Record<string, number | ''>>({})
-  const [primary, setPrimary] = useState<number | null>(row.coop?.kind === 'new' ? (row.coop.members.find(m => m.program && !m.inactive)?.id ?? row.coop.members[0].id) : null)
-  const [coopName, setCoopName] = useState(row.coop?.kind === 'new' ? row.coop.name : '')
   const [newName, setNewName] = useState(row.team.seasonName)
   const t = row.team
   const picked = schools.find(s => s.id === pick)
@@ -183,23 +180,10 @@ function TeamCard({ row, schools, busy, post }: { row: ReviewRow; schools: Schoo
         </div>
       ))}
       {row.coop?.kind === 'new' && (
-        <div className="mt-2 border-l-4 border-sky-500 bg-sky-50 px-2 py-2 text-xs text-sky-950">
-          <b>New co-op?</b> Track’s team “{row.coop.name}” joins {row.coop.members.map(m => m.name).join(' and ')}, which aren’t a co-op for us this season.
-          <div className="mt-1 flex flex-wrap items-center gap-3">
-            <span>The co-op is carried by:</span>
-            {row.coop.members.map(m => (
-              <label key={m.id} className="flex items-center gap-1"><input type="radio" checked={primary === m.id} onChange={() => setPrimary(m.id)} /> {m.name}{!m.program && <span className="text-slate-500"> (no program)</span>}</label>
-            ))}
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <span>Name this season:</span><input value={coopName} onChange={e => setCoopName(e.target.value)} className="w-56 border border-sky-300 px-1 py-0.5" />
-            <button disabled={busy || !primary || !coopName.trim() || !schools.find(x => x.id === primary)?.program} onClick={() => {
-              const others = row.coop!.kind === 'new' ? row.coop!.members.filter(m => m.id !== primary) : []
-              if (confirm(`${schools.find(x => x.id === primary)?.name} becomes “${coopName.trim()}” this season; ${others.map(o => o.name).join(', ')} inactive (merged into it). Past seasons keep their own names.`)) post({ action: 'make-coop', key: row.key, primaryId: primary, partnerIds: others.map(o => o.id), name: coopName.trim() }, 'coop')
-            }} className="bg-sky-700 px-3 py-1 font-semibold text-white disabled:opacity-50">Make the co-op</button>
-            {primary && !schools.find(x => x.id === primary)?.program && <span className="text-amber-800">Pick a school with a program (or add it as a program first).</span>}
-          </div>
-        </div>
+        <>
+          <p className="mt-2 text-xs text-sky-950"><b>New co-op?</b> Track’s team “{row.coop.name}” joins {row.coop.members.map(m => m.name).join(' and ')}, which aren’t a co-op for us this season.</p>
+          <CoopBuilder schools={schools} busy={busy} post={post} season={season} rowKey={row.key} initial={row.coop.members.map(m => m.id)} initialName={row.coop.name} startOpen />
+        </>
       )}
       {row.coop?.kind === 'merged' && (
         <div className="mt-2 border-l-4 border-emerald-500 bg-emerald-50 px-2 py-2 text-xs text-emerald-950">
@@ -228,6 +212,7 @@ function TeamCard({ row, schools, busy, post }: { row: ReviewRow; schools: Schoo
             <button disabled={busy || !newName.trim()} onClick={() => { if (confirm(`Add “${newName.trim()}” as a new school${setTo.district ? ` in District ${setTo.district}` : ''}${setTo.region ? `, Region ${setTo.region}` : ''}?`)) post({ action: 'new-school', key: row.key, name: newName.trim(), ...flags }, 'new') }} className="bg-sky-700 px-3 py-1 font-semibold text-white disabled:opacity-50">Add as a new school</button>
           </span>
         )}
+        {row.coop?.kind !== 'new' && row.coop?.kind !== 'merged' && <CoopBuilder schools={schools} busy={busy} post={post} season={season} rowKey={row.key} initial={pick ? [pick] : []} initialName={t.seasonName} />}
         <button disabled={busy} onClick={() => post({ action: 'skip', key: row.key, note: row.skipHint ?? '' }, 'skip')} className="ml-auto border border-slate-300 px-2 py-1 text-slate-600 hover:bg-slate-50">Skip (not one of ours)</button>
       </div>
     </div>
@@ -238,23 +223,23 @@ function TeamCard({ row, schools, busy, post }: { row: ReviewRow; schools: Schoo
  *  with a third and mark them inactive"): any number of schools, the one that carries it, this season's name. The others
  *  are inactive this season, merged into it (src/lib/coops.ts makeCoop); a school that carried a co-op of its own hands
  *  its partners over. Past seasons keep their own names. */
-function CoopBuilder({ schools, busy, post, season }: { schools: School[]; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown>; season: string }) {
-  const [open, setOpen] = useState(false)
+function CoopBuilder({ schools, busy, post, season, rowKey, initial = [], initialName = '', startOpen = false, label = 'Make this a co-op' }: { schools: School[]; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown>; season: string; rowKey?: string; initial?: number[]; initialName?: string; startOpen?: boolean; label?: string }) {
+  const [open, setOpen] = useState(startOpen)
   const [q, setQ] = useState('')
-  const [picked, setPicked] = useState<number[]>([])
-  const [carrier, setCarrier] = useState<number | null>(null)
-  const [name, setName] = useState('')
+  const [picked, setPicked] = useState<number[]>(initial)
+  const [carrier, setCarrier] = useState<number | null>(initial.find(id => schools.find(x => x.id === id)?.program) ?? initial[0] ?? null)
+  const [name, setName] = useState(initialName)
   const nm = (id: number) => schools.find(x => x.id === id)?.name ?? String(id)
   const t = q.trim().toLowerCase()
   const hits = t.length >= 2 ? schools.filter(x => x.program && !picked.includes(x.id) && x.name.toLowerCase().includes(t)).slice(0, 8) : []
   const add = (id: number) => { const next = [...picked, id]; setPicked(next); setQ(''); if (carrier == null) setCarrier(id); if (!name || name === picked.map(nm).join('/')) setName(next.map(nm).join('/')) }
   const drop = (id: number) => { const next = picked.filter(x => x !== id); setPicked(next); if (carrier === id) setCarrier(next[0] ?? null) }
-  if (!open) return <button onClick={() => setOpen(true)} className="mb-3 border border-sky-600 px-2 py-1 text-xs font-semibold text-sky-900 hover:bg-sky-50">Build or add to a co-op</button>
+  if (!open) return <button onClick={() => setOpen(true)} className="border border-sky-600 px-2 py-1 text-xs text-sky-900 hover:bg-sky-50">{label}</button>
   const others = picked.filter(x => x !== carrier)
   return (
-    <div className="mb-4 space-y-2 border border-sky-300 bg-sky-50 p-3 text-xs">
-      <div className="flex items-center justify-between"><b className="text-sky-900">Build or add to a co-op · {season}</b><button onClick={() => setOpen(false)} className="text-slate-500 underline">close</button></div>
-      <p className="text-slate-600">Pick every school in it — to add a school to an existing co-op, pick the co-op’s school and the new one. Then the school that carries it and its name this season. The others become inactive this season, merged into it.</p>
+    <div className="mt-2 w-full space-y-2 border-l-4 border-sky-500 bg-sky-50 px-2 py-2 text-xs text-sky-950">
+      <div className="flex items-center justify-between"><b>Co-op for {season}</b>{!startOpen && <button onClick={() => setOpen(false)} className="text-slate-500 underline">cancel</button>}</div>
+      <p className="text-slate-600">Every school in it (add any Track’s name didn’t give us — for an existing co-op, its school and the new one), the one that carries it (●), and its name this season. The others become inactive this season, merged into it.</p>
       <div className="flex flex-wrap items-center gap-2">
         {picked.map(id => (
           <label key={id} className={`flex items-center gap-1 border px-1.5 py-0.5 ${carrier === id ? 'border-sky-700 bg-white font-semibold' : 'border-slate-300 bg-white'}`}>
@@ -270,9 +255,9 @@ function CoopBuilder({ schools, busy, post, season }: { schools: School[]; busy:
       {picked.length >= 2 && carrier != null && (
         <div className="flex flex-wrap items-center gap-2">
           <span>Name this season:</span><input value={name} onChange={e => setName(e.target.value)} className="w-64 border border-sky-300 bg-white px-1.5 py-0.5" />
-          <button disabled={busy || !name.trim()} onClick={async () => {
+          <button disabled={busy || !name.trim() || !schools.find(x => x.id === carrier)?.program} onClick={async () => {
             if (!confirm(`${nm(carrier)} becomes “${name.trim()}” for ${season}; ${others.map(nm).join(', ')} inactive this season (merged into it). Past seasons keep their own names.`)) return
-            await post({ action: 'make-coop', primaryId: carrier, partnerIds: others, name: name.trim() }, 'coop')
+            await post({ action: 'make-coop', ...(rowKey ? { key: rowKey } : {}), primaryId: carrier, partnerIds: others, name: name.trim() }, 'coop')
             setPicked([]); setCarrier(null); setName(''); setOpen(false)
           }} className="bg-sky-700 px-3 py-1 font-semibold text-white disabled:opacity-50">Make the co-op</button>
           <span className="text-slate-500">carried by <b>{nm(carrier)}</b>{others.length ? `; ${others.map(nm).join(', ')} merged in` : ''}</span>
