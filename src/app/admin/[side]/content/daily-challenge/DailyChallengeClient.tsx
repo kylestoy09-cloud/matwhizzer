@@ -15,7 +15,7 @@ import { useHistory, ExplorerTab, SchoolsTab, MedalTableTab, WrestlersTab, TeamT
 
 type Q = { id: number; challenge_date: string; topic: 'boys' | 'girls' | 'general'; kind: 'choice' | 'rank'; question: string; options: string[]; correct: number[]; time_limit_sec: number; notes: string | null; plays: number; correct_count?: number; option_details?: string[] | null }
 const input = 'border border-slate-300 px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-black'
-const TABS = ['Questions', 'Leaderboard', 'Winners', 'Random Winners', 'Explorer', 'Schools', 'Medal Table', 'Wrestlers', 'Team titles', 'All finishes', 'Pins & Techs', 'Low-Seed Champs', 'Seeds'] as const
+const TABS = ['Questions', 'Leaderboard', 'Explorer', 'Schools', 'Medal Table', 'Wrestlers', 'Team titles', 'All finishes', 'Pins & Techs', 'Low-Seed Champs', 'Seeds'] as const
 type Tab = typeof TABS[number]
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 const dayLabel = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
@@ -36,15 +36,13 @@ export function DailyChallengeClient() {
         {TABS.map(t => (
           <button key={t} onClick={() => setTab(t)} className={`px-3 py-1.5 text-sm -mb-px border-b-2 ${tab === t ? 'border-black font-semibold text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{t}</button>
         ))}
-        {(tab === 'Questions' || tab === 'Winners' || tab === 'Random Winners' || tab === 'Leaderboard') && (
+        {(tab === 'Questions' || tab === 'Leaderboard') && (
           <label className="ml-auto mb-1 text-xs flex items-center gap-1 text-slate-600"><input type="checkbox" checked={sandbox} onChange={e => setSandbox(e.target.checked)} /> Sandbox copies</label>
         )}
       </div>
       {!loaded ? <p className="text-sm text-slate-400">Loading…</p>
         : tab === 'Questions' ? <QuestionsTab key={String(sandbox)} sandbox={sandbox} />
-        : tab === 'Leaderboard' ? <LeaderboardTab key={String(sandbox)} sandbox={sandbox} />
-        : tab === 'Winners' ? <WinnersTab key={`top${sandbox}`} sandbox={sandbox} kind="top" />
-        : tab === 'Random Winners' ? <WinnersTab key={`random${sandbox}`} sandbox={sandbox} kind="random" />
+        : tab === 'Leaderboard' ? <LeaderboardArea key={String(sandbox)} sandbox={sandbox} />
         : tab === 'Pins & Techs' ? <PinsTab gender={gender === 'F' ? 'F' : 'M'} />
         : tab === 'Low-Seed Champs' ? <LowSeedTab gender={gender === 'F' ? 'F' : 'M'} />
         : tab === 'Seeds' ? <SeedsTab gender={gender === 'F' ? 'F' : 'M'} />
@@ -163,6 +161,16 @@ function QuestionLine({ q }: { q: Q }) {
         <span className="text-[11px] uppercase text-slate-400 mr-2">{TOPIC[q.topic]} · {q.kind === 'rank' ? 'ranking' : 'choice'} · {q.time_limit_sec}s</span>
         <span className="font-medium">{q.question}</span> <span className="text-slate-500">— {ans}</span>
         {q.plays > 0 && <span className="text-xs text-slate-400"> · {q.plays} played, {q.correct_count ?? 0} right</span>}
+        {/* everything kept (Kyle 2026-12-07: "archive everything from all answers to all additional answers"): each of the
+            four answers, the right one(s) or the right order marked, and each answer's added detail */}
+        <ol className="mt-1 space-y-0.5 text-xs">
+          {q.options.map((o, i) => {
+            const at = q.correct.indexOf(i), right = q.kind === 'rank' ? true : at >= 0
+            return <li key={i} className={right && q.kind !== 'rank' ? 'font-semibold text-emerald-700' : 'text-slate-600'}>
+              <span className="inline-block w-5 text-slate-400">{q.kind === 'rank' ? `${at + 1}.` : right ? '✓' : '·'}</span>{o}{q.option_details?.[i] ? <span className="font-normal text-slate-500"> — {q.option_details[i]}</span> : null}
+            </li>
+          })}
+        </ol>
         {q.notes && <div className="text-xs text-slate-400">{q.notes}</div>}
       </div>
     </div>
@@ -329,3 +337,19 @@ function LeaderboardTab({ sandbox }: { sandbox: boolean }) {
   )
 }
 
+
+// The Leaderboard tab (Kyle 2026-12-07): Leaderboard (Today / This week / All time), Winners (the challenge winners) and
+// Random Winners, each week listed
+function LeaderboardArea({ sandbox }: { sandbox: boolean }) {
+  const [sub, setSub] = useState<'board' | 'top' | 'random'>('board')
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-1 border-b border-slate-200">
+        {([['board', 'Leaderboard'], ['top', 'Winners'], ['random', 'Random Winners']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setSub(k)} className={`px-3 py-1.5 text-sm -mb-px border-b-2 ${sub === k ? 'border-black font-semibold text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
+        ))}
+      </div>
+      {sub === 'board' ? <LeaderboardTab sandbox={sandbox} /> : <WinnersTab key={sub} sandbox={sandbox} kind={sub} />}
+    </div>
+  )
+}
