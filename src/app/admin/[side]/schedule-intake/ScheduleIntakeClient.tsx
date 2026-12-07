@@ -202,6 +202,12 @@ function EventCard({ e, busy, post, schools, oos, hub, side }: { e: Ev; busy: bo
           <button disabled={busy} onClick={() => post({ action: 'name', name: o, ignore: true }, 'name')} className="border border-slate-300 px-1.5 py-0.5 text-slate-500 hover:bg-slate-50">not a team</button>
         </div>
       ))}
+      {buildable && !asKind && (
+        <div className="mt-2 border-t border-slate-100 pt-1">
+          <span className="text-[11px] text-slate-500">Not a {KIND[e.kind].toLowerCase()}? Really a tournament{side === 'girls' ? ' or jamboree' : ''}: link it in the Hub —</span>
+          <HubRow e={e} hub={hub} side={side} busy={busy} post={post} />
+        </div>
+      )}
       {buildable ? <Builder key={`${e.id}|${e.kind}|${asKind ?? ''}|${e.teams.join(',')}|${e.host_school_id}|${e.title ?? ''}`} e={e} startKind={asKind ?? undefined} onCancel={asKind ? () => setAsKind(null) : undefined} busy={busy} post={post} schools={schools} oos={oos} /> : (
         <>
           {e.kind !== 'jv' && !e.hubLink && (

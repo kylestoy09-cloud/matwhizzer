@@ -149,7 +149,7 @@ async function linkToHub(db: Db, side: Side, eventId: string, rec: { id: string;
   if (target && target.id !== eventId) await mergeScheduleEvents(db, side, target.id, [eventId])
   else {
     // no date in the Hub yet (no event of its own): this event carries the link
-    const { error } = await db.from(evT).update(rec.kind === 'jamboree' ? { jamboree_id: rec.id } : { tournament_id: rec.id }).eq('id', eventId)
+    const { error } = await db.from(evT).update({ ...(rec.kind === 'jamboree' ? { jamboree_id: rec.id } : { tournament_id: rec.id }), kind: rec.kind, kind_set_by: who }).eq('id', eventId)   // its kind follows the Hub's
     if (error) throw new Error(error.message)
   }
 }
@@ -402,7 +402,9 @@ export async function POST(req: NextRequest) {
       // tournament, set up last season's for this season, or create it new — then it's that tournament's event
       case 'hub-link': {
         const { data: e } = await db.from(evT).select('id, kind, tournament_id, name, date_start, date_end, out_of_state').eq('id', body.id).single()
-        if (!e || !['tournament', 'dual_tournament', 'jamboree'].includes(e.kind)) return fail('Only a tournament, dual tournament or jamboree', 400)
+        // a dual / tri / quad that's really a tournament or jamboree can be linked too (Kyle 2026-12-07: "Lakewood Jamobree"
+        // was read as a tri and couldn't be made a jamboree)
+        if (!e || !['tournament', 'dual_tournament', 'jamboree', 'dual', 'tri', 'quad'].includes(e.kind)) return fail('Not an event the Hub can hold', 400)
         const hub = await hubRecords(db, side, season.label)
         const g = side === 'girls' ? 'F' : 'M'
         let rec: { id: string; kind: HubRec['kind'] } | null = null
