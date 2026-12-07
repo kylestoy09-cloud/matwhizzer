@@ -11,8 +11,7 @@ import { StateChampions } from '@/components/StateChampions'
 import { PageHeader } from '@/components/PageHeader'
 import { getSchoolLogos } from '@/lib/school-logos'
 import { SchoolLogoBadge } from '@/components/SchoolLogoBadge'
-import { PollCard } from '@/components/site/PollCard'
-import { FollowingCards } from '@/components/site/FollowingCards'
+import { HomeTop } from '@/components/site/HomeTop'
 import { HomeVideo } from '@/components/site/HomeVideo'
 import { currentHomeVideo } from '@/lib/homeVideo'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -109,10 +108,11 @@ export default async function GirlsPage({
   const homeVideo = await currentHomeVideo(createSupabaseAdmin() as never, 'F')
   return (
     <div className="max-w-5xl mx-auto px-4 py-10">
-      {/* approved 2026-12-06: My Schools / My Wrestlers with today's poll beside them (no girls 7 Things yet); the
+      {/* the girls 7 Things card (Kyle 2026-12-07: "beautiful - ship it!" from the Aesthetic Tool mock), as the boys home:
+          7 Things with today's poll beside it (under it on a phone), My Schools / My Wrestlers under 7 Things; then the
           Classic Match of the Week when its switch is on */}
       <div className="mb-10 space-y-10">
-        <div className="grid gap-6 lg:grid-cols-3"><div className="lg:col-span-2"><FollowingCards gender="F" next /></div><PollCard gender="F" /></div>
+        <HomeTop gender="F" next />
         {homeVideo && <HomeVideo video={homeVideo} />}
       </div>
 
