@@ -3,7 +3,7 @@
 // the correct answer. Sandbox (admin test page): { sandbox: true, asOf, player }.
 import { NextRequest, NextResponse } from 'next/server'
 import { challengeContext, notifyWinner, type Ctx } from '@/lib/challengeServer'
-import { finalizeWeeks, isCorrect, validAnswer, GRACE_MS, standings, weekStart, type Kind } from '@/lib/challenge'
+import { finalizeWeeks, isCorrect, validAnswer, GRACE_MS, standings, dayStandings, allTimeStandings, weekStart, type Kind } from '@/lib/challenge'
 
 export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
@@ -31,13 +31,10 @@ async function record(ctx: Ctx) {
 
 /** where the player ranks, today and this week — only the rank and how many played, never anyone else's info (Kyle
  *  2026-12-07: "12 of 87 and have this update as new users participate") */
-async function ranks(ctx: Ctx, challengeId: number) {
-  const { data: plays } = await ctx.db.from('daily_challenge_plays').select('player, is_correct, elapsed_ms, answered_at').eq('challenge_id', challengeId).not('answered_at', 'is', null)
-  const day = ((plays ?? []) as { player: string; is_correct: boolean | null; elapsed_ms: number | null; answered_at: string }[])
-    .sort((a, b) => Number(!!b.is_correct) - Number(!!a.is_correct) || (a.is_correct ? (a.elapsed_ms ?? 0) - (b.elapsed_ms ?? 0) : 0) || a.answered_at.localeCompare(b.answered_at))
-  const week = await standings(ctx.db, ctx.sandbox, weekStart(ctx.today))
+async function ranks(ctx: Ctx) {
+  const [day, week, all] = await Promise.all([dayStandings(ctx.db, ctx.sandbox, ctx.today), standings(ctx.db, ctx.sandbox, weekStart(ctx.today)), allTimeStandings(ctx.db, ctx.sandbox)])
   const at = (list: { player: string }[]) => { const i = list.findIndex(x => x.player === ctx.player); return i < 0 ? null : { rank: i + 1, of: list.length } }
-  return { day: at(day), week: at(week) }
+  return { day: at(day), week: at(week), all: at(all) }
 }
 
 async function state(ctx: Ctx) {
@@ -45,21 +42,21 @@ async function state(ctx: Ctx) {
   await finalizeWeeks(ctx.db, ctx.sandbox, ctx.today, c => notifyWinner(ctx.db, c))
   const rec = await record(ctx)
   const { data: q } = await ctx.db.from('daily_challenges').select('*').eq('sandbox', ctx.sandbox).eq('challenge_date', ctx.today).maybeSingle() as { data: Q | null }
-  if (!q) return { date: ctx.today, available: false, record: rec }
+  if (!q) return { date: ctx.today, available: false, record: rec, ranks: await ranks(ctx) }
   const { data: play } = await ctx.db.from('daily_challenge_plays').select('started_at, answered_at, answer, is_correct, timed_out, elapsed_ms').eq('challenge_id', q.id).eq('player', ctx.player).maybeSingle() as { data: Play | null }
   // picks: how many answers to choose (a choice question can have two right)
   const base = { date: ctx.today, available: true, topic: q.topic, kind: q.kind, time_limit_sec: q.time_limit_sec, record: rec, picks: q.kind === 'choice' ? q.correct.length : 4 }
-  if (!play) return { ...base, status: 'ready' }
+  if (!play) return { ...base, status: 'ready', ranks: await ranks(ctx) }
   const shown = { question: q.question, options: q.options }
   if (!play.answered_at) {
     const left = q.time_limit_sec * 1000 - (Date.now() - new Date(play.started_at).getTime())
     if (left + GRACE_MS > 0) return { ...base, ...shown, status: 'playing', ms_left: Math.max(0, left) }
     // Ran out of time without answering
     await ctx.db.from('daily_challenge_plays').update({ answered_at: new Date().toISOString(), is_correct: false, timed_out: true }).eq('challenge_id', q.id).eq('player', ctx.player).is('answered_at', null)
-    return { ...base, record: await record(ctx), ...shown, status: 'done', is_correct: false, timed_out: true, answer: null, correct: q.correct, details: q.option_details ?? null, ranks: await ranks(ctx, q.id) }
+    return { ...base, record: await record(ctx), ...shown, status: 'done', is_correct: false, timed_out: true, answer: null, correct: q.correct, details: q.option_details ?? null, ranks: await ranks(ctx) }
   }
   // the answer's details (each option's total) only now, after the answer (Kyle 2026-12-06)
-  return { ...base, ...shown, status: 'done', is_correct: play.is_correct, timed_out: play.timed_out, answer: play.answer, elapsed_ms: play.elapsed_ms, correct: q.correct, details: q.option_details ?? null, ranks: await ranks(ctx, q.id) }
+  return { ...base, ...shown, status: 'done', is_correct: play.is_correct, timed_out: play.timed_out, answer: play.answer, elapsed_ms: play.elapsed_ms, correct: q.correct, details: q.option_details ?? null, ranks: await ranks(ctx) }
 }
 
 export async function GET(req: NextRequest) {

@@ -105,7 +105,7 @@ export function ClaimForm({ sandbox, refresh = 0 }: { sandbox?: SandboxOpts; ref
   return (
     <div className="border-2 border-amber-400 bg-amber-50 p-5">
       <p className="font-bold text-slate-900">You won the Daily Challenge! 🎉</p>
-      <p className="text-sm text-slate-600 mb-3">{weekLabel(c.week_start)} · {c.kind === 'top' ? 'most correct in the least time' : 'random winner'}. Tell us your shirt size and where to mail your prize.</p>
+      <p className="text-sm text-slate-600 mb-3">{weekLabel(c.week_start)} · {c.kind === 'top' ? 'most correct in the least time' : 'random winner'}. Your prize is a Mat Whizzer hat and t-shirt: tell us your shirt size and where to mail it.</p>
       <div className="grid gap-2 max-w-md">
         <select value={form.shirt_size ?? ''} onChange={e => setForm({ ...form, shirt_size: e.target.value })} className={input}><option value="">Shirt size…</option>{(data.sizes ?? []).map(s => <option key={s} value={s}>{s}</option>)}</select>
         {f('full_name', 'Full name')}{f('address1', 'Street address')}{f('address2', 'Apt, suite (optional)')}

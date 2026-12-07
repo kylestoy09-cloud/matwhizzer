@@ -35,7 +35,16 @@ export type Standing = { player: string; name: string; correct: number; ms: numb
 
 /** A week's standings (Monday weekStart through Sunday), best first. */
 export async function standings(db: Db, sandbox: boolean, week: string): Promise<Standing[]> {
-  const { data: qs, error } = await db.from('daily_challenges').select('id').eq('sandbox', sandbox).gte('challenge_date', week).lte('challenge_date', addDays(week, 6))
+  return standingsBetween(db, sandbox, week, addDays(week, 6))
+}
+/** One day's standings (Kyle 2026-12-07: daily, weekly and all-time leaderboards) */
+export const dayStandings = (db: Db, sandbox: boolean, day: string) => standingsBetween(db, sandbox, day, day)
+/** Every question ever played, best first */
+export const allTimeStandings = (db: Db, sandbox: boolean) => standingsBetween(db, sandbox, '2000-01-01', '2999-12-31')   // season-literal-ok: every date, not a season
+
+/** standings over a span of dates, best first: most correct, then least time on the correct ones, then the earliest finish */
+export async function standingsBetween(db: Db, sandbox: boolean, from: string, to: string): Promise<Standing[]> {
+  const { data: qs, error } = await db.from('daily_challenges').select('id').eq('sandbox', sandbox).gte('challenge_date', from).lte('challenge_date', to)
   if (error) throw new Error(error.message)
   const ids = (qs ?? []).map((q: { id: number }) => q.id)
   if (!ids.length) return []

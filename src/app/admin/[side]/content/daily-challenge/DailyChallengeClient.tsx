@@ -14,7 +14,7 @@ import { useHistory, ExplorerTab, SchoolsTab, MedalTableTab, WrestlersTab, TeamT
 
 type Q = { id: number; challenge_date: string; topic: 'boys' | 'girls' | 'general'; kind: 'choice' | 'rank'; question: string; options: string[]; correct: number[]; time_limit_sec: number; notes: string | null; plays: number; correct_count?: number; option_details?: string[] | null }
 const input = 'border border-slate-300 px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-black'
-const TABS = ['Questions', 'Winners', 'Explorer', 'Schools', 'Medal Table', 'Wrestlers', 'Team titles', 'All finishes', 'Pins & Techs', 'Low-Seed Champs', 'Seeds'] as const
+const TABS = ['Questions', 'Leaderboard', 'Winners', 'Explorer', 'Schools', 'Medal Table', 'Wrestlers', 'Team titles', 'All finishes', 'Pins & Techs', 'Low-Seed Champs', 'Seeds'] as const
 type Tab = typeof TABS[number]
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 const dayLabel = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
@@ -35,12 +35,13 @@ export function DailyChallengeClient() {
         {TABS.map(t => (
           <button key={t} onClick={() => setTab(t)} className={`px-3 py-1.5 text-sm -mb-px border-b-2 ${tab === t ? 'border-black font-semibold text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{t}</button>
         ))}
-        {(tab === 'Questions' || tab === 'Winners') && (
+        {(tab === 'Questions' || tab === 'Winners' || tab === 'Leaderboard') && (
           <label className="ml-auto mb-1 text-xs flex items-center gap-1 text-slate-600"><input type="checkbox" checked={sandbox} onChange={e => setSandbox(e.target.checked)} /> Sandbox copies</label>
         )}
       </div>
       {!loaded ? <p className="text-sm text-slate-400">Loading…</p>
         : tab === 'Questions' ? <QuestionsTab key={String(sandbox)} sandbox={sandbox} />
+        : tab === 'Leaderboard' ? <LeaderboardTab key={String(sandbox)} sandbox={sandbox} />
         : tab === 'Winners' ? <WinnersTab key={String(sandbox)} sandbox={sandbox} />
         : tab === 'Pins & Techs' ? <PinsTab gender={gender === 'F' ? 'F' : 'M'} />
         : tab === 'Low-Seed Champs' ? <LowSeedTab gender={gender === 'F' ? 'F' : 'M'} />
@@ -265,6 +266,36 @@ function WinnersTab({ sandbox }: { sandbox: boolean }) {
           </div>
         )
       })}
+    </div>
+  )
+}
+
+// The leaderboards (Kyle 2026-12-07): today, this week (Monday–Sunday; it starts over each Monday when the week's winners
+// are picked) and all time — most correct, then least time on the correct ones. Admins only: players see just their rank.
+type LbRow = { rank: number; name: string; correct: number; ms: number; answered: number }
+function LeaderboardTab({ sandbox }: { sandbox: boolean }) {
+  const [scope, setScope] = useState<'day' | 'week' | 'all'>('week')
+  const [d, setD] = useState<{ rows: LbRow[]; week: string; today: string; error?: string } | null>(null)
+  useEffect(() => {
+    fetch(`/api/challenge/leaderboard?scope=${scope}${sandbox ? `&sandbox=1&asOf=${new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}&player=admin` : ''}`).then(r => r.json()).then(setD).catch(() => setD({ rows: [], week: '', today: '', error: 'Could not load' }))
+  }, [scope, sandbox])
+  const label = scope === 'day' ? `Today${d?.today ? ` · ${d.today}` : ''}` : scope === 'week' ? `This week${d?.week ? ` · from Monday ${d.week}` : ''}` : 'All time'
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-1.5">
+        {(['day', 'week', 'all'] as const).map(k => <button key={k} onClick={() => { if (k !== scope) { setD(null); setScope(k) } }} className={`border px-3 py-1 text-xs font-medium ${scope === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>{k === 'day' ? 'Today' : k === 'week' ? 'This week' : 'All time'}</button>)}
+        <span className="ml-3 text-xs text-slate-500">{label}</span>
+      </div>
+      {!d ? <p className="text-sm text-slate-400">Loading…</p> : d.error ? <p className="text-sm text-red-600">{d.error}</p> : !d.rows.length ? <p className="text-sm text-slate-500">Nobody has played yet.</p> : (
+        <table className="text-sm">
+          <thead><tr className="border-b border-slate-200 text-left text-xs text-slate-500"><th className="px-3 py-1">#</th><th className="px-3 py-1">Player</th><th className="px-3 py-1">Right–wrong</th><th className="px-3 py-1">Time on right answers</th></tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {d.rows.map(r => (
+              <tr key={r.rank}><td className="px-3 py-1 tabular-nums font-semibold">{r.rank}</td><td className="px-3 py-1">{r.name}</td><td className="px-3 py-1 tabular-nums">{r.correct}–{r.answered - r.correct}</td><td className="px-3 py-1 tabular-nums text-slate-600">{(r.ms / 1000).toFixed(2)}s</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   )
 }

@@ -39,7 +39,7 @@ export async function notifyWinner(db: Db, claim: { id: number; user_id: string 
       from: 'Mat Whizzer <noreply@matwhizzer.com>', to: email,
       subject: 'You won the Mat Whizzer Daily Challenge!',
       html: `<p>Congratulations! You ${how} in the Daily Challenge for the week of ${claim.week_start}.</p>
-<p>To get your prize, tell us your shirt size and where to mail it: <a href="${SITE}/challenge/claim">${SITE}/challenge/claim</a></p>
+<p>Your prize is a Mat Whizzer hat and t-shirt. To get it, tell us your shirt size and where to mail it: <a href="${SITE}/challenge/claim">${SITE}/challenge/claim</a> (you'll also see a notice on the site the next time you sign in).</p>
 <p>— Mat Whizzer</p>`,
     })
     if (r.error) throw new Error(r.error.message)

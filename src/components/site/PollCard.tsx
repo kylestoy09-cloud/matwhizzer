@@ -12,13 +12,14 @@ type Poll = { signedIn: boolean; available?: boolean; id?: number; question?: st
 // fresh: the new look (Kyle 2026-12-07, the Aesthetic Tool mock first): a blue card, orange picks and bars, the header in
 // the social graphics' stencil (Stardos Stencil) and plain text (Roboto Condensed)
 const BLUE = '#1f4fb3', ORANGE = '#f28c28'
-export function PollCard({ empty, gender, fresh = false }: { empty?: string; gender?: 'M' | 'F'; fresh?: boolean }) {
+// demo: a sample state (the Aesthetic Tool's views)
+export function PollCard({ empty, gender, fresh = false, demo }: { empty?: string; gender?: 'M' | 'F'; fresh?: boolean; demo?: Record<string, unknown> | null }) {
   const ACC = fresh ? ORANGE : RED
   const [poll, setPoll] = useState<Poll | null>(null)
   const [pick, setPick] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  useEffect(() => { fetch(`/api/poll${gender ? `?gender=${gender}` : ''}`).then(r => r.json()).then(setPoll).catch(() => setPoll({ signedIn: false, available: false })) }, [gender])
+  useEffect(() => { if (demo) { setPoll(demo as never); return } fetch(`/api/poll${gender ? `?gender=${gender}` : ''}`).then(r => r.json()).then(setPoll).catch(() => setPoll({ signedIn: false, available: false })) }, [gender, demo])
   async function vote() {
     if (pick == null) return
     setBusy(true); setErr(null)

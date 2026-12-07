@@ -15,6 +15,8 @@ import { AboutClient, type CalendarRow } from '@/app/(site)/about/AboutClient'
 import { ScoreTicker } from '@/components/site/ScoreTicker'
 import { ScheduleClient } from '@/app/(site)/schedule/ScheduleClient'
 import { HomeTop } from '@/components/site/HomeTop'
+import { WinnerNotice } from '@/components/challenge/WinnerNotice'
+import { DEMO_VIEWS, type DemoView } from '@/components/challenge/demoStates'
 import { InsightRankings } from '@/components/site/rankings/InsightRankings'
 import { PollCard } from '@/components/site/PollCard'
 import { OffseasonBoard } from '@/components/site/OffseasonBoard'
@@ -273,6 +275,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   const [teamGroup, setTeamGroup] = useState('')
   const [insightTab, setInsightTab] = useState('Daily Report')
   const [reportTab, setReportTab] = useState('7 Things')
+  const [fanView, setFanView] = useState<DemoView>('out')   // the home cards seen as: signed out, signed in, playing, answered, winner
   const [homeView, setHomeView] = useState<'desktop' | 'mobile'>('desktop')   // the home page mock: phone width too
   // the ticker as a fan following Kingsway sees it (Kyle 2026-12-06: "show me this with kingsway")
   const [tickerDemo, setTickerDemo] = useState(false)
@@ -327,8 +330,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
             {(['desktop', 'mobile'] as const).map(v => <button key={v} onClick={() => setHomeView(v)} className={`border px-2.5 py-0.5 font-semibold ${homeView === v ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-600'}`}>{v === 'desktop' ? 'Desktop' : 'Mobile (390)'}</button>)}
           </div>
           {homeView === 'desktop'
-            ? <HomeTop gender={girls ? 'F' : 'M'} font={look.fontFamily} next challenge />
-            : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] border-[10px] border-slate-900 bg-white p-3"><HomeTop gender={girls ? 'F' : 'M'} mobile font={look.fontFamily} next challenge /></div></div>}
+            ? <HomeTop gender={girls ? 'F' : 'M'} font={look.fontFamily} next challenge view={fanView} />
+            : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] border-[10px] border-slate-900 bg-white p-3"><HomeTop gender={girls ? 'F' : 'M'} mobile font={look.fontFamily} next challenge view={fanView} /></div></div>}
         </div>
       </div>
     ),
@@ -514,8 +517,11 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
           <span className="font-semibold text-amber-900">Not live yet:</span>
           <button onClick={() => setPage('home')} className="underline">Home · the Daily Challenge card (light blue and red) above the poll, and the poll in blue and orange — one challenge and one poll for boys and girls</button>
+          <span className="ml-2 font-semibold text-slate-600">View as:</span>
+          {DEMO_VIEWS.map(([k, l]) => <button key={k} onClick={() => { setFanView(k); setPage('home') }} className={`border px-2 py-0.5 ${fanView === k ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
         </div>
       )}
+      {previews && fanView === 'winner' && <WinnerNotice demo />}
       {previews && !girls && (
         <div className="bg-sky-50 border-b border-sky-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3">
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={tickerDemo} onChange={e => setTickerDemo(e.target.checked)} /> Ticker: show it as a fan following Kingsway sees it</label>

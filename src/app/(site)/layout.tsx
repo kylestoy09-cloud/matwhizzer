@@ -1,4 +1,5 @@
 import Image from 'next/image'
+import { WinnerNotice } from '@/components/challenge/WinnerNotice'
 import { HeaderNav } from '@/components/HeaderNav'
 import { Footer } from '@/components/Footer'
 import { StagingBanner } from '@/components/StagingBanner'
@@ -16,6 +17,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       {css && <link rel="stylesheet" href={css} precedence="default" />}
       <StagingBanner />
       <HeaderNav layout={look.headerLayout} />
+      <WinnerNotice />
       <main className="flex-1 relative z-10">{children}</main>
       <div className="bg-white flex justify-center py-6 mt-8">
         <Image

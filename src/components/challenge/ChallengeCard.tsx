@@ -18,7 +18,7 @@ type State = {
   question?: string; options?: string[]; time_limit_sec?: number; ms_left?: number; picks?: number
   is_correct?: boolean | null; timed_out?: boolean; answer?: number[] | null; correct?: number[]; elapsed_ms?: number | null; error?: string; details?: string[] | null
   record?: { week: { right: number; wrong: number }; all: { right: number; wrong: number } }
-  ranks?: { day: { rank: number; of: number } | null; week: { rank: number; of: number } | null }
+  ranks?: { day: { rank: number; of: number } | null; week: { rank: number; of: number } | null; all: { rank: number; of: number } | null }
 }
 
 const RED = '#d4192a', SKY = '#e8f4fc', SKY_LINE = '#b9dcf2'
@@ -28,12 +28,13 @@ const ABOUT = 'The Daily Challenge tests your knowledge of NJSIAA wrestling. Log
 export const sandboxQuery = (s?: SandboxOpts) => s ? `?sandbox=1&asOf=${s.asOf}&player=${encodeURIComponent(s.player)}` : ''
 export const sandboxBody = (s?: SandboxOpts) => s ? { sandbox: true, asOf: s.asOf, player: s.player } : {}
 
-export function ChallengeCard({ sandbox, onAnswered }: { sandbox?: SandboxOpts; onAnswered?: () => void }) {
-  const [s, setS] = useState<State | null>(null)
+// demo: a sample state (the Aesthetic Tool's views); Start and Submit step through it without touching the game
+export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: SandboxOpts; onAnswered?: () => void; demo?: State | null }) {
+  const [s, setS] = useState<State | null>(demo ?? null)
   const [busy, setBusy] = useState(false)
   const [picked, setPicked] = useState<number[]>([])   // a choice: one, or two when two are right
   const [order, setOrder] = useState<number[]>([])
-  const [left, setLeft] = useState(0)
+  const [left, setLeft] = useState(demo?.ms_left ?? 0)
   const deadline = useRef(0)
 
   const apply = useCallback((d: State) => {
@@ -41,24 +42,31 @@ export function ChallengeCard({ sandbox, onAnswered }: { sandbox?: SandboxOpts; 
     if (d.status === 'playing') { deadline.current = Date.now() + (d.ms_left ?? 0); setLeft(d.ms_left ?? 0) }
   }, [])
   const load = useCallback(() => {
+    if (demo) return   // the sample state is set from the start
     fetch(`/api/challenge${sandboxQuery(sandbox)}`).then(r => r.json()).then(apply).catch(() => setS({ signedIn: true, error: 'Could not load the challenge' }))
-  }, [sandbox, apply])
+  }, [sandbox, apply, demo])
   useEffect(() => { load() }, [load])
   // the ranks move as more people play: check again every 30 seconds once answered
-  useEffect(() => { if (s?.status !== 'done') return; const t = setInterval(load, 30_000); return () => clearInterval(t) }, [s?.status, load])
+  useEffect(() => { if (s?.status !== 'done' || demo) return; const t = setInterval(load, 30_000); return () => clearInterval(t) }, [s?.status, load, demo])
 
   // The countdown the player sees; the server has the real clock
   useEffect(() => {
     if (s?.status !== 'playing') return
+    if (!deadline.current) deadline.current = Date.now() + (s.ms_left ?? 0)   // a sample that starts mid-question
     const t = setInterval(() => {
       const ms = Math.max(0, deadline.current - Date.now())
       setLeft(ms)
       if (ms === 0) { clearInterval(t); setTimeout(load, 1600) }   // past the grace: the server marks it out of time
     }, 100)
     return () => clearInterval(t)
-  }, [s?.status, load])
+  }, [s?.status, s?.ms_left, load])
 
   async function post(body: Record<string, unknown>) {
+    if (demo) {   // the sample: Start shows the question, Submit the answered view
+      if (body.action === 'start') apply({ ...demo, status: 'playing', ms_left: 30_000 })
+      else apply({ ...demo, status: 'done', is_correct: true, elapsed_ms: 7420, answer: body.answer as number[], correct: demo.options?.map((_, i) => i) ?? [], ranks: { day: { rank: 12, of: 87 }, week: { rank: 8, of: 140 }, all: { rank: 31, of: 412 } } })
+      return
+    }
     setBusy(true)
     const r = await fetch('/api/challenge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...sandboxBody(sandbox), ...body }) })
     const d = await r.json()
@@ -91,6 +99,17 @@ export function ChallengeCard({ sandbox, onAnswered }: { sandbox?: SandboxOpts; 
       ))}
     </div>
   )
+  // where the player ranks — today, this week, all time — only their own rank and how many played (Kyle 2026-12-07)
+  const rk = s?.ranks && (s.ranks.day || s.ranks.week || s.ranks.all) && (
+    <div className="mb-3 grid grid-cols-3 border bg-white text-center" style={{ borderColor: SKY_LINE }}>
+      {([['Today', s.ranks.day], ['This week', s.ranks.week], ['All time', s.ranks.all]] as const).map(([l, r], k) => (
+        <div key={l} className={`px-1 py-1.5 ${k ? 'border-l' : ''}`} style={{ borderColor: SKY_LINE }}>
+          <p className="text-sm font-bold tabular-nums text-slate-900">{r ? <><span style={{ color: RED }}>#{r.rank}</span> <span className="text-xs font-semibold text-slate-500">of {r.of.toLocaleString()}</span></> : '—'}</p>
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{l}</p>
+        </div>
+      ))}
+    </div>
+  )
   if (!s) return shell(<p className="text-sm text-slate-400">Loading…</p>)
   if (!s.signedIn) return shell(<>
     {about}
@@ -98,7 +117,7 @@ export function ChallengeCard({ sandbox, onAnswered }: { sandbox?: SandboxOpts; 
     <Link href="/signup" className={`inline-block ${btn}`} style={{ background: RED }}>Create login</Link>
     <p className="mt-2 text-xs text-slate-500">Already have one? <Link href="/signin" className="font-semibold underline">Sign in</Link></p>
   </>)
-  if (!s.available) return shell(<>{about}{rec}<p className="text-sm text-slate-600">No challenge today. Check back tomorrow.</p></>)
+  if (!s.available) return shell(<>{about}{rec}{rk}<p className="text-sm text-slate-600">No challenge today. Check back tomorrow.</p></>)
 
   const opts = s.options ?? []
   const clock = s.status === 'playing' ? <p className={`rounded bg-white px-2 text-sm font-bold tabular-nums ${left < 10000 ? 'text-red-600' : 'text-slate-800'}`}>{Math.ceil(left / 1000)}s</p> : undefined
@@ -106,7 +125,7 @@ export function ChallengeCard({ sandbox, onAnswered }: { sandbox?: SandboxOpts; 
     <>
       {s.status === 'ready' && (
         <>
-          {about}{rec}
+          {about}{rec}{rk}
           <p className="mb-3 text-sm text-slate-700">You get one try and {s.time_limit_sec} seconds once the question shows.</p>
           <button onClick={() => post({ action: 'start' })} disabled={busy} className={btn} style={{ background: RED }}>Start Daily Challenge</button>
         </>
@@ -141,13 +160,7 @@ export function ChallengeCard({ sandbox, onAnswered }: { sandbox?: SandboxOpts; 
       {s.status === 'done' && (
         <>
           {rec}
-          {s.ranks && (s.ranks.day || s.ranks.week) && (
-            <p className="mb-3 text-sm font-semibold text-slate-800">
-              {s.ranks.day && <>You&apos;re <span style={{ color: RED }}>#{s.ranks.day.rank}</span> of {s.ranks.day.of.toLocaleString()} today</>}
-              {s.ranks.day && s.ranks.week && ' · '}
-              {s.ranks.week && <><span style={{ color: RED }}>#{s.ranks.week.rank}</span> of {s.ranks.week.of.toLocaleString()} this week</>}
-            </p>
-          )}
+          {rk}
           <p className="font-semibold text-slate-900 mb-2">{s.question}</p>
           <p className={`text-sm font-semibold mb-2 ${s.is_correct ? 'text-emerald-700' : 'text-red-600'}`}>
             {s.is_correct ? `Correct! ${((s.elapsed_ms ?? 0) / 1000).toFixed(2)} seconds.` : s.timed_out ? 'Out of time.' : 'Not this time.'}
