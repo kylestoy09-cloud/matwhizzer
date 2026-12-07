@@ -7,9 +7,14 @@
 // browser: the photo never leaves the device. Download = the phone's Share sheet (save to Photos, post) or a PNG file.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { LOOK_FONTS, fontStack } from '@/lib/siteLook'
+import { useAdminGender } from '@/components/admin/AdminGenderContext'
 
 type Frame = { key: string; label: string; url: string; builtIn?: boolean }
-const BUILT_IN: Frame[] = [{ key: 'frame-1', label: 'Frame 1', url: '/social/frames/frame-1.png', builtIn: true }]
+// each side's own frame (Kyle 2026-12-07: the girls frame); uploaded frames are shared
+const BUILT_IN: Record<'M' | 'F', Frame[]> = {
+  M: [{ key: 'frame-1', label: 'Frame 1', url: '/social/frames/frame-1.png', builtIn: true }],
+  F: [{ key: 'girls-frame-1', label: 'Frame 1', url: '/social/frames/girls-frame-1.png', builtIn: true }],
+}
 // outlineOn: the outline can be turned off; a line break in the text starts a new line (Kyle 2026-12-06: "make the
 // headline two lines and should be able to turn outline on and off")
 type Layer = { id: 'head' | 'sub'; label: string; text: string; font: string; size: number; color: string; outline: string; outlineW: number; outlineOn: boolean; x: number; y: number }
@@ -19,9 +24,10 @@ const MAX_PHOTO = 2400   // big phone photos are shrunk to this first
 const load = (src: string, cors = false) => new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); if (cors) i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = src })
 
 export function PhotoFrameTool() {
-  const [frames, setFrames] = useState<Frame[]>(BUILT_IN)
+  const { gender } = useAdminGender()
+  const [frames, setFrames] = useState<Frame[]>(BUILT_IN[gender])
   const [note, setNote] = useState<string | null>(null)
-  const [frameKey, setFrameKey] = useState(BUILT_IN[0].key)
+  const [frameKey, setFrameKey] = useState(BUILT_IN[gender][0].key)
   const [frameImg, setFrameImg] = useState<HTMLImageElement | null>(null)
   const [photo, setPhoto] = useState<HTMLImageElement | HTMLCanvasElement | null>(null)
   const [view, setView] = useState({ zoom: 1, dx: 0, dy: 0 })   // the photo: zoom over "fills the frame", offset in frame px
@@ -35,8 +41,9 @@ export function PhotoFrameTool() {
 
   // frames: the built-in ones, then the uploaded ones
   const loadFrames = useCallback(() => {
-    fetch('/api/admin/social-frames').then(r => r.json()).then(d => { setFrames([...BUILT_IN, ...(d.frames ?? [])]); setNote(d.note ?? null) }).catch(() => {})
-  }, [])
+    fetch('/api/admin/social-frames').then(r => r.json()).then(d => { setFrames([...BUILT_IN[gender], ...(d.frames ?? [])]); setNote(d.note ?? null) }).catch(() => {})
+    setFrameKey(k => (k.startsWith('frame-') || k.startsWith('girls-frame-') ? BUILT_IN[gender][0].key : k))
+  }, [gender])
   useEffect(() => { loadFrames() }, [loadFrames])
   const frame = frames.find(f => f.key === frameKey) ?? frames[0]
   useEffect(() => { setFrameImg(null); load(frame.url, !frame.builtIn).then(setFrameImg).catch(() => setNote('Could not load that frame')) }, [frame.url, frame.builtIn])
@@ -155,7 +162,7 @@ export function PhotoFrameTool() {
   async function removeFrame() {
     if (frame.builtIn || !confirm(`Remove the frame "${frame.label}"?`)) return
     await fetch(`/api/admin/social-frames?key=${encodeURIComponent(frame.key)}`, { method: 'DELETE' })
-    setFrameKey(BUILT_IN[0].key); loadFrames()
+    setFrameKey(BUILT_IN[gender][0].key); loadFrames()
   }
 
   const set = (id: Layer['id'], patch: Partial<Layer>) => setLayers(ls => ls.map(l => (l.id === id ? { ...l, ...patch } : l)))

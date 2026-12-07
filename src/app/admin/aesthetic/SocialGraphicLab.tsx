@@ -24,10 +24,18 @@ type Colors = { kicker: string; heading: string; date: string; name: string; sub
 const DARK: Colors = { kicker: RED, heading: '#ffffff', date: 'rgba(255,255,255,0.65)', name: '#ffffff', sub: 'rgba(255,255,255,0.65)', square: RED, num: '#ffffff', rule: RED, line: 'rgba(255,255,255,0.10)' }
 const NAVY = '#0b1f3f'
 const LIGHT: Colors = { kicker: '#ffffff', heading: NAVY, date: 'rgba(11,31,63,0.75)', name: NAVY, sub: 'rgba(11,31,63,0.75)', square: NAVY, num: '#ffffff', rule: NAVY, line: 'rgba(11,31,63,0.15)' }
-export const SOCIAL_TEMPLATES: { key: string; label: string; src: string; box: Box; colors: Colors }[] = [
-  { key: 'template-1', label: 'Template 1', src: '/social/template-1.png', box: BOX, colors: DARK },
-  { key: 'template-2', label: 'Template 2', src: '/social/template-2.png', box: { left: 250, right: 1000, titleLeft: 80, titleRight: 800, titleTop: 48, rowsTop: 262, rowsBottom: 888 }, colors: LIGHT },
+// the girls' templates (Kyle 2026-12-07: "girl themed graphic templates"): the same layouts on a crimson field with a navy
+// frame (1) and a pink field with crimson corners (2) — red squares would vanish there, so navy squares, white text
+const BOX2 = { left: 250, right: 1000, titleLeft: 80, titleRight: 800, titleTop: 48, rowsTop: 262, rowsBottom: 888 }
+const GIRLS: Colors = { kicker: '#ffffff', heading: '#ffffff', date: 'rgba(255,255,255,0.8)', name: '#ffffff', sub: 'rgba(255,255,255,0.8)', square: NAVY, num: '#ffffff', rule: NAVY, line: 'rgba(255,255,255,0.18)' }
+export const SOCIAL_TEMPLATES: { key: string; label: string; src: string; box: Box; colors: Colors; gender: 'M' | 'F' }[] = [
+  { key: 'template-1', label: 'Template 1', src: '/social/template-1.png', box: BOX, colors: DARK, gender: 'M' },
+  { key: 'template-2', label: 'Template 2', src: '/social/template-2.png', box: BOX2, colors: LIGHT, gender: 'M' },
+  { key: 'girls-template-1', label: 'Template 1', src: '/social/girls-template-1.png', box: BOX, colors: GIRLS, gender: 'F' },
+  { key: 'girls-template-2', label: 'Template 2', src: '/social/girls-template-2.png', box: BOX2, colors: GIRLS, gender: 'F' },
 ]
+/** a side's templates — boys and girls never mixed */
+export const templatesFor = (g: 'M' | 'F') => SOCIAL_TEMPLATES.filter(t => t.gender === g)
 
 type Line = { key: string; title: string; sub?: string | null }
 type Meta = { weeks: { id: number; week_number: number; week_date: string }[]; lists: { team: string[]; individual: Record<string, string[]>; weights: number[]; preseasonTeams: string[] }; preseason: { id: number; published: boolean } | null }
@@ -46,7 +54,9 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts, locked 
   const [kind, setKind] = useState<'team' | 'individual'>('team')
   const [list, setList] = useState('State')
   const [wt, setWt] = useState(0)
-  const [template, setTemplate] = useState(SOCIAL_TEMPLATES[0].key)
+  const [template, setTemplate] = useState(templatesFor(gender0)[0].key)
+  // the side's template in the picked slot (switching side keeps Template 1 ↔ Template 1)
+  const tplKey = (() => { const mine = templatesFor(gender); if (mine.some(x => x.key === template)) return template; const slot = SOCIAL_TEMPLATES.find(x => x.key === template)?.label; return (mine.find(x => x.label === slot) ?? mine[0]).key })()
   const [lines, setLines] = useState<Line[] | null>(null)
   // each school's logo in the circle its profile uses (Kyle 2026-12-06: "the circles for the logos needs to match the school
   // profile"): the school's header background (src/components/SchoolHeader.tsx), lifted by a 10% white tint, logo inset
@@ -108,7 +118,7 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts, locked 
     if (!c || !lines) return
     let stop = false
     ;(async () => {
-      const tpl = SOCIAL_TEMPLATES.find(t => t.key === template) ?? SOCIAL_TEMPLATES[0]
+      const tpl = templatesFor(gender).find(t => t.key === tplKey) ?? templatesFor(gender)[0]
       const bg = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = tpl.src })
       const title = titleFont ?? bodyFont
       const F = { kicker: fontOf('kicker'), heading: fontOf('heading'), date: fontOf('date'), name: fontOf('name'), sub: fontOf('sub') }
@@ -163,7 +173,7 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts, locked 
       if (!lines.length) { x.fillStyle = C.name; x.font = `500 30px ${bodyFont}`; x.fillText('No one ranked on this list yet.', B.left, B.rowsTop + 60) }
     })()
     return () => { stop = true }
-  }, [lines, logos, template, heading, kicker, dateText, bodyFont, titleFont, fonts])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lines, logos, tplKey, heading, kicker, dateText, bodyFont, titleFont, fonts])   // eslint-disable-line react-hooks/exhaustive-deps
 
   function download() {
     const c = canvas.current
@@ -188,7 +198,7 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts, locked 
         <select value={kind} onChange={e => setKind(e.target.value as 'team' | 'individual')} className={sel}><option value="team">Team rankings</option><option value="individual">Individual rankings</option></select>
         <select value={list} onChange={e => setList(e.target.value)} className={sel}>{options.map(o => <option key={o}>{o}</option>)}</select>
         {kind === 'individual' && <select value={wt} onChange={e => setWt(Number(e.target.value))} className={sel}>{(meta?.lists.weights ?? [0]).map(w => <option key={w} value={w}>{w ? `${w} lbs` : 'Pound for Pound'}</option>)}</select>}
-        <select value={template} onChange={e => setTemplate(e.target.value)} className={sel}>{SOCIAL_TEMPLATES.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}</select>
+        <select value={tplKey} onChange={e => setTemplate(e.target.value)} className={sel}>{templatesFor(gender).map(t => <option key={t.key} value={t.key}>{t.label}</option>)}</select>
         <button onClick={download} disabled={!lines} className="ml-auto bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">Download PNG</button>
       </div>
       {!locked && setFonts && <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
