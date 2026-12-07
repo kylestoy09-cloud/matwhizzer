@@ -1,6 +1,6 @@
 'use client'
 // The Mat Whizzer tab's text, with a live preview (Markdown: # heading, **bold**, [link](https://…), - list)
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { marked } from 'marked'
 
 export function AboutPageEditor() {
@@ -9,6 +9,21 @@ export function AboutPageEditor() {
   const [meta, setMeta] = useState<{ by: string | null; at: string | null; missing?: boolean }>({ by: null, at: null })
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
+  // Bold (Kyle 2026-12-07): wraps the selected words in ** ** — or takes the ** ** off if they're already bold
+  function bold() {
+    const t = box.current
+    if (!t || body == null) return
+    const a = t.selectionStart, b = t.selectionEnd
+    if (a === b) return
+    const before = body.slice(0, a), sel = body.slice(a, b), after = body.slice(b)
+    let next: string, s0: number, s1: number
+    if (sel.startsWith('**') && sel.endsWith('**') && sel.length > 4) { next = before + sel.slice(2, -2) + after; s0 = a; s1 = b - 4 }
+    else if (before.endsWith('**') && after.startsWith('**')) { next = before.slice(0, -2) + sel + after.slice(2); s0 = a - 2; s1 = b - 2 }
+    else { next = `${before}**${sel}**${after}`; s0 = a + 2; s1 = b + 2 }
+    setBody(next)
+    requestAnimationFrame(() => { t.focus(); t.setSelectionRange(s0, s1) })
+  }
   useEffect(() => {
     fetch('/api/admin/about-page').then(r => r.json()).then(d => { setBody(d.body ?? ''); setSaved(d.body ?? ''); setMeta({ by: d.updated_by ?? null, at: d.updated_at ?? null, missing: d.missing }) })
   }, [])
@@ -33,10 +48,13 @@ export function AboutPageEditor() {
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Write</p>
-          <textarea value={body} onChange={e => setBody(e.target.value)} rows={26} placeholder={'## Who we are\n\nMat Whizzer covers **NJSIAA wrestling** …\n\n- Rankings every week\n- [Contact us](mailto:…)'}
+          <div className="mb-1 flex items-center gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Write</p>
+            <button onMouseDown={e => e.preventDefault()} onClick={bold} title="Bold the selected words (Ctrl/⌘ + B)" className="ml-auto border border-slate-300 bg-white px-2.5 py-0.5 text-sm font-bold text-slate-800 hover:bg-slate-50">B</button>
+          </div>
+          <textarea ref={box} value={body} onChange={e => setBody(e.target.value)} onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); bold() } }} rows={26} placeholder={'## Who we are\n\nMat Whizzer covers **NJSIAA wrestling** …\n\n- Rankings every week\n- [Contact us](mailto:…)'}
             className="w-full border border-slate-300 p-3 font-mono text-sm" />
-          <p className="mt-1 text-[11px] text-slate-500"># Heading · ## Smaller heading · **bold** · *italic* · [link text](https://…) · - list item · a blank line starts a new paragraph</p>
+          <p className="mt-1 text-[11px] text-slate-500">Select words and press <b>B</b> (or Ctrl/⌘+B) to make them bold · # Heading · ## Smaller heading · *italic* · [link text](https://…) · - list item · a blank line starts a new paragraph</p>
         </div>
         <div>
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Preview</p>
