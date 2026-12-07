@@ -118,7 +118,13 @@ async function state(db: Db, side: Side, season: { id: number; label: string }) 
   })).sort((a, b) => a.name.localeCompare(b.name))
   // the builder's team search: our schools, and out-of-state profiles (results land on them)
   const { data: oosAll } = await fetchAllRows<{ id: number; display_name: string }>((f, t) => db.from('schools').select('id, display_name').eq('is_nj', false).order('id').range(f, t))
-  return { events, unknown: [...unknown].sort((a, b) => b[1] - a[1]).map(([n, c]) => ({ name: n, count: c })), tracker, schools: [...our.schools.values()].map(s => ({ id: s.id, name: s.name })).sort((a, b) => a.name.localeCompare(b.name)),
+  // the team picker (Kyle 2026-12-07: "toms river east/north/south all show separately in the add school drop down"): a
+  // co-op once, under its name this season (school_season_names), its merged partners left out (inactive this season,
+  // merged into it); everyone else under their own name
+  const { data: seasonNames } = await db.from('school_season_names').select('school_id, display_name').eq('season_id', season.id).eq('gender', g)
+  const seasonName = new Map<number, string>((seasonNames ?? []).map((n: { school_id: number; display_name: string }) => [n.school_id, n.display_name]))
+  const pickList = [...our.schools.values()].filter(s => !our.mergedInto.has(s.id)).map(s => ({ id: s.id, name: seasonName.get(s.id) ?? s.name })).sort((a, b) => a.name.localeCompare(b.name))
+  return { events, unknown: [...unknown].sort((a, b) => b[1] - a[1]).map(([n, c]) => ({ name: n, count: c })), tracker, schools: pickList,
     oosSchools: oosAll.map(s => ({ id: s.id, name: s.display_name })).sort((a, b) => a.name.localeCompare(b.name)), hub }
 }
 
