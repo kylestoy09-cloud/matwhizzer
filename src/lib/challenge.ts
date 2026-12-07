@@ -76,12 +76,19 @@ export async function standingsBetween(db: Db, sandbox: boolean, from: string, t
     .sort((a, b) => b.correct - a.correct || a.ms - b.ms || (a.finishedAt ?? '9').localeCompare(b.finishedAt ?? '9'))
 }
 
-/** Leaderboard names: the profile's display name, else "Player" and the last 4 of the account id. */
+/** Leaderboard names: the profile's display name, else the username, else "Player" and the last 4 of the account id. */
 export async function playerNames(db: Db, userIds: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>()
   for (let i = 0; i < userIds.length; i += 200) {
-    const { data } = await db.from('app_users').select('id, display_name').in('id', userIds.slice(i, i + 200))
-    for (const u of data ?? []) out.set(u.id, u.display_name?.trim() || `Player ${String(u.id).slice(-4).toUpperCase()}`)
+    const chunk = userIds.slice(i, i + 200)
+    const [{ data }, { data: un }] = await Promise.all([
+      db.from('app_users').select('id, display_name').in('id', chunk),
+      db.from('users').select('id, username').in('id', chunk),
+    ])
+    // the display name, else the username (Kyle 2026-12-07: "use the username"), else Player + the last 4 of the id
+    const uname = new Map(((un ?? []) as { id: string; username: string | null }[]).map(u => [u.id, u.username?.trim() || null]))
+    for (const u of data ?? []) out.set(u.id, u.display_name?.trim() || uname.get(u.id) || `Player ${String(u.id).slice(-4).toUpperCase()}`)
+    for (const id of chunk) if (!out.has(id) && uname.get(id)) out.set(id, uname.get(id)!)
   }
   for (const id of userIds) if (!out.has(id)) out.set(id, `Player ${id.slice(-4).toUpperCase()}`)
   return out
