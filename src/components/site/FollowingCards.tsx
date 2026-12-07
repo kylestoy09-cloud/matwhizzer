@@ -103,7 +103,7 @@ export function FollowingCards({ gender, stacked, next = false, fresh = false, s
                 )}
                 <p className="text-xs text-slate-500">{[w.school, w.weight].filter(Boolean).join(' · ')}</p>
                 {w.last && <p className="text-xs text-slate-600"><span className="font-bold" style={{ color: w.last.won ? '#15803d' : RED }}>{w.last.won ? 'W' : 'L'}</span> {w.last.how} vs {w.last.opponent} · {day(w.last.date)}</p>}
-                {next && !!w.foes?.length && <><p className="mt-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">Next likely opponents</p><ul className="mt-0.5 space-y-1">{w.foes.map((f, i) => <FoeRow key={i} me={w} f={f} gender={gender} />)}</ul></>}
+                {next && !!w.foes?.length && <><p className="mt-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">Potential next opponents</p><ul className="mt-0.5 space-y-1">{w.foes.map((f, i) => <FoeRow key={i} me={w} f={f} gender={gender} />)}</ul></>}
               </li>
             ))}
           </ul>
@@ -243,7 +243,8 @@ function FoeRow({ me, f, gender }: { me: MyWrestler; f: Foe; gender: 'M' | 'F' }
     <li className="text-xs">
       <button onClick={toggle} className="flex w-full items-center gap-2 text-left hover:bg-slate-50">
         <span className="w-12 shrink-0 tabular-nums text-slate-400">{day(f.date)}</span>
-        <span className="min-w-0 flex-1 truncate"><span className="font-semibold text-slate-800">{f.name}</span>{f.school ? <span className="text-slate-500"> · {f.school}</span> : null}</span>
+        {/* the event under the name, so a dual reads apart from a tournament (Kyle 2026-12-07) */}
+        <span className="min-w-0 flex-1"><span className="block truncate"><span className="font-semibold text-slate-800">{f.name}</span>{f.school ? <span className="text-slate-500"> · {f.school}</span> : null}</span><span className="block truncate text-[10px] text-slate-500">{f.event}</span></span>
         <span className="shrink-0 text-[10px] text-slate-400">{f.kind === 'dual' ? 'dual' : 'tourn.'} {open ? '▴' : '▾'}</span>
       </button>
       {open && (
