@@ -9,6 +9,7 @@
 // Idempotent: keyed by process_key (`dual_import:<date>`, `seed:<date>`, `results:<date>`) per side; run by the hourly
 // cron and whenever the Season dashboard opens. A task already made is never remade or reopened.
 import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { scheduleFromResults } from '@/lib/scheduleFromResults'
 import { easternDate } from '@/lib/challenge'
 import { playoffDates } from '@/lib/teamPlayoffs'
 
@@ -27,6 +28,8 @@ export const taskDate = (processKey: string | null) => /^(dual_import|seed|resul
 export async function syncScheduleTasks(db: Db, g: 'M' | 'F', today = easternDate()) {
   const side = g === 'F' ? 'girls' : 'boys'
   const from = addDays(today, -BACKFILL_DAYS), to = addDays(today, SEED_DAYS_BEFORE)
+  // the last week's results onto the schedule (Kyle 2026-12-06: every result belongs on it)
+  await scheduleFromResults(db as never, g, from, today).catch(() => null)
   const { data: evs, error } = await db.from(`${side}_schedule_events`).select('kind, date_start, date_end')
     .eq('status', 'pushed').gte('date_start', from).lte('date_start', to)
   if (error) return { error: error.message }

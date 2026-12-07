@@ -1,6 +1,7 @@
 // The Schedule Import's re-sort (Kyle 2026-11-28 / 11-30): every stored schedule line read again with the current rules
 // (src/lib/trackIntake/scheduleReview.ts) and the season's events updated — Kyle's decisions kept by event key. Used by
 // /api/admin/schedule-intake on every load and name, and by scripts after a rule change.
+import { wrestledPairs, wrestledKey } from '@/lib/scheduleFromResults'
 import { logAdmin } from '@/lib/adminLog'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 import type { TrackSchedule } from '@/lib/trackIntake/schedules'
@@ -236,7 +237,11 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
   // events no schedule makes any more: off the list, unless pushed (then back to review)
   const plannedKeys = new Set(planned.map(p => p.key))
   // (a Hub tournament's event stays whether or not a schedule lists it: the Hub owns it)
-  const gone = (have.data as Ev[]).filter(e => !claimed.has(e.id) && !plannedKeys.has(e.key) && !evLink(e))
+  // a dual that was wrestled stays whatever the schedules say (Kyle 2026-12-06: results are how the schedule is kept;
+  // "if we import all results for an evening and a match didn't happen, we can prune that one" — never one that happened)
+  const wrestled = await wrestledPairs(db, side === 'girls' ? 'F' : 'M', season.id)
+  const happened = (e: Ev) => e.kind === 'dual' && e.teams.length === 2 && wrestled.has(wrestledKey(e.date_start, e.teams[0], e.teams[1]))
+  const gone = (have.data as Ev[]).filter(e => !claimed.has(e.id) && !plannedKeys.has(e.key) && !evLink(e) && !happened(e))
   const gonePushed = gone.filter(e => e.status === 'pushed').map(e => e.id), goneOther = gone.filter(e => e.status !== 'pushed').map(e => e.id)
   for (let i = 0; i < gonePushed.length; i += 300) await db.from(evT).update({ status: 'review', reason: `No schedule lists it any more (round ${round})`, changed_round: round, updated_at: now }).in('id', gonePushed.slice(i, i + 300))
   // the lines of an event about to go are let go first (their event_id is set again below)

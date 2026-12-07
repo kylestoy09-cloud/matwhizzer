@@ -2,6 +2,7 @@
 // that day attached ... if there are matches we don't have, we need to review and create. if we have matches without
 // results we need to review"). A scheduled dual / tri-quad pairing / dual tournament is matched to the wrestled duals of
 // that date by its two schools (either order). Server key: the schedule is service-role only.
+import { scheduleFromResults } from '@/lib/scheduleFromResults'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { classifyPlayoff, playoffDates, playoffGroups } from '@/lib/teamPlayoffs'
 
@@ -17,10 +18,12 @@ export type DayItem = {
 // extra: duals that came in but aren't on the schedule — a team playoff dual (Kyle 2026-12-03) says which, and whether
 // it's marked is_playoff yet (the task marks them itself)
 // disagreements: a live-scored dual whose TrackWrestling import differs (the live result stays official) — for review
-export type DayReport = { date: string; items: DayItem[]; extra: { id: string; label: string; score: string; playoff: string | null; marked: boolean }[]; open: number; playoffDay: boolean; disagreements: { id: number; dual_meet_id: string; label: string; what: string; live: string | null; imported: string | null }[] }
+export type DayReport = { date: string; fromResults?: { added: number; restored: number }; items: DayItem[]; extra: { id: string; label: string; score: string; playoff: string | null; marked: boolean }[]; open: number; playoffDay: boolean; disagreements: { id: number; dual_meet_id: string; label: string; what: string; live: string | null; imported: string | null }[] }
 
 export async function dualDay(g: 'M' | 'F', date: string, db: Db = createSupabaseAdmin()): Promise<DayReport> {
   const side = g === 'F' ? 'girls' : 'boys'
+  // every result that came in is on the schedule (Kyle 2026-12-06): a dual the schedule didn't have is added first
+  const fromResults = await scheduleFromResults(db, g, date, date).catch(() => ({ added: 0, restored: 0 }))
   const [{ data: evs }, { data: dms }] = await Promise.all([
     db.from(`${side}_schedule_events`).select('id, kind, name, title, status, reason, teams, home_school_id, host_school_id')
       .eq('date_start', date).in('kind', ['dual', 'tri', 'quad', 'dual_tournament']).in('status', ['pushed', 'hidden']),
@@ -78,5 +81,5 @@ export async function dualDay(g: 'M' | 'F', date: string, db: Db = createSupabas
   })
   const { data: dis } = await db.from('dual_import_disagreements').select('id, dual_meet_id, what, live_value, import_value').eq('gender', g).eq('meet_date', date).is('resolved_at', null)
   const disagreements = (dis ?? []).map(x => { const d = (dms ?? []).find(m => m.id === x.dual_meet_id); return { id: x.id, dual_meet_id: x.dual_meet_id, label: d ? `${name(d.team1_school_id)} vs ${name(d.team2_school_id)}` : 'a dual', what: x.what, live: x.live_value, imported: x.import_value } })
-  return { date, items, extra, open: items.filter(i => !i.result && !i.closed).length + disagreements.length, playoffDay, disagreements }
+  return { date, fromResults, items, extra, open: items.filter(i => !i.result && !i.closed).length + disagreements.length, playoffDay, disagreements }
 }

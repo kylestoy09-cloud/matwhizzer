@@ -41,6 +41,7 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
         <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2">
           <span className="font-semibold text-slate-800">Scheduled duals · {date}</span>{r?.playoffDay && <span className="bg-emerald-100 px-1.5 text-xs font-semibold text-emerald-800">team playoff day</span>}
           {r && <span className="text-xs text-slate-500">{r.items.length - r.open} of {r.items.length} done · {r.open} open{r.extra.length ? ` · ${r.extra.length} not on the schedule` : ''}</span>}
+          {r && (r.fromResults?.added || r.fromResults?.restored) ? <span className="text-xs font-semibold text-sky-800">{r.fromResults.added ? `${r.fromResults.added} dual${r.fromResults.added === 1 ? '' : 's'} not on the schedule came in — added to it` : ''}{r.fromResults.added && r.fromResults.restored ? ' · ' : ''}{r.fromResults.restored ? `${r.fromResults.restored} marked “didn’t happen” had a result — back on` : ''}</span> : null}
           <button onClick={load} className="text-xs text-sky-700 underline">refresh</button>
           <button disabled={busy || !r || r.open > 0 || !!task?.completed_at} onClick={() => act({ action: 'clear', task_id: task?.id })}
             className="ml-auto bg-slate-900 px-3 py-1 text-xs font-semibold text-white disabled:opacity-40">{task?.completed_at ? 'Cleared' : 'Clear task'}</button>
