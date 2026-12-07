@@ -65,6 +65,7 @@ export async function GET(req: NextRequest) {
     .eq('stage', stage)
     .eq('stage_entity', stageEntity)
     .not('manual_rank', 'is', null)
+    .lte('manual_rank', 25)   // the public top 25 (State boards rank 100 deep)
     .order('manual_rank', { ascending: true })
 
   const currentRows = (rankRows ?? []) as { wrestler_id: string; manual_rank: number; hammer_score_snapshot: number }[]
@@ -96,6 +97,7 @@ export async function GET(req: NextRequest) {
         const { data: prevRankRows } = await db
           .from('individual_rankings')
           .select('wrestler_id, manual_rank')
+          .lte('manual_rank', 25)   // last week's public top 25
           .eq('week_id', prevWeek.id)
           .eq('gender', gender)
           .eq('weight_class', weightClass)

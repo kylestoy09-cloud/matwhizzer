@@ -16,6 +16,9 @@ import { latestTransfers, tableMissing } from '@/lib/transfers'
 
 export type Side = 'M' | 'F'
 export const WHIZ_TOP = 25
+// the State boards rank 100 deep (Kyle 2026-12-07: "i guess they should be at 100"), so section / region / district
+// boards can judge a week against one State order; every public reader shows the top WHIZ_TOP only
+export const whizDepth = (list: string) => (list === WHIZ_STATE ? 100 : WHIZ_TOP)
 export const WHIZ_SECTIONS: Record<Side, string[]> = { M: ['North I', 'North II', 'Central', 'South'], F: ['North', 'South'] }
 export const WHIZ_WEIGHTS: Record<Side, number[]> = { M: WEIGHT_ORDER_BOYS, F: WEIGHT_ORDER_GIRLS }
 const STAGE = 'section'
@@ -133,7 +136,7 @@ export type WhizRow = {
   finish: Finish; offseason: { rank: number; score: number } | null
 }
 export type WhizNotice = { id: number; message: string; created_at: string }
-export type WhizBoard = { week: WhizWeek; weight: number; section: string; rows: WhizRow[]; saved: boolean; submitted: boolean; source: 'saved' | 'previous week' | 'WRR'; unplaced: number; notices: WhizNotice[] }
+export type WhizBoard = { week: WhizWeek; weight: number; section: string; depth: number; rows: WhizRow[]; saved: boolean; submitted: boolean; source: 'saved' | 'previous week' | 'WRR'; unplaced: number; notices: WhizNotice[] }
 
 async function savedOrder(db: SupabaseClient, g: Side, weekId: number, weight: number, section: string): Promise<Map<string, number>> {
   const { data, error } = await db.from('individual_rankings').select('wrestler_id, manual_rank')
@@ -208,18 +211,18 @@ export async function whizBoard(db: SupabaseClient, g: Side, weekId: number, wei
   const rows: WhizRow[] = ordered.map((r, i) => ({
     wrestler_id: r.wrestler_id, name: people.get(r.wrestler_id)?.name ?? '—', grade: people.get(r.wrestler_id)?.grade ?? null,
     school_id: r.school_id, school: r.school_id != null ? schools.get(r.school_id) ?? null : null,
-    whiz: i < WHIZ_TOP ? i + 1 : null, prev_whiz: prevWeek.get(r.wrestler_id) ?? null,
+    whiz: i < whizDepth(section) ? i + 1 : null, prev_whiz: prevWeek.get(r.wrestler_id) ?? null,
     wrr: Number(r.hammer_score), wrr_rank: wrrRank.get(r.wrestler_id)!,
     parts: { postseason: Number(r.postseason_adjusted), tournament: Number(r.tournament_score), match: Number(r.match_score) },
     finish: finishes.get(r.wrestler_id) ?? { district: null, region: null, state: null },
     offseason: offseason.get(r.wrestler_id) ?? null,
   }))
-  return { week, weight, section, rows, saved: saved.size > 0, submitted: !!comp, source, unplaced, notices }
+  return { week, weight, section, depth: whizDepth(section), rows, saved: saved.size > 0, submitted: !!comp, source, unplaced, notices }
 }
 
 /** Save the order (top 25, by wrestler id); a submitted or published board can't change */
 export async function saveWhizOrder(db: SupabaseClient, g: Side, weekId: number, weight: number, section: string, order: string[]): Promise<void> {
-  const ids = [...new Set(order)].slice(0, WHIZ_TOP)
+  const ids = [...new Set(order)].slice(0, whizDepth(section))
   const { data: wk } = await db.from('individual_ranking_weeks').select('season_id, published_at').eq('id', weekId).maybeSingle()
   if (!wk) throw new Error('Week not found')
   if (wk.published_at) throw new Error('This week is published')
@@ -331,7 +334,7 @@ export async function submitAll(db: SupabaseClient, g: Side, weekId: number, by:
           if (ra != null) return -1
           if (rb != null) return 1
           return b.hammer_score - a.hammer_score
-        }).slice(0, WHIZ_TOP)
+        }).slice(0, whizDepth(l))
         order.forEach((r, i) => rankRows.push({ ...board, wrestler_id: r.wrestler_id, school_id: r.school_id, manual_rank: i + 1, hammer_score_snapshot: r.hammer_score }))
         savedFromStart++
       }
@@ -473,7 +476,7 @@ export async function profileWhizRank(db: SupabaseClient, g: Side, seasonId: num
     .not('published_at', 'is', null).order('week_number', { ascending: false }).limit(1).maybeSingle()
   if (error || !wk) return null
   const { data: rows } = await db.from('individual_rankings').select('stage, stage_entity, manual_rank, weight_class')
-    .eq('week_id', wk.id).eq('gender', g).eq('wrestler_id', wrestlerId).not('manual_rank', 'is', null).gt('weight_class', WHIZ_P4P)   // a weight ranking, not P4P
+    .eq('week_id', wk.id).eq('gender', g).eq('wrestler_id', wrestlerId).not('manual_rank', 'is', null).lte('manual_rank', WHIZ_TOP).gt('weight_class', WHIZ_P4P)   // a weight ranking, not P4P
   const ORDER = ['state', 'section', 'region', 'district']
   const best = [...(rows ?? [])].sort((a, b) => ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) || a.manual_rank - b.manual_rank)[0]
   if (!best) return 'unranked'

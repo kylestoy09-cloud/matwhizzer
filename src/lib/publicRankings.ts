@@ -70,7 +70,7 @@ async function isPublished(g: Side, weekId: number) { return (await publishedWee
 export const individualList = (g: Side, weekId: number, list: string, weight: number) => unstable_cache(async (): Promise<Line[] | null> => {
   if (!(await isPublished(g, weekId))) return null
   const [stage, entity] = stageOf(list)
-  const { data } = await db().from('individual_rankings').select('wrestler_id, school_id, manual_rank').eq('week_id', weekId).eq('gender', g).eq('weight_class', weight).eq('stage', stage).eq('stage_entity', entity).not('manual_rank', 'is', null).order('manual_rank')
+  const { data } = await db().from('individual_rankings').select('wrestler_id, school_id, manual_rank').eq('week_id', weekId).eq('gender', g).eq('weight_class', weight).eq('stage', stage).eq('stage_entity', entity).not('manual_rank', 'is', null).lte('manual_rank', 25).order('manual_rank')   // the public top 25 (State boards rank 100 deep)
   const rows = data ?? []
   const [nm, sch] = await Promise.all([names(rows.map(r => r.wrestler_id as string)), schoolNames([...new Set(rows.map(r => r.school_id as number).filter(Boolean))])])
   return rows.map(r => ({ key: r.wrestler_id as string, title: nm.get(r.wrestler_id)?.name ?? '—', sub: [r.school_id ? sch.get(r.school_id) : null, nm.get(r.wrestler_id)?.grade].filter(Boolean).join(' · '), href: `/wrestler/${r.wrestler_id}` }))
@@ -182,7 +182,7 @@ export const schoolRanked = (g: Side, schoolId: number) => unstable_cache(async 
   const weeks = await publishedWeeks(g)
   const wk = weeks[weeks.length - 1] ?? null
   if (!wk) return { week: null, rows: [] }
-  const { data } = await db().from('individual_rankings').select('wrestler_id, stage, stage_entity, weight_class, manual_rank').eq('week_id', wk.id).eq('gender', g).eq('school_id', schoolId).not('manual_rank', 'is', null)
+  const { data } = await db().from('individual_rankings').select('wrestler_id, stage, stage_entity, weight_class, manual_rank').eq('week_id', wk.id).eq('gender', g).eq('school_id', schoolId).not('manual_rank', 'is', null).lte('manual_rank', 25)
     .in('stage', ['state', 'section'])   // State and sectional only (Kyle 2026-12-07: "no region or district rankings")
   const ORDER = ['state', 'section', 'region', 'district']
   const spot = (r: { stage: string; stage_entity: string; weight_class: number; manual_rank: number }): RankedSpot & { o: number } => ({

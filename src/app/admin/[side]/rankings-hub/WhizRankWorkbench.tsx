@@ -12,7 +12,7 @@ type Week = { id: number; week_number: number; week_date: string; publish_at: st
 type Finish = { district: number | null; region: number | null; state: number | null }
 type Row = { wrestler_id: string; name: string; grade: string | null; school: string | null; whiz: number | null; prev_whiz: number | null; wrr: number; wrr_rank: number; parts: { postseason: number; tournament: number; match: number }; finish: Finish; offseason: { rank: number; score: number } | null }
 type WeekLine = { grade: string | null; record: { wins: number; losses: number }; bouts: { date: string; opponent_id: string | null; opponent: string; won: boolean; weight: number | null; dir: 'up' | 'down' | null; opp_spot: number | null; state_spot: number | null; oos: boolean }[]; arrows: { up: { won: number; lost: number }; down: { won: number; lost: number } }; triangles: number[]; circle: 'green' | 'red' | null }
-type Board = { report?: Record<string, WeekLine>; rows: Row[]; saved: boolean; submitted: boolean; source: string; unplaced: number; notices: { id: number; message: string; created_at: string }[]; week: { published_at: string | null } }
+type Board = { report?: Record<string, WeekLine>; depth?: number; rows: Row[]; saved: boolean; submitted: boolean; source: string; unplaced: number; notices: { id: number; message: string; created_at: string }[]; week: { published_at: string | null } }
 type Match = { date: string; opponent_id: string | null; opponent: string; opponent_school: string | null; opponent_whiz: { rank: number; weight: number; section: string } | null; opponent_wrr: number; expected: string; actual: string; vs: 'above' | 'below' | 'met' }
 type Detail = { record: { wins: number; losses: number; from: string; to: string }; notableWins: Match[]; notableLosses: Match[]; matches: Match[] }
 
@@ -50,6 +50,7 @@ export function WhizRankWorkbench() {
   const [weight, setWeight] = useState<number | null>(null)
   const [section, setSection] = useState<string | null>(null)
   const [board, setBoard] = useState<Board | null>(null)
+  const cut = board?.depth ?? TOP   // how deep this board ranks: State 100, the rest 25 (the site shows 25)
   const [order, setOrder] = useState<Row[]>([])
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -89,7 +90,7 @@ export function WhizRankWorkbench() {
     setBusy(true)
     try {
       const d = await (await fetch('/api/admin/whiz-rank', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ gender, week, weight, section, order: order.slice(0, TOP).map(r => r.wrestler_id) }) })).json()
+        body: JSON.stringify({ gender, week, weight, section, order: order.slice(0, cut).map(r => r.wrestler_id) }) })).json()
       if (d.error) { setMsg({ ok: false, text: d.error }); return false }
       setDirty(false); setMsg({ ok: true, text: `${wl(weight)} ${section} saved.` })
       return true
@@ -139,7 +140,7 @@ export function WhizRankWorkbench() {
   const levelName = level === 'regions' ? 'regions' : level === 'districts' ? 'districts' : 'State and sections'
   const isIn = (wt: number, s: string) => !!wk?.submitted.includes(`${wt}|${s}`)
   const hasNotice = (wt: number, s: string) => !!wk?.notices?.includes(`${wt}|${s}`)
-  const shown = showAll ? order : order.slice(0, Math.max(TOP + 15, 40))
+  const shown = showAll ? order : order.slice(0, Math.max(cut + 15, 40))
 
   return (
     <div className="p-4 space-y-3">
@@ -232,8 +233,8 @@ export function WhizRankWorkbench() {
                 const d = detail[`${week}|${r.wrestler_id}`]
                 return (
                   <Fragment key={r.wrestler_id}>
-                    {i === TOP && <tr><td colSpan={16} className="border-t-2 border-slate-900 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-500">Not ranked</td></tr>}
-                    <tr className={`border-t border-slate-100 ${i < TOP ? '' : 'text-slate-500'}`}>
+                    {i === cut && <tr><td colSpan={16} className="border-t-2 border-slate-900 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-500">Not ranked</td></tr>}
+                    <tr className={`border-t border-slate-100 ${i < cut ? '' : 'text-slate-500'} ${i === TOP && cut > TOP ? 'border-t-2 border-t-slate-400' : ''}`}>
                       <td className={`${td} text-slate-400`}>
                         {!locked && <>
                           <button onClick={() => move(i, i - 1)} className="px-1 hover:text-slate-900" title="Up">▲</button>
@@ -243,10 +244,10 @@ export function WhizRankWorkbench() {
                             className="ml-1 w-10 border border-slate-200 px-1 text-xs" />
                         </>}
                       </td>
-                      <td className={`${td} font-bold tabular-nums`}>{i < TOP ? i + 1 : ''}</td>
+                      <td className={`${td} font-bold tabular-nums`}>{i < cut ? i + 1 : ''}</td>
                       <td className={`${td} tabular-nums text-slate-400`}>
                         {r.prev_whiz ?? '—'}
-                        {i < TOP && r.prev_whiz != null && r.prev_whiz !== i + 1 && <span className={`ml-1 text-[11px] ${r.prev_whiz > i + 1 ? 'text-emerald-600' : 'text-red-600'}`}>{r.prev_whiz > i + 1 ? `▲${r.prev_whiz - i - 1}` : `▼${i + 1 - r.prev_whiz}`}</span>}
+                        {i < cut && r.prev_whiz != null && r.prev_whiz !== i + 1 && <span className={`ml-1 text-[11px] ${r.prev_whiz > i + 1 ? 'text-emerald-600' : 'text-red-600'}`}>{r.prev_whiz > i + 1 ? `▲${r.prev_whiz - i - 1}` : `▼${i + 1 - r.prev_whiz}`}</span>}
                       </td>
                       <td className={td}><Link href={`/admin/${side}/wrestlers/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link>{r.grade && <span className="ml-1 text-xs text-slate-400">{r.grade}</span>}<Marks w={board?.report?.[r.wrestler_id]} /></td>
                       <td className={`${td} text-slate-600`}>{r.school ?? '—'}</td>
