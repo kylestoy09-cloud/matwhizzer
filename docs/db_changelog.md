@@ -43,9 +43,23 @@
 
 ---
 
+## 2026-12-07 — data: Aryana Osorio's roster line linked; girls schoolless list filled
+
+**Tables affected:** `girls_season_rosters` (1 row), `schoolless_wrestlers` (367 rows inserted). No schema change.
+
+**What changed:**
+- Kyle: "let's go ahead and link that". St. Mary (Rutherford) 2026-27 roster line "Aryana Osorio - Ramos" (Jr, id d4ca1b80…) → her profile (Aryana Osorio, class of 2028, 185, St. Mary last season): wrestler_id set, match 'wrestler'. Backup: docs/migrations/backups/20261207_osorio_roster_link_before.json.
+- Girls schoolless list filled (refreshSchoolless): 367 returning rated girls on no 2026-27 Track roster and not transferred; 366 counted on their last school, Ella Poalillo (High Point) silent — Kyle: not wrestling this season.
+
+**Reversible?** Yes: restore the backup row; DELETE FROM schoolless_wrestlers WHERE gender='F' AND season_id=2027.
+
+**Verified?** Aryana no longer on the schoolless list (her line is linked). Hillsborough #51 → #21, High Point → #8 on the girls State team board (WRR order).
+
+---
+
 ## 2026-12-07 — schoolless_wrestlers (new table)
 
-**Tables affected:** new `schoolless_wrestlers` (gender, season_id, wrestler_id; school_id, last_weight, last_wrr, status counted|silent|resolved, note, decided_by/at). Migration: `docs/migrations/20261207_schoolless_wrestlers.sql`. **PENDING** (Kyle runs it in the SQL editor).
+**Tables affected:** new `schoolless_wrestlers` (gender, season_id, wrestler_id; school_id, last_weight, last_wrr, status counted|silent|resolved, note, decided_by/at). Migration: `docs/migrations/20261207_schoolless_wrestlers.sql`. **APPLIED 2026-12-07** (verify: table_exists true, rows 0).
 
 **What changed:**
 - Kyle: returning rated wrestlers on no 2026-27 Track roster (not transferred) are counted on their last school's team for now; check back in January and hold the rest silently.
