@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { loadTrophyCase } from '@/lib/trophyCase'
 import { loadSchoolUpcoming } from '@/lib/schoolUpcoming'
 import { powerRankBox, conferenceRankBox } from '@/lib/schoolRankBoxes'
-import { teamRanks } from '@/lib/publicRankings'
+import { teamRanks, publishedWeeks } from '@/lib/publicRankings'
 import { notFound } from 'next/navigation'
 import { getActiveSeason } from '@/lib/get-season'
 import { getSchoolSeasonName } from '@/lib/schoolSeasonNames'
@@ -287,7 +287,9 @@ export async function SchoolProfileCore({
 
   // the Power Rankings and Conference Rankings boxes (Kyle 2026-11-16)
   // the team rankings (Kyle 2026-12-06, approved): State rank in front of the name, section rank in the stat table (boys)
-  const rankOn = preview?.teamRank || genderCode === 'M'
+  // girls too (Kyle 2026-12-07: "girls weren't getting the tools as we built them for the boys"): the boxes show once that
+  // side has a published ranking week, so a side with no rankings yet shows nothing new
+  const rankOn = preview?.teamRank || genderCode === 'M' || (await publishedWeeks(genderCode)).length > 0
   const myRank = rankOn ? (await teamRanks(genderCode))[dataSchoolId] ?? null : null
   const rankHref = `/${gender}/insight/rankings`
   const sectionBox = rankOn ? (myRank?.section ? { place: myRank.section.rank, of: myRank.section.of, label: myRank.section.name, href: rankHref } : null) : undefined
