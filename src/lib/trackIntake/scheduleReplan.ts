@@ -144,6 +144,10 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
   for (const p of planned) {
     const lk = linkOf(p), linkedEv = lk ? byLink.get(lk) : undefined
     if (linkedEv && !claimed.has(linkedEv.id)) { await feedLinked(p, linkedEv); continue }
+    // the tournament's event is already taken this round (lines Kyle tied to it, or another plan fed it): these lines
+    // join it — never a second event with the same tournament (2026-12-06: the master dual list's re-sort stopped on
+    // boys_schedule_events_tournament_uq)
+    if (linkedEv) { for (const l of p.listings) listingEvent.set(`${l.schoolId}|${l.dateStart}|${l.name}`, linkedEv.id); continue }
     let old = byKey.get(p.key)
     if (old && !claimed.has(old.id) && evLink(old) && !lk) { await feedLinked(p, old); continue }
     // its key belongs to an event Kyle tied lines to (claimed above): this is another event — a key of its own
@@ -159,7 +163,8 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
     }
     const fields = {
       key: p.key, kind: old?.kind_set_by ? old.kind : p.kind, ...(old?.title_set_by ? {} : { title: p.title ?? null }), teams: p.teams, other_teams: p.otherTeams, out_of_state: p.outOfState, aliases: p.aliases, date_end: p.dateEnd,
-      meet_time: p.time, tournament_id: p.tournamentId, ...(side === 'girls' ? { jamboree_id: p.jamboreeId ?? null } : {}), updated_at: now,
+      meet_time: p.time, tournament_id: p.tournamentId && byLink.get(`t:${p.tournamentId}`) && byLink.get(`t:${p.tournamentId}`)!.id !== old?.id ? null : p.tournamentId,
+      ...(side === 'girls' ? { jamboree_id: p.jamboreeId && byLink.get(`j:${p.jamboreeId}`) && byLink.get(`j:${p.jamboreeId}`)!.id !== old?.id ? null : p.jamboreeId ?? null } : {}), updated_at: now,
     }
     const plannedVals = { name: p.name, date_start: p.dateStart, host_school_id: p.hostId, home_school_id: p.homeId, away_school_id: p.awayId }
     let id: string
