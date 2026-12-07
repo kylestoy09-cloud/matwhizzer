@@ -16,6 +16,7 @@ import { SchoolTabs } from '../[school]/SchoolTabs'
 import { SchoolHeader } from '@/components/SchoolHeader'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { seasonRosters } from '@/lib/rolledRoster'
+import { countedSchoolless } from '@/lib/schoolless'
 import { schoolAlignment } from '@/lib/schoolAlignment'
 import { streamingLinkFor, shownStreams } from '@/lib/streamingLinks'
 
@@ -495,6 +496,8 @@ async function seasonRoster(schoolId: number, g: 'M' | 'F', season: number, seas
     .not('wrestler_id', 'is', null).limit(500)
   const preWeight = new Map<string, number>()
   for (const r of pre ?? []) if (r.wrestler_id && !weights.has(r.wrestler_id)) preWeight.set(r.wrestler_id, r.weight ?? r.last_weight ?? 0)
+  // schoolless returners counted on this team for now (Kyle 2026-12-07), at last season's weight
+  for (const x of (await countedSchoolless(createSupabaseAdmin(), g, season, [schoolId])).get(schoolId) ?? []) if (!weights.has(x.wrestlerId) && !preWeight.has(x.wrestlerId) && x.weight) preWeight.set(x.wrestlerId, x.weight)
   // no confirmed Track roster this season (Kyle 2026-12-07: "if a school didn't have a roster in the roster import, i
   // thought we just rolled over last year's roster" — Moorestown's Track page was empty): last season's roster rolled
   // over, as the lineups and team rankings use it (src/lib/rolledRoster.ts: its non-seniors, the grade import, the

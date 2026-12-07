@@ -3,6 +3,7 @@
 // none yet gets last season's roster rolled over: last season's Track roster lines (roster_grade_import) minus the
 // seniors, plus any lines this season already has there, then the logged transfers (boys_transfers / girls_transfers):
 // out of the school drops, into the school joins.
+import { countedSchoolless } from '@/lib/schoolless'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
@@ -47,5 +48,7 @@ export async function seasonRosters(g: 'M' | 'F', seasonId: number, schoolIds: n
     if (from && from.source === 'rolled over') from.wrestlers.delete(t.wrestler_id)
     if (t.to_school_id != null && !have.has(t.to_school_id) && (!schoolIds || schoolIds.includes(t.to_school_id))) add(t.to_school_id, t.wrestler_id, 'rolled over')
   }
+  // schoolless returners counted on their last school's team for now (src/lib/schoolless.ts, Kyle 2026-12-07)
+  for (const [s, list] of await countedSchoolless(db, g, seasonId, schoolIds)) if (out.has(s)) for (const x of list) out.get(s)!.wrestlers.add(x.wrestlerId)
   return out
 }

@@ -43,6 +43,20 @@
 
 ---
 
+## 2026-12-07 — schoolless_wrestlers (new table)
+
+**Tables affected:** new `schoolless_wrestlers` (gender, season_id, wrestler_id; school_id, last_weight, last_wrr, status counted|silent|resolved, note, decided_by/at). Migration: `docs/migrations/20261207_schoolless_wrestlers.sql`. **PENDING** (Kyle runs it in the SQL editor).
+
+**What changed:**
+- Kyle: returning rated wrestlers on no 2026-27 Track roster (not transferred) are counted on their last school's team for now; check back in January and hold the rest silently.
+- Read by src/lib/rolledRoster.ts (seasonRosters: lineups, team rankings, predictions) and the school page roster (SchoolProfileCore). Only `counted` rows count.
+- Reviewed on the Roster Grade Import tool's Schoolless Wrestlers tab (src/lib/schoolless.ts, /api/admin/schoolless).
+- Before the migration runs, nothing reads it (the reader returns empty on error).
+
+**Reversible?** Yes: DROP TABLE public.schoolless_wrestlers (no other table references it).
+
+---
+
 ## 2026-12-06 — inactive_school_seasons: primary key includes gender
 
 **Tables affected:** `inactive_school_seasons` (primary key `(school_id, season_id)` → `(school_id, season_id, gender)`). Migration: `docs/migrations/20261206_inactive_school_seasons_gender_pk.sql`. **APPLIED 2026-12-06** (pkey: school_id, season_id, gender).

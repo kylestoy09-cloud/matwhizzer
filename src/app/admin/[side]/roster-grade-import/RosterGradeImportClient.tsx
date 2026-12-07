@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { UnresolvedGrades } from './UnresolvedGrades'
 import { UnlinkedDuals } from './UnlinkedDuals'
+import { SchoollessWrestlers } from './SchoollessWrestlers'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -46,7 +47,7 @@ type TrackEntry = {
   matchedWrestler: { id: string; first_name: string; last_name: string; grade: string | null; grade_confirmed_source: string | null } | null
 }
 
-type Phase = 'schools' | 'wrestlers' | 'confirm' | 'unresolved' | 'unlinked'
+type Phase = 'schools' | 'wrestlers' | 'confirm' | 'unresolved' | 'unlinked' | 'schoolless'
 
 type ProgramSchool = { id: number; display_name: string }
 
@@ -470,6 +471,10 @@ export function RosterGradeImportClient({ gender }: { gender: 'M' | 'F' }) {
     return <UnlinkedDuals onBack={() => { setPhase('schools'); loadSchools() }} onCount={setUnlinkedCount} />
   }
 
+  if (phase === 'schoolless') {
+    return <SchoollessWrestlers gender={gender} onBack={() => { setPhase('schools'); loadSchools() }} />
+  }
+
   if (phase === 'unresolved') {
     return <UnresolvedGrades api={api} onBack={() => { setPhase('schools'); loadSchools() }} onCount={setUnresolvedCount} />
   }
@@ -489,6 +494,9 @@ export function RosterGradeImportClient({ gender }: { gender: 'M' | 'F' }) {
             onClick={() => setPhase('unresolved')}
           >
             Grades Unresolved{unresolvedCount != null ? ` (${unresolvedCount})` : ''}
+          </button>
+          <button className="px-3 py-1 rounded text-xs font-medium border border-slate-300 text-slate-600" onClick={() => setPhase('schoolless')}>
+            Schoolless Wrestlers
           </button>
           {gender === 'M' && (
           <button
