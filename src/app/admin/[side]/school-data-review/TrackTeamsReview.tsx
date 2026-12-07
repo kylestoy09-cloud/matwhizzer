@@ -73,6 +73,7 @@ export function TrackTeamsReview({ side }: { side: Side }) {
         {msg && <p className="mt-2 border-l-4 border-sky-500 bg-sky-50 px-2 py-1 text-xs text-sky-900">{msg}</p>}
       </div>
 
+      <CoopBuilder schools={data.schools ?? []} busy={!!busy} post={post} season={data.season?.label ?? ''} />
       <div className="flex flex-wrap items-center gap-2">
         {([['review', `To review · ${groups.review.length}`], ['confirmed', `Confirmed · ${groups.confirmed.length}`], ['skipped', `Skipped · ${groups.skipped.length}`], ['missing', `Ours, not on Track’s list${readAll ? ` · ${data.summary?.ourMissing.length ?? 0}` : ''}`], ['inactive', `Inactive this season · ${data.summary?.inactive.length ?? 0}`]] as const).map(([k, l]) => (
           <button key={k} onClick={() => setShow(k)} className={`border px-2 py-1 text-xs ${show === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>
@@ -229,6 +230,54 @@ function TeamCard({ row, schools, busy, post }: { row: ReviewRow; schools: Schoo
         )}
         <button disabled={busy} onClick={() => post({ action: 'skip', key: row.key, note: row.skipHint ?? '' }, 'skip')} className="ml-auto border border-slate-300 px-2 py-1 text-slate-600 hover:bg-slate-50">Skip (not one of ours)</button>
       </div>
+    </div>
+  )
+}
+
+/** build a co-op by hand, or add a school to one (Kyle 2026-12-06: "how can i merge schools then? ... combine two schools
+ *  with a third and mark them inactive"): any number of schools, the one that carries it, this season's name. The others
+ *  are inactive this season, merged into it (src/lib/coops.ts makeCoop); a school that carried a co-op of its own hands
+ *  its partners over. Past seasons keep their own names. */
+function CoopBuilder({ schools, busy, post, season }: { schools: School[]; busy: boolean; post: (b: Record<string, unknown>, l: string) => Promise<unknown>; season: string }) {
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const [picked, setPicked] = useState<number[]>([])
+  const [carrier, setCarrier] = useState<number | null>(null)
+  const [name, setName] = useState('')
+  const nm = (id: number) => schools.find(x => x.id === id)?.name ?? String(id)
+  const t = q.trim().toLowerCase()
+  const hits = t.length >= 2 ? schools.filter(x => x.program && !picked.includes(x.id) && x.name.toLowerCase().includes(t)).slice(0, 8) : []
+  const add = (id: number) => { const next = [...picked, id]; setPicked(next); setQ(''); if (carrier == null) setCarrier(id); if (!name || name === picked.map(nm).join('/')) setName(next.map(nm).join('/')) }
+  const drop = (id: number) => { const next = picked.filter(x => x !== id); setPicked(next); if (carrier === id) setCarrier(next[0] ?? null) }
+  if (!open) return <button onClick={() => setOpen(true)} className="mb-3 border border-sky-600 px-2 py-1 text-xs font-semibold text-sky-900 hover:bg-sky-50">Build or add to a co-op</button>
+  const others = picked.filter(x => x !== carrier)
+  return (
+    <div className="mb-4 space-y-2 border border-sky-300 bg-sky-50 p-3 text-xs">
+      <div className="flex items-center justify-between"><b className="text-sky-900">Build or add to a co-op · {season}</b><button onClick={() => setOpen(false)} className="text-slate-500 underline">close</button></div>
+      <p className="text-slate-600">Pick every school in it — to add a school to an existing co-op, pick the co-op’s school and the new one. Then the school that carries it and its name this season. The others become inactive this season, merged into it.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {picked.map(id => (
+          <label key={id} className={`flex items-center gap-1 border px-1.5 py-0.5 ${carrier === id ? 'border-sky-700 bg-white font-semibold' : 'border-slate-300 bg-white'}`}>
+            <input type="radio" checked={carrier === id} onChange={() => setCarrier(id)} title="carries the co-op" />{nm(id)}
+            <button onClick={() => drop(id)} className="ml-1 text-slate-400 hover:text-red-600">×</button>
+          </label>
+        ))}
+        <span className="relative">
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder="+ add a school" className="w-48 border border-slate-300 bg-white px-1.5 py-0.5" />
+          {hits.length > 0 && <span className="absolute left-0 top-full z-10 flex w-64 flex-col border border-slate-300 bg-white shadow">{hits.map(h => <button key={h.id} onClick={() => add(h.id)} className="px-2 py-0.5 text-left hover:bg-sky-50">{h.name}</button>)}</span>}
+        </span>
+      </div>
+      {picked.length >= 2 && carrier != null && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span>Name this season:</span><input value={name} onChange={e => setName(e.target.value)} className="w-64 border border-sky-300 bg-white px-1.5 py-0.5" />
+          <button disabled={busy || !name.trim()} onClick={async () => {
+            if (!confirm(`${nm(carrier)} becomes “${name.trim()}” for ${season}; ${others.map(nm).join(', ')} inactive this season (merged into it). Past seasons keep their own names.`)) return
+            await post({ action: 'make-coop', primaryId: carrier, partnerIds: others, name: name.trim() }, 'coop')
+            setPicked([]); setCarrier(null); setName(''); setOpen(false)
+          }} className="bg-sky-700 px-3 py-1 font-semibold text-white disabled:opacity-50">Make the co-op</button>
+          <span className="text-slate-500">carried by <b>{nm(carrier)}</b>{others.length ? `; ${others.map(nm).join(', ')} merged in` : ''}</span>
+        </div>
+      )}
     </div>
   )
 }
