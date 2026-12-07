@@ -333,7 +333,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       </div>
     ),
     // the live Scores page itself (Kyle 2026-12-06: the mock reflects the live site); the ranks version is its own link
-    schedule: <ScheduleClient key={`s${girls ? 'F' : 'M'}`} gender={girls ? 'F' : 'M'} preview={{ splitTables: true, groups: true, ranks: !girls, yourSchools: true }} />,
+    schedule: <ScheduleClient key={`s${girls ? 'F' : 'M'}`} gender={girls ? 'F' : 'M'} preview={{ splitTables: true, groups: true, ranks: true, yourSchools: true }} />,
     standings: <>
       {header(`${P} Standings`, 'standings',
         <SiteTabs items={[['group', 'Group'], ['conference', 'Conference']].map(([k, l]) => ({ key: k, label: l, onClick: () => setStandView(k) }))} active={standView} />)}
@@ -507,7 +507,15 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         {/* the score ticker in the header, as on the live site (Kyle 2026-12-06) */}
         {previews && <ScoreTicker key={`${girls ? 'F' : 'M'}${tickerDemo}`} gender={girls ? 'F' : 'M'} showRanks mine demoMine={tickerDemo ? [girls ? 0 : 260] : undefined} />}
       </header>
-      {/* the "Not live yet:" bar lists mocks waiting on Kyle; empty since everything shipped 2026-12-06 */}
+      {/* the "Not live yet:" bar lists mocks waiting on Kyle; boys: empty since everything shipped 2026-12-06 */}
+      {/* girls (Kyle 2026-12-07: "set them up in the aesthetic tool first and then we will confirm and post") */}
+      {previews && girls && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="font-semibold text-amber-900">Not live yet (girls):</span>
+          <button onClick={() => setPage('home')} className="underline">Home · the 7 Things card (Counties, Districts, Regions, Teams, Individuals, Classes, Off-Season)</button>
+          <button onClick={() => { setPage('about'); setInsightTab('Rankings') }} className="underline">Insight → Rankings (the live page says Coming Soon)</button>
+        </div>
+      )}
       {previews && !girls && (
         <div className="bg-sky-50 border-b border-sky-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3">
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={tickerDemo} onChange={e => setTickerDemo(e.target.checked)} /> Ticker: show it as a fan following Kingsway sees it</label>
