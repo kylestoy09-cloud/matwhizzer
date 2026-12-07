@@ -30,7 +30,8 @@ export function InsightShell({ side, children }: { side: 'boys' | 'girls'; child
     <div className="max-w-5xl mx-auto px-4 py-8">
       <StdHeader
         title={`${side === 'boys' ? 'Boys' : 'Girls'} Insight`}
-        summaryKey="about"
+        // no description line under the title (Kyle 2026-12-07: "the insight page has the description how the site works. remove that")
+        summaryKey="about" hideSummary
         tabs={<SiteTabs items={tabs.map(t => ({ key: t.key, label: t.label, href: `${base}/${t.key}` }))} active={active} />}
       />
       {children}
