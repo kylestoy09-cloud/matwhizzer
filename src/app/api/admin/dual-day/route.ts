@@ -8,6 +8,7 @@
 //     add_to_schedule { dual_meet_id }  a dual that came in but wasn't on the schedule: add it (pushed)
 //     mark_playoffs               mark the day's team playoff duals (two seeded teams of a bracket, on a playoff date)
 //     clear { task_id }           complete the day's task — only when nothing is open
+import { scheduleFromResults } from '@/lib/scheduleFromResults'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -81,6 +82,9 @@ export async function POST(req: NextRequest) {
       teams: [d.team2_school_id, d.team1_school_id], other_teams: [], status: 'pushed', reason: 'added from Dual Result Import',
       decided_by: who, decided_at: now, pushed_at: now,
     })).error?.message ?? null
+  } else if (b.action === 'add_all_to_schedule') {
+    // Confirm all (Kyle 2026-12-06): every dual that came in that day and isn't on the schedule, after he checked them
+    await scheduleFromResults(db, g, date, date, who).catch(e => { err = String(e) })   // logged below with every action
   } else if (b.action === 'resolve_disagreement') {
     // reviewed: the live-scored result stands (it is the official one); the note is closed
     err = (await db.from('dual_import_disagreements').update({ resolved_at: now, resolved_by: who }).eq('id', Number(b.id)).eq('meet_date', date)).error?.message ?? null

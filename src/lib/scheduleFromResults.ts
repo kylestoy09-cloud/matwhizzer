@@ -1,6 +1,7 @@
-// Every wrestled dual is on the schedule (Kyle 2026-12-06: "all of these results will have to get onto the schedule so
-// this needs to happen"). The schedule is never complete — schools don't keep Track current — so a dual that turns up
-// only in the results is normal: it gets a schedule event (a dual, pushed, team 1 home as dual_meets has it). Matched as
+// Every wrestled dual goes on the schedule (Kyle 2026-12-06: "all of these results will have to get onto the schedule"),
+// on Kyle's green light, never automatically ("adding and subtracting just needs a green light to ensure a jv result
+// didn't slip in"): the Dual Result Import task's Confirm / Confirm all. A confirmed dual gets a schedule event (pushed,
+// team 1 home as dual_meets has it). Matched as
 // the Dual Result Import task matches (src/lib/dualDay.ts): a dual event with the same two schools that day, a tri /
 // quad pairing, or a dual tournament holding both teams. One "didn't happen" dual that turns out to have a result is put
 // back on. A later Schedule Import round never sends a dual with a result back to review (scheduleReplan.ts).
@@ -13,7 +14,7 @@ const pairKey = (d: string, x: number, y: number) => `${d}|${Math.min(x, y)}|${M
 
 /** the wrestled duals from..to (dates, inclusive) that no schedule event holds yet → onto the schedule. Returns the
  *  number added (and put back on). */
-export async function scheduleFromResults(db: Db, g: 'M' | 'F', from: string, to: string, who: string | null = 'results', dry = false): Promise<{ added: number; restored: number }> {
+export async function scheduleFromResults(db: Db, g: 'M' | 'F', from: string, to: string, who: string | null = 'results', dry = false, restore = false): Promise<{ added: number; restored: number }> {
   const side = g === 'F' ? 'girls' : 'boys'
   const ev = `${side}_schedule_events`, mu = `${side}_schedule_matchups`
   let q = db.from(g === 'F' ? 'dual_meets_girls' : 'dual_meets').select('id, season_id, meet_date, team1_school_id, team2_school_id').gte('meet_date', from).lte('meet_date', to).not('team1_school_id', 'is', null).not('team2_school_id', 'is', null)
@@ -49,6 +50,7 @@ export async function scheduleFromResults(db: Db, g: 'M' | 'F', from: string, to
     const k = pairKey(d.meet_date, d.team1_school_id!, d.team2_school_id!)
     if (held.has(k)) continue   // two results for one pair that day: one event
     const hid = hiddenDual.get(k)
+    if (hid && !restore) { held.add(k); continue }   // a "didn't happen" with a result: its own green light (put back on)
     if (hid && dry) { restored++; held.add(k); continue }
     if (hid) {
       // marked "didn't happen" but a result came in: it happened

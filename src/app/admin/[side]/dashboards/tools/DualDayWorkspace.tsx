@@ -41,7 +41,6 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
         <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2">
           <span className="font-semibold text-slate-800">Scheduled duals · {date}</span>{r?.playoffDay && <span className="bg-emerald-100 px-1.5 text-xs font-semibold text-emerald-800">team playoff day</span>}
           {r && <span className="text-xs text-slate-500">{r.items.length - r.open} of {r.items.length} done · {r.open} open{r.extra.length ? ` · ${r.extra.length} not on the schedule` : ''}</span>}
-          {r && (r.fromResults?.added || r.fromResults?.restored) ? <span className="text-xs font-semibold text-sky-800">{r.fromResults.added ? `${r.fromResults.added} dual${r.fromResults.added === 1 ? '' : 's'} not on the schedule came in — added to it` : ''}{r.fromResults.added && r.fromResults.restored ? ' · ' : ''}{r.fromResults.restored ? `${r.fromResults.restored} marked “didn’t happen” had a result — back on` : ''}</span> : null}
           <button onClick={load} className="text-xs text-sky-700 underline">refresh</button>
           <button disabled={busy || !r || r.open > 0 || !!task?.completed_at} onClick={() => act({ action: 'clear', task_id: task?.id })}
             className="ml-auto bg-slate-900 px-3 py-1 text-xs font-semibold text-white disabled:opacity-40">{task?.completed_at ? 'Cleared' : 'Clear task'}</button>
@@ -63,7 +62,8 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
                           : <span className="font-semibold text-amber-700">no result</span>}
                       </td>
                       <td className="px-3 py-1 text-right whitespace-nowrap text-xs">
-                        {i.closed ? <button disabled={busy} onClick={() => act({ action: 'reopen', key: i.key })} className="underline text-slate-500">undo</button>
+                        {i.closed && i.result ? <span><span className="mr-2 font-semibold text-sky-800">marked didn&apos;t happen — a result came in</span><button disabled={busy} onClick={() => act({ action: 'reopen', key: i.key })} className="underline text-sky-800">put back on</button></span>
+                          : i.closed ? <button disabled={busy} onClick={() => act({ action: 'reopen', key: i.key })} className="underline text-slate-500">undo</button>
                           : !i.result && <>
                             <button disabled={busy} onClick={() => act({ action: 'didnt_happen', key: i.key })} className="underline text-slate-600">didn&apos;t happen</button>
                             {i.kind === 'dual' && <span className="ml-2"><input type="date" value={moveTo[i.key] ?? ''} onChange={e => setMoveTo(m => ({ ...m, [i.key]: e.target.value }))} className="border border-slate-300 px-1 text-xs" />
@@ -90,12 +90,13 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
                   <td className="px-3 py-1 text-right text-xs text-emerald-800">{x.playoff}{x.marked ? ' ✓' : ' · marking…'}</td>
                 </tr>
               ))}
-              {r.extra.some(x => !x.playoff) && <tr className="bg-sky-50"><td colSpan={3} className="px-3 py-1 text-xs font-bold uppercase tracking-wide text-sky-800">Came in, not on the schedule — review</td></tr>}
+              {r.extra.some(x => !x.playoff) && <tr className="bg-sky-50"><td colSpan={2} className="px-3 py-1 text-xs font-bold uppercase tracking-wide text-sky-800">Came in, not on the schedule — confirm each (check it isn&apos;t a JV result)</td>
+                <td className="px-3 py-1 text-right text-xs">{r.extra.filter(x => !x.playoff).length > 1 && <button disabled={busy} onClick={() => act({ action: 'add_all_to_schedule' })} className="font-semibold underline text-sky-800">confirm all</button>}</td></tr>}
               {r.extra.filter(x => !x.playoff).map(x => (
                 <tr key={x.id} className="border-t border-slate-100 bg-sky-50/40">
                   <td className="px-3 py-1"><a href={`/meets/${x.id}`} target="_blank" rel="noreferrer" className="hover:underline">{x.label}</a></td>
                   <td className="px-3 py-1 text-slate-600">{x.score}</td>
-                  <td className="px-3 py-1 text-right text-xs"><button disabled={busy} onClick={() => act({ action: 'add_to_schedule', dual_meet_id: x.id })} className="underline text-sky-800">add to the schedule</button></td>
+                  <td className="px-3 py-1 text-right text-xs"><button disabled={busy} onClick={() => act({ action: 'add_to_schedule', dual_meet_id: x.id })} className="underline text-sky-800">confirm — add to the schedule</button></td>
                 </tr>
               ))}
             </tbody>
