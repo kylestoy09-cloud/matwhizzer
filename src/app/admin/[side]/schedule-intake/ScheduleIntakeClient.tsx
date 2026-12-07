@@ -40,7 +40,9 @@ export function ScheduleIntakeClient({ side }: { side: Side }) {
 
   useEffect(() => { fetch(`/api/admin/schedule-intake?side=${side}`).then(r => r.json()).then(setData) }, [side])
   const post = async (body: Record<string, unknown>, label: string) => {
-    setBusy(label); setMsg(null)
+    setBusy(label)
+    // every change that re-sorts the whole schedule says so while it works (Kyle 2026-12-06: "i hit create and it just stalled")
+    setMsg(['name', 'load', 'build', 'merge', 'split', 'decide'].includes(label) || body.action === 'new_oos' ? 'Working — sorting the whole schedule again. This can take a minute or two; leave this page open.' : null)
     try {
       const r = await fetch('/api/admin/schedule-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ side, ...body }) })
       const d = await r.json().catch(() => ({ error: `The server didn’t finish (${r.status}). Reload the page to see what was saved.` }))
