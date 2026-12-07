@@ -11,7 +11,8 @@ type Poll = { signedIn: boolean; available?: boolean; id?: number; question?: st
 // gender: that side's poll (or a general one), never the other side's (review 2026-12-06)
 // fresh: the new look (Kyle 2026-12-07, the Aesthetic Tool mock first): a blue card, orange picks and bars, the header in
 // the social graphics' stencil (Stardos Stencil) and plain text (Roboto Condensed)
-const BLUE = '#1f4fb3', ORANGE = '#f28c28'
+// Kyle 2026-12-07: orange header letters, a pale orange body
+const BLUE = '#1f4fb3', ORANGE = '#f28c28', PALE_ORANGE = '#fff0e0'
 // demo: a sample state (the Aesthetic Tool's views)
 export function PollCard({ empty, gender, fresh = false, demo }: { empty?: string; gender?: 'M' | 'F'; fresh?: boolean; demo?: Record<string, unknown> | null }) {
   const ACC = fresh ? ORANGE : RED
@@ -32,11 +33,11 @@ export function PollCard({ empty, gender, fresh = false, demo }: { empty?: strin
   if (!poll.available) return empty ? <section className="border border-slate-200 bg-slate-50 px-6 py-10 text-center text-sm text-slate-500">{empty}</section> : null
   const voted = poll.voted != null
   return (
-    <section className="border border-slate-200 bg-white" style={fresh ? { borderColor: BLUE, fontFamily: "'Roboto Condensed', sans-serif" } : undefined}>
+    <section className="border border-slate-200 bg-white" style={fresh ? { borderColor: BLUE, background: PALE_ORANGE, fontFamily: "'Roboto Condensed', sans-serif" } : undefined}>
       {fresh && <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700&display=swap" precedence="default" />}
       {fresh ? (
         <div className="relative px-4 py-2 text-center" style={{ background: BLUE }}>
-          <p className="text-lg font-bold uppercase tracking-wide text-white" style={{ fontFamily: "'Stardos Stencil', sans-serif" }}>Fan Poll</p>
+          <p className="text-lg font-bold uppercase tracking-wide" style={{ fontFamily: "'Stardos Stencil', sans-serif", color: ORANGE }}>Fan Poll</p>
           {voted && poll.total != null && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold" style={{ color: ORANGE }}>{poll.total.toLocaleString()} vote{poll.total === 1 ? '' : 's'}</span>}
         </div>
       ) : (
@@ -52,7 +53,7 @@ export function PollCard({ empty, gender, fresh = false, demo }: { empty?: strin
             const pct = poll.pct?.[i] ?? 0, mine = voted ? poll.voted === i : pick === i
             return (
               <button key={i} onClick={() => !voted && poll.signedIn && setPick(i)} disabled={voted || !poll.signedIn}
-                className={`relative w-full overflow-hidden border text-left transition-colors ${voted ? 'cursor-default border-slate-200' : mine ? (fresh ? 'bg-orange-50' : 'bg-red-50') : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'} disabled:cursor-default`}
+                className={`relative w-full overflow-hidden border text-left transition-colors ${fresh ? 'bg-white ' : ''}${voted ? 'cursor-default border-slate-200' : mine ? (fresh ? 'bg-orange-50' : 'bg-red-50') : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'} disabled:cursor-default`}
                 style={!voted && mine ? { borderColor: ACC } : undefined}>
                 {voted && <div className="absolute inset-y-0 left-0" style={{ width: `${pct}%`, background: `${ACC}1a` }} />}
                 <div className="relative flex items-center justify-between px-3 py-2">

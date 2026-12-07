@@ -87,9 +87,15 @@ type Claim = { id: number; week_start: string; kind: 'top' | 'random'; submitted
 const SIZE_LABEL: Record<string, string> = { S: 'Small', M: 'Medium', L: 'Large', XL: 'X Large', XXL: 'XX Large' }
 
 // demo: the Aesthetic Tool's Winner view — a sample prize, and Send only shows the thank-you (nothing saved)
-const DEMO_CLAIM = { signedIn: true, sizes: ['S', 'M', 'L', 'XL', 'XXL'], claims: [{ id: 0, week_start: weekStart(addDays(easternDate(), -7)), kind: 'top' as const, submitted_at: null, shirt_size: null }] }
-export function ClaimForm({ sandbox, refresh = 0, demo = false }: { sandbox?: SandboxOpts; refresh?: number; demo?: boolean }) {
-  const [data, setData] = useState<{ signedIn: boolean; sizes?: string[]; claims?: Claim[] } | null>(demo ? DEMO_CLAIM : null)
+const demoClaim = (kind: 'top' | 'random') => ({ signedIn: true, sizes: ['S', 'M', 'L', 'XL', 'XXL'], claims: [{ id: 0, week_start: weekStart(addDays(easternDate(), -7)), kind, submitted_at: null, shirt_size: null }] })
+// two winner boxes (Kyle 2026-12-07: "one actually won and the other wasn't smart, but we randomly picked them anyway"):
+// the challenge winner in red, the random draw in powder blue, each with its own words
+const WIN = {
+  top: { head: 'You won the Daily Challenge!', bg: '#d4192a', line: 'You had the most correct answers in the fastest time this week.' },
+  random: { head: 'Your name was drawn!', bg: '#0080c6', line: 'You were picked at random from everyone who played the Daily Challenge this week.' },
+}
+export function ClaimForm({ sandbox, refresh = 0, demo }: { sandbox?: SandboxOpts; refresh?: number; demo?: 'top' | 'random' }) {
+  const [data, setData] = useState<{ signedIn: boolean; sizes?: string[]; claims?: Claim[] } | null>(demo ? demoClaim(demo) : null)
   const [form, setForm] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [sent, setSent] = useState<'' | 'sent' | 'declined'>('')
@@ -110,7 +116,7 @@ export function ClaimForm({ sandbox, refresh = 0, demo = false }: { sandbox?: Sa
   }
   // "No thanks" (Kyle 2026-12-07)
   async function decline() {
-    if (!confirm('Pass on the prize? You can\'t change this later.')) return
+    if (!confirm('Waive your prize? You can\'t change this later.')) return
     if (demo) { setSent('declined'); return }
     const r = await fetch('/api/challenge/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...sandboxBody(sandbox), id: c.id, action: 'decline' }) })
     const d = await r.json()
@@ -121,9 +127,9 @@ export function ClaimForm({ sandbox, refresh = 0, demo = false }: { sandbox?: Sa
   return (
     // the Daily Challenge look (Kyle 2026-12-07): red stencil header, light blue body
     <div className="border" style={{ borderColor: '#b9dcf2', background: '#e8f4fc' }}>
-      <p className="px-5 py-2 text-lg font-bold uppercase tracking-wide text-white" style={{ background: '#d4192a', fontFamily: "'Stardos Stencil', sans-serif" }}>You won the Daily Challenge!</p>
+      <p className="px-5 py-2 text-center text-lg font-bold uppercase tracking-wide text-white" style={{ background: WIN[c.kind].bg, fontFamily: "'Stardos Stencil', sans-serif" }}>{WIN[c.kind].head}</p>
       <div className="p-5">
-      <p className="text-sm text-slate-700 mb-1">{weekLabel(c.week_start)} · {c.kind === 'top' ? 'most correct in the least time' : 'random winner'}. Your prize is a Mat Whizzer hat and t-shirt.</p>
+      <p className="text-sm text-slate-700 mb-1">{weekLabel(c.week_start)}. {WIN[c.kind].line} Your prize is a Mat Whizzer hat and t-shirt.</p>
       <p className="text-sm font-semibold text-slate-900 mb-3">Tell us your shirt size and where to send.</p>
       <div className="grid gap-2 max-w-md">
         <label className="text-xs font-semibold text-slate-600">Shirt size
@@ -133,7 +139,8 @@ export function ClaimForm({ sandbox, refresh = 0, demo = false }: { sandbox?: Sa
         <div className="flex gap-2">{f('city', 'City', 'flex-1')}{f('zip', 'ZIP', 'w-28')}</div>
         <div className="flex items-center gap-3">
           <button onClick={submit} className="px-4 py-2 text-sm font-bold text-white" style={{ background: '#d4192a' }}>Submit</button>
-          <button onClick={decline} className="text-sm text-slate-500 underline">No thanks</button>
+          {/* waive the prize (Kyle 2026-12-07: "give them an option to say no thanks") */}
+          <button onClick={decline} className="border border-slate-400 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">No thanks, waive my prize</button>
         </div>
         {msg && <p className={`text-sm ${msg.ok ? 'text-emerald-700' : 'text-red-600'}`}>{msg.text}</p>}
       </div>

@@ -523,19 +523,19 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           {DEMO_VIEWS.map(([k, l]) => <button key={k} onClick={() => { setFanView(k); setClaimOpen(false); setPage('home') }} className={`border px-2 py-0.5 ${fanView === k ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
         </div>
       )}
-      {previews && fanView === 'winner' && !claimOpen && <WinnerNotice demo onClaim={() => setClaimOpen(true)} />}
+      {previews && fanView.startsWith('winner') && !claimOpen && <WinnerNotice key={fanView} demo={fanView === 'winner' ? 'top' : 'random'} onClaim={() => setClaimOpen(true)} />}
       {previews && !girls && (
         <div className="bg-sky-50 border-b border-sky-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3">
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={tickerDemo} onChange={e => setTickerDemo(e.target.checked)} /> Ticker: show it as a fan following Kingsway sees it</label>
           {tickerDemo && <span className="text-slate-500">Kingsway&apos;s duals go first, in light blue, on every filter (Top 25 too). Pick Mon, Dec 7 to see one.</span>}
         </div>
       )}
-      <div className="bg-white px-4 sm:px-8 py-8">{fanView === 'winner' && claimOpen ? (
+      <div className="bg-white px-4 sm:px-8 py-8">{fanView.startsWith('winner') && claimOpen ? (
         // the claim page as a winner sees it (/challenge/claim), with a sample prize
         <div className="max-w-xl mx-auto">
           <button onClick={() => setClaimOpen(false)} className="mb-3 text-xs text-sky-700 underline">← back to the home page</button>
           <h1 className="text-xl font-bold mb-4">Daily Challenge prize</h1>
-          <ClaimForm demo />
+          <ClaimForm key={fanView} demo={fanView === 'winner' ? 'top' : 'random'} />
         </div>
       ) : body[page]}</div>
     </div>

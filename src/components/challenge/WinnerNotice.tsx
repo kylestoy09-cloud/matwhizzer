@@ -8,19 +8,21 @@ import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 
 // demo: show it (the Aesthetic Tool's Winner view)
-export function WinnerNotice({ demo = false, onClaim }: { demo?: boolean; onClaim?: () => void }) {
+// kind: the challenge winner (red) or the random draw (powder blue), each with its own words
+export function WinnerNotice({ demo, onClaim }: { demo?: 'top' | 'random'; onClaim?: () => void }) {
   const [open, setOpen] = useState(0)
+  const [kind, setKind] = useState<'top' | 'random'>(demo ?? 'top')
   const path = usePathname()
   useEffect(() => {
     if (demo) return
     fetch('/api/challenge/claim').then(r => r.json())
-      .then(d => setOpen(d.signedIn ? (d.claims ?? []).filter((c: { submitted_at: string | null; declined_at?: string | null }) => !c.submitted_at && !c.declined_at).length : 0))
+      .then(d => { const o = d.signedIn ? (d.claims ?? []).filter((c: { submitted_at: string | null; declined_at?: string | null }) => !c.submitted_at && !c.declined_at) : []; setOpen(o.length); if (o[0]) setKind(o[0].kind) })
       .catch(() => {})
   }, [path, demo])
   if (!demo && (!open || path?.startsWith('/challenge/claim'))) return null
   return (
-    <div className="border-b px-4 py-2 text-center text-sm text-white" style={{ background: '#d4192a', borderColor: '#a3111f' }}>
-      <b>You won the Mat Whizzer Daily Challenge!</b> Your prize is a Mat Whizzer hat and t-shirt.{' '}
+    <div className="border-b px-4 py-2 text-center text-sm text-white" style={kind === 'top' ? { background: '#d4192a', borderColor: '#a3111f' } : { background: '#0080c6', borderColor: '#005f94' }}>
+      <b>{kind === 'top' ? 'You won the Mat Whizzer Daily Challenge!' : 'Your name was drawn in the Mat Whizzer Daily Challenge!'}</b> Your prize is a Mat Whizzer hat and t-shirt.{' '}
       {onClaim ? <button onClick={onClaim} className="font-bold underline">Tell us your shirt size and where to send →</button> : <Link href="/challenge/claim" className="font-bold underline">Tell us your shirt size and where to send →</Link>}
     </div>
   )

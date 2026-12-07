@@ -21,7 +21,8 @@ type State = {
   ranks?: { day: { rank: number; of: number } | null; week: { rank: number; of: number } | null; all: { rank: number; of: number } | null }
 }
 
-const RED = '#d4192a', SKY = '#e8f4fc', SKY_LINE = '#b9dcf2'
+// Kyle 2026-12-07: a deeper light blue body, "almost like the chargers powder blue", and the header letters in it
+const RED = '#d4192a', SKY = '#b3d8f2', SKY_LINE = '#7fb2da', POWDER = '#8cc8f2'
 const HEAD = "'Stardos Stencil', sans-serif", TEXT = "'Roboto Condensed', sans-serif"
 const ABOUT = 'The Daily Challenge tests your knowledge of NJSIAA wrestling. Log in each day and take the Daily Challenge for chances to win prizes. At the end of the week, the player with the best score (most correct answers in the fastest time) and one random player win Mat Whizzer merch!'
 
@@ -83,13 +84,13 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
       {fontLink && <link rel="stylesheet" href={fontLink} precedence="default" />}
       {/* the title centered (Kyle 2026-12-07); the clock sits at the right */}
       <div className="relative px-4 py-2 text-center" style={{ background: RED }}>
-        <p className="text-lg font-bold uppercase tracking-wide text-white" style={{ fontFamily: HEAD }}>Daily Challenge</p>
+        <p className="text-lg font-bold uppercase tracking-wide" style={{ fontFamily: HEAD, color: POWDER }}>Daily Challenge</p>
         {right && <div className="absolute right-3 top-1/2 -translate-y-1/2">{right}</div>}
       </div>
       <div className="px-4 py-3">{body}</div>
     </section>
   )
-  const about = <p className="mb-3 text-[13px] leading-snug text-slate-700">{ABOUT}</p>
+  const about = <p className="mb-3 text-[13px] leading-snug text-slate-800">{ABOUT}</p>
   const rec = s?.record && (
     <div className="mb-3 grid grid-cols-2 border bg-white text-center" style={{ borderColor: SKY_LINE }}>
       {([['This week', s.record.week], ['All time', s.record.all]] as const).map(([l, r], k) => (

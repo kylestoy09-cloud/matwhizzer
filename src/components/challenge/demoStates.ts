@@ -1,8 +1,8 @@
 // Sample states for the Aesthetic Tool (Kyle 2026-12-07: "a way to test everything in the aesthetic tool from how it
 // looks not logged in, to what it looks like logged in and also how the winners messages come through"). Made-up
 // numbers; nothing here touches the real game.
-export type DemoView = 'live' | 'out' | 'ready' | 'playing' | 'done' | 'winner'
-export const DEMO_VIEWS: [DemoView, string][] = [['live', 'Live (as you)'], ['out', 'Signed out'], ['ready', 'Signed in'], ['playing', 'Playing'], ['done', 'Answered'], ['winner', 'Winner']]
+export type DemoView = 'live' | 'out' | 'ready' | 'playing' | 'done' | 'winner' | 'winner-random'
+export const DEMO_VIEWS: [DemoView, string][] = [['live', 'Live (as you)'], ['out', 'Signed out'], ['ready', 'Signed in'], ['playing', 'Playing'], ['done', 'Answered'], ['winner', 'Challenge winner'], ['winner-random', 'Random winner']]
 
 const record = { week: { right: 4, wrong: 1 }, all: { right: 23, wrong: 7 } }
 const ranks = { day: { rank: 12, of: 87 }, week: { rank: 8, of: 140 }, all: { rank: 31, of: 412 } }
