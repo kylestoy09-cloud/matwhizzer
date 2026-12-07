@@ -22,17 +22,16 @@ export async function makeCoop(db: Db, side: Side, seasonId: number, primaryId: 
   }
   const n = name.trim()
   if (!n) return 'Name the co-op'
-  let r = await db.from('school_season_names').upsert({ school_id: primaryId, season_id: seasonId, gender: G, display_name: n }, { onConflict: 'school_id,season_id,gender' })
-  if (r.error) return `school_season_names: ${r.error.message}`
-  r = await db.from(`${side}_schools`).update({ display_name: n, is_combined: true }).eq('school_id', primaryId)
-  if (r.error) return `${side}_schools: ${r.error.message}`
+  // the partners first, the co-op's name last (2026-12-06: a refused partner left Belvidere renamed with no partners)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let r: any
   // a partner that carries a co-op of its own (Kyle 2026-12-06: "combine two schools with a third"): its partners move to
   // the new carrier, so none is left merged into a school that's now inactive itself
   const { data: carried } = await db.from('inactive_school_seasons').select('school_id, merged_into_school_id').in('merged_into_school_id', partnerIds).eq('season_id', seasonId).eq('gender', G)
   for (const c of carried ?? []) {
     if (c.school_id === primaryId) { r = await db.from('inactive_school_seasons').delete().eq('school_id', primaryId).eq('season_id', seasonId).eq('gender', G); if (r.error) return `inactive_school_seasons: ${r.error.message}`; continue }
     r = await db.from('inactive_school_seasons').update({ merged_into_school_id: primaryId }).eq('school_id', c.school_id).eq('season_id', seasonId).eq('gender', G)
-    if (r.error) return `inactive_school_seasons: ${r.error.message}`
+    if (r.error) return /duplicate key|pkey/i.test(r.error.message) ? `inactive_school_seasons: ${r.error.message} — run docs/migrations/20261206_inactive_school_seasons_gender_pk.sql (a school inactive on the other side this season)` : `inactive_school_seasons: ${r.error.message}`
   }
   // the carrier itself can't stay inactive (it was a partner before)
   { const own = await db.from('inactive_school_seasons').delete().eq('school_id', primaryId).eq('season_id', seasonId).eq('gender', G).not('merged_into_school_id', 'is', null); if (own.error) return `inactive_school_seasons: ${own.error.message}` }
@@ -41,8 +40,12 @@ export async function makeCoop(db: Db, side: Side, seasonId: number, primaryId: 
     r = have
       ? await db.from('inactive_school_seasons').update({ merged_into_school_id: primaryId }).eq('school_id', p).eq('season_id', seasonId).eq('gender', G)
       : await db.from('inactive_school_seasons').insert({ school_id: p, season_id: seasonId, gender: G, merged_into_school_id: primaryId })
-    if (r.error) return `inactive_school_seasons: ${r.error.message}`
+    if (r.error) return /duplicate key|pkey/i.test(r.error.message) ? `inactive_school_seasons: ${r.error.message} — run docs/migrations/20261206_inactive_school_seasons_gender_pk.sql (a school inactive on the other side this season)` : `inactive_school_seasons: ${r.error.message}`
   }
+  r = await db.from('school_season_names').upsert({ school_id: primaryId, season_id: seasonId, gender: G, display_name: n }, { onConflict: 'school_id,season_id,gender' })
+  if (r.error) return `school_season_names: ${r.error.message}`
+  r = await db.from(`${side}_schools`).update({ display_name: n, is_combined: true }).eq('school_id', primaryId)
+  if (r.error) return `${side}_schools: ${r.error.message}`
   await logAdmin(db, { admin_email: by, action: `coop_make_${side}`, details: { seasonId, primaryId, partnerIds, name: n, before, movedFromPartners: carried ?? [] } })
   return null
 }

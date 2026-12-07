@@ -2,6 +2,21 @@
 
 ---
 
+## 2026-12-06 — inactive_school_seasons: primary key includes gender
+
+**Tables affected:** `inactive_school_seasons` (primary key `(school_id, season_id)` → `(school_id, season_id, gender)`). Migration: `docs/migrations/20261206_inactive_school_seasons_gender_pk.sql`. **PENDING** (Kyle runs it).
+
+**What changed:**
+- Kyle's girls co-op Belvidere/North Warren/Hackettstown only half-saved. The name was saved, but the partners weren't merged, so the review asked him to approve it again.
+- The cause: North Warren is already merged into Belvidere on the boys side for 2026-27, and the table's primary key had no gender, so it refused a girls row.
+- 20260827 meant to allow this but left the primary key in place.
+- In code (src/lib/coops.ts), makeCoop now saves the partners before the co-op name, so a failure doesn't leave a renamed school without partners. The review's co-op box stays open with the error until the save works.
+
+**Reversible?** Yes, while no school is inactive on both sides in one season (see the file).
+**Verified?** The migration's last query returns school_id, season_id, gender.
+
+---
+
 ## 2026-12-06 — Mustang Invitational: stray "Mustang Classic" name removed
 
 **Tables affected:** `boys_schedule_events` (1 row, `aliases`). No schema change. Backup: `docs/migrations/backups/20261206_mustang_invitational_event.json`.

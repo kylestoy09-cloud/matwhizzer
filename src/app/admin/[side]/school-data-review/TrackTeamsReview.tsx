@@ -229,6 +229,7 @@ function CoopBuilder({ schools, busy, post, season, rowKey, initial = [], initia
   const [picked, setPicked] = useState<number[]>(initial)
   const [carrier, setCarrier] = useState<number | null>(initial.find(id => schools.find(x => x.id === id)?.program) ?? initial[0] ?? null)
   const [name, setName] = useState(initialName)
+  const [failed, setFailed] = useState(false)
   const nm = (id: number) => schools.find(x => x.id === id)?.name ?? String(id)
   const t = q.trim().toLowerCase()
   const hits = t.length >= 2 ? schools.filter(x => x.program && !picked.includes(x.id) && x.name.toLowerCase().includes(t)).slice(0, 8) : []
@@ -257,9 +258,11 @@ function CoopBuilder({ schools, busy, post, season, rowKey, initial = [], initia
           <span>Name this season:</span><input value={name} onChange={e => setName(e.target.value)} className="w-64 border border-sky-300 bg-white px-1.5 py-0.5" />
           <button disabled={busy || !name.trim() || !schools.find(x => x.id === carrier)?.program} onClick={async () => {
             if (!confirm(`${nm(carrier)} becomes “${name.trim()}” for ${season}; ${others.map(nm).join(', ')} inactive this season (merged into it). Past seasons keep their own names.`)) return
-            await post({ action: 'make-coop', ...(rowKey ? { key: rowKey } : {}), primaryId: carrier, partnerIds: others, name: name.trim() }, 'coop')
-            setPicked([]); setCarrier(null); setName(''); setOpen(false)
+            const ok = await post({ action: 'make-coop', ...(rowKey ? { key: rowKey } : {}), primaryId: carrier, partnerIds: others, name: name.trim() }, 'coop')
+            setFailed(!ok)
+            if (ok) { setPicked([]); setCarrier(null); setName(''); setOpen(false) }   // a failure keeps the box (the message says why)
           }} className="bg-sky-700 px-3 py-1 font-semibold text-white disabled:opacity-50">Make the co-op</button>
+          {failed && <span className="font-semibold text-red-700">Didn’t save — the message at the top of the page says why.</span>}
           <span className="text-slate-500">carried by <b>{nm(carrier)}</b>{others.length ? `; ${others.map(nm).join(', ')} merged in` : ''}</span>
         </div>
       )}
