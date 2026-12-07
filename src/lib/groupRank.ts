@@ -137,10 +137,13 @@ export async function groupBoard(db: SupabaseClient, g: Side, kind: GroupKind, w
   // counties overall (Kyle 2026-12-05): every county counts as many of its best as the county with the fewest rated
   // wrestlers has ("cumberland has 49 wrestlers so just take the top 49 wrestlers from every county")
   // conferences overall too (Kyle 2026-12-05: "do an overall min")
-  const even = (kind === 'county' || kind === 'conference') && weight === 0 ? Math.min(...[...by.values()].map(ws => ws.length)) : null
+  // girls counties (Kyle 2026-12-07: the smallest county "won't work for the girls"): overall and at each weight, every
+  // county counts its top N, N = the average county size there, always rounded up (5.3 → 6); fewer than N = 0s
+  const girlsAvg = g === 'F' && kind === 'county' && by.size ? Math.ceil([...by.values()].reduce((a, ws) => a + ws.length, 0) / by.size) : null
+  const even = !girlsAvg && (kind === 'county' || kind === 'conference') && weight === 0 ? Math.min(...[...by.values()].map(ws => ws.length)) : null
   // counties at a weight (Kyle 2026-12-05): "take the top 25 for each weight and if a county only has 20, give them 5
   // 0's in their average"
-  const county25 = kind === 'county' && weight > 0
+  const county25 = !girlsAvg && kind === 'county' && weight > 0
   // last season's postseason for every rated wrestler, read once and shared
   const post = await shortMemo(`group-post|${g}|${season.id}`, 120_000, () => lastPostseason(db, g, season.id, wrestlers.map(w => w.wrestler_id)))
   const tally = (ws: typeof wrestlers): Postseason | null => {
@@ -149,10 +152,10 @@ export async function groupBoard(db: SupabaseClient, g: Side, kind: GroupKind, w
     return { district_champs: f.filter(x => x!.dc).length, region_placers: f.filter(x => x!.rp).length, state_qualifiers: f.filter(x => x!.sq).length, state_podium: f.filter(x => x!.sp).length }
   }
   const avgs = [...by].map(([name, all]) => {
-    const cap = sixes ? CONF_WEIGHT_TOP : county25 ? COUNTY_WEIGHT_TOP : even
+    const cap = girlsAvg ?? (sixes ? CONF_WEIGHT_TOP : county25 ? COUNTY_WEIGHT_TOP : even)
     const ws = cap ? [...all].sort((a, b) => b.wrr - a.wrr).slice(0, cap) : all
     return {
-    name, avg: Math.round(ws.reduce((a, w) => a + w.wrr, 0) / (sixes ? CONF_WEIGHT_TOP : county25 ? COUNTY_WEIGHT_TOP : ws.length) * 100) / 100, wrestlers: all.length, schools: new Set(all.map(w => w.school_id)).size, post: tally(all),
+    name, avg: Math.round(ws.reduce((a, w) => a + w.wrr, 0) / (girlsAvg ?? (sixes ? CONF_WEIGHT_TOP : county25 ? COUNTY_WEIGHT_TOP : ws.length)) * 100) / 100, wrestlers: all.length, schools: new Set(all.map(w => w.school_id)).size, post: tally(all),
     top: [...all].sort((a, b) => b.wrr - a.wrr).slice(0, 10).map(w => ({ wrestler_id: w.wrestler_id, name: w.name, school: groups.get(w.school_id)?.name ?? '', wrr: w.wrr, weight: w.weight })),
   } }).sort((a, b) => b.avg - a.avg)
   const { data: saved } = await db.from('preseason_group_rankings').select('names').eq('gender', g).eq('season_id', season.id).eq('kind', kind).eq('weight', weight).maybeSingle()
@@ -168,7 +171,7 @@ export async function groupBoard(db: SupabaseClient, g: Side, kind: GroupKind, w
   const rows: GroupRow[] = ordered.map((a, i) => ({ ...a, rank: i < GROUP_TOP ? i + 1 : null, avg_rank: avgRank.get(a.name)! }))
   // schools on a roster with no county / conference / region on file (left out of this kind)
   const missing = new Set(wrestlers.filter(w => !groups.get(w.school_id)?.[kind]).map(w => groups.get(w.school_id)?.name ?? '')).size
-  return { kind, weight, rows, saved: !!saved, source: saved ? 'saved' : sixes ? `average of the top ${CONF_WEIGHT_TOP}` : county25 ? `average of the top ${COUNTY_WEIGHT_TOP}` : even ? `average of each one's top ${even} (the smallest ${kind}'s count)` : 'average WRR', missing, counted: sixes ? CONF_WEIGHT_TOP : county25 ? COUNTY_WEIGHT_TOP : even }
+  return { kind, weight, rows, saved: !!saved, source: saved ? 'saved' : girlsAvg ? `average of the top ${girlsAvg} (the average county size, rounded up; fewer = 0s)` : sixes ? `average of the top ${CONF_WEIGHT_TOP}` : county25 ? `average of the top ${COUNTY_WEIGHT_TOP}` : even ? `average of each one's top ${even} (the smallest ${kind}'s count)` : 'average WRR', missing, counted: girlsAvg ?? (sixes ? CONF_WEIGHT_TOP : county25 ? COUNTY_WEIGHT_TOP : even) }
 }
 
 /** which kind/weight lists are saved */
