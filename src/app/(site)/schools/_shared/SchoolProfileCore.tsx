@@ -446,7 +446,7 @@ export async function SchoolProfileCore({
           activeSeason={season}
           trophy={preview?.trophyCase ? await loadTrophyCase(schoolId, genderCode) : null}
           grads={preview?.grads ? await loadSchoolGrads(schoolId, genderCode === 'F' ? 'F' : 'M', !!preview?.localTabs) : null}
-          rankBoxes={{ power: powerBox, conference: confBox, section: sectionBox, state: stateBox, group: groupBox }}
+          rankBoxes={{ power: powerBox, conference: confBox, section: sectionBox, state: stateBox, ...(genderCode === 'F' ? {} : { group: groupBox }) /* girls have no groups (Kyle 2026-12-07) */ }}
           localTabs={preview?.localTabs}
           upcoming={preview?.upcoming ? await loadSchoolUpcoming(schoolId, genderCode, season) : null}
         />
