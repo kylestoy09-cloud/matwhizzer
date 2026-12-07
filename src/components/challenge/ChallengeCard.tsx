@@ -22,7 +22,7 @@ type State = {
 }
 
 // Kyle 2026-12-07: a deeper light blue body, "almost like the chargers powder blue", and the header letters in it
-const RED = '#d4192a', SKY = '#b3d8f2', SKY_LINE = '#7fb2da', POWDER = '#8cc8f2'
+const RED = '#d4192a', SKY = '#b3d8f2', SKY_LINE = '#7fb2da', POWDER = '#8cc8f2', NAVY = '#0b1f3f'   // the record-and-rank bar: navy, light blue letters (Kyle 2026-12-07)
 const HEAD = "'Stardos Stencil', sans-serif", TEXT = "'Roboto Condensed', sans-serif"
 const ABOUT = 'The Daily Challenge tests your knowledge of NJSIAA wrestling. Log in each day and take the Daily Challenge for chances to win prizes. At the end of the week, the player with the best score (most correct answers in the fastest time) and one random player win Mat Whizzer merch!'
 
@@ -92,7 +92,7 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
   )
   const about = <p className="mb-3 text-[13px] leading-snug text-slate-800">{ABOUT}</p>
   const rec = s?.record && (
-    <div className="grid grid-cols-2 border-y bg-white text-center" style={{ borderColor: SKY_LINE }}>
+    <div className="grid grid-cols-2 border-b bg-white text-center" style={{ borderColor: SKY_LINE }}>
       {([['This week', s.record.week], ['All time', s.record.all]] as const).map(([l, r], k) => (
         <div key={l} className={`px-2 py-1.5 ${k ? 'border-l' : ''}`} style={{ borderColor: SKY_LINE }}>
           <p className="text-lg font-bold tabular-nums text-slate-900">{r.right}–{r.wrong}</p>
@@ -116,7 +116,7 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
   // question and answer box standout and then the ranking table underneath")
   const qbox = (c: React.ReactNode) => <div className="mb-3 border-2 bg-white p-4 shadow-md" style={{ borderColor: RED }}>{c}</div>
   // the record and rank tables run the card's full width, joined into one block (Kyle 2026-12-07)
-  const stats = (rec || rk) ? <div className="-mx-4 -mb-3 mt-1"><p className="px-4 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-600">Your record and rank</p>{rec}{rk}</div> : null
+  const stats = (rec || rk) ? <div className="-mx-4 -mb-3 mt-1"><p className="px-4 py-1.5 text-center text-xs font-bold uppercase tracking-widest" style={{ background: NAVY, color: POWDER, fontFamily: HEAD }}>Your record and rank</p>{rec}{rk}</div> : null
   if (!s) return shell(<p className="text-sm text-slate-400">Loading…</p>)
   if (!s.signedIn) return shell(<>
     {about}
