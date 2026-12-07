@@ -15,6 +15,7 @@ import { sectionToSlug, groupToSlug } from '@/lib/sections'
 import { SchoolTabs } from '../[school]/SchoolTabs'
 import { SchoolHeader } from '@/components/SchoolHeader'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { seasonRosters } from '@/lib/rolledRoster'
 import { schoolAlignment } from '@/lib/schoolAlignment'
 import { streamingLinkFor, shownStreams } from '@/lib/streamingLinks'
 
@@ -492,6 +493,20 @@ async function seasonRoster(schoolId: number, g: 'M' | 'F', season: number, seas
     .not('wrestler_id', 'is', null).limit(500)
   const preWeight = new Map<string, number>()
   for (const r of pre ?? []) if (r.wrestler_id && !weights.has(r.wrestler_id)) preWeight.set(r.wrestler_id, r.weight ?? r.last_weight ?? 0)
+  // no confirmed Track roster this season (Kyle 2026-12-07: "if a school didn't have a roster in the roster import, i
+  // thought we just rolled over last year's roster" — Moorestown's Track page was empty): last season's roster rolled
+  // over, as the lineups and team rankings use it (src/lib/rolledRoster.ts: its non-seniors, the grade import, the
+  // transfers) — the ones who wrestled varsity last season (a rating then), at last season's weight
+  if (!(pre ?? []).length) {
+    const admin = createSupabaseAdmin()
+    const { count: confirmed } = await admin.from(g === 'F' ? 'girls_season_rosters' : 'boys_season_rosters').select('id', { count: 'exact', head: true }).eq('season_id', season).eq('school_id', schoolId).eq('status', 'confirmed')
+    const rolled = confirmed ? null : (await seasonRosters(g, season, [schoolId], admin)).get(schoolId)
+    if (rolled?.source === 'rolled over' && rolled.wrestlers.size) {
+      const prevLabel = `${season - 2}-${String(season - 1).slice(2)}`
+      const { data: hs } = await admin.from('wrestler_hammer_scores').select('wrestler_id, weight_class').eq('season', prevLabel).eq('gender', g).in('wrestler_id', [...rolled.wrestlers])
+      for (const h of hs ?? []) { const wt = Number(h.weight_class); if (h.wrestler_id && wt && !weights.has(h.wrestler_id)) preWeight.set(h.wrestler_id, wt) }
+    }
+  }
   for (const [id, wt] of preWeight) weights.set(id, new Map([[wt, 1]]))
   const have = new Set(postseason.map(w => w.wrestler_id))
   const extra = [...weights.keys()].filter(id => !have.has(id))
