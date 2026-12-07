@@ -513,7 +513,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       {previews && (
         <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
           <span className="font-semibold text-amber-900">Not live yet:</span>
-          <button onClick={() => setPage('home')} className="underline">Home · the Daily Challenge above the poll (boys and girls, one contest)</button>
+          <button onClick={() => setPage('home')} className="underline">Home · the Daily Challenge card (light blue and red) above the poll, and the poll in blue and orange — one challenge and one poll for boys and girls</button>
         </div>
       )}
       {previews && !girls && (

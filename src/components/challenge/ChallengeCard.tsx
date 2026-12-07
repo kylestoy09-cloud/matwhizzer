@@ -3,17 +3,27 @@
 // The Daily Challenge for one day (Kyle 2026-11-12). Signed out: the button asks the fan to set up a
 // profile. Signed in: "Today's Challenge" asks the server to start the clock and shows the question with a
 // countdown (30 s unless the question says otherwise); one attempt; the right answer shows after. The
-// server keeps the time, so refreshing doesn't reset it. Used on the admin sandbox page (sandbox prop) and,
-// later, on the site.
+// server keeps the time, so refreshing doesn't reset it. Used on the admin sandbox page (sandbox prop) and the home
+// pages (Kyle 2026-12-07, the Aesthetic Tool mock first): one contest for boys and girls, a light blue card with a red
+// stencil header (Stardos Stencil, as the social graphics) and plain text (Roboto Condensed); the explanation; signed
+// out, "Create login"; signed in, this week's and all-time records (right–wrong; time only breaks ties) and, after the
+// answer, where the player ranks today and this week ("#12 of 87"), checked again every 30 seconds.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { fontsCss } from '@/lib/siteLook'
 
 export type SandboxOpts = { asOf: string; player: string }
 type State = {
   signedIn: boolean; available?: boolean; status?: 'ready' | 'playing' | 'done'; topic?: string; kind?: 'choice' | 'rank'
   question?: string; options?: string[]; time_limit_sec?: number; ms_left?: number
   is_correct?: boolean | null; timed_out?: boolean; answer?: number[] | null; correct?: number[]; elapsed_ms?: number | null; error?: string; details?: string[] | null
+  record?: { week: { right: number; wrong: number }; all: { right: number; wrong: number } }
+  ranks?: { day: { rank: number; of: number } | null; week: { rank: number; of: number } | null }
 }
+
+const RED = '#d4192a', SKY = '#e8f4fc', SKY_LINE = '#b9dcf2'
+const HEAD = "'Stardos Stencil', sans-serif", TEXT = "'Roboto Condensed', sans-serif"
+const ABOUT = 'The Daily Challenge tests your knowledge of NJSIAA wrestling. Log in each day and take the Daily Challenge for chances to win prizes. At the end of the week, the player with the best score (most correct answers in the fastest time) and one random player win Mat Whizzer merch!'
 
 export const sandboxQuery = (s?: SandboxOpts) => s ? `?sandbox=1&asOf=${s.asOf}&player=${encodeURIComponent(s.player)}` : ''
 export const sandboxBody = (s?: SandboxOpts) => s ? { sandbox: true, asOf: s.asOf, player: s.player } : {}
@@ -34,6 +44,8 @@ export function ChallengeCard({ sandbox, onAnswered }: { sandbox?: SandboxOpts; 
     fetch(`/api/challenge${sandboxQuery(sandbox)}`).then(r => r.json()).then(apply).catch(() => setS({ signedIn: true, error: 'Could not load the challenge' }))
   }, [sandbox, apply])
   useEffect(() => { load() }, [load])
+  // the ranks move as more people play: check again every 30 seconds once answered
+  useEffect(() => { if (s?.status !== 'done') return; const t = setInterval(load, 30_000); return () => clearInterval(t) }, [s?.status, load])
 
   // The countdown the player sees; the server has the real clock
   useEffect(() => {
@@ -56,28 +68,47 @@ export function ChallengeCard({ sandbox, onAnswered }: { sandbox?: SandboxOpts; 
     if (d.status === 'done') onAnswered?.()
   }
 
-  const box = 'border border-slate-200 bg-white p-5'
-  if (!s) return <div className={box}><p className="text-sm text-slate-400">Loading…</p></div>
-  if (!s.signedIn) return (
-    <div className={box}>
-      <p className="text-xs uppercase tracking-wide font-semibold text-slate-400 mb-2">Daily Challenge</p>
-      <Link href="/signup" className="inline-block px-4 py-2 bg-black text-white text-sm font-semibold">Set up a profile to play</Link>
+  const btn = 'px-4 py-2 text-sm font-bold text-white disabled:opacity-40'
+  const fontLink = fontsCss(['Roboto Condensed'])
+  const shell = (body: React.ReactNode, right?: React.ReactNode) => (
+    <section className="border" style={{ borderColor: SKY_LINE, background: SKY, fontFamily: TEXT }}>
+      {fontLink && <link rel="stylesheet" href={fontLink} precedence="default" />}
+      <div className="flex items-center justify-between px-4 py-2" style={{ background: RED }}>
+        <p className="text-lg font-bold uppercase tracking-wide text-white" style={{ fontFamily: HEAD }}>Daily Challenge</p>
+        {right}
+      </div>
+      <div className="px-4 py-3">{body}</div>
+    </section>
+  )
+  const about = <p className="mb-3 text-[13px] leading-snug text-slate-700">{ABOUT}</p>
+  const rec = s?.record && (
+    <div className="mb-3 grid grid-cols-2 border bg-white text-center" style={{ borderColor: SKY_LINE }}>
+      {([['This week', s.record.week], ['All time', s.record.all]] as const).map(([l, r], k) => (
+        <div key={l} className={`px-2 py-1.5 ${k ? 'border-l' : ''}`} style={{ borderColor: SKY_LINE }}>
+          <p className="text-lg font-bold tabular-nums text-slate-900">{r.right}–{r.wrong}</p>
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{l}</p>
+        </div>
+      ))}
     </div>
   )
-  if (!s.available) return <div className={box}><p className="text-xs uppercase tracking-wide font-semibold text-slate-400 mb-1">Daily Challenge</p><p className="text-sm text-slate-500">No challenge today. Check back tomorrow.</p></div>
+  if (!s) return shell(<p className="text-sm text-slate-400">Loading…</p>)
+  if (!s.signedIn) return shell(<>
+    {about}
+    <p className="mb-2 text-sm font-semibold text-slate-800">You must be signed in to play.</p>
+    <Link href="/signup" className={`inline-block ${btn}`} style={{ background: RED }}>Create login</Link>
+    <p className="mt-2 text-xs text-slate-500">Already have one? <Link href="/signin" className="font-semibold underline">Sign in</Link></p>
+  </>)
+  if (!s.available) return shell(<>{about}{rec}<p className="text-sm text-slate-600">No challenge today. Check back tomorrow.</p></>)
 
   const opts = s.options ?? []
-  return (
-    <div className={box}>
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-xs uppercase tracking-wide font-semibold text-slate-400">Daily Challenge{s.topic && s.topic !== 'general' ? ` · ${s.topic === 'girls' ? 'Girls' : 'Boys'}` : ''}</p>
-        {s.status === 'playing' && <p className={`text-sm font-bold tabular-nums ${left < 10000 ? 'text-red-600' : 'text-slate-700'}`}>{Math.ceil(left / 1000)}s</p>}
-      </div>
-
+  const clock = s.status === 'playing' ? <p className={`rounded bg-white px-2 text-sm font-bold tabular-nums ${left < 10000 ? 'text-red-600' : 'text-slate-800'}`}>{Math.ceil(left / 1000)}s</p> : undefined
+  return shell(
+    <>
       {s.status === 'ready' && (
         <>
-          <p className="text-sm text-slate-600 mb-3">You get one try and {s.time_limit_sec} seconds once the question shows.</p>
-          <button onClick={() => post({ action: 'start' })} disabled={busy} className="px-4 py-2 bg-black text-white text-sm font-semibold disabled:opacity-40">Today&apos;s Challenge</button>
+          {about}{rec}
+          <p className="mb-3 text-sm text-slate-700">You get one try and {s.time_limit_sec} seconds once the question shows.</p>
+          <button onClick={() => post({ action: 'start' })} disabled={busy} className={btn} style={{ background: RED }}>Start Daily Challenge</button>
         </>
       )}
 
@@ -90,17 +121,17 @@ export function ChallengeCard({ sandbox, onAnswered }: { sandbox?: SandboxOpts; 
               <div className="grid gap-2">
                 {opts.map((o, i) => {
                   const n = order.indexOf(i)
-                  return <button key={i} disabled={n >= 0 || busy} onClick={() => setOrder([...order, i])} className={`text-left px-3 py-2 border text-sm ${n >= 0 ? 'border-black bg-slate-100' : 'border-slate-300 hover:border-black'}`}>{n >= 0 && <b className="mr-2">{n + 1}.</b>}{o}</button>
+                  return <button key={i} disabled={n >= 0 || busy} onClick={() => setOrder([...order, i])} className={`text-left px-3 py-2 border text-sm ${n >= 0 ? 'border-black bg-white' : 'border-slate-300 bg-white hover:border-black'}`}>{n >= 0 && <b className="mr-2">{n + 1}.</b>}{o}</button>
                 })}
               </div>
-              <button onClick={() => post({ action: 'answer', answer: order })} disabled={order.length !== 4 || busy} className="mt-3 px-4 py-2 bg-black text-white text-sm font-semibold disabled:opacity-40">Submit</button>
+              <button onClick={() => post({ action: 'answer', answer: order })} disabled={order.length !== 4 || busy} className={`mt-3 ${btn}`} style={{ background: RED }}>Submit</button>
             </>
           ) : (
             <>
               <div className="grid gap-2">
-                {opts.map((o, i) => <button key={i} onClick={() => setPick(i)} disabled={busy} className={`text-left px-3 py-2 border text-sm ${pick === i ? 'border-black bg-slate-100 font-semibold' : 'border-slate-300 hover:border-black'}`}>{o}</button>)}
+                {opts.map((o, i) => <button key={i} onClick={() => setPick(i)} disabled={busy} className={`text-left px-3 py-2 border text-sm ${pick === i ? 'border-black bg-white font-semibold' : 'border-slate-300 bg-white hover:border-black'}`}>{o}</button>)}
               </div>
-              <button onClick={() => pick != null && post({ action: 'answer', answer: [pick] })} disabled={pick == null || busy} className="mt-3 px-4 py-2 bg-black text-white text-sm font-semibold disabled:opacity-40">Submit</button>
+              <button onClick={() => pick != null && post({ action: 'answer', answer: [pick] })} disabled={pick == null || busy} className={`mt-3 ${btn}`} style={{ background: RED }}>Submit</button>
             </>
           )}
         </>
@@ -108,6 +139,14 @@ export function ChallengeCard({ sandbox, onAnswered }: { sandbox?: SandboxOpts; 
 
       {s.status === 'done' && (
         <>
+          {rec}
+          {s.ranks && (s.ranks.day || s.ranks.week) && (
+            <p className="mb-3 text-sm font-semibold text-slate-800">
+              {s.ranks.day && <>You&apos;re <span style={{ color: RED }}>#{s.ranks.day.rank}</span> of {s.ranks.day.of.toLocaleString()} today</>}
+              {s.ranks.day && s.ranks.week && ' · '}
+              {s.ranks.week && <><span style={{ color: RED }}>#{s.ranks.week.rank}</span> of {s.ranks.week.of.toLocaleString()} this week</>}
+            </p>
+          )}
           <p className="font-semibold text-slate-900 mb-2">{s.question}</p>
           <p className={`text-sm font-semibold mb-2 ${s.is_correct ? 'text-emerald-700' : 'text-red-600'}`}>
             {s.is_correct ? `Correct! ${((s.elapsed_ms ?? 0) / 1000).toFixed(2)} seconds.` : s.timed_out ? 'Out of time.' : 'Not this time.'}
@@ -125,6 +164,5 @@ export function ChallengeCard({ sandbox, onAnswered }: { sandbox?: SandboxOpts; 
         </>
       )}
       {s.error && <p className="text-xs text-red-600 mt-2">{s.error}</p>}
-    </div>
-  )
+    </>, clock)
 }

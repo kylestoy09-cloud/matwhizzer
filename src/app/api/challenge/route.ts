@@ -3,7 +3,7 @@
 // the correct answer. Sandbox (admin test page): { sandbox: true, asOf, player }.
 import { NextRequest, NextResponse } from 'next/server'
 import { challengeContext, notifyWinner, type Ctx } from '@/lib/challengeServer'
-import { finalizeWeeks, isCorrect, validAnswer, GRACE_MS, type Kind } from '@/lib/challenge'
+import { finalizeWeeks, isCorrect, validAnswer, GRACE_MS, standings, weekStart, type Kind } from '@/lib/challenge'
 
 export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
@@ -11,13 +11,43 @@ const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s 
 type Q = { id: number; challenge_date: string; topic: string; kind: Kind; question: string; options: string[]; correct: number[]; time_limit_sec: number; option_details?: string[] | null }
 type Play = { started_at: string; answered_at: string | null; answer: number[] | null; is_correct: boolean | null; timed_out: boolean; elapsed_ms: number | null }
 
+/** the player's record, right–wrong, this week (Monday on) and all time (Kyle 2026-12-07: "the card will always show the
+ *  users record for the week and all time record ... the time will just be to settle ties") — answered days only */
+async function record(ctx: Ctx) {
+  const { data: plays } = await ctx.db.from('daily_challenge_plays').select('challenge_id, is_correct').eq('player', ctx.player).eq('sandbox', ctx.sandbox).not('answered_at', 'is', null)
+  const ids = [...new Set((plays ?? []).map((p: { challenge_id: number }) => p.challenge_id))]
+  const dates = new Map<number, string>()
+  if (ids.length) { const { data } = await ctx.db.from('daily_challenges').select('id, challenge_date').in('id', ids); for (const d of data ?? []) dates.set(d.id, d.challenge_date) }
+  const wk = weekStart(ctx.today)
+  const out = { week: { right: 0, wrong: 0 }, all: { right: 0, wrong: 0 } }
+  for (const p of (plays ?? []) as { challenge_id: number; is_correct: boolean | null }[]) {
+    const k = p.is_correct ? 'right' : 'wrong'
+    out.all[k]++
+    const d = dates.get(p.challenge_id)
+    if (d && d >= wk && d <= ctx.today) out.week[k]++
+  }
+  return out
+}
+
+/** where the player ranks, today and this week — only the rank and how many played, never anyone else's info (Kyle
+ *  2026-12-07: "12 of 87 and have this update as new users participate") */
+async function ranks(ctx: Ctx, challengeId: number) {
+  const { data: plays } = await ctx.db.from('daily_challenge_plays').select('player, is_correct, elapsed_ms, answered_at').eq('challenge_id', challengeId).not('answered_at', 'is', null)
+  const day = ((plays ?? []) as { player: string; is_correct: boolean | null; elapsed_ms: number | null; answered_at: string }[])
+    .sort((a, b) => Number(!!b.is_correct) - Number(!!a.is_correct) || (a.is_correct ? (a.elapsed_ms ?? 0) - (b.elapsed_ms ?? 0) : 0) || a.answered_at.localeCompare(b.answered_at))
+  const week = await standings(ctx.db, ctx.sandbox, weekStart(ctx.today))
+  const at = (list: { player: string }[]) => { const i = list.findIndex(x => x.player === ctx.player); return i < 0 ? null : { rank: i + 1, of: list.length } }
+  return { day: at(day), week: at(week) }
+}
+
 async function state(ctx: Ctx) {
   // The first visit after a week ends picks its winners
   await finalizeWeeks(ctx.db, ctx.sandbox, ctx.today, c => notifyWinner(ctx.db, c))
+  const rec = await record(ctx)
   const { data: q } = await ctx.db.from('daily_challenges').select('*').eq('sandbox', ctx.sandbox).eq('challenge_date', ctx.today).maybeSingle() as { data: Q | null }
-  if (!q) return { date: ctx.today, available: false }
+  if (!q) return { date: ctx.today, available: false, record: rec }
   const { data: play } = await ctx.db.from('daily_challenge_plays').select('started_at, answered_at, answer, is_correct, timed_out, elapsed_ms').eq('challenge_id', q.id).eq('player', ctx.player).maybeSingle() as { data: Play | null }
-  const base = { date: ctx.today, available: true, topic: q.topic, kind: q.kind, time_limit_sec: q.time_limit_sec }
+  const base = { date: ctx.today, available: true, topic: q.topic, kind: q.kind, time_limit_sec: q.time_limit_sec, record: rec }
   if (!play) return { ...base, status: 'ready' }
   const shown = { question: q.question, options: q.options }
   if (!play.answered_at) {
@@ -25,10 +55,10 @@ async function state(ctx: Ctx) {
     if (left + GRACE_MS > 0) return { ...base, ...shown, status: 'playing', ms_left: Math.max(0, left) }
     // Ran out of time without answering
     await ctx.db.from('daily_challenge_plays').update({ answered_at: new Date().toISOString(), is_correct: false, timed_out: true }).eq('challenge_id', q.id).eq('player', ctx.player).is('answered_at', null)
-    return { ...base, ...shown, status: 'done', is_correct: false, timed_out: true, answer: null, correct: q.correct, details: q.option_details ?? null }
+    return { ...base, record: await record(ctx), ...shown, status: 'done', is_correct: false, timed_out: true, answer: null, correct: q.correct, details: q.option_details ?? null, ranks: await ranks(ctx, q.id) }
   }
   // the answer's details (each option's total) only now, after the answer (Kyle 2026-12-06)
-  return { ...base, ...shown, status: 'done', is_correct: play.is_correct, timed_out: play.timed_out, answer: play.answer, elapsed_ms: play.elapsed_ms, correct: q.correct, details: q.option_details ?? null }
+  return { ...base, ...shown, status: 'done', is_correct: play.is_correct, timed_out: play.timed_out, answer: play.answer, elapsed_ms: play.elapsed_ms, correct: q.correct, details: q.option_details ?? null, ranks: await ranks(ctx, q.id) }
 }
 
 export async function GET(req: NextRequest) {
