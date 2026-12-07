@@ -337,8 +337,7 @@ export async function POST(req: NextRequest) {
   const { data: newSchool, error: schoolErr } = await db.from('schools').insert({
     display_name:   body.display_name.trim(),
     is_nj:          true,
-    is_combined:    false,
-    is_active:      true,
+    is_combined:    false,   // (schools has no is_active column — Kyle 2026-12-06)
     address:        body.address        || null,
     website_url:    body.website_url    || null,
     twitter_handle: body.twitter_handle || null,
