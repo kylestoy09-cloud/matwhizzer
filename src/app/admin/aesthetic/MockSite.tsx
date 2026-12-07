@@ -516,11 +516,10 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       {/* girls: the 7 Things card and Insight Rankings shipped 2026-12-07 */}
       {/* Kyle 2026-12-07: the Daily Challenge above the poll on both home pages — mock first */}
       {previews && (
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
-          <span className="font-semibold text-amber-900">Not live yet:</span>
-          <button onClick={() => setPage('school')} className="underline">School page · the Ranked tab (after Leaders)</button>
-          <button onClick={() => setPage('home')} className="underline">Home · the Daily Challenge card (light blue and red) above the poll, and the poll in blue and orange — one challenge and one poll for boys and girls</button>
-          <span className="ml-2 font-semibold text-slate-600">View as:</span>
+        <div className="bg-slate-50 border-b border-slate-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
+          {/* shipped 2026-12-07 (the Daily Challenge, poll and My Schools / My Wrestlers looks; the school Ranked tab):
+              nothing waits; the views stay for testing the home cards */}
+          <span className="font-semibold text-slate-600">Home cards — view as:</span>
           {DEMO_VIEWS.map(([k, l]) => <button key={k} onClick={() => { setFanView(k); setClaimOpen(false); setPage('home') }} className={`border px-2 py-0.5 ${fanView === k ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
         </div>
       )}

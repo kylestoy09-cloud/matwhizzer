@@ -108,7 +108,7 @@ export default async function BoysPage({
     {/* the 7 Things card (Kyle 2026-12-06: approved from the Aesthetic Tool mock); the score ticker is in the header */}
     {/* approved 2026-12-06 ("make all aesthetic updates live"): 7 Things with today's poll beside it (under it on a phone),
         My Schools / My Wrestlers under 7 Things; then the Classic Match of the Week when its switch is on */}
-    <div className="max-w-5xl mx-auto px-4 pt-8 space-y-10"><HomeTop gender="M" next />{homeVideo && <HomeVideo video={homeVideo} />}</div>
+    <div className="max-w-5xl mx-auto px-4 pt-8 space-y-10"><HomeTop gender="M" next challenge />{homeVideo && <HomeVideo video={homeVideo} />}</div>
     <div className="max-w-5xl mx-auto px-4 py-10">
 
 

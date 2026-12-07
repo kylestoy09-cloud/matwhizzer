@@ -1,5 +1,5 @@
 {
- "saved": "2026-12-07T17:15:21.186Z",
+ "saved": "2026-12-07T18:46:37.684Z",
  "pages": {
   "/boys": {
    "status": 200,
@@ -52,6 +52,8 @@
     "Individuals",
     "Classes",
     "Off-Season",
+    "Loading…",
+    "Daily Challenge",
     "Loading…",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
     "See something? Say something!",
@@ -4349,6 +4351,7 @@
     "Schedule",
     "Roster",
     "Leaders",
+    "Ranked",
     "Post Season",
     "Trophy Case",
     "Grads",
@@ -5344,6 +5347,8 @@
     "Individuals",
     "Classes",
     "Off-Season",
+    "Loading…",
+    "Daily Challenge",
     "Loading…",
     "© 2026 Mat Whizzer LLC. All rights reserved.",
     "See something? Say something!",
@@ -10861,6 +10866,7 @@
     "Schedule",
     "Roster",
     "Leaders",
+    "Ranked",
     "Post Season",
     "Trophy Case",
     "Individual",

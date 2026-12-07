@@ -8,8 +8,9 @@ import { FollowingCards } from '@/components/site/FollowingCards'
 import { ChallengeCard } from '@/components/challenge/ChallengeCard'
 import { demoChallenge, demoPoll, demoFollowing, type DemoView } from '@/components/challenge/demoStates'
 
-// challenge: the Daily Challenge above the poll — one contest for boys and girls (Kyle 2026-12-07; the Aesthetic Tool mock
-// first, not live yet)
+// challenge: the Daily Challenge above the poll — one contest for boys and girls — with the new poll and My Schools /
+// My Wrestlers looks (Kyle 2026-12-07; shipped from the Aesthetic Tool the same day: "everything in the aesthetic tool
+// can now go live")
 // view: the Aesthetic Tool's sample views (signed out, signed in, playing, answered, winner); 'live' = the real cards
 export function HomeTop({ gender, mobile, font, next = false, challenge = false, view = 'live' }: { gender: 'M' | 'F'; mobile?: boolean; font?: string; next?: boolean; challenge?: boolean; view?: DemoView }) {
   const dc = demoChallenge(view), dp = demoPoll(view), df = demoFollowing(view)

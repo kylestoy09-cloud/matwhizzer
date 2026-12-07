@@ -12,7 +12,7 @@ export default async function GirlsPage() {
   return (
     <div className="max-w-5xl mx-auto px-4 py-10">
       <div className="space-y-10">
-        <HomeTop gender="F" next />
+        <HomeTop gender="F" next challenge />
         {homeVideo && <HomeVideo video={homeVideo} />}
       </div>
     </div>
