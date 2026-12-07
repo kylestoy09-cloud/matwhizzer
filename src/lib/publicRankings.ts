@@ -175,7 +175,7 @@ export async function prebuildPreseason(g: Side) {
 /** A school's ranked wrestlers (Kyle 2026-12-07: the school page's Ranked tab — "any ranked wrestler on any list ...
  *  show the best one of the row and then give an expand option to see rankings at lower levels"): every wrestler of
  *  the school on a list in the newest published week, each with all their rankings, best first (State, then section,
- *  region, district; a weight before P4P), and the wrestlers in order of their best ranking. */
+ *  region, district; a weight before P4P), and the wrestlers in order of their best ranking. One per weight. */
 export type RankedSpot = { level: string; where: string; weight: string; rank: number }
 export type RankedWrestler = { wrestler_id: string; name: string; grade: string | null; weight: string | null; best: RankedSpot; others: RankedSpot[] }
 export const schoolRanked = (g: Side, schoolId: number) => unstable_cache(async (): Promise<{ week: Week | null; rows: RankedWrestler[] }> => {
@@ -196,6 +196,11 @@ export const schoolRanked = (g: Side, schoolId: number) => unstable_cache(async 
     const strip = ({ o: _o, ...x }: RankedSpot & { o: number }) => x   // eslint-disable-line @typescript-eslint/no-unused-vars
     const w = s.find(x => x.weight !== 'P4P')?.weight ?? null
     return { wrestler_id: id, name: nm.get(id)?.name ?? '—', grade: nm.get(id)?.grade ?? null, weight: w, best: strip(s[0]), others: s.slice(1).map(strip), o: s[0].o }
-  }).sort((a, b) => a.o - b.o).map(({ o: _o, ...r }) => r)   // eslint-disable-line @typescript-eslint/no-unused-vars
-  return { week: wk, rows }
+  }).sort((a, b) => a.o - b.o)
+  // one wrestler per weight: the school's best-ranked one there (Kyle 2026-12-07: "there can only be the top rated guy -
+  // if they have another wrestler at that weight, they don't show"); rows come best first, so the first at a weight stays
+  const seen = new Set<string>()
+  const one = rows.filter(r => { if (!r.weight) return true; if (seen.has(r.weight)) return false; seen.add(r.weight); return true })
+    .map(({ o: _o, ...r }) => r)   // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { week: wk, rows: one }
 }, ['public-rank-school', g, String(schoolId)], { revalidate: TTL, tags: ['public-rankings'] })()
