@@ -113,3 +113,31 @@ export function masterListToSchedules(duals: TrackDual[]): TrackSchedule[] {
   }
   return [...by.values()]
 }
+
+// ── TrackWrestling's group-event list (Kyle 2026-12-06: "Girls Quad-Tri-DualTourn Schedule") ──
+// Results for a date range, one event a row: "12/12/2026 ⇥ Cinnaminson Quad, NJ", "12/15/2026 ⇥ Tri @ Hamilton West w/
+// Hamilton East-Steinert, NJ". Rows written as a dual ("Away @ Home") belong to the dual list. Placed on the schedule
+// server side: each school the name mentions gets the row as a line (src/app/api/admin/schedule-intake 'load').
+export type TrackEventRow = { date: string; name: string }
+
+export function parseTrackEventList(text: string): TrackEventRow[] {
+  const out: TrackEventRow[] = []
+  const lines = text.replace(/\r/g, '').split('\n').map(l => l.trim())
+  const iso = (m: RegExpExecArray) => `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`
+  for (let i = 0; i < lines.length; i++) {
+    const same = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(.+)$/.exec(lines[i])
+    let date: string | null = null, name = ''
+    if (same) { date = iso(same); name = same[4] }
+    else {
+      const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(lines[i])
+      if (!m) continue
+      let j = i + 1
+      while (j < lines.length && !lines[j]) j++
+      date = iso(m); name = lines[j] ?? ''
+    }
+    name = name.replace(/\s+/g, ' ').trim()
+    if (!name || name.includes(' @ ') && !/\b(tri|quad|duals?)\b/i.test(name)) continue   // a dual: the dual list's
+    out.push({ date, name })
+  }
+  return out
+}

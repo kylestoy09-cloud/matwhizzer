@@ -27,9 +27,10 @@ import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { getWorkingSeason } from '@/lib/season-context'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 import { boysProgramSchoolIds, girlsProgramSchoolIds } from '@/lib/genderPrograms'
-import type { TrackSchedule } from '@/lib/trackIntake/schedules'
+import type { TrackSchedule, TrackEventRow } from '@/lib/trackIntake/schedules'
 import { loadOurData, type Side } from '@/lib/trackIntake/teamReview'
 import { schoolOfTeam } from '@/lib/trackIntake/rosterReview'
+import { makeResolver } from '@/lib/trackIntake/scheduleReview'
 import { createOosSchool, addOosAlias, isState } from '@/lib/oosSchool'
 import { sameText } from '@/lib/trackIntake/scheduleReview'
 import { applySlate, matchSlate, previousSeasonLabel, type Candidate } from '@/lib/tournamentSlate'
@@ -175,8 +176,26 @@ export async function POST(req: NextRequest) {
     switch (body.action) {
       case 'load': {
         const schedules = (body.schedules ?? []) as TrackSchedule[]
-        if (!schedules.length) return fail('No schedules in the file', 400)
+        // Track's group-event list (Kyle 2026-12-06): each row a line on every school its name mentions ('#id:<school>'
+        // teams); a row naming none of ours is reported
+        const groups = (Array.isArray(body.groups) ? body.groups : []) as TrackEventRow[]
+        if (!schedules.length && !groups.length) return fail('No schedules in the file', 400)
         const our = await loadOurData(db, side, season.id)
+        const unplaced: string[] = []
+        if (groups.length) {
+          const { scan } = makeResolver(our)
+          const bySchool = new Map<number, TrackSchedule>()
+          for (const g of groups) {
+            const ids = scan(g.name.replace(/,\s*[A-Z]{2}$/, '')).schools.filter(id => our.programs.has(id))
+            if (!ids.length) { unplaced.push(`${g.date} ${g.name}`); continue }
+            for (const id of ids) {
+              const s = bySchool.get(id) ?? { team: `#id:${id}`, listings: [] }
+              s.listings.push({ dateStart: g.date, dateEnd: null, name: g.name, time: '', level: 'Varsity', stream: '' })
+              bySchool.set(id, s)
+            }
+          }
+          schedules.push(...bySchool.values())
+        }
         const unmatched: { team: string; count: number }[] = []
         const { data: prior } = await db.from(`${side}_schedule_loads`).select('school_id, round').eq('season_id', season.id).limit(50000)
         // every write in batches (a full round is ~3,000 lines; one request each ran past the time limit)
@@ -185,7 +204,7 @@ export async function POST(req: NextRequest) {
         const old = new Map((haveAll ?? []).map((h: Record<string, unknown>) => [`${h.school_id}|${h.date_start}|${h.raw_name}`, h]))
         const again: Record<string, unknown>[] = [], fresh: Record<string, unknown>[] = [], loadRows: Record<string, unknown>[] = []
         for (const s of schedules) {
-          const schoolId = schoolOfTeam(s.team, our)
+          const schoolId = s.team.startsWith('#id:') ? Number(s.team.slice(4)) : schoolOfTeam(s.team, our)
           if (schoolId == null) { unmatched.push({ team: s.team, count: s.listings.length }); continue }
           const round = Math.max(0, ...(prior ?? []).filter((p: { school_id: number }) => p.school_id === schoolId).map((p: { round: number }) => p.round)) + 1
           const uniq = new Map(s.listings.map(l => [`${l.dateStart}|${l.name}`, l]))
@@ -203,7 +222,7 @@ export async function POST(req: NextRequest) {
         for (let i = 0; i < fresh.length; i += 500) { const { error } = await db.from(`${side}_schedule_listings`).insert(fresh.slice(i, i + 500)); if (error) return fail(error.message) }
         for (let i = 0; i < loadRows.length; i += 500) { const { error } = await db.from(`${side}_schedule_loads`).insert(loadRows.slice(i, i + 500)); if (error) return fail(error.message) }
         await replan(db, side, season, who)
-        return NextResponse.json({ added, seen, unmatched, ...(await state(db, side, season)) })
+        return NextResponse.json({ added, seen, unmatched, unplaced, ...(await state(db, side, season)) })
       }
       case 'name': {
         const name = String(body.name ?? '').trim(), schoolId = Number(body.schoolId)
