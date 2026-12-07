@@ -327,8 +327,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
             {(['desktop', 'mobile'] as const).map(v => <button key={v} onClick={() => setHomeView(v)} className={`border px-2.5 py-0.5 font-semibold ${homeView === v ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-600'}`}>{v === 'desktop' ? 'Desktop' : 'Mobile (390)'}</button>)}
           </div>
           {homeView === 'desktop'
-            ? <HomeTop gender={girls ? 'F' : 'M'} font={look.fontFamily} next />
-            : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] border-[10px] border-slate-900 bg-white p-3"><HomeTop gender={girls ? 'F' : 'M'} mobile font={look.fontFamily} next /></div></div>}
+            ? <HomeTop gender={girls ? 'F' : 'M'} font={look.fontFamily} next challenge />
+            : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] border-[10px] border-slate-900 bg-white p-3"><HomeTop gender={girls ? 'F' : 'M'} mobile font={look.fontFamily} next challenge /></div></div>}
         </div>
       </div>
     ),
@@ -509,6 +509,13 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       </header>
       {/* the "Not live yet:" bar lists mocks waiting on Kyle; boys: empty since everything shipped 2026-12-06 */}
       {/* girls: the 7 Things card and Insight Rankings shipped 2026-12-07 */}
+      {/* Kyle 2026-12-07: the Daily Challenge above the poll on both home pages — mock first */}
+      {previews && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
+          <span className="font-semibold text-amber-900">Not live yet:</span>
+          <button onClick={() => setPage('home')} className="underline">Home · the Daily Challenge above the poll (boys and girls, one contest)</button>
+        </div>
+      )}
       {previews && !girls && (
         <div className="bg-sky-50 border-b border-sky-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3">
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={tickerDemo} onChange={e => setTickerDemo(e.target.checked)} /> Ticker: show it as a fan following Kingsway sees it</label>

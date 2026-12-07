@@ -5,11 +5,15 @@
 import { SevenThingsCard } from '@/components/site/rankings/SevenThingsCard'
 import { PollCard } from '@/components/site/PollCard'
 import { FollowingCards } from '@/components/site/FollowingCards'
+import { ChallengeCard } from '@/components/challenge/ChallengeCard'
 
-export function HomeTop({ gender, mobile, font, next = false }: { gender: 'M' | 'F'; mobile?: boolean; font?: string; next?: boolean }) {
+// challenge: the Daily Challenge above the poll — one contest for boys and girls (Kyle 2026-12-07; the Aesthetic Tool mock
+// first, not live yet)
+export function HomeTop({ gender, mobile, font, next = false, challenge = false }: { gender: 'M' | 'F'; mobile?: boolean; font?: string; next?: boolean; challenge?: boolean }) {
   if (mobile) return (
     <div className="min-w-0 space-y-4">
       <SevenThingsCard gender={gender} mobile font={font} />
+      {challenge && <ChallengeCard />}
       <PollCard gender={gender} />
       <FollowingCards gender={gender} stacked next={next} />
     </div>
@@ -23,6 +27,7 @@ export function HomeTop({ gender, mobile, font, next = false }: { gender: 'M' | 
         <div className="hidden lg:block"><FollowingCards gender={gender} next={next} /></div>
       </div>
       <div className="min-w-0 space-y-6">
+        {challenge && <ChallengeCard />}
         <PollCard gender={gender} />
         <div className="lg:hidden"><FollowingCards gender={gender} stacked next={next} /></div>
       </div>
