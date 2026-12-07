@@ -162,8 +162,9 @@ function EventRow({ e, gender }: { e: NextEvent; gender: 'M' | 'F' }) {
   // the total, as the match card counts it: an open weight is 6 to the other side; no prediction = a toss-up
   let A = 0, B = 0, tossups = 0
   for (const x of bouts) {
-    // a side with nobody: picked open, or (once the fan changes this weight) no wrestler — a forfeit, 6 to the other side
-    const emptyA = x.pa === 'ff' || (!!x.touched && !x.a), emptyB = x.pb === 'ff' || (!!x.touched && !x.b)
+    // a side with nobody — picked open, or nobody projected there — is a forfeit, 6 to the other side (Kyle 2026-12-07:
+    // Audubon girls, 3 wrestlers, came out ahead of Collingswood's full lineup when the open weights counted for nobody)
+    const emptyA = x.pa === 'ff' || !x.a, emptyB = x.pb === 'ff' || !x.b
     if (emptyA && emptyB) continue
     if (emptyA) { if (x.b) B += 6; continue }
     if (emptyB) { if (x.a) A += 6; continue }
