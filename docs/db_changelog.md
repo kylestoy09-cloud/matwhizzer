@@ -43,6 +43,22 @@
 
 ---
 
+## 2026-12-07 — data: Ella Poalillo off the girls 2026-27 preseason Whiz Rank (week 20)
+
+**Tables affected:** `individual_rankings` (week 20, girls: 4 rows manual_rank → null; 96 rows moved up one). No schema change.
+
+**What changed:**
+- Kyle: "for ella you can keep her post season profile thats fine, just get her off the new season's rankings". She is not wrestling in 2026-27 (held silent in schoolless_wrestlers).
+- She was #1 on four saved lists of the published preseason week (week 20): State P4P, State 165, North P4P, North 165. Her rank was cleared and everyone below moved up one (each list now 1–24, no gaps).
+- In code, src/lib/whizRank.ts offBoards now treats a wrestler held silent this season as off every board (Whiz Rank, Classes), like out-for-season.
+- Backup of all four lists before the change: docs/migrations/backups/20261207_ella_poalillo_whiz_rank_before.json.
+
+**Reversible?** Yes: restore manual_rank from the backup.
+
+**Verified?** Each list read back 1–24, no gaps, without her.
+
+---
+
 ## 2026-12-07 — data: Toms River East (girls co-op) gets last season's region and district
 
 **Tables affected:** `girls_school_regions` (+1 row), `girls_school_districts` (+1 row). No schema change; inserts only (nothing to back up).

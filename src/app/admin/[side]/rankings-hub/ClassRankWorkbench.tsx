@@ -73,6 +73,22 @@ export function ClassRankWorkbench() {
       await Promise.all([loadMeta(), loadBoard()])
     } finally { setBusy(false) }
   }
+  // every grade at once (Kyle 2026-12-07: "these rankings needs a submit all button")
+  async function saveAllGrades() {
+    if (!confirm(`Save every class list you haven't saved — all four grades — in ${RATING_SHORT} order? Lists you've already saved stay as they are.`)) return
+    if (dirty) await save()
+    setBusy(true)
+    try {
+      let n = 0
+      for (const [gr] of GRADES) {
+        const d = await (await fetch('/api/admin/class-rank', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, grade: gr, all: true }) })).json()
+        if (d.error) { setMsg({ ok: false, text: `${gr}: ${d.error}` }); return }
+        n += d.saved ?? 0
+      }
+      setMsg({ ok: true, text: `Saved ${n} lists across all four grades in ${RATING_SHORT} order.` })
+      await Promise.all([loadMeta(), loadBoard()])
+    } finally { setBusy(false) }
+  }
   const isSaved = (gr: string, sc: string, w: number) => !!meta?.saved.includes(`${gr}|${sc}|${w}`)
   const total = (meta?.sections.length ?? 0) * (meta?.weights.length ?? 0)
   const savedFor = (gr: string) => (meta?.saved ?? []).filter(k => k.startsWith(`${gr}|`)).length
@@ -86,6 +102,7 @@ export function ClassRankWorkbench() {
       <div className="flex flex-wrap gap-1.5">
         {GRADES.map(([k, l]) => <button key={k} onClick={() => setGrade(k)} className={`border px-2.5 py-1 text-xs font-medium ${k === grade ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>{l} <span className="opacity-60">{savedFor(k)}/{total}</span></button>)}
         <button onClick={saveAll} disabled={busy || !meta || meta.tableMissing || savedFor(grade) === total} className="ml-auto border border-slate-400 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-30">{busy ? 'Working…' : `Save all ${gradeName}`}</button>
+        <button onClick={saveAllGrades} disabled={busy || !meta || meta.tableMissing || GRADES.every(([k]) => savedFor(k) === total)} className="border border-slate-900 bg-slate-900 px-3 py-1 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-30">{busy ? 'Working…' : 'Save all grades'}</button>
       </div>
       {/* scope × weight grid: ✓ = saved */}
       <div className="overflow-x-auto">

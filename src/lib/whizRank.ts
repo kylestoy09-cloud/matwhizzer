@@ -420,6 +420,10 @@ export async function offBoards(db: SupabaseClient, ids: string[], seasonId: num
     const { data, error } = await db.from('wrestlers').select('id, status, status_season_id').in('id', ids.slice(i, i + 300)).not('status', 'is', null)
     if (error) { if (/status/.test(error.message)) return out; throw new Error(`wrestlers: ${error.message}`) }   // before the status migration
     for (const w of data ?? []) if (w.status === 'deceased' || (w.status === 'out_for_season' && w.status_season_id === seasonId)) out.add(w.id)
+    // held silently this season — not wrestling (src/lib/schoolless.ts; Kyle 2026-12-07: Ella Poalillo "off the new
+    // season's rankings"). Her past seasons stay on her profile
+    const { data: sl } = await db.from('schoolless_wrestlers').select('wrestler_id').eq('season_id', seasonId).eq('status', 'silent').in('wrestler_id', ids.slice(i, i + 300))
+    for (const x of sl ?? []) out.add(x.wrestler_id as string)
   }
   return out
 }
