@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { parseEventList, type ParsedEvent } from './parseEventList'
+import { rtfToText } from '@/lib/hubFiles'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import type { SlateLink, SlateMatch } from '@/lib/tournamentSlate'
 
@@ -246,6 +247,11 @@ export function TournamentRegistryClient({ seasonByGender }: { seasonByGender: R
             onChange={e => { setPasteText(e.target.value); setPreview(null) }}
           />
           <div className="flex items-center gap-2">
+            {/* or the saved Track list as it is (Kyle 2026-12-06: "Girls Tournament List.rtf") */}
+            <label className="cursor-pointer border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+              Upload the saved list (.rtf / .txt)
+              <input type="file" accept=".rtf,.txt,text/plain" className="hidden" onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setPasteText(rtfToText(await f.text())); setPreview(null) }} />
+            </label>
             <button
               onClick={handlePreview}
               disabled={!pasteText.trim()}

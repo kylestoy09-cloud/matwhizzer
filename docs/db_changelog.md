@@ -4,7 +4,7 @@
 
 ## 2026-12-06 — inactive_school_seasons: primary key includes gender
 
-**Tables affected:** `inactive_school_seasons` (primary key `(school_id, season_id)` → `(school_id, season_id, gender)`). Migration: `docs/migrations/20261206_inactive_school_seasons_gender_pk.sql`. **PENDING** (Kyle runs it).
+**Tables affected:** `inactive_school_seasons` (primary key `(school_id, season_id)` → `(school_id, season_id, gender)`). Migration: `docs/migrations/20261206_inactive_school_seasons_gender_pk.sql`. **APPLIED 2026-12-06** (pkey: school_id, season_id, gender).
 
 **What changed:**
 - Kyle's girls co-op Belvidere/North Warren/Hackettstown only half-saved. The name was saved, but the partners weren't merged, so the review asked him to approve it again.
