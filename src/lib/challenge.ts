@@ -61,6 +61,14 @@ export async function standingsBetween(db: Db, sandbox: boolean, from: string, t
     s.answered++
     if (p.is_correct) { s.correct++; s.ms += p.elapsed_ms ?? 0; if (!s.finishedAt || p.answered_at > s.finishedAt) s.finishedAt = p.answered_at }
   }
+  // admins play but never place or win (Kyle 2026-12-07: "block admins from getting on the leaderboard or winning the
+  // daily challenge - we can play but only users can win"): off every standing — the leaderboards, the ranks on the card
+  // and the weekly pick all read from here
+  const uids = [...m.values()].map(s => s.userId).filter(Boolean) as string[]
+  for (let i = 0; i < uids.length; i += 200) {
+    const { data: admins } = await db.from('app_users').select('id').eq('role', 'admin').in('id', uids.slice(i, i + 200))
+    for (const a of (admins ?? []) as { id: string }[]) for (const [k, v] of m) if (v.userId === a.id) m.delete(k)
+  }
   const names = await playerNames(db, [...m.values()].map(s => s.userId).filter(Boolean) as string[])
   for (const s of m.values()) s.name = s.player.startsWith('sandbox:') ? s.player.slice(8) : names.get(s.userId ?? '') ?? 'Player'
   return [...m.values()].map(s => ({ player: s.player, name: s.name, correct: s.correct, ms: s.ms, answered: s.answered, finishedAt: s.finishedAt }))
