@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase/public-cached'
 import { loadSchoolGrads } from '@/lib/schoolGrads'
-import { getSeasonLabel } from '@/lib/seasons-server'
+import { getSeasonLabel, getSeasons } from '@/lib/seasons-server'
+import { workingSeason, liveSeasonId } from '@/lib/seasons'
 import Link from 'next/link'
 import { loadTrophyCase } from '@/lib/trophyCase'
 import { loadSchoolUpcoming } from '@/lib/schoolUpcoming'
@@ -290,7 +291,10 @@ export async function SchoolProfileCore({
   // the team rankings (Kyle 2026-12-06, approved): State rank in front of the name, section rank in the stat table (boys)
   // girls too (Kyle 2026-12-07: "girls weren't getting the tools as we built them for the boys"): the boxes show once that
   // side has a published ranking week, so a side with no rankings yet shows nothing new
-  const rankOn = preview?.teamRank || genderCode === 'M' || (await publishedWeeks(genderCode)).length > 0
+  // this season's ranks: on this season's page or the side's default page, never an older past season (code review 2026-12-07)
+  const seasonsAll = await getSeasons()
+  const rankSeason = season === workingSeason(seasonsAll, genderCode)?.id || season === liveSeasonId(seasonsAll, genderCode)
+  const rankOn = rankSeason && (preview?.teamRank || genderCode === 'M' || (await publishedWeeks(genderCode)).length > 0)
   const myRank = rankOn ? (await teamRanks(genderCode))[dataSchoolId] ?? null : null
   const rankHref = `/${gender}/insight/rankings`
   const sectionBox = rankOn ? (myRank?.section ? { place: myRank.section.rank, of: myRank.section.of, label: myRank.section.name, href: rankHref } : null) : undefined

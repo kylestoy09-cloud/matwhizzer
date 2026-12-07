@@ -24,7 +24,7 @@ const TABS: { id: Tool; label: string }[] = [
   // conferences, regions and districts; classes. The old power-points team tool stays as Old Team Rankings
   { id: 'preseed',    label: 'District Pre-Seeds' },
   { id: 'team',       label: 'Team Rankings' },
-  { id: 'groups',     label: 'Counties · Conferences · Regions · Districts' },
+  { id: 'groups',     label: 'Counties · Districts · Regions' },
   { id: 'classes',    label: 'Classes' },
   { id: 'oldteam',    label: 'Old Team Rankings' },
   { id: 'archive',    label: 'Archive' },

@@ -522,7 +522,8 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
           const looseMeets = dualMeets.filter(m => !inGroup.has(m.id))
           const dualRows = [...looseMeets.map((m, i) => meetRow(m, i)), ...schedDuals.map((e, i) => schedDualRow(e, looseMeets.length + i))]
           // sections picked (ranks on): one Duals table per section, a dual in each table one of its teams is from
-          const bySectionTables = ranksOn && split && selSections.size > 0 && !selConfs.size
+          // boys only: the girls rank by North / South, not these sections (code review 2026-12-07)
+          const bySectionTables = ranksOn && gender === 'M' && split && selSections.size > 0 && !selConfs.size
           const sectionDuals = bySectionTables ? [...selSections].map(sec => {
             const inSec = (id: number | null | undefined) => id != null && schoolSection.get(id) === sec
             const ms = looseMeets.filter(m => inSec(m.team1?.id) || inSec(m.team2?.id))

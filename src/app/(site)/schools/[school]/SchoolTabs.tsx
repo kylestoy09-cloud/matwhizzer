@@ -761,7 +761,7 @@ export function SchoolTabs({
   return (
     <>
       {/* Stats board */}
-      <StatBoard cols={rankBoxes?.section !== undefined ? 'grid-cols-4 sm:grid-cols-5 lg:grid-cols-10' : 'grid-cols-4 sm:grid-cols-7'}>
+      <StatBoard cols={rankBoxes?.section !== undefined ? (rankBoxes?.group !== undefined ? 'grid-cols-4 sm:grid-cols-5 lg:grid-cols-10' : 'grid-cols-3 sm:grid-cols-5 lg:grid-cols-9') : 'grid-cols-4 sm:grid-cols-7'}>
         <BoardStat
           label="Record"
           value={dualStats ? `${dualStats.teamWins}-${dualStats.teamLosses}${dualStats.teamTies ? `-${dualStats.teamTies}` : ''}` : null}

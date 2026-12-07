@@ -10,7 +10,7 @@ import type { Side } from '@/lib/whizRank'
 const quiet = (f: () => Promise<unknown>) => f().catch(() => { /* builds on its first click instead */ })
 
 export function refreshGroupList(g: Side, kind: GroupKind, weight: number) {
-  if (kind === 'region') return   // regions aren't on the public lists
+  // regions are a public girls list (Kyle 2026-12-07); a boys region list just builds an unused cache entry
   revalidateTag(listTag.group(g, kind, weight), { expire: 0 })
   after(() => quiet(() => groupList(g, kind, weight)))
 }

@@ -55,6 +55,8 @@ export function GroupRankWorkbench() {
     setDirty(true)
   }
   const label = (w: number) => (w === 0 ? 'Overall' : String(w))
+  // girls: no conferences (Kyle 2026-12-07)
+  const kinds = gender === 'F' ? KINDS.filter(k => k.id !== 'conference') : KINDS
   const kindLabel = KINDS.find(k => k.id === kind)!.label
 
   async function save() {
@@ -74,12 +76,12 @@ export function GroupRankWorkbench() {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-slate-500">Preseason only. Each starts from the average {RATING_SHORT} of every rated wrestler on the rosters there (overall, or at the weight); a conference at a weight uses its top 6 there (fewer than 6 count the empty spots as 0); counties and conferences overall use each one&apos;s top N, N = the smallest one&apos;s number of rated wrestlers; counties at a weight use their top 25 (fewer than 25 count the empty spots as 0). Move up and down, then Save; the top {top} are kept. District champs, region placers, State qualifiers and State podium count the wrestlers&apos; finishes last season.</p>
+      <p className="text-sm text-slate-500">Preseason only. Each starts from the average {RATING_SHORT} of every rated wrestler on the rosters there (overall, or at the weight); a conference at a weight uses its top 6 there (fewer than 6 count the empty spots as 0); {gender === 'F' ? <>counties, overall and at each weight, use each one&apos;s top N, N = the average county size there, always rounded up (fewer than N count the empty spots as 0).</> : <>counties and conferences overall use each one&apos;s top N, N = the smallest one&apos;s number of rated wrestlers; counties at a weight use their top 25 (fewer than 25 count the empty spots as 0).</>} Move up and down, then Save; the top {top} are kept. District champs, region placers, State qualifiers and State podium count the wrestlers&apos; finishes last season.</p>
       {missingTable && <p className="border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">Run docs/migrations/20261205_preseason_group_rankings.sql to save lists.</p>}
       {msg && <div className={`border px-3 py-2 text-sm ${msg.ok ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-800'}`}>{msg.text} <button onClick={() => setMsg(null)} className="ml-2 text-xs underline">dismiss</button></div>}
 
       <div className="flex flex-wrap gap-1.5">
-        {KINDS.map(k => {
+        {kinds.map(k => {
           const n = [0, ...weights].filter(w => isSaved(k.id, w)).length
           return <button key={k.id} onClick={() => setKind(k.id)} className={`border px-2.5 py-1 text-xs font-medium ${k.id === kind ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>{k.label} <span className="opacity-60">{n}/{weights.length + 1}</span></button>
         })}

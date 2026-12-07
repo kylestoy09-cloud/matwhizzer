@@ -47,6 +47,9 @@ export async function teamPeriods(db: SupabaseClient, g: Side): Promise<{ season
 }
 
 /** Every NJ school's team WRR this season (with its top 14) */
+/** girls team rankings: the fewest wrestlers a team needs (Kyle 2026-12-07) */
+export const GIRLS_MIN_TEAM = 10
+
 async function allTeams(db: SupabaseClient, g: Side, seasonId: number) {
   const [rosters, sections, { data: schools }] = await Promise.all([
     seasonRosters(g, seasonId, null, db as ReturnType<typeof createSupabaseAdmin>),
@@ -65,10 +68,23 @@ async function allTeams(db: SupabaseClient, g: Side, seasonId: number) {
     const { data } = await db.from('wrestlers').select('id, first_name, last_name, suffix').in('id', ids.slice(i, i + 300))
     for (const w of data ?? []) names.set(w.id as string, [w.first_name, w.last_name, w.suffix].filter(Boolean).join(' '))
   }
+  // girls (Kyle 2026-12-07): only teams with at least 10 wrestlers — "assumed wrestlers, posted rosters whatever" — to
+  // leave out schools that most likely won't qualify for the dual season. Size = the roster we count (confirmed, or
+  // rolled over, with the schoolless counted) plus the confirmed roster's newcomers not yet tied to a profile
+  const newcomers = new Map<number, number>()
+  if (g === 'F') {
+    for (let f = 0; ; f += 1000) {
+      const { data, error } = await db.from('girls_season_rosters').select('school_id').eq('season_id', seasonId).eq('status', 'confirmed').is('wrestler_id', null).order('id').range(f, f + 999)
+      if (error) throw new Error(`girls_season_rosters: ${error.message}`)
+      for (const r of data ?? []) newcomers.set(r.school_id as number, (newcomers.get(r.school_id as number) ?? 0) + 1)
+      if ((data ?? []).length < 1000) break
+    }
+  }
   const out: Omit<TeamRow, 'rank' | 'prev_rank' | 'wrr_rank'>[] = []
   for (const s of schools ?? []) {
     const r = rosters.get(s.id as number)
     if (!r) continue
+    if (g === 'F' && r.wrestlers.size + (r.source === 'roster' ? newcomers.get(s.id as number) ?? 0 : 0) < GIRLS_MIN_TEAM) continue
     const top = bestLineup(g, [...r.wrestlers].filter(w => wrr.has(w)).map(w => ({ wrestler_id: w, name: names.get(w) ?? '—', wrr: wrr.get(w)!.v, weight: wrr.get(w)!.weight })))
     const np = s.section === 'Non-Public'
     out.push({

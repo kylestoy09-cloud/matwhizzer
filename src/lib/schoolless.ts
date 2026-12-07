@@ -17,21 +17,33 @@ export async function countedSchoolless(db: Db, g: 'M' | 'F', seasonId: number, 
   let q = db.from('schoolless_wrestlers').select('school_id, wrestler_id, last_weight').eq('gender', g).eq('season_id', seasonId).eq('status', 'counted')
   if (schoolIds) q = q.in('school_id', schoolIds)
   const { data, error } = await q.limit(5000)
-  if (error) return out
-  for (const r of data ?? []) out.set(r.school_id, [...(out.get(r.school_id) ?? []), { wrestlerId: r.wrestler_id, weight: r.last_weight }])
+  if (error || !data?.length) return out
+  // not counted where she has turned up since (a confirmed roster anywhere, a transfer) — even before a Refresh list
+  const side = g === 'F' ? 'girls' : 'boys', ids = data.map(r => r.wrestler_id as string), elsewhere = new Set<string>()
+  for (let i = 0; i < ids.length; i += 300) {
+    const [{ data: ros }, { data: tr }] = await Promise.all([
+      db.from(`${side}_season_rosters`).select('wrestler_id').eq('season_id', seasonId).eq('status', 'confirmed').in('wrestler_id', ids.slice(i, i + 300)),
+      db.from(`${side}_transfers`).select('wrestler_id').eq('season_id', seasonId).in('wrestler_id', ids.slice(i, i + 300)),
+    ])
+    for (const r of [...(ros ?? []), ...(tr ?? [])]) elsewhere.add(r.wrestler_id as string)
+  }
+  for (const r of data) if (!elsewhere.has(r.wrestler_id)) out.set(r.school_id, [...(out.get(r.school_id) ?? []), { wrestlerId: r.wrestler_id, weight: r.last_weight }])
   return out
 }
 
 /** find them: new ones counted, ones who turned up resolved; a status Kyle set is kept */
 export async function refreshSchoolless(db: Db, g: 'M' | 'F', seasonId: number): Promise<{ added: number; resolved: number; error?: string }> {
   const side = g === 'F' ? 'girls' : 'boys'
-  const [{ data: last }, { data: ros }, { data: tr }, { data: have, error }] = await Promise.all([
+  const [{ data: last, error: e1 }, { data: ros, error: e2 }, { data: tr, error: e3 }, { data: have, error }] = await Promise.all([
     fetchAllRows<{ wrestler_id: string; school_id: number | null; hammer_score: number; weight_class: string | null }>((f, t) => db.from('wrestler_hammer_scores').select('wrestler_id, school_id, hammer_score, weight_class').eq('season', label(seasonId - 1)).eq('gender', g).order('wrestler_id').range(f, t)),
     fetchAllRows<{ school_id: number; wrestler_id: string | null }>((f, t) => db.from(`${side}_season_rosters`).select('school_id, wrestler_id').eq('season_id', seasonId).eq('status', 'confirmed').order('id').range(f, t)),
     db.from(`${side}_transfers`).select('wrestler_id, to_school_id').eq('season_id', seasonId),
     db.from('schoolless_wrestlers').select('wrestler_id, status').eq('gender', g).eq('season_id', seasonId),
   ])
   if (error) return { added: 0, resolved: 0, error: /schoolless_wrestlers/.test(error.message) ? 'Run docs/migrations/20261207_schoolless_wrestlers.sql first' : error.message }
+  // a failed read would add wrestlers who are on a roster or transferred: stop instead
+  const readErr = e1 ?? e2 ?? e3
+  if (readErr) return { added: 0, resolved: 0, error: `Couldn’t read the rosters: ${readErr.message}` }
   const onRoster = new Map<string, number>(); for (const r of ros) if (r.wrestler_id) onRoster.set(r.wrestler_id, r.school_id)
   const withRoster = new Set(ros.map(r => r.school_id))
   const moved = new Map((tr ?? []).map(t => [t.wrestler_id as string, t.to_school_id as number | null]))
