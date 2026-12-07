@@ -152,7 +152,7 @@ function QuestionsTab({ sandbox }: { sandbox: boolean }) {
 }
 
 function QuestionLine({ q }: { q: Q }) {
-  const ans = q.kind === 'rank' ? q.correct.map(i => q.options[i]).join(' → ') : q.options[q.correct[0]]
+  const ans = q.kind === 'rank' ? q.correct.map(i => q.options[i]).join(' → ') : q.correct.map(i => q.options[i]).join(' + ')
   return (
     <div className="px-4 py-2 text-sm flex gap-3">
       <span className="text-xs text-slate-400 w-36 shrink-0 pt-0.5">{dayLabel(q.challenge_date)}</span>
@@ -202,11 +202,11 @@ function DayRow({ date, today, q, sandbox, editing, onEdit, onDone }: { date: st
         <label className="text-xs text-slate-500 flex items-center gap-1">Seconds <input value={f.time} onChange={e => setF({ ...f, time: e.target.value.replace(/\D/g, '') })} className={`${input} w-16`} /></label>
       </div>
       <textarea value={f.question} onChange={e => setF({ ...f, question: e.target.value })} placeholder="Question" rows={2} className={`${input} w-full`} />
-      <p className="text-xs text-slate-500">{f.kind === 'choice' ? 'Mark the right answer.' : 'Click the numbers in the right order, first to last.'}</p>
+      <p className="text-xs text-slate-500">{f.kind === 'choice' ? 'Tick the right answer — or two, when two are right (the player then picks two).' : 'Click the numbers in the right order, first to last.'}</p>
       {f.options.map((o, i) => (
         <div key={i} className="flex items-center gap-2">
           {f.kind === 'choice'
-            ? <input type="radio" checked={f.correct[0] === i} onChange={() => setF({ ...f, correct: [i] })} title="Right answer" />
+            ? <input type="checkbox" checked={f.correct.includes(i)} onChange={() => setF({ ...f, correct: f.correct.includes(i) ? f.correct.filter(x => x !== i) : [...f.correct, i].slice(-2) })} title="Right answer (up to two)" />
             : <button onClick={() => toggleRank(i)} className={`w-7 h-7 text-xs border ${rankOf(i) >= 0 ? 'bg-black text-white border-black' : 'border-slate-300'}`}>{rankOf(i) >= 0 ? rankOf(i) + 1 : '–'}</button>}
           <input value={o} onChange={e => setOpt(i, e.target.value)} placeholder={`Option ${i + 1}`} className={`${input} flex-1`} />
           <input value={f.details[i]} onChange={e => setF({ ...f, details: f.details.map((d, j) => (j === i ? e.target.value : d)) })} placeholder="Shown with the answer (e.g. 34 state titles)" className={`${input} w-64`} />

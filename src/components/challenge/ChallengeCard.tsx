@@ -15,7 +15,7 @@ import { fontsCss } from '@/lib/siteLook'
 export type SandboxOpts = { asOf: string; player: string }
 type State = {
   signedIn: boolean; available?: boolean; status?: 'ready' | 'playing' | 'done'; topic?: string; kind?: 'choice' | 'rank'
-  question?: string; options?: string[]; time_limit_sec?: number; ms_left?: number
+  question?: string; options?: string[]; time_limit_sec?: number; ms_left?: number; picks?: number
   is_correct?: boolean | null; timed_out?: boolean; answer?: number[] | null; correct?: number[]; elapsed_ms?: number | null; error?: string; details?: string[] | null
   record?: { week: { right: number; wrong: number }; all: { right: number; wrong: number } }
   ranks?: { day: { rank: number; of: number } | null; week: { rank: number; of: number } | null }
@@ -31,7 +31,7 @@ export const sandboxBody = (s?: SandboxOpts) => s ? { sandbox: true, asOf: s.asO
 export function ChallengeCard({ sandbox, onAnswered }: { sandbox?: SandboxOpts; onAnswered?: () => void }) {
   const [s, setS] = useState<State | null>(null)
   const [busy, setBusy] = useState(false)
-  const [pick, setPick] = useState<number | null>(null)
+  const [picked, setPicked] = useState<number[]>([])   // a choice: one, or two when two are right
   const [order, setOrder] = useState<number[]>([])
   const [left, setLeft] = useState(0)
   const deadline = useRef(0)
@@ -128,10 +128,11 @@ export function ChallengeCard({ sandbox, onAnswered }: { sandbox?: SandboxOpts; 
             </>
           ) : (
             <>
+              {(s.picks ?? 1) > 1 && <p className="text-xs font-semibold text-slate-600 mb-2">Pick {s.picks}.</p>}
               <div className="grid gap-2">
-                {opts.map((o, i) => <button key={i} onClick={() => setPick(i)} disabled={busy} className={`text-left px-3 py-2 border text-sm ${pick === i ? 'border-black bg-white font-semibold' : 'border-slate-300 bg-white hover:border-black'}`}>{o}</button>)}
+                {opts.map((o, i) => { const on = picked.includes(i); return <button key={i} disabled={busy} onClick={() => setPicked(p => on ? p.filter(x => x !== i) : (s.picks ?? 1) > 1 ? [...p, i].slice(-(s.picks ?? 1)) : [i])} className={`text-left px-3 py-2 border text-sm ${on ? 'border-black bg-white font-semibold' : 'border-slate-300 bg-white hover:border-black'}`}>{o}</button> })}
               </div>
-              <button onClick={() => pick != null && post({ action: 'answer', answer: [pick] })} disabled={pick == null || busy} className={`mt-3 ${btn}`} style={{ background: RED }}>Submit</button>
+              <button onClick={() => picked.length === (s.picks ?? 1) && post({ action: 'answer', answer: picked })} disabled={picked.length !== (s.picks ?? 1) || busy} className={`mt-3 ${btn}`} style={{ background: RED }}>Submit</button>
             </>
           )}
         </>
@@ -151,14 +152,14 @@ export function ChallengeCard({ sandbox, onAnswered }: { sandbox?: SandboxOpts; 
           <p className={`text-sm font-semibold mb-2 ${s.is_correct ? 'text-emerald-700' : 'text-red-600'}`}>
             {s.is_correct ? `Correct! ${((s.elapsed_ms ?? 0) / 1000).toFixed(2)} seconds.` : s.timed_out ? 'Out of time.' : 'Not this time.'}
           </p>
-          <p className="text-xs text-slate-500 mb-1">{s.kind === 'rank' ? 'The right order:' : 'The answer:'}</p>
+          <p className="text-xs text-slate-500 mb-1">{s.kind === 'rank' ? 'The right order:' : (s.correct?.length ?? 1) > 1 ? 'The answers:' : 'The answer:'}</p>
           <ol className="text-sm list-decimal ml-5">
-            {(s.kind === 'rank' ? (s.correct ?? []) : (s.correct ?? []).slice(0, 1)).map(i => <li key={i} className={s.kind === 'choice' ? 'list-none -ml-5 font-semibold' : ''}>{opts[i]}{s.details?.[i] ? <span className="font-normal text-slate-500"> — {s.details[i]}</span> : null}</li>)}
+            {(s.correct ?? []).map(i => <li key={i} className={s.kind === 'choice' ? 'list-none -ml-5 font-semibold' : ''}>{opts[i]}{s.details?.[i] ? <span className="font-normal text-slate-500"> — {s.details[i]}</span> : null}</li>)}
           </ol>
           {/* the other options' details, with the answer (Kyle 2026-12-06: "reveal the total as well") */}
-          {s.kind === 'choice' && opts.some((_, i) => i !== s.correct?.[0] && s.details?.[i]) && (
+          {s.kind === 'choice' && opts.some((_, i) => !s.correct?.includes(i) && s.details?.[i]) && (
             <ul className="mt-2 text-xs text-slate-500 space-y-0.5">
-              {opts.map((o, i) => i === s.correct?.[0] || !s.details?.[i] ? null : <li key={i}>{o} — {s.details[i]}</li>)}
+              {opts.map((o, i) => s.correct?.includes(i) || !s.details?.[i] ? null : <li key={i}>{o} — {s.details[i]}</li>)}
             </ul>
           )}
         </>

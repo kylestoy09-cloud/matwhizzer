@@ -47,7 +47,8 @@ async function state(ctx: Ctx) {
   const { data: q } = await ctx.db.from('daily_challenges').select('*').eq('sandbox', ctx.sandbox).eq('challenge_date', ctx.today).maybeSingle() as { data: Q | null }
   if (!q) return { date: ctx.today, available: false, record: rec }
   const { data: play } = await ctx.db.from('daily_challenge_plays').select('started_at, answered_at, answer, is_correct, timed_out, elapsed_ms').eq('challenge_id', q.id).eq('player', ctx.player).maybeSingle() as { data: Play | null }
-  const base = { date: ctx.today, available: true, topic: q.topic, kind: q.kind, time_limit_sec: q.time_limit_sec, record: rec }
+  // picks: how many answers to choose (a choice question can have two right)
+  const base = { date: ctx.today, available: true, topic: q.topic, kind: q.kind, time_limit_sec: q.time_limit_sec, record: rec, picks: q.kind === 'choice' ? q.correct.length : 4 }
   if (!play) return { ...base, status: 'ready' }
   const shown = { question: q.question, options: q.options }
   if (!play.answered_at) {
@@ -82,7 +83,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (b.action === 'answer') {
-    if (!validAnswer(q.kind, b.answer)) return bad(q.kind === 'rank' ? 'Put all four in order' : 'Pick one answer')
+    if (!validAnswer(q.kind, b.answer) || (q.kind === 'choice' && b.answer.length !== q.correct.length)) return bad(q.kind === 'rank' ? 'Put all four in order' : q.correct.length === 2 ? 'Pick two answers' : 'Pick one answer')
     const now = Date.now()
     const { data: play } = await ctx.db.from('daily_challenge_plays').select('started_at, answered_at').eq('challenge_id', q.id).eq('player', ctx.player).maybeSingle()
     if (!play) return bad('Open the challenge first')

@@ -1,5 +1,5 @@
 // Daily Challenge questions (Kyle 2026-11-12): one contest across boys and girls trivia, one question per
-// date (?sandbox=1 for the sandbox's own). kind 'choice' (4 options, one right: correct = [index]) or
+// date (?sandbox=1 for the sandbox's own). kind 'choice' (4 options, one or two right: correct = [index] or [index, index] — Kyle 2026-12-07) or
 // 'rank' (put 4 in order: correct = the indexes in order). Past dates are the archive: never changed or
 // removed; a question that has been played can't be changed.
 import { NextRequest, NextResponse } from 'next/server'
@@ -37,7 +37,7 @@ export async function PUT(req: NextRequest) {
   const options = Array.isArray(b.options) ? b.options.map((o: unknown) => String(o ?? '').trim()) : []
   if (!question) return bad('A question is required')
   if (options.length !== 4 || options.some((o: string) => !o)) return bad('All four options are required')
-  if (!validAnswer(kind, b.correct)) return bad(kind === 'rank' ? 'Set the right order for all four' : 'Mark the right answer')
+  if (!validAnswer(kind, b.correct)) return bad(kind === 'rank' ? 'Set the right order for all four' : 'Mark the right answer (one, or two)')
   // a detail per option, shown with the answer (Kyle 2026-12-06: "reveal the total as well")
   const details = Array.isArray(b.option_details) ? [0, 1, 2, 3].map(i => String(b.option_details[i] ?? '').trim()) : ['', '', '', '']
   const limit = Number(b.time_limit_sec ?? 30)

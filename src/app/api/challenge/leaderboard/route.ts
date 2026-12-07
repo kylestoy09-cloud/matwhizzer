@@ -1,14 +1,19 @@
-// Daily Challenge leaderboard: this week's standings (Monday–Sunday Eastern) and past weeks' winners.
-// Anyone can look; the signed-in player's own row is marked. Sandbox: { sandbox=1, asOf, player } (admin).
+// Daily Challenge leaderboard: this week's standings (Monday–Sunday Eastern) and past weeks' winners. Admins only
+// (Kyle 2026-12-07: players never see other players' info — they see only their own rank on the card, /api/challenge).
+// Sandbox: { sandbox=1, asOf, player }.
 import { NextRequest, NextResponse } from 'next/server'
 import { challengeContext, notifyWinner } from '@/lib/challengeServer'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { easternDate, finalizeWeeks, playerNames, standings, weekStart, type Db } from '@/lib/challenge'
+import { createSupabaseServer } from '@/lib/supabase/server'
+import { isAdminUser } from '@/lib/auth/isAdminUser'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams
+  const { data: { user } } = await (await createSupabaseServer()).auth.getUser()
+  if (!user || !(await isAdminUser(user.id))) return NextResponse.json({ error: 'Admins only' }, { status: 403 })
   const ctx = await challengeContext({ sandbox: sp.get('sandbox'), asOf: sp.get('asOf'), player: sp.get('player') })
   if (sp.get('sandbox') && !ctx) return NextResponse.json({ error: 'Admins only' }, { status: 403 })
   const db = ctx?.db ?? (createSupabaseAdmin() as unknown as Db)

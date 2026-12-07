@@ -20,13 +20,15 @@ export function addDays(iso: string, n: number) { const d = new Date(`${iso}T12:
 export function weekStart(iso: string) { const day = new Date(`${iso}T12:00:00Z`).getUTCDay(); return addDays(iso, -((day + 6) % 7)) }
 
 export type Kind = 'choice' | 'rank'
+// choice: one right answer, or two (Kyle 2026-12-07: "select two answers in the trivia if applicable") — the player picks
+// as many as are right, and must pick exactly those
 export function isCorrect(kind: Kind, correct: number[], answer: number[]): boolean {
-  if (kind === 'choice') return answer.length === 1 && answer[0] === correct[0]
+  if (kind === 'choice') return answer.length === correct.length && correct.every(c => answer.includes(c))
   return answer.length === correct.length && answer.every((a, i) => a === correct[i])
 }
 export function validAnswer(kind: Kind, answer: unknown): answer is number[] {
   if (!Array.isArray(answer) || !answer.every(a => Number.isInteger(a) && a >= 0 && a <= 3)) return false
-  return kind === 'choice' ? answer.length === 1 : answer.length === 4 && new Set(answer).size === 4
+  return kind === 'choice' ? (answer.length === 1 || answer.length === 2) && new Set(answer).size === answer.length : answer.length === 4 && new Set(answer).size === 4
 }
 
 export type Standing = { player: string; name: string; correct: number; ms: number; answered: number; finishedAt: string | null }
