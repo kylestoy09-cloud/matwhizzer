@@ -6,6 +6,7 @@ import { getWorkingSeason } from '@/lib/season-context'
 import type { Gender } from '@/lib/seasons'
 import type { CalendarRow } from './AboutClient'
 import { njsiaaDocs } from './njsiaaDocs2027'
+import { marked } from 'marked'
 
 export async function loadAbout(gender: Gender) {
   const season = await getWorkingSeason(gender)
@@ -25,6 +26,9 @@ export async function loadAbout(gender: Gender) {
   if (error) console.error('[about] season_calendar fetch error:', error)
 
   const calendarRows: CalendarRow[] = data ?? []
+  // the Mat Whizzer tab: Kyle's text from Admin Settings → About Page (site_content; none yet = "Coming soon")
+  const { data: mw } = await db.from('site_content').select('body_md').eq('key', 'about_matwhizzer').maybeSingle()
+  const matwhizzerHtml = mw?.body_md?.trim() ? (marked(mw.body_md, { async: false }) as string) : null
   const side = gender === 'F' ? 'girls' as const : 'boys' as const
-  return { calendarRows, dbError: error?.message ?? null, rowCount: calendarRows.length, side, docs: njsiaaDocs(side, season.end_year) }
+  return { calendarRows, dbError: error?.message ?? null, rowCount: calendarRows.length, side, docs: njsiaaDocs(side, season.end_year), matwhizzerHtml }
 }

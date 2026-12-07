@@ -43,6 +43,16 @@
 
 ---
 
+## 2026-12-07 — site_content (new table)
+
+**Tables affected:** new `site_content` (key, body_md, updated_by, updated_at). Migration: `docs/migrations/20261207_site_content.sql`. **PENDING** (Kyle runs it in the SQL editor).
+
+**What changed:** text Kyle writes in the admin. First use: the About page's Mat Whizzer tab (key `about_matwhizzer`), edited at Admin Settings → About Page (/admin/about-page, /api/admin/about-page); read by src/app/(site)/about/loadAbout.ts for /about and both Insight About tabs. Service role only. Before the migration the tab keeps showing "Coming soon".
+
+**Reversible?** Yes: DROP TABLE public.site_content (no other table references it).
+
+---
+
 ## 2026-12-07 — data: Mason Chambers held silently at Gloucester Catholic
 
 **Tables affected:** `schoolless_wrestlers` (+1 row: boys, 2026-27, Mason Chambers, school 269 Gloucester Catholic, status silent). No schema change.

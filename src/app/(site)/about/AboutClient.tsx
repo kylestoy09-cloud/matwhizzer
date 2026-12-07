@@ -259,7 +259,7 @@ function Collapsible({
 // embedded: inside Insight, which supplies the page frame and title
 // side + docs (2026-11-11, mock first): each side sees its own NJSIAA calendar rows (its own plus the shared ones)
 // and its own rule documents. Without them the page is as before: every row, the boys documents.
-export function AboutClient({ calendarRows: allRows, dbError, rowCount, embedded = false, side, docs }: { calendarRows: CalendarRow[]; dbError?: string | null; rowCount?: number; embedded?: boolean; side?: 'boys' | 'girls'; docs?: DocTab[] }) {
+export function AboutClient({ calendarRows: allRows, dbError, rowCount, embedded = false, side, docs, matwhizzerHtml = null }: { calendarRows: CalendarRow[]; dbError?: string | null; rowCount?: number; embedded?: boolean; side?: 'boys' | 'girls'; docs?: DocTab[]; matwhizzerHtml?: string | null }) {
   const calendarRows = side ? allRows.filter(r => r.gender == null || r.gender === (side === 'girls' ? 'F' : 'M')) : allRows
   const docTabs = docs ?? DOC_TABS
   const [activeTopTab, setActiveTopTab] = useState<'matwhizzer' | 'njsiaa'>('njsiaa')
@@ -304,9 +304,10 @@ export function AboutClient({ calendarRows: allRows, dbError, rowCount, embedded
         ))}
       </div>
 
-      {activeTopTab === 'matwhizzer' && (
-        <div className="text-slate-400 text-sm">Coming soon.</div>
-      )}
+      {/* Kyle's text, from Admin Settings → About Page */}
+      {activeTopTab === 'matwhizzer' && (matwhizzerHtml
+        ? <div className="article-body max-w-3xl text-sm leading-relaxed text-slate-800" dangerouslySetInnerHTML={{ __html: matwhizzerHtml }} />
+        : <div className="text-slate-400 text-sm">Coming soon.</div>)}
 
       {activeTopTab === 'njsiaa' && (
         <div>
