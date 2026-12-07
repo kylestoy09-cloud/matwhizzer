@@ -1909,27 +1909,37 @@ function RankedTab({ schoolId, gender }: { schoolId: number; gender: 'M' | 'F' }
   return (
     <section>
       <p className="mb-2 text-xs text-slate-500">{d.week.week_number === 1 ? 'Preseason rankings' : `Week ${d.week.week_number} rankings`} · {d.rows.length} ranked</p>
-      <table className="w-full text-sm">
-        <thead><tr className="border-b border-slate-200 text-left text-xs text-slate-500"><th className="px-3 py-1">Wrestler</th><th className="px-3 py-1">Wt</th><th className="px-3 py-1">Best ranking</th><th className="px-3 py-1"></th></tr></thead>
-        <tbody>
-          {d.rows.map(w => {
-            const on = open.has(w.wrestler_id)
-            return (
-              <Fragment key={w.wrestler_id}>
-                <tr className="border-b border-slate-100">
-                  <td className="px-3 py-1"><Link href={`/wrestler/${w.wrestler_id}`} className="font-semibold text-slate-900 hover:underline">{w.name}</Link>{w.grade && <span className="ml-1 text-xs text-slate-500">{w.grade}</span>}</td>
-                  <td className="px-3 py-1 tabular-nums text-slate-600">{w.weight ?? '—'}</td>
-                  <td className="px-3 py-1 font-semibold text-slate-800">{spotText(w.best)}</td>
-                  <td className="px-3 py-1 text-right">{w.others.length > 0 && <button onClick={() => setOpen(o => { const n = new Set(o); if (n.has(w.wrestler_id)) n.delete(w.wrestler_id); else n.add(w.wrestler_id); return n })} className="text-xs text-sky-700 underline">{on ? 'Hide' : `+${w.others.length} more`}</button>}</td>
-                </tr>
-                {on && w.others.map((o, i) => (
-                  <tr key={i} className="border-b border-slate-50 bg-slate-50/60"><td className="px-3 py-1" /><td className="px-3 py-1" /><td className="px-3 py-1 text-slate-600" colSpan={2}>{spotText(o)}</td></tr>
-                ))}
-              </Fragment>
-            )
-          })}
-        </tbody>
-      </table>
+      {/* the school page's table look, as the Roster tab (Kyle 2026-12-07: "keep the format consistent") */}
+      <div className="border border-black overflow-hidden">
+        <table className="w-full text-[13px]">
+          <thead>
+            <tr className="bg-slate-900 text-white">
+              <th className="px-3 py-1.5 text-right text-xs font-bold uppercase tracking-wide whitespace-nowrap w-12">Wt</th>
+              <th className="px-3 py-1.5 text-left text-xs font-bold uppercase tracking-wide whitespace-nowrap">Wrestler</th>
+              <th className="px-3 py-1.5 text-left text-xs font-bold uppercase tracking-wide whitespace-nowrap">Ranking</th>
+              <th className="px-3 py-1.5 text-right text-xs font-bold uppercase tracking-wide whitespace-nowrap"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...d.rows].sort((a, b) => (Number(a.weight) || 9999) - (Number(b.weight) || 9999)).map((w, i) => {
+              const on = open.has(w.wrestler_id), bg = i % 2 === 0 ? 'bg-white' : 'bg-slate-50'
+              return (
+                <Fragment key={w.wrestler_id}>
+                  <tr className={`border-t border-slate-100 ${bg}`}>
+                    <td className="px-3 py-1.5 text-right text-slate-400 tabular-nums">{w.weight ?? '—'}</td>
+                    <td className="px-3 py-1.5"><Link href={`/${gender === 'F' ? 'girls' : 'boys'}/wrestler/${w.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{w.name}</Link>{w.grade && <span className="ml-1.5 text-xs text-slate-400">{w.grade}</span>}</td>
+                    <td className="px-3 py-1.5 text-slate-700">{spotText(w.best)}</td>
+                    <td className="px-3 py-1.5 text-right">{w.others.length > 0 && <button onClick={() => setOpen(o => { const n = new Set(o); if (n.has(w.wrestler_id)) n.delete(w.wrestler_id); else n.add(w.wrestler_id); return n })} className="text-xs text-slate-500 underline hover:text-slate-800">{on ? 'Hide' : `+${w.others.length} more`}</button>}</td>
+                  </tr>
+                  {on && w.others.map((o, k) => (
+                    <tr key={k} className={`${bg}`}><td className="px-3 py-1" /><td className="px-3 py-1" /><td className="px-3 py-1 text-xs text-slate-500" colSpan={2}>{spotText(o)}</td></tr>
+                  ))}
+                </Fragment>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
     </section>
   )
 }
