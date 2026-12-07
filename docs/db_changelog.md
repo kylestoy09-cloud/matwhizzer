@@ -43,6 +43,18 @@
 
 ---
 
+## 2026-12-07 — Data only: profiles for the 47 reviewed girls freshmen; girls WRR rerun
+
+**Tables affected:** `wrestlers` (47 rows inserted), `girls_season_rosters` (47 rows: `wrestler_id` set), `wrestler_hammer_scores` (2026-27 girls rerun: 1,950 rated, the 47 freshmen included). No schema change.
+
+**Why:** Kyle saved the girls freshman starting points and "there are still no rated freshman". The WRR run rates a freshman through her profile, and the girls freshmen had none: the boys got theirs on 2026-12-05 (same step, 108 boys), the girls never did. Each reviewed girls freshman (`freshman_start_points`) got a profile (gender F, grade Fr, class of 2030, active, `projected_weight_class` = the review's weight; no existing girls profile had the same name) linked to her 2026-27 roster line. Ids: `docs/migrations/backups/20261207_girls_freshman_profiles_created.json` (undo list).
+
+**Reversible?** Yes: clear the 47 roster lines' wrestler_id and delete the 47 profiles in the undo list (no other rows reference them yet), then rerun the girls WRR.
+
+**Verified?** 47 of 47 rated in 2026-27; the girls Freshmen State P4P class list has 47. Integrity check failures identical before and after.
+
+---
+
 ## 2026-12-07 — data: Ella Poalillo off the girls 2026-27 preseason Whiz Rank (week 20)
 
 **Tables affected:** `individual_rankings` (week 20, girls: 4 rows manual_rank → null; 96 rows moved up one). No schema change.

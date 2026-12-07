@@ -1,0 +1,331 @@
+[
+ {
+  "roster_line_id": "5c6eba53-28d7-4f98-8dda-b16abe1fd10c",
+  "wrestler_id": "7ddbbd6e-9800-4243-98dd-2de4ee994e01",
+  "name": "Maziyah Shaw",
+  "school_id": 322,
+  "weight": 165
+ },
+ {
+  "roster_line_id": "bc63784b-8dfd-4523-9caf-5c4d4834ba02",
+  "wrestler_id": "e7f2e0f2-d05d-4df4-9c39-3204de7c27dc",
+  "name": "Annabella Ambrosini",
+  "school_id": 1,
+  "weight": 107
+ },
+ {
+  "roster_line_id": "7d021da7-1b18-4414-bedf-34aa3f33fbfb",
+  "wrestler_id": "89a10d7a-1b5f-431e-80fe-155fc0237bb6",
+  "name": "Modesty Holmes",
+  "school_id": 280,
+  "weight": 138
+ },
+ {
+  "roster_line_id": "36ee65ce-a20b-4bd3-98e3-ac9e1158f6d8",
+  "wrestler_id": "da4051bc-58e1-493d-a65a-6099a5870be0",
+  "name": "Addison Burke",
+  "school_id": 103,
+  "weight": 114
+ },
+ {
+  "roster_line_id": "867b3433-4566-4b0c-a23f-34d7e2490e2b",
+  "wrestler_id": "4df32213-4d27-4d57-8131-65be9aab095b",
+  "name": "Valentina Acquafredda",
+  "school_id": 56,
+  "weight": 100
+ },
+ {
+  "roster_line_id": "66231ab8-b4fd-4440-9007-6c98be43a0f7",
+  "wrestler_id": "2f911ee7-1c5e-4fde-b88b-3ec5ac8ac26a",
+  "name": "Kathryn Yardolo",
+  "school_id": 56,
+  "weight": 185
+ },
+ {
+  "roster_line_id": "8888b9da-cf6d-4ec9-b725-80fcf28fdb03",
+  "wrestler_id": "ce90ccd1-b991-4cc6-a5ff-ef8caab49236",
+  "name": "Brynn Cunningham",
+  "school_id": 285,
+  "weight": 107
+ },
+ {
+  "roster_line_id": "715ba28c-478a-4843-b172-533c19889377",
+  "wrestler_id": "5cfe5a62-edf5-40c2-a2a1-384861d91630",
+  "name": "Lela Kraft",
+  "school_id": 309,
+  "weight": 152
+ },
+ {
+  "roster_line_id": "37fd9d6b-f60a-47cc-af7c-85601b63f7f0",
+  "wrestler_id": "2a84cae6-f673-410a-8df4-14568099f5e8",
+  "name": "Payton Hagerty",
+  "school_id": 273,
+  "weight": 185
+ },
+ {
+  "roster_line_id": "7fc66536-4f71-44a1-b9bc-eeaf0ef1a8e1",
+  "wrestler_id": "dba2338f-7308-4627-80ed-efc4f03040b2",
+  "name": "Gia Falsone",
+  "school_id": 234,
+  "weight": 165
+ },
+ {
+  "roster_line_id": "464e1275-26f6-4834-8cbf-924392074288",
+  "wrestler_id": "09e1d7a6-9955-4088-a3b0-d2e335e898a8",
+  "name": "Isabella Rottner",
+  "school_id": 48,
+  "weight": 235
+ },
+ {
+  "roster_line_id": "88d115f6-5b18-480d-a205-5f751d7618f7",
+  "wrestler_id": "22e32864-6f1c-4e3f-8925-66fafd8fe8f3",
+  "name": "Ainhoa Lozano",
+  "school_id": 83,
+  "weight": 138
+ },
+ {
+  "roster_line_id": "5eb91c7d-c0ec-4c3c-8f74-8b54abb88e72",
+  "wrestler_id": "ae4a76ad-49aa-4ff1-8340-b551d5b5617c",
+  "name": "Ashlyn Newton",
+  "school_id": 29,
+  "weight": 132
+ },
+ {
+  "roster_line_id": "3cc1a504-0398-4527-8500-72a7c573e590",
+  "wrestler_id": "55d91a14-9227-4f86-bf0a-bcedad1f373a",
+  "name": "Ruby Clouse",
+  "school_id": 370,
+  "weight": 107
+ },
+ {
+  "roster_line_id": "78768fd2-4b2f-4a24-9b6b-2c220612b379",
+  "wrestler_id": "ac8af3dd-e44b-4fc4-bce7-725b2391c304",
+  "name": "Delmy Maldonado",
+  "school_id": 322,
+  "weight": 152
+ },
+ {
+  "roster_line_id": "906324c4-cdb4-44df-aa21-272a8603dacf",
+  "wrestler_id": "cfcdeb2d-4578-48f2-84fb-4fda3a14b10b",
+  "name": "Avah Allen",
+  "school_id": 293,
+  "weight": 185
+ },
+ {
+  "roster_line_id": "75435b72-b26a-48f4-94a8-36cfc39be5d1",
+  "wrestler_id": "c71ab824-22b5-432f-a7a2-767e93716244",
+  "name": "Anna Nilsen",
+  "school_id": 158,
+  "weight": 107
+ },
+ {
+  "roster_line_id": "7b79835f-4637-48dc-a1c1-c65ff1dbd1d2",
+  "wrestler_id": "405c4eb3-56de-4152-9ef7-12872bc38559",
+  "name": "Peyton Martinez",
+  "school_id": 210,
+  "weight": 132
+ },
+ {
+  "roster_line_id": "783d4e2c-4517-46c1-987b-1e007a606532",
+  "wrestler_id": "dddebae6-b26e-4c15-bfa7-da1679d3fee9",
+  "name": "Lynette Sandoval",
+  "school_id": 322,
+  "weight": 120
+ },
+ {
+  "roster_line_id": "8530f702-6589-4a27-b535-1fa9d2745abc",
+  "wrestler_id": "93943022-8466-463e-b1e8-2133347031fa",
+  "name": "Triana Festa",
+  "school_id": 3,
+  "weight": 120
+ },
+ {
+  "roster_line_id": "ddcbcd55-37aa-4748-b363-c943fe7764cb",
+  "wrestler_id": "e69467f0-7ea3-4024-a9c6-89c1a41cb184",
+  "name": "Caroline Moore",
+  "school_id": 126,
+  "weight": 114
+ },
+ {
+  "roster_line_id": "137186b5-3f97-4dc1-9ca0-3103b53efe96",
+  "wrestler_id": "68616c0f-a090-44a8-a485-00d50acbc095",
+  "name": "Delanie DeFalco",
+  "school_id": 32,
+  "weight": 120
+ },
+ {
+  "roster_line_id": "34ae3cfe-b684-4803-b612-4a0d81c15611",
+  "wrestler_id": "0fd98958-8a92-478d-8b9f-d7c950b34657",
+  "name": "Ashlyn Kenney",
+  "school_id": 258,
+  "weight": 132
+ },
+ {
+  "roster_line_id": "2e72b1e6-a8e9-4472-bedf-535f76d3584b",
+  "wrestler_id": "3df8ebcf-8d6e-4a41-8441-8ef861efc203",
+  "name": "Kali Naples",
+  "school_id": 30,
+  "weight": 100
+ },
+ {
+  "roster_line_id": "3645f80b-f29b-46f3-ad86-82f32b8bb184",
+  "wrestler_id": "e76e4e21-b1c2-463c-ae9a-418c192b6124",
+  "name": "Charlotte Catania",
+  "school_id": 244,
+  "weight": 114
+ },
+ {
+  "roster_line_id": "84e8dd99-f731-48d0-8b43-47ee4b960aaa",
+  "wrestler_id": "dd453990-ca39-4140-a5b0-79a537d15337",
+  "name": "Riley Jones",
+  "school_id": 285,
+  "weight": 100
+ },
+ {
+  "roster_line_id": "ccf33a41-45e2-4558-831d-53bd7202778f",
+  "wrestler_id": "c3ba8ab2-89b7-42aa-8a3c-6a067d5d75ef",
+  "name": "Jocelyn Rebels",
+  "school_id": 56,
+  "weight": 132
+ },
+ {
+  "roster_line_id": "f31ea2fc-91cb-4250-a984-45a2ab1b556a",
+  "wrestler_id": "a96d69e4-33d8-4c38-8f66-b832cbdbf74d",
+  "name": "Rylie Walsh",
+  "school_id": 126,
+  "weight": 107
+ },
+ {
+  "roster_line_id": "10f8a8f2-05ba-4459-bfbc-99c3e9ee6499",
+  "wrestler_id": "95caf441-6890-4726-8faa-776d69d090bf",
+  "name": "Rachel Bilse",
+  "school_id": 56,
+  "weight": 132
+ },
+ {
+  "roster_line_id": "474803ba-622d-42c4-9b76-28b4103e368b",
+  "wrestler_id": "5c70964d-bd75-4763-ab3c-533d9f1537c0",
+  "name": "Abigail Hernandez",
+  "school_id": 260,
+  "weight": 145
+ },
+ {
+  "roster_line_id": "36d5b4ec-f884-4f4b-a31c-ae4525da8149",
+  "wrestler_id": "ddd91591-9bd1-442a-86f1-e1cad11fba43",
+  "name": "Malia Quigley",
+  "school_id": 251,
+  "weight": 120
+ },
+ {
+  "roster_line_id": "612efb66-2fdb-41c8-aa23-3917a8858f43",
+  "wrestler_id": "6de86e04-85a4-4789-a75f-2ecc61ad690b",
+  "name": "Reese Bartlett",
+  "school_id": 170,
+  "weight": 185
+ },
+ {
+  "roster_line_id": "68ef2dbc-2e37-4a3d-ad07-2fe54d161bb0",
+  "wrestler_id": "7911bb37-061c-418a-ac8a-5a3191909f2b",
+  "name": "Abigail Barrett",
+  "school_id": 75,
+  "weight": 120
+ },
+ {
+  "roster_line_id": "28e18dc4-6e06-4a0b-ad44-6b53e81f04ef",
+  "wrestler_id": "16d69ffb-0f7d-46ca-bdcc-a10705ab8641",
+  "name": "Avery O`Brien",
+  "school_id": 159,
+  "weight": 107
+ },
+ {
+  "roster_line_id": "29bc1a20-2190-4e19-a2cc-a75c8a7d424a",
+  "wrestler_id": "89b00d25-20a1-4ace-bd9e-b16c4b56bcfb",
+  "name": "Bianca Donato",
+  "school_id": 263,
+  "weight": 126
+ },
+ {
+  "roster_line_id": "60f8cb61-76c0-4988-b47f-53fff253891c",
+  "wrestler_id": "d3b0d9be-f7b4-4045-8647-1d78e518d6fd",
+  "name": "Zhixin Yong",
+  "school_id": 177,
+  "weight": 120
+ },
+ {
+  "roster_line_id": "3e5d3813-cb77-470f-a38a-24252cd29846",
+  "wrestler_id": "974b5f9f-9633-45d4-946e-71576aa51ebc",
+  "name": "Jennalise Terry",
+  "school_id": 103,
+  "weight": 126
+ },
+ {
+  "roster_line_id": "99d52022-8baf-4c31-9e6a-44c2befe9e8e",
+  "wrestler_id": "099a1933-a484-4a42-9be3-9639b4c0d420",
+  "name": "Emma Pisciotta",
+  "school_id": 222,
+  "weight": 100
+ },
+ {
+  "roster_line_id": "d1e7088d-37d3-4b51-b43d-5e51264b0a1d",
+  "wrestler_id": "8b222949-4910-44bd-a6ec-6ca3b354367e",
+  "name": "Melina Vanjah",
+  "school_id": 309,
+  "weight": 152
+ },
+ {
+  "roster_line_id": "2fca3e68-cd37-4eaf-aa08-14e36ade9ecb",
+  "wrestler_id": "4526b582-80e5-40fa-ae85-28455ccfa2ae",
+  "name": "Callee Johnson",
+  "school_id": 293,
+  "weight": 114
+ },
+ {
+  "roster_line_id": "53956630-570e-4e11-94c5-02dfe30226a2",
+  "wrestler_id": "46676e8a-b7f3-41f9-b185-07f437a42ddb",
+  "name": "Veronika Atorina",
+  "school_id": 19,
+  "weight": 132
+ },
+ {
+  "roster_line_id": "c35af2de-657e-485f-bd7b-e0c144a84241",
+  "wrestler_id": "297cf9e4-fa94-47c3-a947-db07a7b3c5e8",
+  "name": "Samantha Zimmerman",
+  "school_id": 252,
+  "weight": 114
+ },
+ {
+  "roster_line_id": "8b60173c-951c-4110-9ffd-7f97609e9536",
+  "wrestler_id": "cfa1e855-5f4f-41f2-b88c-3414a621179b",
+  "name": "Delainey Bates",
+  "school_id": 302,
+  "weight": 100
+ },
+ {
+  "roster_line_id": "abb065c2-5d05-4d9a-965b-37809073d3bb",
+  "wrestler_id": "48482d7c-7313-4b21-a4c9-c9ffa75e017d",
+  "name": "Adelyn Chan",
+  "school_id": 104,
+  "weight": 107
+ },
+ {
+  "roster_line_id": "e05e0044-5acc-408b-9c02-9d36c5188385",
+  "wrestler_id": "9b98e4e3-191f-4a69-87eb-3a93a129900c",
+  "name": "Ava Balestrieri",
+  "school_id": 235,
+  "weight": 100
+ },
+ {
+  "roster_line_id": "c8d2d038-a7c8-4749-8233-a5a194d78940",
+  "wrestler_id": "d53ebead-ea47-43a8-8cf4-329b177d7a29",
+  "name": "Uyanga Altantsog",
+  "school_id": 118,
+  "weight": 132
+ },
+ {
+  "roster_line_id": "fd959ad5-4086-4562-aca8-d253cb26b3dd",
+  "wrestler_id": "992201e9-16a4-47fe-a68b-e3662532a6e5",
+  "name": "Emma Tomlinson",
+  "school_id": 257,
+  "weight": 107
+ }
+]
