@@ -11,6 +11,21 @@ type Db = ReturnType<typeof createSupabaseAdmin>
 export type SchoollessStatus = 'counted' | 'silent' | 'resolved'
 const label = (id: number) => `${id - 1}-${String(id).slice(2)}`
 
+/** held silently right now (Kyle 2026-12-07: Mason Chambers "silently at gloucester catholic until he shows up in
+ *  matches"): silent rows for the season, minus anyone with a bout this season — a match brings him back by himself */
+export async function silentNow(db: Db, seasonId: number, ids?: string[]): Promise<Set<string>> {
+  const out = new Set<string>()
+  let q = db.from('schoolless_wrestlers').select('wrestler_id').eq('season_id', seasonId).eq('status', 'silent')
+  if (ids) q = q.in('wrestler_id', ids)
+  const { data, error } = await q.limit(5000)
+  if (error || !data?.length) return out
+  const sil = data.map(r => r.wrestler_id as string)
+  const wrestled = new Set<string>()
+  for (let i = 0; i < sil.length; i += 300) { const { data: l } = await db.from('wrestler_match_score_log').select('wrestler_id').eq('season', label(seasonId)).in('wrestler_id', sil.slice(i, i + 300)); for (const r of l ?? []) wrestled.add(r.wrestler_id as string) }
+  for (const id of sil) if (!wrestled.has(id)) out.add(id)
+  return out
+}
+
 /** the counted ones, by school (empty before the migration) */
 export async function countedSchoolless(db: Db, g: 'M' | 'F', seasonId: number, schoolIds: number[] | null): Promise<Map<number, { wrestlerId: string; weight: number | null }[]>> {
   const out = new Map<number, { wrestlerId: string; weight: number | null }[]>()

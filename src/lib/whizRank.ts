@@ -7,6 +7,7 @@
 // Each row also carries the WRR (rank in the board and score), last season's district / region / State finish, and
 // the Off-Season board rank at the weight; its match drop-down (wrestlerMatches) shows recent bouts against
 // expectation and the record for the week.
+import { silentNow } from '@/lib/schoolless'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getExpectedOutcomeRank, OUTCOME_LABELS, WEIGHT_ORDER_BOYS, WEIGHT_ORDER_GIRLS } from '@/lib/hammerScore'
 import { loadOffseasonBoard } from '@/lib/offseasonPublic'
@@ -425,8 +426,8 @@ export async function offBoards(db: SupabaseClient, ids: string[], seasonId: num
     for (const w of data ?? []) if (w.status === 'deceased' || (w.status === 'out_for_season' && w.status_season_id === seasonId)) out.add(w.id)
     // held silently this season — not wrestling (src/lib/schoolless.ts; Kyle 2026-12-07: Ella Poalillo "off the new
     // season's rankings"). Her past seasons stay on her profile
-    const { data: sl } = await db.from('schoolless_wrestlers').select('wrestler_id').eq('season_id', seasonId).eq('status', 'silent').in('wrestler_id', ids.slice(i, i + 300))
-    for (const x of sl ?? []) out.add(x.wrestler_id as string)
+    // (a silent wrestler who has wrestled this season counts again by himself)
+    for (const x of await silentNow(db as never, seasonId, ids.slice(i, i + 300))) out.add(x)
   }
   return out
 }

@@ -43,6 +43,16 @@
 
 ---
 
+## 2026-12-07 — data: Mason Chambers held silently at Gloucester Catholic
+
+**Tables affected:** `schoolless_wrestlers` (+1 row: boys, 2026-27, Mason Chambers, school 269 Gloucester Catholic, status silent). No schema change.
+
+**Why:** Kyle logged his transfer West Deptford → Gloucester Catholic and doesn't know if he's wrestling: "make him silently at gloucester catholic until he shows up in matches". Silent = off every ranking board and every team's roster count. In code (src/lib/schoolless.ts silentNow): a silent wrestler with a bout this season counts again by himself — read by whizRank offBoards and rolledRoster seasonRosters.
+
+**Reversible?** Yes: delete the row (or set status 'counted').
+
+---
+
 ## 2026-12-07 — data: Kyle's test play of the Daily Challenge removed
 
 **Tables affected:** `daily_challenge_plays` (1 row deleted, real game). No schema change.
