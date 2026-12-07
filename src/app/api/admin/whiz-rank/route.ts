@@ -6,6 +6,7 @@
 // PATCH { gender, week, weight, section, submitted }    submit (lock) or reopen; the week is ready when all are in
 // PATCH { gender, week, all: 'weight'|'section'|'level', weight|section, level? }   submit many boards: a weight (in a
 //       level), a list, or a whole level ('main' = State + sections, 'regions', 'districts')
+import { whizWeekReport } from '@/lib/whizWeekReport'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -26,7 +27,12 @@ export async function GET(req: NextRequest) {
   try {
     const week = Number(p.get('week'))
     if (week && p.get('wrestler')) return NextResponse.json(await wrestlerMatches(db, g, week, p.get('wrestler')!))
-    if (week && p.get('weight') != null && p.get('section')) return NextResponse.json(await whizBoard(db, g, week, Number(p.get('weight')), p.get('section')!))
+    if (week && p.get('weight') != null && p.get('section')) {
+      const b = await whizBoard(db, g, week, Number(p.get('weight')), p.get('section')!)
+      // the week at a glance: grades, weight arrows, triangles, WRR circles (src/lib/whizWeekReport.ts)
+      const report = await whizWeekReport(db, g, b.week, b.rows.map(r => ({ wrestler_id: r.wrestler_id, wrr: r.wrr })))
+      return NextResponse.json({ ...b, report })
+    }
     const seasonId = Number(p.get('season')) || (await transferSeasons(db, g)).find(s => s.open)?.id
     if (!seasonId) return bad('No open season')
     const weeks = await whizWeeks(db, g, seasonId)

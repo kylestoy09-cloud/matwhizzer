@@ -11,7 +11,8 @@ import { RATING_SHORT } from '@/lib/rating'
 type Week = { id: number; week_number: number; week_date: string; publish_at: string | null; ready_at: string | null; published_at: string | null; submitted: string[]; notices: string[] }
 type Finish = { district: number | null; region: number | null; state: number | null }
 type Row = { wrestler_id: string; name: string; grade: string | null; school: string | null; whiz: number | null; prev_whiz: number | null; wrr: number; wrr_rank: number; parts: { postseason: number; tournament: number; match: number }; finish: Finish; offseason: { rank: number; score: number } | null }
-type Board = { rows: Row[]; saved: boolean; submitted: boolean; source: string; unplaced: number; notices: { id: number; message: string; created_at: string }[]; week: { published_at: string | null } }
+type WeekLine = { grade: string | null; record: { wins: number; losses: number }; bouts: { date: string; opponent_id: string | null; opponent: string; won: boolean; weight: number | null; dir: 'up' | 'down' | null; opp_spot: number | null }[]; arrows: { up: { won: number; lost: number }; down: { won: number; lost: number } }; triangles: number[]; circle: 'green' | 'red' | null }
+type Board = { report?: Record<string, WeekLine>; rows: Row[]; saved: boolean; submitted: boolean; source: string; unplaced: number; notices: { id: number; message: string; created_at: string }[]; week: { published_at: string | null } }
 type Match = { date: string; opponent_id: string | null; opponent: string; opponent_school: string | null; opponent_whiz: { rank: number; weight: number; section: string } | null; opponent_wrr: number; expected: string; actual: string; vs: 'above' | 'below' | 'met' }
 type Detail = { record: { wins: number; losses: number; from: string; to: string }; notableWins: Match[]; notableLosses: Match[]; matches: Match[] }
 
@@ -21,6 +22,17 @@ const wl = (w: number | null) => (w === 0 ? 'P4P' : String(w ?? ''))
 const th = 'px-2 py-1 text-left text-[11px] font-semibold uppercase text-slate-500 whitespace-nowrap'
 const td = 'px-2 py-1 text-sm whitespace-nowrap'
 const ord = (n: number | null) => (n == null ? '—' : n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`)
+// the week at a glance (Kyle 2026-12-07; src/lib/whizWeekReport.ts): the week's grade, the circle by the WRR, triangles
+// and up / down arrows by the name
+const GRADE_COLOR: Record<string, string> = { A: 'bg-emerald-600', B: 'bg-emerald-500', 'B-': 'bg-lime-500', 'C+': 'bg-amber-400', C: 'bg-amber-400', 'C-': 'bg-orange-400', D: 'bg-red-400', F: 'bg-red-600' }
+function Marks({ w }: { w?: WeekLine }) {
+  if (!w) return null
+  const a = (n: number, up: boolean, won: boolean) => n ? <span key={`${up}${won}`} title={`${won ? 'won' : 'lost'} ${n} at a ${up ? 'higher' : 'lower'} weight`} className={`ml-1 text-xs font-bold ${won ? 'text-emerald-600' : 'text-red-600'}`}>{up ? '▲' : '▼'}{n > 1 ? n : ''}</span> : null
+  return <>
+    {w.triangles.map(t => <span key={t} title="three who beat each other in a circle this season" className="ml-1 inline-flex h-4 w-4 items-center justify-center text-[9px] font-bold text-amber-800" style={{ clipPath: 'polygon(50% 0, 100% 100%, 0 100%)', background: '#fcd34d', paddingTop: 4 }}>{w.triangles.length > 1 || t > 1 ? t : ''}</span>)}
+    {a(w.arrows.up.won, true, true)}{a(w.arrows.up.lost, true, false)}{a(w.arrows.down.won, false, true)}{a(w.arrows.down.lost, false, false)}
+  </>
+}
 const fmtDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 const fmtTime = (t: string | null) => (t ? new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—')
 
@@ -213,14 +225,14 @@ export function WhizRankWorkbench() {
           <table className="min-w-full">
             <thead className="border-b border-slate-200 bg-slate-50"><tr>
               <th className={th}></th><th className={th}>Whiz</th><th className={th}>Last Wk</th><th className={th}>Wrestler</th><th className={th}>School</th>
-              <th className={th}>{RATING_SHORT} #</th><th className={th}>{RATING_SHORT}</th><th className={th} title="Postseason part (0–50)">PS</th><th className={th} title="Tournament part (0–20)">Tour</th><th className={th} title="Match part (0–30)">Match</th><th className={th}>Dist</th><th className={th}>Reg</th><th className={th}>State</th><th className={th}>Off-Season</th><th className={th}></th>
+              <th className={th}>{RATING_SHORT} #</th><th className={th}>{RATING_SHORT}</th><th className={th} title="The week's grade (since the last ranking)">Wk</th><th className={th} title="Postseason part (0–50)">PS</th><th className={th} title="Tournament part (0–20)">Tour</th><th className={th} title="Match part (0–30)">Match</th><th className={th}>Dist</th><th className={th}>Reg</th><th className={th}>State</th><th className={th}>Off-Season</th><th className={th}></th>
             </tr></thead>
             <tbody>
               {shown.map((r, i) => {
                 const d = detail[`${week}|${r.wrestler_id}`]
                 return (
                   <Fragment key={r.wrestler_id}>
-                    {i === TOP && <tr><td colSpan={15} className="border-t-2 border-slate-900 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-500">Not ranked</td></tr>}
+                    {i === TOP && <tr><td colSpan={16} className="border-t-2 border-slate-900 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-500">Not ranked</td></tr>}
                     <tr className={`border-t border-slate-100 ${i < TOP ? '' : 'text-slate-500'}`}>
                       <td className={`${td} text-slate-400`}>
                         {!locked && <>
@@ -236,10 +248,15 @@ export function WhizRankWorkbench() {
                         {r.prev_whiz ?? '—'}
                         {i < TOP && r.prev_whiz != null && r.prev_whiz !== i + 1 && <span className={`ml-1 text-[11px] ${r.prev_whiz > i + 1 ? 'text-emerald-600' : 'text-red-600'}`}>{r.prev_whiz > i + 1 ? `▲${r.prev_whiz - i - 1}` : `▼${i + 1 - r.prev_whiz}`}</span>}
                       </td>
-                      <td className={td}><Link href={`/admin/${side}/wrestlers/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link>{r.grade && <span className="ml-1 text-xs text-slate-400">{r.grade}</span>}</td>
+                      <td className={td}><Link href={`/admin/${side}/wrestlers/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link>{r.grade && <span className="ml-1 text-xs text-slate-400">{r.grade}</span>}<Marks w={board?.report?.[r.wrestler_id]} /></td>
                       <td className={`${td} text-slate-600`}>{r.school ?? '—'}</td>
                       <td className={`${td} tabular-nums`}>{r.wrr_rank}</td>
-                      <td className={`${td} tabular-nums`}>{r.wrr.toFixed(1)}</td>
+                      <td className={`${td} tabular-nums`}>
+                        {/* the circle: a WRR higher than someone ahead (green), lower than someone behind (red) — as the board now stands */}
+                        {(() => { const above = shown.slice(0, i).some(x => r.wrr > x.wrr), below = shown.slice(i + 1).some(x => r.wrr < x.wrr); return above || below ? <span title={above ? 'WRR higher than someone ranked ahead' : 'WRR lower than someone ranked behind'} className={`mr-1 inline-block h-2.5 w-2.5 rounded-full ${above ? 'bg-emerald-500' : 'bg-red-500'}`} /> : null })()}
+                        {r.wrr.toFixed(1)}
+                      </td>
+                      <td className={td}>{(() => { const w = board?.report?.[r.wrestler_id]; return w?.grade ? <span title={`${w.record.wins}-${w.record.losses} this week`} className={`inline-block min-w-[1.6rem] rounded px-1 text-center text-xs font-bold text-white ${GRADE_COLOR[w.grade] ?? 'bg-slate-400'}`}>{w.grade}</span> : <span className="text-slate-300">—</span> })()}</td>
                       <td className={`${td} tabular-nums text-slate-500`}>{r.parts.postseason.toFixed(1)}</td>
                       <td className={`${td} tabular-nums text-slate-500`}>{r.parts.tournament.toFixed(1)}</td>
                       <td className={`${td} tabular-nums text-slate-500`}>{r.parts.match.toFixed(1)}</td>
@@ -250,7 +267,21 @@ export function WhizRankWorkbench() {
                       <td className={td}><button onClick={() => toggle(r)} className="text-xs text-slate-500 underline">{open === r.wrestler_id ? 'hide' : 'matches ▾'}</button></td>
                     </tr>
                     {open === r.wrestler_id && (
-                      <tr><td colSpan={15} className="bg-slate-50 px-4 py-2">
+                      <tr><td colSpan={16} className="bg-slate-50 px-4 py-2">
+                        {(() => { const w = board?.report?.[r.wrestler_id]; return w && (
+                          <div className="mb-2 text-xs">
+                            <p className="font-semibold text-slate-700">This week (since the last ranking): {w.record.wins}-{w.record.losses}{w.grade ? ` · grade ${w.grade}` : ''}</p>
+                            {w.bouts.length === 0 ? <p className="text-slate-400">No bouts this week.</p> : (
+                              <ul className="mt-0.5 space-y-0.5">{w.bouts.map((b, j) => (
+                                <li key={j}>
+                                  <span className={`font-bold ${b.won ? 'text-emerald-700' : 'text-red-700'}`}>{b.won ? 'W' : 'L'}</span> vs {b.opponent}
+                                  <span className="text-slate-500"> · {b.opp_spot ? `#${b.opp_spot} on this board (${b.opp_spot < i + 1 ? 'ahead' : 'behind'})` : 'not on this board'} · {fmtDay(b.date)}{b.weight ? ` · at ${b.weight}` : ''}</span>
+                                  {b.dir && <span className={`ml-1 font-bold ${b.won ? 'text-emerald-600' : 'text-red-600'}`}>{b.dir === 'up' ? '▲ up' : '▼ down'}</span>}
+                                </li>
+                              ))}</ul>
+                            )}
+                          </div>
+                        ) })()}
                         {!d || d === 'loading' ? <p className="text-xs text-slate-400">Loading…</p> : (
                           <div className="space-y-1.5">
                             <p className="text-xs font-semibold text-slate-700">Last 7 days ({fmtDay(d.record.from)} – {fmtDay(d.record.to)}): {d.record.wins}-{d.record.losses}</p>
