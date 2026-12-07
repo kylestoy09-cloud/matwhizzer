@@ -41,6 +41,10 @@ export function parseEventList(
     // Strip leading bullet chars
     let line = raw.replace(/^[•\-–—*]\s*/, '').trim()
     if (!line) continue
+    // the saved / copied Results page (Kyle 2026-12-06, "Girls Tournament List"): the date and "Name, ST" on one line,
+    // split by a tab — the same as the date-then-name layout below
+    const tabbed = /^(\d{1,2}\/\d{1,2}(?:\/\d+)?(?:\s*[–—-]\s*\d{1,2}\/\d{1,2}(?:\/\d+)?)?)\t+(.+)$/.exec(line)
+    if (tabbed) line = `${tabbed[1]} - ${tabbed[2].trim()}`
     if (DATE_ONLY.test(line)) { heldDate = line; continue }
     if (heldDate) { if (/,\s*[A-Za-z]{2}\s*$/.test(line)) line = `${heldDate} - ${line}`; heldDate = null }
 
