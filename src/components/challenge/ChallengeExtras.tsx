@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { sandboxBody, sandboxQuery, type SandboxOpts } from './ChallengeCard'
+import { addDays, easternDate, weekStart } from '@/lib/challenge'
 
 const box = 'border border-slate-200 bg-white p-5'
 const input = 'border border-slate-300 px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-black'
@@ -85,7 +86,7 @@ export function PollCard({ sandbox }: { sandbox?: SandboxOpts }) {
 type Claim = { id: number; week_start: string; kind: 'top' | 'random'; submitted_at: string | null; shirt_size: string | null }
 
 // demo: the Aesthetic Tool's Winner view — a sample prize, and Send only shows the thank-you (nothing saved)
-const DEMO_CLAIM = { signedIn: true, sizes: ['YS', 'YM', 'YL', 'S', 'M', 'L', 'XL', '2XL', '3XL'], claims: [{ id: 0, week_start: '2026-11-30', kind: 'top' as const, submitted_at: null, shirt_size: null }] }
+const DEMO_CLAIM = { signedIn: true, sizes: ['YS', 'YM', 'YL', 'S', 'M', 'L', 'XL', '2XL', '3XL'], claims: [{ id: 0, week_start: weekStart(addDays(easternDate(), -7)), kind: 'top' as const, submitted_at: null, shirt_size: null }] }
 export function ClaimForm({ sandbox, refresh = 0, demo = false }: { sandbox?: SandboxOpts; refresh?: number; demo?: boolean }) {
   const [data, setData] = useState<{ signedIn: boolean; sizes?: string[]; claims?: Claim[] } | null>(demo ? DEMO_CLAIM : null)
   const [form, setForm] = useState<Record<string, string>>({})
