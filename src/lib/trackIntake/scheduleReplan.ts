@@ -169,7 +169,7 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
     const plannedVals = { name: p.name, date_start: p.dateStart, host_school_id: p.hostId, home_school_id: p.homeId, away_school_id: p.awayId }
     let id: string
     if (!old) {
-      inserts.push({ row: { ...fields, ...plannedVals, season_id: season.id, status: p.status, reason: p.reason, first_round: round, ...(p.venueStatus ? { venue_status: p.venueStatus } : {}) }, p })
+      inserts.push({ row: { ...fields, ...plannedVals, season_id: season.id, status: p.status, reason: p.reason, first_round: round, venue_status: p.venueStatus ?? 'unknown' }, p })   // always set: a batch mixing rows with and without it sends null for the rest (2026-12-06, the first girls load)
       continue
     } else {
       claimed.add(old.id)
