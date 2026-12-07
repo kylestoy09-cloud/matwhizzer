@@ -9,7 +9,8 @@ import { loadOurData } from '@/lib/trackIntake/teamReview'
 import { makeResolver } from '@/lib/trackIntake/scheduleReview'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
-export type TrackDual = { date: string; away: string; home: string }
+import { parseTrackDualList, type TrackDual } from '@/lib/trackIntake/schedules'
+export { parseTrackDualList, type TrackDual }
 type Side = { id: number | null; name: string }
 export type CheckRow = { date: string; away: Side; home: Side; note?: string | null; ours?: string | null; eventId?: string | null; card?: string | null }
 export type ScheduleCheck = {
@@ -23,26 +24,6 @@ export type ScheduleCheck = {
   groupNotListed: number       // tri / quad / dual tournament pairings on ours: Track's list is duals only (Kyle 2026-12-06), not compared
   unmatched: { name: string; count: number }[]   // Track names we couldn't match to a school
   trackProblems: CheckRow[]    // Track's own slips: the same dual twice, a school against itself
-}
-
-/** the list as copied (or saved) from Track: a date line, then the "Away @ Home" line (or both on one line) */
-export function parseTrackDualList(text: string): TrackDual[] {
-  const lines = text.replace(/\r/g, '').split('\n').map(l => l.trim())
-  const out: TrackDual[] = []
-  const iso = (m: RegExpExecArray) => `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`
-  for (let i = 0; i < lines.length; i++) {
-    const same = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(.+ @ .+)$/.exec(lines[i])
-    if (same) { const [a, h] = same[4].split(' @ '); out.push({ date: iso(same), away: a.trim(), home: h.trim() }); continue }
-    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(lines[i])
-    if (!m) continue
-    let j = i + 1
-    while (j < lines.length && !lines[j]) j++
-    const ev = lines[j] ?? ''
-    if (!ev.includes(' @ ')) continue
-    const [a, h] = ev.split(' @ ')
-    out.push({ date: iso(m), away: a.trim(), home: h.trim() })
-  }
-  return out
 }
 
 /** plain text out of a saved .rtf (TextEdit): control words, groups and escapes removed */

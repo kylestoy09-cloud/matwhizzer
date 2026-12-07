@@ -2,7 +2,9 @@
 // src/lib/trackIntake/scheduleReview.ts. Every load keeps every line (listings) and sorts all of them again, so a
 // later round fills in what an earlier one couldn't (the other school's schedule, a quad's fourth team).
 //   GET  ?side=boys|girls
-//   POST { side, action: 'load', schedules }               → saves the lines, sorts everything again
+//   POST { side, action: 'load', schedules, source? }      → saves the lines, sorts everything again. source 'master':
+//          Track's master dual list (Kyle 2026-12-06) — its lines join the schools' lines, but it isn't a school's
+//          schedule load (the tracker's schedule size and rounds come from the schools' own pages)
 //   POST { side, action: 'name', name, schoolId }          → a name in the schedules is this school (saved as its
 //                                                            alias), then everything is sorted again
 //   POST { side, action: 'decide', id, status, date?, homeId?, hostId?, name? }
@@ -191,7 +193,7 @@ export async function POST(req: NextRequest) {
           }
           added += [...uniq.keys()].filter(k => !old.has(`${schoolId}|${k}`)).length
           const varsity = s.listings.filter(l => !/junior varsity/i.test(l.level) && !/\bJV\b/i.test(l.name)).length
-          loadRows.push({ season_id: season.id, school_id: schoolId, track_team: s.team, round, lines: s.listings.length, varsity, loaded_by: who })
+          if (body.source !== 'master') loadRows.push({ season_id: season.id, school_id: schoolId, track_team: s.team, round, lines: s.listings.length, varsity, loaded_by: who })
         }
         // lines seen before (id: every column sent) apart from new ones (no id)
         for (let i = 0; i < again.length; i += 500) { const { error } = await db.from(`${side}_schedule_listings`).upsert(again.slice(i, i + 500), { onConflict: 'id' }); if (error) return fail(error.message) }

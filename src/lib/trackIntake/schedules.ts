@@ -65,3 +65,51 @@ export function tournamentKey(name: string): string {
     .replace(/\binv\.?(?=\s|$)/g, 'invitational').replace(/\btournament\b|\btourney\b/g, ' ')
     .replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim()
 }
+
+// ── TrackWrestling's master dual list (Kyle 2026-12-06) ──────────────────────
+// Results for a date range: "12/07/2026" then "Waldwick / Midland Park, NJ @ Leonia/Palisades Park, NJ" (or both on one
+// line). Strictly duals, varsity. Read by the Schedule Check (src/lib/scheduleCheck.ts) and, as a source, by the Schedule
+// Import: each dual becomes a line on both schools' schedules, written the way their own Track pages write it.
+export type TrackDual = { date: string; away: string; home: string }
+
+export function parseTrackDualList(text: string): TrackDual[] {
+  const lines = text.replace(/\r/g, '').split('\n').map(l => l.trim())
+  const out: TrackDual[] = []
+  const iso = (m: RegExpExecArray) => `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`
+  for (let i = 0; i < lines.length; i++) {
+    const same = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(.+ @ .+)$/.exec(lines[i])
+    if (same) { const [a, h] = same[4].split(' @ '); out.push({ date: iso(same), away: a.trim(), home: h.trim() }); continue }
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(lines[i])
+    if (!m) continue
+    let j = i + 1
+    while (j < lines.length && !lines[j]) j++
+    const ev = lines[j] ?? ''
+    if (!ev.includes(' @ ')) continue
+    const [a, h] = ev.split(' @ ')
+    out.push({ date: iso(m), away: a.trim(), home: h.trim() })
+  }
+  return out
+}
+
+/** the master list as team schedules: each NJ school's duals from the list, as its own Track page would list them
+ *  (out-of-state schools have no schedule of ours; their duals stay on the NJ school's schedule). Duplicates dropped. */
+export function masterListToSchedules(duals: TrackDual[]): TrackSchedule[] {
+  const by = new Map<string, TrackSchedule>()
+  const seen = new Set<string>()
+  const team = (raw: string) => {
+    const st = /,\s*([A-Z]{2})$/.exec(raw)?.[1] ?? 'NJ'
+    return st === 'NJ' ? raw.replace(/,\s*NJ$/, '').trim() : null
+  }
+  for (const d of duals) {
+    const line = `${d.away} @ ${d.home}`
+    for (const t of [team(d.away), team(d.home)]) {
+      if (!t) continue
+      const k = `${t}|${d.date}|${line}`
+      if (seen.has(k)) continue
+      seen.add(k)
+      if (!by.has(t)) by.set(t, { team: t, listings: [] })
+      by.get(t)!.listings.push({ dateStart: d.date, dateEnd: null, name: line, time: '', level: 'Varsity', stream: '' })
+    }
+  }
+  return [...by.values()]
+}

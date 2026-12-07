@@ -2,7 +2,7 @@
 // Schedule Import (preseason step 4 and the in-season rounds). Rules: src/lib/trackIntake/scheduleReview.ts.
 import { useEffect, useMemo, useState } from 'react'
 import { rtfToText } from '@/lib/hubFiles'
-import { readTrackSchedules } from '@/lib/trackIntake/schedules'
+import { readTrackSchedules, parseTrackDualList, masterListToSchedules } from '@/lib/trackIntake/schedules'
 import type { Side } from '@/lib/trackIntake/teamReview'
 
 type Ev = {
@@ -49,11 +49,16 @@ export function ScheduleIntakeClient({ side }: { side: Side }) {
     } finally { setBusy(null) }
   }
   const read = async (text: string) => {
-    const schedules = readTrackSchedules(rtfToText(text))
-    if (!schedules.length) { setMsg('No schedules found. Save Track’s team schedule pages (each starting “<School> Schedule”) as RTF, or copy them.'); return }
+    let schedules = readTrackSchedules(rtfToText(text))
+    // Track's master dual list (Kyle 2026-12-06): each dual as a line on both schools' schedules, then the usual review
+    const master = schedules.length ? [] : parseTrackDualList(rtfToText(text))
+    if (master.length) schedules = masterListToSchedules(master)
+    if (!schedules.length) { setMsg('No schedules found. Load Track’s team schedule pages (each starting “<School> Schedule”) or Track’s dual list (Results: a date, then “Away @ Home”), saved as RTF or copied.'); return }
+    if (master.length) setMsg(`Track’s dual list: ${master.length} duals for ${schedules.length} schools…`)
     setMsg(`Sorting ${schedules.length} schedules (${schedules.reduce((n, s) => n + s.listings.length, 0)} lines)…`)
-    const d = await post({ action: 'load', schedules }, 'load')
-    if (d) setMsg(`Loaded ${schedules.length - d.unmatched.length} schedules: ${d.added} new lines, ${d.seen} already here.${d.unmatched.length ? ` Not loaded (match them in the School Data Review first): ${d.unmatched.map((u: { team: string }) => u.team).join(', ')}.` : ''}`)
+    const d = await post({ action: 'load', schedules, ...(master.length ? { source: 'master' } : {}) }, 'load')
+    if (d && master.length) setMsg(`Track’s dual list: ${master.length} duals → ${d.added} new lines, ${d.seen} already here; everything sorted again — new duals are in Review / Ready.${d.unmatched.length ? ` No program of ours (their duals stay on the other school’s schedule): ${d.unmatched.map((u: { team: string }) => u.team).join(', ')}.` : ''}`)
+    else if (d) setMsg(`Loaded ${schedules.length - d.unmatched.length} schedules: ${d.added} new lines, ${d.seen} already here.${d.unmatched.length ? ` Not loaded (match them in the School Data Review first): ${d.unmatched.map((u: { team: string }) => u.team).join(', ')}.` : ''}`)
   }
 
   const events = useMemo(() => data?.events ?? [], [data])
