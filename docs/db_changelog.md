@@ -2,6 +2,33 @@
 
 ---
 
+## 2026-12-07 — Girls co-op partners merged for 2026-27; Sparta "Do Not Use" skipped
+
+**Tables affected:** `inactive_school_seasons` (9 girls rows, merged into their co-op), `school_season_names` / `girls_schools` (each co-op's current name kept), `girls_track_teams` (1 row → skipped). No schema change. Backup: `docs/migrations/backups/20261207_girls_coops_merge.json`.
+
+**What changed:**
+- Kyle: Cherry Hill East/West is combined, but the review showed a solo team.
+- Older girls co-ops held under the combined name (as the carrier's name) had partners that were inactive in 2025-26 without a co-op link.
+- In 2026-27 the School Data Review matched Track's team to the carrier by its whole name and skipped the co-op check, so the partners stayed active programs.
+- Merged (Track's 2026-27 team names confirm each):
+  - Cherry Hill West → Cherry Hill East-West
+  - Kittatinny → Newton/Kittatinny
+  - North Warren and Hackettstown → Belvidere/North Warren/Hackettstown
+  - Sparta → Jefferson-Sparta
+  - Vineland → Buena-Vineland
+  - Northern Highlands → Ramsey-Northern Highlands
+  - Old Tappan → Demarest-Old Tappan
+  - Iselin Kennedy → Woodbridge/Colonia/JFK Memorial
+- None of the partners had their own 2026-27 schedule or roster lines.
+- Track's "Sparta - Do Not Use" team was skipped, as the other "DO NOT USE" teams were.
+- In code (src/lib/trackIntake/teamReview.ts), a whole-name match now checks the name's other schools and offers active partners for merging.
+
+**Verified?**
+- The integrity check was unchanged before and after.
+- A girls audit found 297 active programs, each on Track's 2026-27 list; 23 inactive, all merged; no active co-op partner left.
+
+---
+
 ## 2026-12-06 — Girls PH Mini Jam #2 and #3 unlinked from #1
 
 **Tables affected:** `girls_schedule_events` (1 row: `aliases`, `teams`), `girls_schedule_listings` (13 rows: `event_id`, `pinned_event_id` → null). No schema change. Backup: `docs/migrations/backups/20261206_ph_mini_jam_unlink.json`.

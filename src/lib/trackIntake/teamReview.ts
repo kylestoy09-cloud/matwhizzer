@@ -165,9 +165,13 @@ export function reviewTeam(team: TrackTeam, stored: StoredTeam | null, our: OurD
   } else {
     const whole = [...our.namesBySchool].some(([, ns]) => ns.has(team.seasonName.toLowerCase()))   // a combined school we hold as one ("Clayton/Glassboro")
     const parts = team.seasonName.split(/\s*\/\s*|\s+co-op w\/\s+/i).map(x => x.trim()).filter(Boolean)
-    if (!whole && parts.length >= 2) {
+    // a combined school we hold under the whole name is checked too (Kyle 2026-12-07: girls "Cherry Hill East/Cherry Hill
+    // West" matched Cherry Hill East whole, so Cherry Hill West stayed an active program of its own): its other schools
+    // that are still active programs on this side are offered for merging, the matched school first (the carrier)
+    if (parts.length >= 2) {
       const ids = parts.map(p => { const e = [...byName(p)]; if (e.length === 1) return e[0]; const pr = e.filter(i => our.programs.has(i)); if (pr.length === 1) return pr[0]; const l = [...our.namesBySchool].filter(([, ns]) => [...ns].some(n => looseName(n) === looseName(p))).map(([i]) => i); return l.length === 1 ? l[0] : null })
-      const members = [...new Set(ids.filter((x): x is number => x != null))]
+      let members = [...new Set(ids.filter((x): x is number => x != null))]
+      if (whole) members = members.includes(id) ? [id, ...members.filter(m => m !== id)] : members.some(m => our.programs.has(m) && !our.inactive.has(m) && m !== id) ? [id, ...members] : []
       // already a co-op this season: every other member is inactive, merged into one of them
       const held = members.some(p => members.filter(o => o !== p).every(o => our.mergedInto.get(o) === p))
       if (members.length >= 2 && !held) row.coop = { kind: 'new', name: team.seasonName, members: members.map(m => ({ id: m, name: our.schools.get(m)?.name ?? `school ${m}`, program: our.programs.has(m), inactive: our.inactive.has(m) })) }
