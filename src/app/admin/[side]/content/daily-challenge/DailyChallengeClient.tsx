@@ -4,10 +4,10 @@
 // sides show the same list. Questions: one per date (12:00 AM – 11:59 PM Eastern), multiple choice or a
 // ranking of four, with a time limit (30 s default); past dates are the archive. Winners: each week's two
 // winners and their prize details. The research tabs hold the NJ boys wrestling history to write from.
-// "Sandbox" switches the Questions and Winners tabs to the test copies the Challenge Sandbox page plays.
+// (The Challenge Sandbox was removed 2026-12-07: Kyle — the Daily Challenge page does everything; the looks are tested
+// in the Aesthetic Tool's "View as".)
 import { weekName } from '@/lib/challenge'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { PinsTab, LowSeedTab, SeedsTab } from './BoutsTabs'
 import { NjwhLink } from '@/components/site/NjwhLink'
@@ -22,23 +22,19 @@ const dayLabel = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateStrin
 const TOPIC: Record<string, string> = { boys: 'Boys', girls: 'Girls', general: 'General' }
 
 export function DailyChallengeClient() {
-  const { side, loaded, gender } = useAdminGender()
+  const { loaded, gender } = useAdminGender()
   const [tab, setTab] = useState<Tab>('Questions')
-  const [sandbox, setSandbox] = useState(false)
+  const sandbox = false   // the real game only (the sandbox was removed 2026-12-07)
   return (
     <div className="max-w-6xl mx-auto px-6 py-8">
       <p className="text-xs text-slate-400 uppercase tracking-wide font-semibold mb-1">Articles · one contest for boys and girls</p>
       <div className="flex items-center gap-4 mb-4">
         <h1 className="text-lg font-bold text-slate-900">Daily Challenge</h1>
-        <Link href={`/admin/${side}/content/challenge-sandbox`} className="text-xs underline text-slate-500 hover:text-black">Open the sandbox</Link>
       </div>
       <div className="flex gap-1 border-b border-slate-200 mb-5 items-end">
         {TABS.map(t => (
           <button key={t} onClick={() => setTab(t)} className={`px-3 py-1.5 text-sm -mb-px border-b-2 ${tab === t ? 'border-black font-semibold text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{t}</button>
         ))}
-        {(tab === 'Questions' || tab === 'Leaderboard') && (
-          <label className="ml-auto mb-1 text-xs flex items-center gap-1 text-slate-600"><input type="checkbox" checked={sandbox} onChange={e => setSandbox(e.target.checked)} /> Sandbox copies</label>
-        )}
       </div>
       {!loaded ? <p className="text-sm text-slate-400">Loading…</p>
         : tab === 'Questions' ? <QuestionsTab key={String(sandbox)} sandbox={sandbox} />

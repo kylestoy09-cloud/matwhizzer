@@ -136,7 +136,6 @@ function buildGender(side: AdminSide): RailEntry[] {
       { label: 'New Article',  href: a('/content/articles/new') },
       { label: 'Daily Challenge', href: a('/content/daily-challenge') },
       { label: 'Polls',        href: a('/content/polls') },
-      { label: 'Challenge Sandbox', href: a('/content/challenge-sandbox') },
       { label: 'Home Video',   href: a('/content/home-video') },
       { label: 'Social Media', href: a('/content/social-media') },
       { label: 'Photo Frames', href: a('/content/photo-frames') },

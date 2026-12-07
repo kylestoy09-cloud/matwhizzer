@@ -1,6 +1,7 @@
 import { PollCard } from '@/components/site/PollCard'
 
-// Insight · Polls (Kyle 2026-12-06, approved): today's poll — vote once signed in, then the results
+// Insight · Polls (Kyle 2026-12-06, approved): the current poll — vote once signed in, then the results; the home page's
+// look (Kyle 2026-12-07: "the poll on the insights page doesn't look like the poll on the home page, they should")
 export default function Page() {
-  return <div className="max-w-xl"><PollCard empty="No poll today." gender="F" /></div>
+  return <div className="max-w-xl"><PollCard fresh empty="No poll right now." gender="F" /></div>
 }

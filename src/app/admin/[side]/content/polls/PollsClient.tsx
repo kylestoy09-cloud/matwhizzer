@@ -2,8 +2,8 @@
 
 // Polls (Kyle 2026-11-12), under Articles: one list for the site (topic boys / girls / general), a question
 // with its answers (any number, Kyle 2026-11-18) and the date it runs (12:00 AM – 11:59 PM Eastern). Signed-in fans vote once and then
-// see percentages; the vote counts show here. Archived polls stay listed. "Sandbox copies" switches to the
-// test polls the Challenge Sandbox page plays.
+// see percentages; the vote counts show here. Archived polls stay listed. (The Challenge Sandbox's test polls were
+// removed with it, 2026-12-07.)
 import { useCallback, useEffect, useState } from 'react'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 
@@ -13,7 +13,7 @@ const TOPIC: Record<string, string> = { boys: 'Boys', girls: 'Girls', general: '
 
 export function PollsClient() {
   const { loaded } = useAdminGender()
-  const [sandbox, setSandbox] = useState(false)
+  const sandbox = false   // the real polls only (the Challenge Sandbox was removed 2026-12-07)
   const [rows, setRows] = useState<Poll[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<number | 'new' | null>(null)
@@ -35,7 +35,6 @@ export function PollsClient() {
       <p className="text-xs text-slate-400 uppercase tracking-wide font-semibold mb-1">Articles · one list for boys and girls</p>
       <div className="flex items-center gap-4 mb-4">
         <h1 className="text-lg font-bold text-slate-900">Polls</h1>
-        <label className="ml-auto text-xs flex items-center gap-1 text-slate-600"><input type="checkbox" checked={sandbox} onChange={e => { setSandbox(e.target.checked); setRows(null) }} /> Sandbox copies</label>
       </div>
       <button onClick={() => setEditing('new')} className="px-3 py-1 text-sm bg-black text-white hover:bg-slate-800 mb-3">New poll</button>
       {error && <p className="text-sm text-red-600 mb-2">{error}</p>}
