@@ -14,7 +14,7 @@ import { useHistory, ExplorerTab, SchoolsTab, MedalTableTab, WrestlersTab, TeamT
 
 type Q = { id: number; challenge_date: string; topic: 'boys' | 'girls' | 'general'; kind: 'choice' | 'rank'; question: string; options: string[]; correct: number[]; time_limit_sec: number; notes: string | null; plays: number; correct_count?: number; option_details?: string[] | null }
 const input = 'border border-slate-300 px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-black'
-const TABS = ['Questions', 'Leaderboard', 'Winners', 'Explorer', 'Schools', 'Medal Table', 'Wrestlers', 'Team titles', 'All finishes', 'Pins & Techs', 'Low-Seed Champs', 'Seeds'] as const
+const TABS = ['Questions', 'Leaderboard', 'Prizes', 'Explorer', 'Schools', 'Medal Table', 'Wrestlers', 'Team titles', 'All finishes', 'Pins & Techs', 'Low-Seed Champs', 'Seeds'] as const
 type Tab = typeof TABS[number]
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 const dayLabel = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
@@ -35,14 +35,14 @@ export function DailyChallengeClient() {
         {TABS.map(t => (
           <button key={t} onClick={() => setTab(t)} className={`px-3 py-1.5 text-sm -mb-px border-b-2 ${tab === t ? 'border-black font-semibold text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{t}</button>
         ))}
-        {(tab === 'Questions' || tab === 'Winners' || tab === 'Leaderboard') && (
+        {(tab === 'Questions' || tab === 'Prizes' || tab === 'Leaderboard') && (
           <label className="ml-auto mb-1 text-xs flex items-center gap-1 text-slate-600"><input type="checkbox" checked={sandbox} onChange={e => setSandbox(e.target.checked)} /> Sandbox copies</label>
         )}
       </div>
       {!loaded ? <p className="text-sm text-slate-400">Loading…</p>
         : tab === 'Questions' ? <QuestionsTab key={String(sandbox)} sandbox={sandbox} />
         : tab === 'Leaderboard' ? <LeaderboardTab key={String(sandbox)} sandbox={sandbox} />
-        : tab === 'Winners' ? <WinnersTab key={String(sandbox)} sandbox={sandbox} />
+        : tab === 'Prizes' ? <WinnersTab key={String(sandbox)} sandbox={sandbox} />
         : tab === 'Pins & Techs' ? <PinsTab gender={gender === 'F' ? 'F' : 'M'} />
         : tab === 'Low-Seed Champs' ? <LowSeedTab gender={gender === 'F' ? 'F' : 'M'} />
         : tab === 'Seeds' ? <SeedsTab gender={gender === 'F' ? 'F' : 'M'} />
@@ -293,19 +293,20 @@ function WinnersTab({ sandbox }: { sandbox: boolean }) {
 // are picked) and all time — most correct, then least time on the correct ones. Admins only: players see just their rank.
 type LbRow = { rank: number; name: string; correct: number; ms: number; answered: number }
 function LeaderboardTab({ sandbox }: { sandbox: boolean }) {
-  const [scope, setScope] = useState<'day' | 'week' | 'all'>('week')
+  const [scope, setScope] = useState<'day' | 'week' | 'all' | 'winners'>('week')
   const [d, setD] = useState<{ rows: LbRow[]; week: string; today: string; error?: string } | null>(null)
   useEffect(() => {
+    if (scope === 'winners') return
     fetch(`/api/challenge/leaderboard?scope=${scope}${sandbox ? `&sandbox=1&asOf=${new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}&player=admin` : ''}`).then(r => r.json()).then(setD).catch(() => setD({ rows: [], week: '', today: '', error: 'Could not load' }))
   }, [scope, sandbox])
   const label = scope === 'day' ? `Today${d?.today ? ` · ${d.today}` : ''}` : scope === 'week' ? `This week${d?.week ? ` · from Monday ${d.week}` : ''}` : 'All time'
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-1.5">
-        {(['day', 'week', 'all'] as const).map(k => <button key={k} onClick={() => { if (k !== scope) { setD(null); setScope(k) } }} className={`border px-3 py-1 text-xs font-medium ${scope === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>{k === 'day' ? 'Today' : k === 'week' ? 'This week' : 'All time'}</button>)}
-        <span className="ml-3 text-xs text-slate-500">{label}</span>
+        {(['day', 'week', 'all', 'winners'] as const).map(k => <button key={k} onClick={() => { if (k !== scope) { setD(null); setScope(k) } }} className={`border px-3 py-1 text-xs font-medium ${scope === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>{k === 'day' ? 'Today' : k === 'week' ? 'This week' : k === 'all' ? 'All time' : 'Winners'}</button>)}
+        {scope !== 'winners' && <span className="ml-3 text-xs text-slate-500">{label}</span>}
       </div>
-      {!d ? <p className="text-sm text-slate-400">Loading…</p> : d.error ? <p className="text-sm text-red-600">{d.error}</p> : !d.rows.length ? <p className="text-sm text-slate-500">Nobody has played yet.</p> : (
+      {scope === 'winners' ? <WinnersHistory sandbox={sandbox} /> : !d ? <p className="text-sm text-slate-400">Loading…</p> : d.error ? <p className="text-sm text-red-600">{d.error}</p> : !d.rows.length ? <p className="text-sm text-slate-500">Nobody has played yet.</p> : (
         <table className="text-sm">
           <thead><tr className="border-b border-slate-200 text-left text-xs text-slate-500"><th className="px-3 py-1">#</th><th className="px-3 py-1">Player</th><th className="px-3 py-1">Right–wrong</th><th className="px-3 py-1">Time on right answers</th></tr></thead>
           <tbody className="divide-y divide-slate-100">
@@ -314,6 +315,46 @@ function LeaderboardTab({ sandbox }: { sandbox: boolean }) {
             ))}
           </tbody>
         </table>
+      )}
+    </div>
+  )
+}
+
+// Leaderboard · Winners (Kyle 2026-12-07: "a sub tab ... that tracks the winners - the random ones and the ones that won
+// the challenge"): every picked week, its challenge winner and its random winner, and who has won the most. The prize
+// details (size, address, Mailed) and the Pick button are on the Prizes tab.
+function WinnersHistory({ sandbox }: { sandbox: boolean }) {
+  const [d, setD] = useState<{ weeks: Week[]; claims: Claim[] } | null>(null)
+  useEffect(() => { fetch(`/api/admin/challenge-winners${sandbox ? '?sandbox=1' : ''}`).then(r => r.json()).then(setD).catch(() => setD({ weeks: [], claims: [] })) }, [sandbox])
+  if (!d) return <p className="text-sm text-slate-400">Loading…</p>
+  if (!d.weeks.length) return <p className="text-sm text-slate-500">No winners yet. Pick a finished week&apos;s winners on the Prizes tab (Monday mornings).</p>
+  const prize = (c?: Claim) => !c ? '' : c.mailed_at ? 'mailed' : c.declined_at ? 'said no thanks' : c.submitted_at ? `size ${c.shirt_size} · to mail` : 'waiting on size and address'
+  const tally = new Map<string, { name: string; top: number; random: number }>()
+  for (const c of d.claims) { const t = tally.get(c.name + (c.email ?? '')) ?? { name: c.name, top: 0, random: 0 }; t[c.kind]++; tally.set(c.name + (c.email ?? ''), t) }
+  const most = [...tally.values()].sort((a, b) => b.top + b.random - (a.top + a.random) || b.top - a.top)
+  return (
+    <div className="space-y-5">
+      <table className="text-sm">
+        <thead><tr className="border-b border-slate-200 text-left text-xs text-slate-500"><th className="px-3 py-1">Week of</th><th className="px-3 py-1">Challenge winner</th><th className="px-3 py-1">Random winner</th><th className="px-3 py-1">Players</th></tr></thead>
+        <tbody className="divide-y divide-slate-100">
+          {d.weeks.map(w => {
+            const top = d.claims.find(c => c.week_start === w.week_start && c.kind === 'top'), rnd = d.claims.find(c => c.week_start === w.week_start && c.kind === 'random')
+            return (
+              <tr key={w.week_start} className="align-top">
+                <td className="px-3 py-1.5 whitespace-nowrap">{dayLabel(w.week_start)}</td>
+                <td className="px-3 py-1.5">{top ? <><b>{top.name}</b>{w.top_correct != null && <span className="text-slate-500"> · {w.top_correct} right, {((w.top_ms ?? 0) / 1000).toFixed(2)}s</span>}<div className="text-xs text-slate-400">{prize(top)}</div></> : <span className="text-slate-400">—</span>}</td>
+                <td className="px-3 py-1.5">{rnd ? <><b>{rnd.name}</b><div className="text-xs text-slate-400">{prize(rnd)}</div></> : <span className="text-slate-400">—</span>}</td>
+                <td className="px-3 py-1.5 tabular-nums text-slate-600">{w.entrants}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      {most.some(m => m.top + m.random > 1) && (
+        <div>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">More than one win</p>
+          <ul className="text-sm">{most.filter(m => m.top + m.random > 1).map(m => <li key={m.name}>{m.name}: {m.top} challenge, {m.random} random</li>)}</ul>
+        </div>
       )}
     </div>
   )

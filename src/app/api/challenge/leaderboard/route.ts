@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
   const db = ctx?.db ?? (createSupabaseAdmin() as unknown as Db)
   const sandbox = ctx?.sandbox ?? false, today = ctx?.today ?? easternDate()
   try {
-    if (sandbox) await finalizeWeeks(db, sandbox, today, c => notifyWinner(db, c))   // the real game: picked by hand (Winners tab)
+    if (sandbox) await finalizeWeeks(db, sandbox, today, c => notifyWinner(db, c))   // the real game: picked by hand (Prizes tab)
     const week = /^\d{4}-\d{2}-\d{2}$/.test(sp.get('week') ?? '') ? weekStart(sp.get('week')!) : weekStart(today)
     // ?scope=day (today) | week (default) | all (all time) — the admin Leaderboard tab (Kyle 2026-12-07)
     const scope = sp.get('scope')
