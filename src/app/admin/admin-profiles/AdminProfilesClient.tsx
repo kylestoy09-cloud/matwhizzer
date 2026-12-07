@@ -16,6 +16,11 @@ type Tab = 'admins' | 'all'
 export function AdminProfilesClient() {
   const [tab, setTab] = useState<Tab>('admins')
   const [profiles, setProfiles] = useState<Profile[]>([])
+  // All Users: the sign-up card, and the delete steps (✕ → are you sure? → are you sure, sure? → delete)
+  const [stats, setStats] = useState<{ total: number; last7: number } | null>(null)
+  const [delStep, setDelStep] = useState<Record<string, 1 | 2>>({})
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const [delError, setDelError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -48,6 +53,7 @@ export function AdminProfilesClient() {
       const json = await res.json()
       if (!res.ok) throw new Error(json.error ?? 'Failed to load')
       setProfiles(json.profiles)
+      setStats(json.stats ?? null)
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Unknown error')
     } finally {
@@ -165,6 +171,15 @@ export function AdminProfilesClient() {
           </button>
         ))}
       </div>
+
+      {/* the sign-up card — All Users only (Kyle 2026-12-07) */}
+      {tab === 'all' && stats && (
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded border border-slate-200 bg-slate-200 text-center dark:border-slate-700 dark:bg-slate-700 sm:max-w-md">
+          <div className="bg-white px-4 py-3 dark:bg-slate-900"><p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-white">{stats.total.toLocaleString()}</p><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Signed-up users</p></div>
+          <div className="bg-white px-4 py-3 dark:bg-slate-900"><p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-white">{stats.last7.toLocaleString()}</p><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Sign-ups, last 7 days</p></div>
+        </div>
+      )}
+      {delError && <p className="text-sm text-red-500">{delError}</p>}
 
       {/* Add Admin button / form — only on Admins tab */}
       {tab === 'admins' && (
@@ -301,6 +316,25 @@ export function AdminProfilesClient() {
                         >
                           {promotingId === p.id ? '…' : 'Make Admin'}
                         </button>
+                      )}
+                      {tab === 'all' && p.role !== 'admin' && (
+                        !delStep[p.id] ? (
+                          <button onClick={() => { setDelError(null); setDelStep(s => ({ ...s, [p.id]: 1 })) }} title="Delete this account" className="px-1.5 text-sm font-bold text-slate-400 hover:text-red-600">✕</button>
+                        ) : delStep[p.id] === 1 ? (
+                          <span className="flex items-center gap-1 text-xs"><span className="text-red-700">Are you sure?</span>
+                            <button onClick={() => setDelStep(s => ({ ...s, [p.id]: 2 }))} className="rounded bg-red-600 px-1.5 py-0.5 text-white">Yes</button>
+                            <button onClick={() => setDelStep(s => { const n = { ...s }; delete n[p.id]; return n })} className="px-1 text-slate-500 underline">No</button></span>
+                        ) : (
+                          <span className="flex items-center gap-1 text-xs"><span className="font-semibold text-red-700">Are you sure, sure? {p.email ?? ''} is deleted for good.</span>
+                            <button disabled={deleting === p.id} onClick={async () => {
+                              setDeleting(p.id); setDelError(null)
+                              const r = await fetch('/api/admin/admin-profiles', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id }) })
+                              const j = await r.json().catch(() => ({}))
+                              setDeleting(null); setDelStep(s => { const n = { ...s }; delete n[p.id]; return n })
+                              if (!r.ok) setDelError(j.error ?? 'Couldn’t delete'); else await load(tab)
+                            }} className="rounded bg-red-700 px-1.5 py-0.5 font-semibold text-white disabled:opacity-50">{deleting === p.id ? 'Deleting…' : 'Yes — delete'}</button>
+                            <button onClick={() => setDelStep(s => { const n = { ...s }; delete n[p.id]; return n })} className="px-1 text-slate-500 underline">No</button></span>
+                        )
                       )}
                       {p.email && (
                         <div className="flex items-center gap-2">

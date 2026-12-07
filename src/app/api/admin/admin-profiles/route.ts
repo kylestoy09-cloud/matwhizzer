@@ -31,11 +31,15 @@ export async function GET(req: NextRequest) {
 
   if (appErr) return NextResponse.json({ error: appErr.message }, { status: 500 })
 
-  // Get auth user details (email) via admin API
-  const { data: authList, error: authErr } = await db.auth.admin.listUsers()
-  if (authErr) return NextResponse.json({ error: authErr.message }, { status: 500 })
-
-  const authMap = new Map(authList.users.map(u => [u.id, u]))
+  // Get auth user details (email) via admin API — every page (the default page is 50 accounts)
+  const authUsers: { id: string; email?: string; last_sign_in_at?: string; created_at: string }[] = []
+  for (let page = 1; ; page++) {
+    const { data: authList, error: authErr } = await db.auth.admin.listUsers({ page, perPage: 1000 })
+    if (authErr) return NextResponse.json({ error: authErr.message }, { status: 500 })
+    authUsers.push(...authList.users)
+    if (authList.users.length < 1000) break
+  }
+  const authMap = new Map(authUsers.map(u => [u.id, u]))
 
   const profiles = (appUsers ?? []).map(au => {
     const auth = authMap.get(au.id)
@@ -49,7 +53,33 @@ export async function GET(req: NextRequest) {
     }
   })
 
-  return NextResponse.json({ profiles })
+  // the All Users card (Kyle 2026-12-07): every account signed up, and how many in the last 7 days
+  const weekAgo = Date.now() - 7 * 864e5
+  const stats = view === 'all' ? { total: authUsers.length, last7: authUsers.filter(u => Date.parse(u.created_at) >= weekAgo).length } : null
+
+  return NextResponse.json({ profiles, stats })
+}
+
+// DELETE /api/admin/admin-profiles { id } — delete an account (Kyle 2026-12-07: "i created so many test emails i want to
+// delete them"; double confirmed on the page). Never an admin, never yourself. The account's own records go with it
+// (their plays, votes, fan scores, follows: ON DELETE CASCADE); a weekly prize claim keeps its row (SET NULL).
+export async function DELETE(req: NextRequest) {
+  const user = await checkSuperAdmin()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { id } = await req.json().catch(() => ({}))
+  if (!id || typeof id !== 'string') return NextResponse.json({ error: 'id is required' }, { status: 400 })
+  if (id === user.id) return NextResponse.json({ error: 'You can’t delete your own account' }, { status: 400 })
+  const db = createSupabaseAdmin()
+  const { data: app } = await db.from('app_users').select('role').eq('id', id).maybeSingle()
+  if (app?.role === 'admin') return NextResponse.json({ error: 'That’s an admin account — remove its admin role first' }, { status: 400 })
+  const { data: target } = await db.auth.admin.getUserById(id)
+  const email = target?.user?.email ?? null
+  const { error } = await db.auth.admin.deleteUser(id)
+  if (error) return NextResponse.json({ error: `Couldn’t delete: ${error.message}` }, { status: 500 })
+  try {
+    await db.rpc('log_admin_activity', { p_admin_email: user.email!, p_action: 'user_deleted', p_entity_type: 'user', p_entity_id: id, p_details: { email } })
+  } catch { /* non-fatal */ }
+  return NextResponse.json({ ok: true })
 }
 
 // PATCH /api/admin/admin-profiles — update display name or role
