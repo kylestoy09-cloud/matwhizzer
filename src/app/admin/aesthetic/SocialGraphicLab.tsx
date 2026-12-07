@@ -27,7 +27,8 @@ const LIGHT: Colors = { kicker: '#ffffff', heading: NAVY, date: 'rgba(11,31,63,0
 // the girls' templates (Kyle 2026-12-07: "girl themed graphic templates"): the same layouts on a crimson field with a navy
 // frame (1) and a pink field with crimson corners (2) — red squares would vanish there, so navy squares, white text
 const BOX2 = { left: 250, right: 1000, titleLeft: 80, titleRight: 800, titleTop: 48, rowsTop: 262, rowsBottom: 888 }
-const GIRLS: Colors = { kicker: '#ffffff', heading: '#ffffff', date: 'rgba(255,255,255,0.8)', name: '#ffffff', sub: 'rgba(255,255,255,0.8)', square: NAVY, num: '#ffffff', rule: NAVY, line: 'rgba(255,255,255,0.18)' }
+// the Whiz Rank line light blue (Kyle 2026-12-07)
+const GIRLS: Colors = { kicker: '#8cc8f2', heading: '#ffffff', date: 'rgba(255,255,255,0.8)', name: '#ffffff', sub: 'rgba(255,255,255,0.8)', square: NAVY, num: '#ffffff', rule: NAVY, line: 'rgba(255,255,255,0.18)' }
 export const SOCIAL_TEMPLATES: { key: string; label: string; src: string; box: Box; colors: Colors; gender: 'M' | 'F' }[] = [
   { key: 'template-1', label: 'Template 1', src: '/social/template-1.png', box: BOX, colors: DARK, gender: 'M' },
   { key: 'template-2', label: 'Template 2', src: '/social/template-2.png', box: BOX2, colors: LIGHT, gender: 'M' },

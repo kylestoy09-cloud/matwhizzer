@@ -38,7 +38,6 @@ export function PollCard({ empty, gender, fresh = false, demo }: { empty?: strin
       {fresh ? (
         <div className="relative px-4 py-2 text-center" style={{ background: BLUE }}>
           <p className="text-lg font-bold uppercase tracking-wide" style={{ fontFamily: "'Stardos Stencil', sans-serif", color: ORANGE }}>Fan Poll</p>
-          {voted && poll.total != null && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold" style={{ color: ORANGE }}>{poll.total.toLocaleString()} vote{poll.total === 1 ? '' : 's'}</span>}
         </div>
       ) : (
       <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
@@ -69,7 +68,7 @@ export function PollCard({ empty, gender, fresh = false, demo }: { empty?: strin
         </div>
         {!poll.signedIn
           ? <p className="mt-3 text-center text-xs text-slate-500"><Link href="/signin" className="font-semibold underline">Sign in</Link> to vote.</p>
-          : voted ? <p className="mt-3 text-center text-xs text-slate-400">Thanks for voting!</p>
+          : voted ? <><p className="mt-3 text-center text-xs text-slate-400">Thanks for voting!</p>{fresh && poll.total != null && <p className="text-center text-[11px] font-semibold text-slate-500">{poll.total.toLocaleString()} vote{poll.total === 1 ? '' : 's'}</p>}</>
           : <button onClick={vote} disabled={pick == null || busy} className="mt-3 w-full py-2 text-sm font-bold text-white disabled:bg-slate-100 disabled:text-slate-400" style={pick != null && !busy ? { background: ACC } : undefined}>Vote</button>}
         {err && <p className="mt-2 text-center text-xs text-red-600">{err}</p>}
       </div>
