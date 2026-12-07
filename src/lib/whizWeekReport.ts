@@ -17,7 +17,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { WEIGHT_ORDER_BOYS, WEIGHT_ORDER_GIRLS } from '@/lib/hammerScore'
 
 type Side = 'M' | 'F'
-export type WeekBout = { date: string; opponent_id: string | null; opponent: string; won: boolean; weight: number | null; dir: 'up' | 'down' | null; opp_spot: number | null }
+export type WeekBout = { date: string; opponent_id: string | null; opponent: string; won: boolean; weight: number | null; dir: 'up' | 'down' | null; opp_spot: number | null; state_spot: number | null; oos: boolean }
 export type WeekLine = { grade: string | null; record: { wins: number; losses: number }; bouts: WeekBout[]; arrows: { up: { won: number; lost: number }; down: { won: number; lost: number } }; triangles: number[]; circle: 'green' | 'red' | null }
 
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
@@ -37,10 +37,12 @@ export function gradeOf(b: { won: boolean; ahead: boolean }[]): string | null {
 }
 
 /** order: the board's wrestler ids top to bottom; wrr: each one's WRR; weekId/date: the week being ranked */
-export async function whizWeekReport(db: SupabaseClient, g: Side, week: { season_id: number; week_number: number; week_date: string }, order: { wrestler_id: string; wrr: number }[]): Promise<Record<string, WeekLine>> {
+// ref: the State board's order at the weight (Kyle 2026-12-07) — section / region / district boards judge "ahead / behind"
+// by it, so a loss to a strong wrestler from another section is a loss to someone ahead; out-of-state bouts aren't graded
+export async function whizWeekReport(db: SupabaseClient, g: Side, week: { season_id: number; week_number: number; week_date: string }, order: { wrestler_id: string; wrr: number }[], ref?: string[]): Promise<Record<string, WeekLine>> {
   const out: Record<string, WeekLine> = {}
   if (!order.length) return out
-  const ids = order.map(o => o.wrestler_id), spot = new Map(ids.map((id, i) => [id, i + 1]))
+  const ids = order.map(o => o.wrestler_id), spot = new Map(ids.map((id, i) => [id, i + 1])), stateSpot = new Map((ref ?? ids).map((id, i) => [id, i + 1]))
   const { data: prev } = await db.from('individual_ranking_weeks').select('week_date').eq('season_id', week.season_id).eq('gender', g).eq('week_number', week.week_number - 1).maybeSingle()
   const from = prev?.week_date ? addDays(prev.week_date, 1) : addDays(week.week_date, -6), to = week.week_date
   const season = seasonLabel(week.season_id)
@@ -68,7 +70,8 @@ export async function whizWeekReport(db: SupabaseClient, g: Side, week: { season
   // opponents' names
   const oppIds = [...new Set(week_.map(l => l.opponent_wrestler_id).filter(Boolean) as string[])]
   const names = new Map<string, string>()
-  for (let i = 0; i < oppIds.length; i += 300) { const { data } = await db.from('wrestlers').select('id, first_name, last_name').in('id', oppIds.slice(i, i + 300)); for (const w of data ?? []) names.set(w.id, `${w.first_name} ${w.last_name}`) }
+  const outOfState = new Set<string>()
+  for (let i = 0; i < oppIds.length; i += 300) { const { data } = await db.from('wrestlers').select('id, first_name, last_name, is_oos').in('id', oppIds.slice(i, i + 300)); for (const w of data ?? []) { names.set(w.id, `${w.first_name} ${w.last_name}`); if (w.is_oos) outOfState.add(w.id) } }
   // triangles: three on the board who beat each other in a circle this season
   const beat = new Map<string, Set<string>>()
   for (const l of log) if (l.is_winner && l.opponent_wrestler_id && spot.has(l.opponent_wrestler_id)) beat.set(l.wrestler_id, (beat.get(l.wrestler_id) ?? new Set()).add(l.opponent_wrestler_id))
@@ -79,18 +82,19 @@ export async function whizWeekReport(db: SupabaseClient, g: Side, week: { season
   }
   order.forEach((o, i) => {
     const mine = week_.filter(l => l.wrestler_id === o.wrestler_id).sort((a, b) => a.match_date.localeCompare(b.match_date))
-    const me = spot.get(o.wrestler_id)!, myStep = step(own.get(o.wrestler_id) ?? null)
+    const me = stateSpot.get(o.wrestler_id) ?? spot.get(o.wrestler_id)!, myStep = step(own.get(o.wrestler_id) ?? null)
     const bouts: WeekBout[] = mine.map(l => {
       const w = weightOf.get(`${l.match_source}|${l.source_id}`) ?? null, s = step(w)
       const opp = l.opponent_wrestler_id
       return { date: l.match_date, opponent_id: opp, opponent: opp ? names.get(opp) ?? 'Unknown' : 'Unknown', won: l.is_winner, weight: w,
-        dir: w == null || myStep < 0 || s === myStep ? null : s > myStep ? 'up' : 'down', opp_spot: opp ? spot.get(opp) ?? null : null }
+        dir: w == null || myStep < 0 || s === myStep ? null : s > myStep ? 'up' : 'down', opp_spot: opp ? spot.get(opp) ?? null : null,
+        state_spot: opp ? stateSpot.get(opp) ?? null : null, oos: !!opp && outOfState.has(opp) }
     })
     const arrows = { up: { won: 0, lost: 0 }, down: { won: 0, lost: 0 } }
     for (const b of bouts) if (b.dir) arrows[b.dir][b.won ? 'won' : 'lost']++
     const above = order.slice(0, i), below = order.slice(i + 1)
     out[o.wrestler_id] = {
-      grade: gradeOf(bouts.map(b => ({ won: b.won, ahead: b.opp_spot != null && b.opp_spot < me }))),
+      grade: gradeOf(bouts.filter(b => !b.oos).map(b => ({ won: b.won, ahead: b.state_spot != null && b.state_spot < me }))),
       record: { wins: bouts.filter(b => b.won).length, losses: bouts.filter(b => !b.won).length }, bouts, arrows,
       triangles: tri.map((t, k) => (t.includes(o.wrestler_id) ? k + 1 : 0)).filter(Boolean),
       circle: above.some(x => o.wrr > x.wrr) ? 'green' : below.some(x => o.wrr < x.wrr) ? 'red' : null,

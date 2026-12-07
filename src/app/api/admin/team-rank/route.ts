@@ -22,7 +22,9 @@ export async function GET(req: NextRequest) {
     if (sp.get('list') == null) return NextResponse.json({ ...await teamPeriods(db, g), lists: teamLists(g), top: TEAM_TOP, lineup: TEAM_LINEUP })
     const b = await teamBoard(db, g, Number(sp.get('week')) || 0, sp.get('list')!)
     // the week at a glance: dual grades and triangles (src/lib/teamWeekReport.ts)
-    return NextResponse.json({ ...b, report: await teamWeekReport(db, g, b.week_id, b.rows.map(r => r.school_id)) })
+    // judged against the State list's order (a section or group list reads the State board for it)
+    const ref = b.list === 'State' ? undefined : (await teamBoard(db, g, b.week_id, 'State')).rows.map(r => r.school_id)
+    return NextResponse.json({ ...b, report: await teamWeekReport(db, g, b.week_id, b.rows.map(r => r.school_id), ref) })
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 })
   }

@@ -11,8 +11,8 @@ import { RATING_SHORT } from '@/lib/rating'
 type Period = { week_id: number; label: string; saved: string[] }
 type Row = { school_id: number; school: string; section: string | null; group: string | null; team_wrr: number; rated: number; top: { wrestler_id: string; name: string; wrr: number; weight: string | null; slot: number }[]; prev_rank: number | null; wrr_rank: number }
 // the week at a glance (Kyle 2026-12-07, as the Whiz Rank boards, for duals; src/lib/teamWeekReport.ts)
-type TeamWeek = { grade: string | null; record: { wins: number; losses: number; ties: number }; duals: { date: string; dual_meet_id: string; opponent: string; won: boolean | null; score: string; opp_spot: number | null }[]; triangles: number[] }
-type Board = { rows: Row[]; source: string; saved: boolean; report?: Record<number, TeamWeek> }
+type TeamWeek = { grade: string | null; record: { wins: number; losses: number; ties: number }; duals: { date: string; dual_meet_id: string; opponent: string; won: boolean | null; score: string; opp_spot: number | null; state_spot: number | null; oos: boolean }[]; triangles: number[] }
+type Board = { rows: Row[]; source: string; saved: boolean; depth?: number; report?: Record<number, TeamWeek> }
 const GRADE_COLOR: Record<string, string> = { A: 'bg-emerald-600', B: 'bg-emerald-500', 'B-': 'bg-lime-500', 'C+': 'bg-amber-400', C: 'bg-amber-400', 'C-': 'bg-orange-400', D: 'bg-red-400', F: 'bg-red-600' }
 
 const th = 'px-3 py-1 text-left text-[11px] font-semibold uppercase text-slate-500 whitespace-nowrap'
@@ -29,6 +29,7 @@ export function TeamRankWorkbench() {
   const [week, setWeek] = useState<number | null>(null)
   const [list, setList] = useState('State')
   const [board, setBoard] = useState<Board | null>(null)
+  const cut = board?.depth ?? top   // how deep this list ranks: State 100 boys / 75 girls, others 25
   const [order, setOrder] = useState<Row[]>([])
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -65,7 +66,7 @@ export function TeamRankWorkbench() {
     setBusy(true)
     try {
       const d = await (await fetch('/api/admin/team-rank', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ gender, week, list, order: order.slice(0, top).map(r => r.school_id) }) })).json()
+        body: JSON.stringify({ gender, week, list, order: order.slice(0, cut).map(r => r.school_id) }) })).json()
       if (d.error) { setMsg({ ok: false, text: d.error }); return }
       setDirty(false); setMsg({ ok: true, text: `${list} saved (${d.saved}).` })
       await Promise.all([loadPeriods(), loadBoard()])
@@ -73,11 +74,11 @@ export function TeamRankWorkbench() {
   }
 
   const period = periods.find(p => p.week_id === week)
-  const shown = showAll ? order : order.slice(0, top + 15)
+  const shown = showAll ? order : order.slice(0, cut + 15)
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-slate-500">Team wrestler quality: team {RATING_SHORT} is the school&apos;s best lineup, one wrestler per weight (each at his rating&apos;s weight or one up), averaged over the {lineup} weights (an empty weight counts 0). Not power points. Move schools up and down, then Save; the top {top} are kept.</p>
+      <p className="text-sm text-slate-500">Team wrestler quality: team {RATING_SHORT} is the school&apos;s best lineup, one wrestler per weight (each at his rating&apos;s weight or one up), averaged over the {lineup} weights (an empty weight counts 0). Not power points. Move schools up and down, then Save; the top {cut} are kept{list === 'State' ? ` (the State list ranks ${cut} deep, so every list can judge a dual against one State order; the site shows the top ${top})` : ''}.</p>
       {missing && <p className="border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">Run docs/migrations/20261205_team_ranking_lists.sql to save lists.</p>}
       {msg && <div className={`border px-3 py-2 text-sm ${msg.ok ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-800'}`}>{msg.text} <button onClick={() => setMsg(null)} className="ml-2 text-xs underline">dismiss</button></div>}
 
@@ -116,8 +117,8 @@ export function TeamRankWorkbench() {
             <tbody>
               {shown.map((r, i) => (
                 <Fragment key={r.school_id}>
-                  {i === top && <tr><td colSpan={11} className="border-t-2 border-slate-900 bg-slate-50 px-3 py-0.5 text-[11px] font-semibold uppercase text-slate-500">Not ranked</td></tr>}
-                  <tr className={`border-t border-slate-100 ${i < top ? '' : 'text-slate-500'}`}>
+                  {i === cut && <tr><td colSpan={11} className="border-t-2 border-slate-900 bg-slate-50 px-3 py-0.5 text-[11px] font-semibold uppercase text-slate-500">Not ranked</td></tr>}
+                  <tr className={`border-t border-slate-100 ${i < cut ? '' : 'text-slate-500'} ${i === top && cut > top ? 'border-t-2 border-t-slate-400' : ''}`}>
                     <td className={`${td} text-slate-400`}>
                       <button onClick={() => move(i, i - 1)} className="px-1 hover:text-slate-900" title="Up">▲</button>
                       <button onClick={() => move(i, i + 1)} className="px-1 hover:text-slate-900" title="Down">▼</button>
@@ -125,7 +126,7 @@ export function TeamRankWorkbench() {
                         onKeyDown={e => { if (e.key === 'Enter') { const n = Number((e.target as HTMLInputElement).value); if (n >= 1) move(i, n - 1); (e.target as HTMLInputElement).value = '' } }}
                         className="ml-1 w-10 border border-slate-200 px-1 text-xs" />
                     </td>
-                    <td className={`${td} font-bold tabular-nums`}>{i < top ? i + 1 : ''}</td>
+                    <td className={`${td} font-bold tabular-nums`}>{i < cut ? i + 1 : ''}</td>
                     <td className={`${td} tabular-nums text-slate-400`}>{r.prev_rank ?? '—'}</td>
                     <td className={`${td} font-medium`}>{r.school}{(board?.report?.[r.school_id]?.triangles ?? []).map((t, _k, all) => <span key={t} title="three schools that beat each other in a circle this season" className="ml-1 inline-flex h-4 w-4 items-center justify-center text-[9px] font-bold text-amber-800" style={{ clipPath: 'polygon(50% 0, 100% 100%, 0 100%)', background: '#fcd34d', paddingTop: 4 }}>{all.length > 1 || t > 1 ? t : ''}</span>)}</td>
                     <td className={`${td} text-slate-600`}>{r.section ?? '—'}</td>
@@ -147,7 +148,7 @@ export function TeamRankWorkbench() {
                           {w.duals.length === 0 ? <p className="text-slate-400">No duals this week.</p> : (
                             <ul className="mt-0.5 space-y-0.5">{w.duals.map(d => (
                               <li key={d.dual_meet_id}><span className={`font-bold ${d.won ? 'text-emerald-700' : d.won === false ? 'text-red-700' : 'text-slate-600'}`}>{d.won ? 'W' : d.won === false ? 'L' : 'T'}</span> {d.score} vs <Link href={`/meets/${d.dual_meet_id}`} target="_blank" className="hover:underline">{d.opponent}</Link>
-                                <span className="text-slate-500"> · {d.opp_spot ? `#${d.opp_spot} on this board (${d.opp_spot < i + 1 ? 'ahead' : 'behind'})` : 'not on this board'} · {new Date(`${d.date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></li>
+                                <span className="text-slate-500"> · {d.oos ? 'out of state (not graded)' : `${d.opp_spot ? `#${d.opp_spot} on this list · ` : ''}${d.state_spot ? `#${d.state_spot} State` : 'not on the State list'}`} · {new Date(`${d.date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></li>
                             ))}</ul>
                           )}
                         </div>

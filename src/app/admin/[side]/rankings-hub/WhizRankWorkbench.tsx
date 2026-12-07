@@ -11,7 +11,7 @@ import { RATING_SHORT } from '@/lib/rating'
 type Week = { id: number; week_number: number; week_date: string; publish_at: string | null; ready_at: string | null; published_at: string | null; submitted: string[]; notices: string[] }
 type Finish = { district: number | null; region: number | null; state: number | null }
 type Row = { wrestler_id: string; name: string; grade: string | null; school: string | null; whiz: number | null; prev_whiz: number | null; wrr: number; wrr_rank: number; parts: { postseason: number; tournament: number; match: number }; finish: Finish; offseason: { rank: number; score: number } | null }
-type WeekLine = { grade: string | null; record: { wins: number; losses: number }; bouts: { date: string; opponent_id: string | null; opponent: string; won: boolean; weight: number | null; dir: 'up' | 'down' | null; opp_spot: number | null }[]; arrows: { up: { won: number; lost: number }; down: { won: number; lost: number } }; triangles: number[]; circle: 'green' | 'red' | null }
+type WeekLine = { grade: string | null; record: { wins: number; losses: number }; bouts: { date: string; opponent_id: string | null; opponent: string; won: boolean; weight: number | null; dir: 'up' | 'down' | null; opp_spot: number | null; state_spot: number | null; oos: boolean }[]; arrows: { up: { won: number; lost: number }; down: { won: number; lost: number } }; triangles: number[]; circle: 'green' | 'red' | null }
 type Board = { report?: Record<string, WeekLine>; rows: Row[]; saved: boolean; submitted: boolean; source: string; unplaced: number; notices: { id: number; message: string; created_at: string }[]; week: { published_at: string | null } }
 type Match = { date: string; opponent_id: string | null; opponent: string; opponent_school: string | null; opponent_whiz: { rank: number; weight: number; section: string } | null; opponent_wrr: number; expected: string; actual: string; vs: 'above' | 'below' | 'met' }
 type Detail = { record: { wins: number; losses: number; from: string; to: string }; notableWins: Match[]; notableLosses: Match[]; matches: Match[] }
@@ -275,7 +275,7 @@ export function WhizRankWorkbench() {
                               <ul className="mt-0.5 space-y-0.5">{w.bouts.map((b, j) => (
                                 <li key={j}>
                                   <span className={`font-bold ${b.won ? 'text-emerald-700' : 'text-red-700'}`}>{b.won ? 'W' : 'L'}</span> vs {b.opponent}
-                                  <span className="text-slate-500"> · {b.opp_spot ? `#${b.opp_spot} on this board (${b.opp_spot < i + 1 ? 'ahead' : 'behind'})` : 'not on this board'} · {fmtDay(b.date)}{b.weight ? ` · at ${b.weight}` : ''}</span>
+                                  <span className="text-slate-500"> · {b.oos ? 'out of state (not graded)' : `${b.opp_spot ? `#${b.opp_spot} on this board · ` : ''}${b.state_spot ? `#${b.state_spot} State` : 'not on the State board'}`} · {fmtDay(b.date)}{b.weight ? ` · at ${b.weight}` : ''}</span>
                                   {b.dir && <span className={`ml-1 font-bold ${b.won ? 'text-emerald-600' : 'text-red-600'}`}>{b.dir === 'up' ? '▲ up' : '▼ down'}</span>}
                                 </li>
                               ))}</ul>

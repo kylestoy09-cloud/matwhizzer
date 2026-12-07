@@ -30,7 +30,9 @@ export async function GET(req: NextRequest) {
     if (week && p.get('weight') != null && p.get('section')) {
       const b = await whizBoard(db, g, week, Number(p.get('weight')), p.get('section')!)
       // the week at a glance: grades, weight arrows, triangles, WRR circles (src/lib/whizWeekReport.ts)
-      const report = await whizWeekReport(db, g, b.week, b.rows.map(r => ({ wrestler_id: r.wrestler_id, wrr: r.wrr })))
+      // judged against the State board at the weight (a section / region / district board reads it for that)
+      const ref = b.section === 'State' ? undefined : (await whizBoard(db, g, week, b.weight, 'State')).rows.map(r => r.wrestler_id)
+      const report = await whizWeekReport(db, g, b.week, b.rows.map(r => ({ wrestler_id: r.wrestler_id, wrr: r.wrr })), ref)
       return NextResponse.json({ ...b, report })
     }
     const seasonId = Number(p.get('season')) || (await transferSeasons(db, g)).find(s => s.open)?.id

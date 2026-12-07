@@ -16,6 +16,9 @@ import type { createSupabaseAdmin } from '@/lib/supabase/service'
 import { WEIGHT_ORDER_BOYS, WEIGHT_ORDER_GIRLS } from '@/lib/hammerScore'
 
 export const TEAM_TOP = 25
+// the State list ranks deeper (Kyle 2026-12-07: boys 100, girls 75), so every list can judge "ahead / behind" against
+// one State order once WRR order stops meaning much; the public lists still show the top 25
+export const teamDepth = (g: Side, list: string) => (list === 'State' ? (g === 'M' ? 100 : 75) : TEAM_TOP)
 export const TEAM_LINEUP = 14
 const seasonLabel = (id: number) => `${id - 1}-${String(id).slice(2)}`
 
@@ -154,14 +157,15 @@ export async function teamBoard(db: SupabaseClient, g: Side, weekId: number, lis
     if (pb != null) return 1
     return b.team_wrr - a.team_wrr
   })
-  const rows: TeamRow[] = ordered.map((t, i) => ({ ...t, rank: i < TEAM_TOP ? i + 1 : null, prev_rank: prevPos.get(t.school_id) ?? null, wrr_rank: wrrRank.get(t.school_id)! }))
-  return { list, week_id: weekId, rows, source: saved ? 'saved' : prev ? 'previous week' : 'team WRR', saved: !!saved }
+  const depth = teamDepth(g, list)
+  const rows: TeamRow[] = ordered.map((t, i) => ({ ...t, rank: i < depth ? i + 1 : null, prev_rank: prevPos.get(t.school_id) ?? null, wrr_rank: wrrRank.get(t.school_id)! }))
+  return { list, depth, week_id: weekId, rows, source: saved ? 'saved' : prev ? 'previous week' : 'team WRR', saved: !!saved }
 }
 
 export async function saveTeamList(db: SupabaseClient, g: Side, weekId: number, list: string, order: number[], who: string | null) {
   if (!teamLists(g).includes(list)) throw new Error(`Unknown list ${list}`)
   const season = await getWorkingSeason(g)
-  const ids = [...new Set(order.map(Number))].filter(Number.isFinite).slice(0, TEAM_TOP)
+  const ids = [...new Set(order.map(Number))].filter(Number.isFinite).slice(0, teamDepth(g, list))
   const teams = new Map((await allTeams(db, g, season.id)).map(t => [t.school_id, t.team_wrr]))
   const { error } = await db.from('team_ranking_lists').upsert({
     gender: g, season_id: season.id, week_id: weekId, list, school_ids: ids,
