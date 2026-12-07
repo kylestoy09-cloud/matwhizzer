@@ -46,6 +46,7 @@ export async function qualifiedFreshmen(g: 'M' | 'F', db: Db = createSupabaseAdm
   const best = new Map<string, { score: number; what: string; weight: string | null }>()
   const latest = new Map<string, { date: string; what: string }>()
   const latest26 = new Map<string, { date: string; weight: number }>()   // newest 2026 result with a weight
+  const latestW = new Map<string, { date: string; weight: number }>()    // newest result with a weight, any year (girls)
   const best26 = new Map<string, { score: number; what: string }>()       // best scored 2026 result
   for (const pool of [...new Set(links.map(k => k.pool))]) {
     const ids = [...new Set(links.filter(k => k.pool === pool).map(k => k.id))]
@@ -70,6 +71,7 @@ export async function qualifiedFreshmen(g: 'M' | 'F', db: Db = createSupabaseAdm
       if (date > (latest.get(k)?.date ?? '')) latest.set(k, { date, what: `${ord(p.place)} at ${t.name}${br}, ${date}${wt}${score ? ` (score ${score})` : ''}` })
       const w = Number.parseInt(p.weight ?? '')
       if (date.startsWith('2026') && w > 0 && date > (latest26.get(k)?.date ?? '')) latest26.set(k, { date, weight: w })
+      if (w > 0 && date > (latestW.get(k)?.date ?? '')) latestW.set(k, { date, weight: w })
       if (date.startsWith('2026') && score > (best26.get(k)?.score ?? 0)) best26.set(k, { score, what: `${ord(p.place)} at ${t.name}${br}, ${date}${wt}` })
     }
   }
@@ -87,7 +89,10 @@ export async function qualifiedFreshmen(g: 'M' | 'F', db: Db = createSupabaseAdm
     // Kyle 2026-12-05: a freshman with no roster weight is placed at the weight of his newest 2026 result ("only the 27
     // without weights"); a roster weight is never replaced. Off weights go to the closest high school weight (Kyle
     // 2026-11-13: "use closest weight")
-    const w26 = links.filter(k => k.line === l.id).map(k => latest26.get(`${k.pool}:${k.id}`)).filter((x): x is { date: string; weight: number } => !!x).sort((a, b) => b.date.localeCompare(a.date))[0]
+    // girls with no 2026 result (Kyle 2026-12-07: "3 girls still have no weights ... put them at the closest weight"): the
+    // newest result with a weight, any year, to the closest weight
+    const newestOf = (m: Map<string, { date: string; weight: number }>) => links.filter(k => k.line === l.id).map(k => m.get(`${k.pool}:${k.id}`)).filter((x): x is { date: string; weight: number } => !!x).sort((a, b) => b.date.localeCompare(a.date))[0]
+    const w26 = newestOf(latest26) ?? (g === 'F' ? newestOf(latestW) : undefined)
     const band = bandOf(b.score)
     const k = mine.get(l.id)
     rows.push({ roster_line_id: l.id, name: l.name, school_id: l.school_id, school: nm.get(l.school_id) ?? '', weight: l.weight ?? l.last_weight ?? (w26 ? closest(g, w26.weight) : null), grade: l.grade, wrestler_id: l.wrestler_id,
