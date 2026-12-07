@@ -92,7 +92,7 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
   )
   const about = <p className="mb-3 text-[13px] leading-snug text-slate-800">{ABOUT}</p>
   const rec = s?.record && (
-    <div className="mb-3 grid grid-cols-2 border bg-white text-center" style={{ borderColor: SKY_LINE }}>
+    <div className="grid grid-cols-2 border-y bg-white text-center" style={{ borderColor: SKY_LINE }}>
       {([['This week', s.record.week], ['All time', s.record.all]] as const).map(([l, r], k) => (
         <div key={l} className={`px-2 py-1.5 ${k ? 'border-l' : ''}`} style={{ borderColor: SKY_LINE }}>
           <p className="text-lg font-bold tabular-nums text-slate-900">{r.right}–{r.wrong}</p>
@@ -103,7 +103,7 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
   )
   // where the player ranks — today, this week, all time — only their own rank and how many played (Kyle 2026-12-07)
   const rk = s?.ranks && (s.ranks.day || s.ranks.week || s.ranks.all) && (
-    <div className="mb-3 grid grid-cols-3 border bg-white text-center" style={{ borderColor: SKY_LINE }}>
+    <div className="grid grid-cols-3 border-b bg-white text-center" style={{ borderColor: SKY_LINE }}>
       {([['Today', s.ranks.day], ['This week', s.ranks.week], ['All time', s.ranks.all]] as const).map(([l, r], k) => (
         <div key={l} className={`px-1 py-1.5 ${k ? 'border-l' : ''}`} style={{ borderColor: SKY_LINE }}>
           <p className="text-sm font-bold tabular-nums text-slate-900">{r ? <><span style={{ color: RED }}>#{r.rank}</span> <span className="text-xs font-semibold text-slate-500">of {r.of.toLocaleString()}</span></> : '—'}</p>
@@ -115,7 +115,8 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
   // the question and answer box stands out on top; the records and ranks sit under it (Kyle 2026-12-07: "have the
   // question and answer box standout and then the ranking table underneath")
   const qbox = (c: React.ReactNode) => <div className="mb-3 border-2 bg-white p-4 shadow-md" style={{ borderColor: RED }}>{c}</div>
-  const stats = (rec || rk) ? <div><p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-slate-600">Your record and rank</p>{rec}{rk}</div> : null
+  // the record and rank tables run the card's full width, joined into one block (Kyle 2026-12-07)
+  const stats = (rec || rk) ? <div className="-mx-4 -mb-3 mt-1"><p className="px-4 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-600">Your record and rank</p>{rec}{rk}</div> : null
   if (!s) return shell(<p className="text-sm text-slate-400">Loading…</p>)
   if (!s.signedIn) return shell(<>
     {about}

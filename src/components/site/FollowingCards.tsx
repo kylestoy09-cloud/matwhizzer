@@ -7,15 +7,16 @@ import { useEffect, useState } from 'react'
 import type { MySchool, MyWrestler, NextEvent, Foe } from '@/lib/following'
 
 const RED = '#d4192a'
+const CHARCOAL = '#36454f'   // the new look's header (Kyle 2026-12-07: "charcoal gray")
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 // fresh (Kyle 2026-12-07, the Aesthetic Tool mock first): a red header with the white title centered (the social
 // graphics' stencil), and each row in its school's color with the school's logo in front
 function Card({ title, children, fresh }: { title: string; children: React.ReactNode; fresh?: boolean }) {
   return (
-    <section className="border border-slate-200 bg-white" style={fresh ? { borderColor: RED } : undefined}>
+    <section className="border border-slate-200 bg-white" style={fresh ? { borderColor: CHARCOAL } : undefined}>
       {fresh
-        ? <div className="px-4 py-2 text-center" style={{ background: RED }}><p className="text-lg font-bold uppercase tracking-wide text-white" style={{ fontFamily: "'Stardos Stencil', sans-serif" }}>{title}</p></div>
+        ? <div className="px-4 py-2 text-center" style={{ background: CHARCOAL }}><p className="text-lg font-bold uppercase tracking-wide text-white" style={{ fontFamily: "'Stardos Stencil', sans-serif" }}>{title}</p></div>
         : <div className="border-b border-slate-200 px-4 py-2.5"><p className="text-[11px] font-black uppercase tracking-widest" style={{ color: RED }}>{title}</p></div>}
       {children}
     </section>
