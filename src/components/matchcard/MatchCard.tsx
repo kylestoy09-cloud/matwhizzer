@@ -1452,7 +1452,7 @@ export function MatchCardTestClient({ headerLayout = 'proposed' }: { headerLayou
   useEffect(() => {
     if (!detail || phase !== 'future') return
     // a projected weight only one team fills: a forfeit, 6 to that team
-    setBoutPredictions(Object.fromEntries(detail.matches.filter(x => !!x.wrestler_a_id !== !!x.wrestler_b_id).map(x => [x.id, { winner: x.wrestler_a_id ? 'a' as const : 'b' as const, label: 'Forfeit' }])))
+    setBoutPredictions(Object.fromEntries(detail.matches.filter(x => !!x.wrestler_a_id !== !!x.wrestler_b_id && !(x.wrestler_a_id ? (x as { newcomer_b?: boolean }).newcomer_b : (x as { newcomer_a?: boolean }).newcomer_a)).map(x => [x.id, { winner: x.wrestler_a_id ? 'a' as const : 'b' as const, label: 'Forfeit' }])))
     const bouts = detail.matches.filter(m => m.wrestler_a_id && m.wrestler_b_id)
     for (const match of bouts) {
       fetch(`/api/h2h?a=${match.wrestler_a_id}&b=${match.wrestler_b_id}&gender=${detail.meet.gender === 'F' ? 'F' : 'M'}&exclude_meet=${detail.meet.id}&edge=b${match.weight_class ? `&weight=${match.weight_class}` : ''}`)
@@ -1557,7 +1557,7 @@ export function PublicMatchCard({ detail, pairHref = '/meets/{id}' }: { detail: 
   useEffect(() => {
     // a projected weight only one team fills is a forfeit, 6 to that team (Kyle 2026-12-07: Audubon girls, 3 wrestlers,
     // were "slated to win" against Collingswood's full lineup — the open weights counted for nobody)
-    setBoutPredictions(Object.fromEntries(detail.matches.filter(x => !!x.wrestler_a_id !== !!x.wrestler_b_id).map(x => [x.id, { winner: x.wrestler_a_id ? 'a' as const : 'b' as const, label: 'Forfeit' }])))
+    setBoutPredictions(Object.fromEntries(detail.matches.filter(x => !!x.wrestler_a_id !== !!x.wrestler_b_id && !(x.wrestler_a_id ? (x as { newcomer_b?: boolean }).newcomer_b : (x as { newcomer_a?: boolean }).newcomer_a)).map(x => [x.id, { winner: x.wrestler_a_id ? 'a' as const : 'b' as const, label: 'Forfeit' }])))
     for (const m of detail.matches.filter(x => x.wrestler_a_id && x.wrestler_b_id)) {
       fetch(`/api/h2h?a=${m.wrestler_a_id}&b=${m.wrestler_b_id}&gender=${detail.meet.gender === 'F' ? 'F' : 'M'}&exclude_meet=${detail.meet.id}&edge=b${m.weight_class ? `&weight=${m.weight_class}` : ''}`)
         .then(r => r.json()).then(d => { if (d.prediction) onPred(m.id, d.prediction.favoredWrestler, d.prediction.outcomeLabel) }).catch(() => {})

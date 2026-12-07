@@ -219,7 +219,7 @@ export function SchoolTabs({
   totalPts, totalWins, stateMedalists, tourneyLabel,
   activeSeason: activeSeason,
   basePath,
-  trophy, grads = null, localTabs = false, rankBoxes, upcoming = null, rankedTab = false,
+  trophy, grads = null, localTabs = false, rankBoxes, upcoming = null, rankedTab = false, rankedSchoolId,
 }: {
   school: string; gender: string; activeTab: string; primaryColor: string
   schoolData: SchoolData
@@ -235,6 +235,7 @@ export function SchoolTabs({
   // place (the mock can't follow the site's tab links)
   // the Ranked tab, after Leaders (Kyle 2026-12-07; the Aesthetic Tool mock first)
   rankedTab?: boolean
+  rankedSchoolId?: number
   trophy?: TrophyCaseData | null
   grads?: SchoolGrads | null
   localTabs?: boolean
@@ -1164,7 +1165,7 @@ export function SchoolTabs({
       )}
 
       {/* ── Tab: Ranked (preview) ── */}
-      {activeTab === 'ranked' && rankedTab && <RankedTab schoolId={schoolIdNum} gender={genderCode} />}
+      {activeTab === 'ranked' && rankedTab && <RankedTab schoolId={rankedSchoolId ?? schoolIdNum} gender={genderCode} />}
 
       {/* ── Tab: Leaders ── */}
       {activeTab === 'leaders' && (

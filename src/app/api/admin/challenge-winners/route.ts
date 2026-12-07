@@ -35,7 +35,9 @@ export async function POST(req: NextRequest) {
   if (b?.action !== 'pick') return NextResponse.json({ error: 'action must be pick' }, { status: 400 })
   const sandbox = b.sandbox === true
   const db = createSupabaseAdmin() as unknown as Db
-  const weeks = await finalizeWeeks(db, sandbox, easternDate(), c => notifyWinner(db, c))
+  // the sandbox picks as of its own date (asOf), the real game as of today
+  const asOf = sandbox && /^\d{4}-\d{2}-\d{2}$/.test(String(b.asOf ?? '')) ? String(b.asOf) : easternDate()
+  const weeks = await finalizeWeeks(db, sandbox, asOf, c => notifyWinner(db, c))
   return NextResponse.json({ ok: true, decided: weeks })
 }
 

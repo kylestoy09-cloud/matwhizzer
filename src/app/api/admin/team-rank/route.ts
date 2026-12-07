@@ -28,8 +28,8 @@ export async function GET(req: NextRequest) {
     const ref = b.list === 'State' ? undefined : (await teamBoard(db, g, b.week_id, 'State')).rows.map(r => r.school_id)
     const report = await teamWeekReport(db, g, b.week_id, b.rows.map(r => r.school_id), ref)
     // the prediction: learned from the season's finished weeks (src/lib/rankPredict.ts)
-    const { data: wk } = await db.from('individual_ranking_weeks').select('season_id').eq('id', b.week_id).maybeSingle()
-    const model = wk ? await teamModel(g, wk.season_id).catch(() => null) : null
+    const { data: wk } = await db.from('individual_ranking_weeks').select('season_id, week_number').eq('id', b.week_id).maybeSingle()
+    const model = wk ? await teamModel(g, wk.season_id, wk.week_number).catch(() => null) : null
     const pred = model ? Object.fromEntries(predictOrder(b.rows.map(r => ({ id: String(r.school_id), wrr: r.team_wrr, grade: report[r.school_id]?.grade ?? null })), model)) : null
     return NextResponse.json({ ...b, report, predict: { pred, weeks: model?.pairs ?? 0, accuracy: model?.accuracy ?? [] } })
   } catch (e) {

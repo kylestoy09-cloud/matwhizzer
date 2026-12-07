@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
       const ref = b.section === 'State' ? undefined : (await whizBoard(db, g, week, b.weight, 'State')).rows.map(r => r.wrestler_id)
       const report = await whizWeekReport(db, g, b.week, b.rows.map(r => ({ wrestler_id: r.wrestler_id, wrr: r.wrr })), ref)
       // the prediction: learned from the season's finished weeks (src/lib/rankPredict.ts)
-      const model = await wrestlerModel(g, b.week.season_id).catch(() => null)
+      const model = await wrestlerModel(g, b.week.season_id, b.week.week_number).catch(() => null)
       const pred = model ? Object.fromEntries(predictOrder(b.rows.map(r => ({ id: r.wrestler_id, wrr: r.wrr, grade: report[r.wrestler_id]?.grade ?? null })), model)) : null
       return NextResponse.json({ ...b, report, predict: { pred, weeks: model?.pairs ?? 0, accuracy: model?.accuracy ?? [] } })
     }

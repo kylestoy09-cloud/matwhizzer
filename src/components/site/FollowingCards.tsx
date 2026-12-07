@@ -123,7 +123,7 @@ const h2h = (a: string, b: string, gender: 'M' | 'F', weight?: number) =>
  *  lineup can be changed to see how the score moves (Kyle 2026-12-06): anyone on either roster, or the weight left open
  *  (6 points to the other side). Only on this screen; nothing is saved. */
 type Side = { id: string | null; name: string } | null
-type Bout = { weight: number; a: Side; b: Side; pa: string; pb: string; pred: Pred | null | 'loading'; touched?: boolean }
+type Bout = { weight: number; a: Side; b: Side; pa: string; pb: string; pred: Pred | null | 'loading'; touched?: boolean; newcomerA?: boolean; newcomerB?: boolean }
 type RosterW = { id: string | null; name: string; weight: number | null; grade: string | null }
 function EventRow({ e, gender }: { e: NextEvent; gender: 'M' | 'F' }) {
   const [open, setOpen] = useState(false)
@@ -138,7 +138,7 @@ function EventRow({ e, gender }: { e: NextEvent; gender: 'M' | 'F' }) {
     setCard('loading')
     const c = await fetch(`/api/card-bouts?id=${e.cardId}&gender=${gender}`).then(r => r.json()).catch(() => null)
     if (!c?.bouts) { setCard('none'); return }
-    const bs: Bout[] = (c.bouts as { weight: number; a: Side; b: Side }[]).map(x => ({ ...x, pa: x.a?.id ?? '', pb: x.b?.id ?? '', pred: 'loading' }))
+    const bs: Bout[] = (c.bouts as { weight: number; a: Side; b: Side; newcomerA?: boolean; newcomerB?: boolean }[]).map(x => ({ ...x, pa: x.a?.id ?? '', pb: x.b?.id ?? '', pred: 'loading' }))
     setBouts(bs); setCard({ away: c.away, home: c.home })
     const preds = await Promise.all(bs.map(predict))
     setBouts(bs.map((x, k) => ({ ...x, pred: preds[k] })))
@@ -164,7 +164,8 @@ function EventRow({ e, gender }: { e: NextEvent; gender: 'M' | 'F' }) {
   for (const x of bouts) {
     // a side with nobody — picked open, or nobody projected there — is a forfeit, 6 to the other side (Kyle 2026-12-07:
     // Audubon girls, 3 wrestlers, came out ahead of Collingswood's full lineup when the open weights counted for nobody)
-    const emptyA = x.pa === 'ff' || !x.a, emptyB = x.pb === 'ff' || !x.b
+    // (a newcomer with no profile yet, not on the card by name, is a toss-up there — unless the fan picked open)
+    const emptyA = x.pa === 'ff' || (!x.a && !(x.newcomerA && !x.touched)), emptyB = x.pb === 'ff' || (!x.b && !(x.newcomerB && !x.touched))
     if (emptyA && emptyB) continue
     if (emptyA) { if (x.b) B += 6; continue }
     if (emptyB) { if (x.a) A += 6; continue }

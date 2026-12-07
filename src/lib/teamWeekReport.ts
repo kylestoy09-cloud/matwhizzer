@@ -51,7 +51,8 @@ export async function teamWeekReportFor(db: SupabaseClient, g: Side, wk: { seaso
     if (!tri.some(t => t.join() === key.join())) tri.push(key)
   }
   for (const id of order) {
-    const me = stateSpot.get(id) ?? spot.get(id)!
+    // off the State order: below everyone on it (code review 2026-12-07)
+    const me = stateSpot.get(id) ?? (ref ? ref.length + 1 : spot.get(id)!)
     const duals: TeamDual[] = meets.filter(m => m.meet_date >= from && (m.team1_school_id === id || m.team2_school_id === id)).sort((a, b) => a.meet_date.localeCompare(b.meet_date)).map(m => {
       const us1 = m.team1_school_id === id, opp = us1 ? m.team2_school_id : m.team1_school_id, mine = (us1 ? m.team1_score : m.team2_score) ?? 0, theirs = (us1 ? m.team2_score : m.team1_score) ?? 0
       return { date: m.meet_date, dual_meet_id: m.id, opponent_id: opp, opponent: opp != null ? names.get(opp) ?? '—' : '—', won: mine === theirs ? null : mine > theirs, score: `${mine}-${theirs}`,

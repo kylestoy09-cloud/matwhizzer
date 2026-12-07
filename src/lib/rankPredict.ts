@@ -73,7 +73,9 @@ const wrestlerPair = (g: Side, prev: Wk, cur: Wk) => unstable_cache(async (): Pr
       const [a, b] = await Promise.all([read(prev.id), read(cur.id)])
       if (!a.length || !b.length) continue
       const wrr = new Map([...a, ...b].map(r => [r.wrestler_id as string, Number(r.hammer_score_snapshot) || 0]))
-      const rep = await whizWeekReport(db, g, cur, a.map(r => ({ wrestler_id: r.wrestler_id as string, wrr: wrr.get(r.wrestler_id) ?? 0 })))
+      // graded as the live board grades it: against the State board at the weight (last week's saved order)
+      const ref = list === 'State' ? undefined : (await db.from('individual_rankings').select('wrestler_id').eq('week_id', prev.id).eq('gender', g).eq('weight_class', w).eq('stage', 'state').eq('stage_entity', 'state').not('manual_rank', 'is', null).order('manual_rank')).data?.map(r => r.wrestler_id as string)
+      const rep = await whizWeekReport(db, g, cur, a.map(r => ({ wrestler_id: r.wrestler_id as string, wrr: wrr.get(r.wrestler_id) ?? 0 })), ref?.length ? ref : undefined)
       out.push({ week: cur, to: b.map(r => r.wrestler_id as string), lines: a.map(r => ({ id: r.wrestler_id as string, wrr: wrr.get(r.wrestler_id) ?? 0, grade: rep[r.wrestler_id]?.grade ?? null })) })
     }
   }
@@ -81,8 +83,10 @@ const wrestlerPair = (g: Side, prev: Wk, cur: Wk) => unstable_cache(async (): Pr
 }, ['rank-predict-w', g, String(cur.id)], { revalidate: 86400, tags: ['rank-predict', `rp-w-${g}-${prev.id}`, `rp-w-${g}-${cur.id}`] })()
 
 /** wrestlers: the State and section boards of every finished week pair */
-export async function wrestlerModel(g: Side, seasonId: number): Promise<Model | null> {
-  const weeks = await seasonWeeks(createSupabaseAdmin() as unknown as SupabaseClient, g, seasonId)
+// beforeWeek: learn only from weeks before the one being ranked (code review 2026-12-07: a save of this week mustn't feed
+// this week's prediction, or make the next board relearn it)
+export async function wrestlerModel(g: Side, seasonId: number, beforeWeek = Infinity): Promise<Model | null> {
+  const weeks = (await seasonWeeks(createSupabaseAdmin() as unknown as SupabaseClient, g, seasonId)).filter(w => w.week_number < beforeWeek)
   const boards: Board[] = []
   for (let k = 1; k < weeks.length; k++) boards.push(...await wrestlerPair(g, weeks[k - 1], weeks[k]))
   return boards.length ? modelFrom(boards) : null
@@ -94,11 +98,13 @@ const teamPair = (g: Side, seasonId: number, prev: Wk, cur: Wk) => unstable_cach
   const out: Board[] = []
   {
     for (const list of ['State', ...WHIZ_SECTIONS[g]]) {
-      const read = async (wid: number) => { const { data } = await db.from('team_ranking_lists').select('school_ids, team_wrr').eq('gender', g).eq('season_id', seasonId).eq('week_id', wid).eq('list', list).maybeSingle(); return data }
+      const read = async (wid: number, l = list) => { const { data } = await db.from('team_ranking_lists').select('school_ids, team_wrr').eq('gender', g).eq('season_id', seasonId).eq('week_id', wid).eq('list', l).maybeSingle(); return data }
       const [a, b] = await Promise.all([read(prev.id), read(cur.id)])
       if (!a?.school_ids?.length || !b?.school_ids?.length) continue
       const ids = (a.school_ids as number[]).map(String), wrr = new Map(Object.entries({ ...((a.team_wrr ?? {}) as Record<string, number>), ...((b.team_wrr ?? {}) as Record<string, number>) }).map(([k2, v]) => [k2, Number(v) || 0]))
-      const rep = await teamWeekReport(db, g, cur.id, (a.school_ids as number[]))
+      // graded against the State list (last week's saved order), as the live board grades it
+      const ref = list === 'State' ? undefined : ((await read(prev.id, 'State'))?.school_ids as number[] | undefined)
+      const rep = await teamWeekReport(db, g, cur.id, (a.school_ids as number[]), ref?.length ? ref : undefined)
       out.push({ week: cur, to: (b.school_ids as number[]).map(String), lines: ids.map(id => ({ id, wrr: wrr.get(id) ?? 0, grade: rep[Number(id)]?.grade ?? null })) })
     }
   }
@@ -106,8 +112,8 @@ const teamPair = (g: Side, seasonId: number, prev: Wk, cur: Wk) => unstable_cach
 }, ['rank-predict-t', g, String(cur.id)], { revalidate: 86400, tags: ['rank-predict', `rp-t-${g}-${prev.id}`, `rp-t-${g}-${cur.id}`] })()
 
 /** teams: the State and section lists of every finished week pair */
-export async function teamModel(g: Side, seasonId: number): Promise<Model | null> {
-  const weeks = await seasonWeeks(createSupabaseAdmin() as unknown as SupabaseClient, g, seasonId)
+export async function teamModel(g: Side, seasonId: number, beforeWeek = Infinity): Promise<Model | null> {
+  const weeks = (await seasonWeeks(createSupabaseAdmin() as unknown as SupabaseClient, g, seasonId)).filter(w => w.week_number < beforeWeek)
   const boards: Board[] = []
   for (let k = 1; k < weeks.length; k++) boards.push(...await teamPair(g, seasonId, weeks[k - 1], weeks[k]))
   return boards.length ? modelFrom(boards) : null

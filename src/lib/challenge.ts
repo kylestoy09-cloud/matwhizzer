@@ -21,7 +21,7 @@ export function addDays(iso: string, n: number) { const d = new Date(`${iso}T12:
 // start Week 2"): the week starting Monday, December 7, 2026 is Week 1
 export const WEEK_ONE = '2026-12-07'   // season-literal-ok: the game's first week, not a season
 export const weekNumber = (weekStartIso: string) => Math.floor((Date.parse(`${weekStartIso}T12:00:00Z`) - Date.parse(`${WEEK_ONE}T12:00:00Z`)) / (7 * 864e5)) + 1
-export const weekName = (weekStartIso: string) => `Week ${weekNumber(weekStartIso)}`
+export const weekName = (weekStartIso: string) => (weekNumber(weekStartIso) >= 1 ? `Week ${weekNumber(weekStartIso)}` : `Week of ${weekStartIso}`)   // before Week 1 (the sandbox): the date
 export function weekStart(iso: string) { const day = new Date(`${iso}T12:00:00Z`).getUTCDay(); return addDays(iso, -((day + 6) % 7)) }
 
 export type Kind = 'choice' | 'rank'
@@ -39,16 +39,17 @@ export function validAnswer(kind: Kind, answer: unknown): answer is number[] {
 export type Standing = { player: string; name: string; correct: number; ms: number; answered: number; finishedAt: string | null }
 
 /** A week's standings (Monday weekStart through Sunday), best first. */
-export async function standings(db: Db, sandbox: boolean, week: string): Promise<Standing[]> {
-  return standingsBetween(db, sandbox, week, addDays(week, 6))
+export async function standings(db: Db, sandbox: boolean, week: string, names = true): Promise<Standing[]> {
+  return standingsBetween(db, sandbox, week, addDays(week, 6), names)
 }
 /** One day's standings (Kyle 2026-12-07: daily, weekly and all-time leaderboards) */
-export const dayStandings = (db: Db, sandbox: boolean, day: string) => standingsBetween(db, sandbox, day, day)
+export const dayStandings = (db: Db, sandbox: boolean, day: string, names = true) => standingsBetween(db, sandbox, day, day, names)
 /** Every question ever played, best first */
-export const allTimeStandings = (db: Db, sandbox: boolean) => standingsBetween(db, sandbox, '2000-01-01', '2999-12-31')   // season-literal-ok: every date, not a season
+export const allTimeStandings = (db: Db, sandbox: boolean, names = true) => standingsBetween(db, sandbox, '2000-01-01', '2999-12-31', names)   // season-literal-ok: every date, not a season
 
 /** standings over a span of dates, best first: most correct, then least time on the correct ones, then the earliest finish */
-export async function standingsBetween(db: Db, sandbox: boolean, from: string, to: string): Promise<Standing[]> {
+// names = false: skip the display names (a rank needs only the order)
+export async function standingsBetween(db: Db, sandbox: boolean, from: string, to: string, names = true): Promise<Standing[]> {
   const { data: qs, error } = await db.from('daily_challenges').select('id').eq('sandbox', sandbox).gte('challenge_date', from).lte('challenge_date', to)
   if (error) throw new Error(error.message)
   const ids = (qs ?? []).map((q: { id: number }) => q.id)
@@ -69,8 +70,8 @@ export async function standingsBetween(db: Db, sandbox: boolean, from: string, t
     const { data: admins } = await db.from('app_users').select('id').eq('role', 'admin').in('id', uids.slice(i, i + 200))
     for (const a of (admins ?? []) as { id: string }[]) for (const [k, v] of m) if (v.userId === a.id) m.delete(k)
   }
-  const names = await playerNames(db, [...m.values()].map(s => s.userId).filter(Boolean) as string[])
-  for (const s of m.values()) s.name = s.player.startsWith('sandbox:') ? s.player.slice(8) : names.get(s.userId ?? '') ?? 'Player'
+  const nm = names ? await playerNames(db, [...m.values()].map(s => s.userId).filter(Boolean) as string[]) : new Map<string, string>()
+  for (const s of m.values()) s.name = s.player.startsWith('sandbox:') ? s.player.slice(8) : nm.get(s.userId ?? '') ?? 'Player'
   return [...m.values()].map(s => ({ player: s.player, name: s.name, correct: s.correct, ms: s.ms, answered: s.answered, finishedAt: s.finishedAt }))
     .sort((a, b) => b.correct - a.correct || a.ms - b.ms || (a.finishedAt ?? '9').localeCompare(b.finishedAt ?? '9'))
 }

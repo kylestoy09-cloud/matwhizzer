@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
   const query = db.from('app_users').select('id, role, display_name, created_at')
   // two lists (Kyle 2026-12-07): admins, and users (everyone else — never an admin)
   const { data: appUsers, error: appErr } = view === 'all'
-    ? await query.neq('role', 'admin')
+    ? await query.or('role.is.null,role.neq.admin')   // a missing role is a user too (code review 2026-12-07)
     : await query.eq('role', 'admin')
 
   if (appErr) return NextResponse.json({ error: appErr.message }, { status: 500 })
@@ -57,8 +57,10 @@ export async function GET(req: NextRequest) {
   // the All Users card (Kyle 2026-12-07): every account signed up, and how many in the last 7 days
   const weekAgo = Date.now() - 7 * 864e5
   // the Users card: the user accounts (not admins), all of them and the last 7 days' sign-ups
-  const userIds = new Set((appUsers ?? []).map(a => a.id))
-  const users = authUsers.filter(u => userIds.has(u.id))
+  // every account that isn't an admin, with or without a profile row
+  const { data: adminRows } = view === 'all' ? await db.from('app_users').select('id').eq('role', 'admin') : { data: [] }
+  const adminIds = new Set((adminRows ?? []).map(a => a.id as string))
+  const users = authUsers.filter(u => !adminIds.has(u.id))
   const stats = view === 'all' ? { total: users.length, last7: users.filter(u => Date.parse(u.created_at) >= weekAgo).length } : null
 
   return NextResponse.json({ profiles, stats })
@@ -74,8 +76,11 @@ export async function DELETE(req: NextRequest) {
   if (!id || typeof id !== 'string') return NextResponse.json({ error: 'id is required' }, { status: 400 })
   if (id === user.id) return NextResponse.json({ error: 'You can’t delete your own account' }, { status: 400 })
   const db = createSupabaseAdmin()
-  const { data: app } = await db.from('app_users').select('role').eq('id', id).maybeSingle()
-  if (app?.role === 'admin') return NextResponse.json({ error: 'That’s an admin account — remove its admin role first' }, { status: 400 })
+  // the role must be read for sure before an account goes (code review 2026-12-07): a failed read or no row = no delete
+  const { data: app, error: appErr } = await db.from('app_users').select('role').eq('id', id).maybeSingle()
+  if (appErr) return NextResponse.json({ error: `Couldn’t check the account’s role: ${appErr.message}` }, { status: 500 })
+  if (!app) return NextResponse.json({ error: 'That account has no profile row — not deleted' }, { status: 400 })
+  if (app.role === 'admin') return NextResponse.json({ error: 'That’s an admin account — remove its admin role first' }, { status: 400 })
   const { data: target } = await db.auth.admin.getUserById(id)
   const email = target?.user?.email ?? null
   const { error } = await db.auth.admin.deleteUser(id)

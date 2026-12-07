@@ -16,6 +16,6 @@ export async function GET(req: NextRequest) {
   if (!c) return NextResponse.json({ error: 'No such card' }, { status: 404 })
   return NextResponse.json({
     away: { id: c.meet.school_a_id, name: c.meet.school_a }, home: { id: c.meet.school_b_id, name: c.meet.school_b },
-    bouts: c.matches.map(m => ({ weight: Number(m.weight_class), a: m.wrestler_a_id ? { id: m.wrestler_a_id, name: m.wrestler_a_name } : null, b: m.wrestler_b_id ? { id: m.wrestler_b_id, name: m.wrestler_b_name } : null })),
+    bouts: c.matches.map(m => ({ weight: Number(m.weight_class), a: m.wrestler_a_id ? { id: m.wrestler_a_id, name: m.wrestler_a_name } : null, b: m.wrestler_b_id ? { id: m.wrestler_b_id, name: m.wrestler_b_name } : null, newcomerA: !!m.newcomer_a, newcomerB: !!m.newcomer_b })),
   }, { headers: PUBLIC_CDN_HEADERS })
 }

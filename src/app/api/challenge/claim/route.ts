@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
   const { data, error } = await ctx.db.from('daily_challenge_claims').update({
     full_name: f('full_name'), shirt_size: f('shirt_size'), address1: f('address1'), address2: f('address2') || null,
     city: f('city'), state: f('state') ? f('state').toUpperCase().slice(0, 2) : null, zip: f('zip'), submitted_at: new Date().toISOString(),
-  }).eq('id', Number(b.id)).eq('player', ctx.player).eq('sandbox', ctx.sandbox).is('mailed_at', null).select('id').maybeSingle()
+  }).eq('id', Number(b.id)).eq('player', ctx.player).eq('sandbox', ctx.sandbox).is('mailed_at', null).is('declined_at', null).is('submitted_at', null).select('id').maybeSingle()   // not after a waive or a send
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'That prize was not found' }, { status: 404 })
   return NextResponse.json({ ok: true })

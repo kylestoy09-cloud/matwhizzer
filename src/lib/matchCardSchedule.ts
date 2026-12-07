@@ -94,9 +94,23 @@ export async function scheduledCard(g: 'M' | 'F', id: string) {
 
   const A = awayId != null ? sch.get(awayId) : undefined, B = homeId != null ? sch.get(homeId) : undefined
   const lineup = await projectLineups(db, g, e.season_id, [awayId, homeId].filter((x): x is number => x != null))
+  // a team's newcomers (confirmed roster lines with no profile yet) can't be projected by name, but they're real: each
+  // covers one empty weight — at his roster weight when it's open, else the next open one — as a toss-up, not a forfeit
+  // (code review 2026-12-07: a 6-point forfeit was scored at every weight a newcomer would fill)
+  const covered = new Map<number, Set<number>>()
+  for (const sid of [awayId, homeId]) {
+    if (sid == null) continue
+    const { data: nl } = await db.from(g === 'F' ? 'girls_season_rosters' : 'boys_season_rosters').select('weight').eq('season_id', e.season_id).eq('school_id', sid).eq('status', 'confirmed').is('wrestler_id', null)
+    const open = WEIGHTS[g].filter(w => !lineup.get(sid)?.get(w)), cov = new Set<number>()
+    const rest: number[] = []
+    for (const l of nl ?? []) { const w = Number(l.weight); if (open.includes(w) && !cov.has(w)) cov.add(w); else rest.push(w) }
+    for (const _ of rest) { const w = open.find(x => !cov.has(x)); if (w == null) break; cov.add(w) }   // eslint-disable-line @typescript-eslint/no-unused-vars
+    covered.set(sid, cov)
+  }
   const matches = WEIGHTS[g].map((w, i) => {
     const pa = awayId != null ? lineup.get(awayId)?.get(w) : undefined, pb = homeId != null ? lineup.get(homeId)?.get(w) : undefined
     return {
+      newcomer_a: !pa && awayId != null && !!covered.get(awayId)?.has(w), newcomer_b: !pb && homeId != null && !!covered.get(homeId)?.has(w),
       id: `${id}-${w}`, weight_class: String(w), order_index: i, result_type: null, result_detail: null, winner_score: null, loser_score: null,
       fall_time_seconds: null, is_forfeit_win: false, is_double_forfeit: false, team1_points: null, team2_points: null,
       wrestler_a_id: pa?.id ?? null, wrestler_b_id: pb?.id ?? null, wrestler_a_name: pa?.name ?? null, wrestler_b_name: pb?.name ?? null,

@@ -453,7 +453,8 @@ export async function SchoolProfileCore({
           rankBoxes={{ power: powerBox, conference: confBox, section: sectionBox, state: stateBox, ...(genderCode === 'F' ? {} : { group: groupBox }) /* girls have no groups (Kyle 2026-12-07) */ }}
           localTabs={preview?.localTabs}
           upcoming={preview?.upcoming ? await loadSchoolUpcoming(schoolId, genderCode, season) : null}
-          rankedTab={!!preview?.ranked}
+          // this season's rankings only, read for the co-op the page belongs to (code review 2026-12-07)
+          rankedTab={!!preview?.ranked && rankSeason} rankedSchoolId={dataSchoolId}
         />
       </div>
     </>

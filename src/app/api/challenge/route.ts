@@ -1,6 +1,7 @@
 // Daily Challenge: GET today's state for the player; POST { action: 'start' } shows the question and starts
 // the server clock; POST { action: 'answer', answer } records it (one attempt; late = wrong) and returns
 // the correct answer. Sandbox (admin test page): { sandbox: true, asOf, player }.
+import { shortMemo } from '@/lib/shortMemo'
 import { NextRequest, NextResponse } from 'next/server'
 import { challengeContext, notifyWinner, type Ctx } from '@/lib/challengeServer'
 import { finalizeWeeks, isCorrect, validAnswer, GRACE_MS, standings, dayStandings, allTimeStandings, weekStart, type Kind } from '@/lib/challenge'
@@ -31,8 +32,21 @@ async function record(ctx: Ctx) {
 
 /** where the player ranks, today and this week — only the rank and how many played, never anyone else's info (Kyle
  *  2026-12-07: "12 of 87 and have this update as new users participate") */
+// the three standings are worked out once every 30 seconds and shared by every player (code review 2026-12-07: each
+// card's check rebuilt all three); a rank needs only the order, so no names
 async function ranks(ctx: Ctx) {
-  const [day, week, all] = await Promise.all([dayStandings(ctx.db, ctx.sandbox, ctx.today), standings(ctx.db, ctx.sandbox, weekStart(ctx.today)), allTimeStandings(ctx.db, ctx.sandbox)])
+  const k = `${ctx.sandbox}|${ctx.today}`
+  const read = (fresh: boolean) => Promise.all([
+    fresh ? dayStandings(ctx.db, ctx.sandbox, ctx.today, false) : shortMemo(`ch-day|${k}`, 30_000, () => dayStandings(ctx.db, ctx.sandbox, ctx.today, false)),
+    fresh ? standings(ctx.db, ctx.sandbox, weekStart(ctx.today), false) : shortMemo(`ch-week|${k}`, 30_000, () => standings(ctx.db, ctx.sandbox, weekStart(ctx.today), false)),
+    fresh ? allTimeStandings(ctx.db, ctx.sandbox, false) : shortMemo(`ch-all|${ctx.sandbox}`, 30_000, () => allTimeStandings(ctx.db, ctx.sandbox, false)),
+  ])
+  let [day, week, all] = await read(false)
+  // just answered and not in the shared copy yet: read fresh once
+  if (!day.some(x => x.player === ctx.player)) {
+    const { count } = await ctx.db.from('daily_challenge_plays').select('player', { count: 'exact', head: true }).eq('player', ctx.player).eq('sandbox', ctx.sandbox).not('answered_at', 'is', null).gte('answered_at', `${ctx.today}T00:00:00-05:00`)
+    if (count) [day, week, all] = await read(true)
+  }
   const at = (list: { player: string }[]) => { const i = list.findIndex(x => x.player === ctx.player); return i < 0 ? null : { rank: i + 1, of: list.length } }
   return { day: at(day), week: at(week), all: at(all) }
 }

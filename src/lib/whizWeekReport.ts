@@ -82,7 +82,8 @@ export async function whizWeekReport(db: SupabaseClient, g: Side, week: { season
   }
   order.forEach((o, i) => {
     const mine = week_.filter(l => l.wrestler_id === o.wrestler_id).sort((a, b) => a.match_date.localeCompare(b.match_date))
-    const me = stateSpot.get(o.wrestler_id) ?? spot.get(o.wrestler_id)!, myStep = step(own.get(o.wrestler_id) ?? null)
+    // off the State order: below everyone on it (code review 2026-12-07), not his spot on this board
+    const me = stateSpot.get(o.wrestler_id) ?? (ref ? ref.length + 1 : spot.get(o.wrestler_id)!), myStep = step(own.get(o.wrestler_id) ?? null)
     const bouts: WeekBout[] = mine.map(l => {
       const w = weightOf.get(`${l.match_source}|${l.source_id}`) ?? null, s = step(w)
       const opp = l.opponent_wrestler_id
