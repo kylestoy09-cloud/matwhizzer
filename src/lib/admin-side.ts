@@ -16,6 +16,7 @@ export const UNIVERSAL_ADMIN_SEGMENTS = [
   'finances',
   'build-health',
   'help-desk',
+  'about-page',   // Admin Settings · About Page (2026-12-07)
   'admin-profiles',
   'activity-log',
   'data-browser',
