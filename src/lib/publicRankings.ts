@@ -174,8 +174,8 @@ export async function prebuildPreseason(g: Side) {
 
 /** A school's ranked wrestlers (Kyle 2026-12-07: the school page's Ranked tab — "any ranked wrestler on any list ...
  *  show the best one of the row and then give an expand option to see rankings at lower levels"): every wrestler of
- *  the school on a list in the newest published week, each with all their rankings, best first (State, then section,
- *  region, district; a weight before P4P), and the wrestlers in order of their best ranking. One per weight. */
+ *  the school on a list in the newest published week, each with their State and sectional rankings (no region or district), best first
+ *  (State, then section; a weight before P4P), and the wrestlers in order of their best ranking. One per weight. */
 export type RankedSpot = { level: string; where: string; weight: string; rank: number }
 export type RankedWrestler = { wrestler_id: string; name: string; grade: string | null; weight: string | null; best: RankedSpot; others: RankedSpot[] }
 export const schoolRanked = (g: Side, schoolId: number) => unstable_cache(async (): Promise<{ week: Week | null; rows: RankedWrestler[] }> => {
@@ -183,6 +183,7 @@ export const schoolRanked = (g: Side, schoolId: number) => unstable_cache(async 
   const wk = weeks[weeks.length - 1] ?? null
   if (!wk) return { week: null, rows: [] }
   const { data } = await db().from('individual_rankings').select('wrestler_id, stage, stage_entity, weight_class, manual_rank').eq('week_id', wk.id).eq('gender', g).eq('school_id', schoolId).not('manual_rank', 'is', null)
+    .in('stage', ['state', 'section'])   // State and sectional only (Kyle 2026-12-07: "no region or district rankings")
   const ORDER = ['state', 'section', 'region', 'district']
   const spot = (r: { stage: string; stage_entity: string; weight_class: number; manual_rank: number }): RankedSpot & { o: number } => ({
     level: r.stage, where: r.stage === 'state' ? 'State' : r.stage === 'region' ? `Region ${r.stage_entity}` : r.stage === 'district' ? `District ${r.stage_entity}` : r.stage_entity,
