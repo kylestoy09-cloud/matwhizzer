@@ -16,6 +16,7 @@ import { ScoreTicker } from '@/components/site/ScoreTicker'
 import { ScheduleClient } from '@/app/(site)/schedule/ScheduleClient'
 import { HomeTop } from '@/components/site/HomeTop'
 import { WinnerNotice } from '@/components/challenge/WinnerNotice'
+import { ClaimForm } from '@/components/challenge/ChallengeExtras'
 import { DEMO_VIEWS, type DemoView } from '@/components/challenge/demoStates'
 import { InsightRankings } from '@/components/site/rankings/InsightRankings'
 import { PollCard } from '@/components/site/PollCard'
@@ -275,7 +276,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   const [teamGroup, setTeamGroup] = useState('')
   const [insightTab, setInsightTab] = useState('Daily Report')
   const [reportTab, setReportTab] = useState('7 Things')
-  const [fanView, setFanView] = useState<DemoView>('out')   // the home cards seen as: signed out, signed in, playing, answered, winner
+  const [fanView, setFanView] = useState<DemoView>('out')
+  const [claimOpen, setClaimOpen] = useState(false)   // the Winner view: the claim page, opened from the banner   // the home cards seen as: signed out, signed in, playing, answered, winner
   const [homeView, setHomeView] = useState<'desktop' | 'mobile'>('desktop')   // the home page mock: phone width too
   // the ticker as a fan following Kingsway sees it (Kyle 2026-12-06: "show me this with kingsway")
   const [tickerDemo, setTickerDemo] = useState(false)
@@ -518,17 +520,24 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           <span className="font-semibold text-amber-900">Not live yet:</span>
           <button onClick={() => setPage('home')} className="underline">Home · the Daily Challenge card (light blue and red) above the poll, and the poll in blue and orange — one challenge and one poll for boys and girls</button>
           <span className="ml-2 font-semibold text-slate-600">View as:</span>
-          {DEMO_VIEWS.map(([k, l]) => <button key={k} onClick={() => { setFanView(k); setPage('home') }} className={`border px-2 py-0.5 ${fanView === k ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
+          {DEMO_VIEWS.map(([k, l]) => <button key={k} onClick={() => { setFanView(k); setClaimOpen(false); setPage('home') }} className={`border px-2 py-0.5 ${fanView === k ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
         </div>
       )}
-      {previews && fanView === 'winner' && <WinnerNotice demo />}
+      {previews && fanView === 'winner' && !claimOpen && <WinnerNotice demo onClaim={() => setClaimOpen(true)} />}
       {previews && !girls && (
         <div className="bg-sky-50 border-b border-sky-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3">
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={tickerDemo} onChange={e => setTickerDemo(e.target.checked)} /> Ticker: show it as a fan following Kingsway sees it</label>
           {tickerDemo && <span className="text-slate-500">Kingsway&apos;s duals go first, in light blue, on every filter (Top 25 too). Pick Mon, Dec 7 to see one.</span>}
         </div>
       )}
-      <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>
+      <div className="bg-white px-4 sm:px-8 py-8">{fanView === 'winner' && claimOpen ? (
+        // the claim page as a winner sees it (/challenge/claim), with a sample prize
+        <div className="max-w-xl mx-auto">
+          <button onClick={() => setClaimOpen(false)} className="mb-3 text-xs text-sky-700 underline">← back to the home page</button>
+          <h1 className="text-xl font-bold mb-4">Daily Challenge prize</h1>
+          <ClaimForm demo />
+        </div>
+      ) : body[page]}</div>
     </div>
   )
 }

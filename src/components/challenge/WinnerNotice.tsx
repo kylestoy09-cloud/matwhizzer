@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 
 // demo: show it (the Aesthetic Tool's Winner view)
-export function WinnerNotice({ demo = false }: { demo?: boolean }) {
+export function WinnerNotice({ demo = false, onClaim }: { demo?: boolean; onClaim?: () => void }) {
   const [open, setOpen] = useState(0)
   const path = usePathname()
   useEffect(() => {
@@ -21,7 +21,7 @@ export function WinnerNotice({ demo = false }: { demo?: boolean }) {
   return (
     <div className="border-b px-4 py-2 text-center text-sm text-white" style={{ background: '#d4192a', borderColor: '#a3111f' }}>
       <b>You won the Mat Whizzer Daily Challenge!</b> Your prize is a Mat Whizzer hat and t-shirt.{' '}
-      <Link href="/challenge/claim" className="font-bold underline">Tell us your shirt size and address →</Link>
+      {onClaim ? <button onClick={onClaim} className="font-bold underline">Tell us your shirt size and address →</button> : <Link href="/challenge/claim" className="font-bold underline">Tell us your shirt size and address →</Link>}
     </div>
   )
 }

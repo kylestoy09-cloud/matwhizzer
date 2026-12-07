@@ -16,8 +16,8 @@ export function HomeTop({ gender, mobile, font, next = false, challenge = false,
   if (mobile) return (
     <div className="min-w-0 space-y-4">
       <SevenThingsCard gender={gender} mobile font={font} />
-      {challenge && <ChallengeCard key={view} demo={dc} />}
-      <PollCard key={view} gender={gender} fresh={challenge} demo={dp} />
+      {challenge && <ChallengeCard key={`challenge-${view}`} demo={dc} />}
+      <PollCard key={`poll-${view}`} gender={gender} fresh={challenge} demo={dp} />
       <FollowingCards gender={gender} stacked next={next} />
     </div>
   )
@@ -30,8 +30,8 @@ export function HomeTop({ gender, mobile, font, next = false, challenge = false,
         <div className="hidden lg:block"><FollowingCards gender={gender} next={next} /></div>
       </div>
       <div className="min-w-0 space-y-6">
-        {challenge && <ChallengeCard key={view} demo={dc} />}
-        <PollCard key={view} gender={gender} fresh={challenge} demo={dp} />
+        {challenge && <ChallengeCard key={`challenge-${view}`} demo={dc} />}
+        <PollCard key={`poll-${view}`} gender={gender} fresh={challenge} demo={dp} />
         <div className="lg:hidden"><FollowingCards gender={gender} stacked next={next} /></div>
       </div>
     </div>

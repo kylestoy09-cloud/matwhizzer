@@ -84,34 +84,42 @@ export function PollCard({ sandbox }: { sandbox?: SandboxOpts }) {
 
 type Claim = { id: number; week_start: string; kind: 'top' | 'random'; submitted_at: string | null; shirt_size: string | null }
 
-export function ClaimForm({ sandbox, refresh = 0 }: { sandbox?: SandboxOpts; refresh?: number }) {
-  const [data, setData] = useState<{ signedIn: boolean; sizes?: string[]; claims?: Claim[] } | null>(null)
+// demo: the Aesthetic Tool's Winner view — a sample prize, and Send only shows the thank-you (nothing saved)
+const DEMO_CLAIM = { signedIn: true, sizes: ['YS', 'YM', 'YL', 'S', 'M', 'L', 'XL', '2XL', '3XL'], claims: [{ id: 0, week_start: '2026-11-30', kind: 'top' as const, submitted_at: null, shirt_size: null }] }
+export function ClaimForm({ sandbox, refresh = 0, demo = false }: { sandbox?: SandboxOpts; refresh?: number; demo?: boolean }) {
+  const [data, setData] = useState<{ signedIn: boolean; sizes?: string[]; claims?: Claim[] } | null>(demo ? DEMO_CLAIM : null)
   const [form, setForm] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const load = useCallback(() => { fetch(`/api/challenge/claim${sandboxQuery(sandbox)}`).then(r => r.json()).then(setData) }, [sandbox])
+  const [sent, setSent] = useState(false)
+  const load = useCallback(() => { if (demo) return; fetch(`/api/challenge/claim${sandboxQuery(sandbox)}`).then(r => r.json()).then(setData) }, [sandbox, demo])
   useEffect(() => { load() }, [load, refresh])
   if (!data) return null
   if (!data.signedIn) return <div className={box}><p className="text-sm">Sign in to claim your prize.</p></div>
+  if (sent) return <div className="border p-5" style={{ borderColor: '#b9dcf2', background: '#e8f4fc' }}><p className="font-bold text-slate-900">Thanks! Your hat and t-shirt are on their way.</p><p className="mt-1 text-sm text-slate-600">We&apos;ll mail them to the address you sent.</p></div>
   const open = (data.claims ?? []).filter(c => !c.submitted_at)
   if (!open.length) return sandbox ? <div className={box}><p className="text-xs uppercase tracking-wide font-semibold text-slate-400 mb-1">Prize</p><p className="text-sm text-slate-500">{data.claims?.length ? 'Prize details sent.' : 'This player has no prize to claim.'}</p></div> : null
   const c = open[0]
   async function submit() {
+    if (demo) { if (!form.shirt_size || !form.full_name || !form.address1 || !form.city || !form.state || !form.zip) return setMsg({ ok: false, text: 'Fill in your shirt size, name and address' }); setSent(true); return }
     const r = await fetch('/api/challenge/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...sandboxBody(sandbox), id: c.id, ...form }) })
     const d = await r.json()
     if (!r.ok) return setMsg({ ok: false, text: d.error })
-    setMsg({ ok: true, text: 'Thanks! Your prize is on its way.' }); setForm({}); load()
+    setSent(true); setForm({}); load()
   }
   const f = (k: string, label: string, w = 'w-full') => <input value={form[k] ?? ''} onChange={e => setForm({ ...form, [k]: e.target.value })} placeholder={label} className={`${input} ${w}`} />
   return (
-    <div className="border-2 border-amber-400 bg-amber-50 p-5">
-      <p className="font-bold text-slate-900">You won the Daily Challenge! 🎉</p>
-      <p className="text-sm text-slate-600 mb-3">{weekLabel(c.week_start)} · {c.kind === 'top' ? 'most correct in the least time' : 'random winner'}. Your prize is a Mat Whizzer hat and t-shirt: tell us your shirt size and where to mail it.</p>
+    // the Daily Challenge look (Kyle 2026-12-07): red stencil header, light blue body
+    <div className="border" style={{ borderColor: '#b9dcf2', background: '#e8f4fc' }}>
+      <p className="px-5 py-2 text-lg font-bold uppercase tracking-wide text-white" style={{ background: '#d4192a', fontFamily: "'Stardos Stencil', sans-serif" }}>You won the Daily Challenge!</p>
+      <div className="p-5">
+      <p className="text-sm text-slate-700 mb-3">{weekLabel(c.week_start)} · {c.kind === 'top' ? 'most correct in the least time' : 'random winner'}. Your prize is a Mat Whizzer hat and t-shirt: tell us your shirt size and where to mail it.</p>
       <div className="grid gap-2 max-w-md">
         <select value={form.shirt_size ?? ''} onChange={e => setForm({ ...form, shirt_size: e.target.value })} className={input}><option value="">Shirt size…</option>{(data.sizes ?? []).map(s => <option key={s} value={s}>{s}</option>)}</select>
         {f('full_name', 'Full name')}{f('address1', 'Street address')}{f('address2', 'Apt, suite (optional)')}
         <div className="flex gap-2">{f('city', 'City', 'flex-1')}{f('state', 'State', 'w-20')}{f('zip', 'ZIP', 'w-28')}</div>
-        <button onClick={submit} className="px-4 py-2 bg-black text-white text-sm font-semibold">Send</button>
+        <button onClick={submit} className="px-4 py-2 text-sm font-bold text-white" style={{ background: '#d4192a' }}>Send</button>
         {msg && <p className={`text-sm ${msg.ok ? 'text-emerald-700' : 'text-red-600'}`}>{msg.text}</p>}
+      </div>
       </div>
     </div>
   )
