@@ -2,6 +2,7 @@
 //   GET  ?gender=M|F                     → the ranking weeks (week 1 = the preseason edition) and the lists
 //   GET  ?gender=M|F&week=<id>&list=State   → that list: schools in order (saved → previous week → team WRR)
 //   POST { gender, week, list, order: school_id[] } → saves the top 25
+import { teamWeekReport } from '@/lib/teamWeekReport'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -19,7 +20,9 @@ export async function GET(req: NextRequest) {
   const db = createSupabaseAdmin()
   try {
     if (sp.get('list') == null) return NextResponse.json({ ...await teamPeriods(db, g), lists: teamLists(g), top: TEAM_TOP, lineup: TEAM_LINEUP })
-    return NextResponse.json(await teamBoard(db, g, Number(sp.get('week')) || 0, sp.get('list')!))
+    const b = await teamBoard(db, g, Number(sp.get('week')) || 0, sp.get('list')!)
+    // the week at a glance: dual grades and triangles (src/lib/teamWeekReport.ts)
+    return NextResponse.json({ ...b, report: await teamWeekReport(db, g, b.week_id, b.rows.map(r => r.school_id)) })
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 })
   }
