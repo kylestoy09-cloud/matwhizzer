@@ -17,6 +17,7 @@ import { ScheduleClient } from '@/app/(site)/schedule/ScheduleClient'
 import { HomeTop } from '@/components/site/HomeTop'
 import { TeamH2H } from '@/components/site/TeamH2H'
 import type { PublicEdition } from '@/lib/sevenThingsShared'
+import { SAMPLE_FROM_YESTERDAY } from '@/components/site/rankings/sevenThingsSample'
 import { WinnerNotice } from '@/components/challenge/WinnerNotice'
 import { ClaimForm } from '@/components/challenge/ChallengeExtras'
 import { DEMO_VIEWS, type DemoView } from '@/components/challenge/demoStates'
@@ -269,8 +270,10 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   const [girls, setGirls] = useState(false)
   // 7 Things Hub (Kyle 2026-12-07) — mock first: the home card shows the side's newest edition (the draft, else the newest
   // published) in the preseason card's place; "Preseason" shows the live card as it is
-  const [sevenPick, setSevenPick] = useState<'edition' | 'preseason'>('edition')
-  // H2H Teams (Kyle 2026-12-07: "let people pick teams and play with lineups and get predictions") — mock first
+  // 'sample' (Kyle 2026-12-07: "show a sample of that with the sections and a report"): a From Yesterday edition built
+  // from the real Dec 7 boys results (src/components/site/rankings/sevenThingsSample.ts)
+  const [sevenPick, setSevenPick] = useState<'sample' | 'edition' | 'preseason'>('sample')
+  // H2H Teams (Kyle 2026-12-07) — live the same day; the mock's H2H page keeps the tabs as the site has them
   const [h2hTab, setH2hTab] = useState<'wrestlers' | 'teams'>('wrestlers')
   const [sevenFetched, setSevenFetched] = useState<{ g: string; ed: PublicEdition | null } | null>(null)
   useEffect(() => {
@@ -279,7 +282,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     fetch(`/api/admin/seven-things?gender=${girls ? 'F' : 'M'}&preview=latest`).then(r => r.json()).then(j => { if (!off) setSevenFetched({ g: girls ? 'F' : 'M', ed: j.edition ?? null }) }).catch(() => {})
     return () => { off = true }
   }, [girls, previews])
-  const sevenEd = previews && sevenPick === 'edition' && sevenFetched?.g === (girls ? 'F' : 'M') ? sevenFetched.ed : null
+  const sevenEd = !previews ? null : sevenPick === 'sample' && !girls ? SAMPLE_FROM_YESTERDAY : sevenPick === 'edition' && sevenFetched?.g === (girls ? 'F' : 'M') ? sevenFetched.ed : null
   const [menu, setMenu] = useState<string | null>(null)
   const [standView, setStandView] = useState('group')
   const [lbSide, setLbSide] = useState('individual')
@@ -538,9 +541,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
               nothing waits; the views stay for testing the home cards */}
           <span className="font-semibold text-red-700">Not live yet:</span>
           <span className="font-semibold text-slate-600">7 Things card —</span>
-          {([['edition', sevenFetched?.ed ? `${sevenFetched.ed.title} No. ${sevenFetched.ed.issue}${sevenFetched.ed.live ? '' : ' (not out yet)'}` : 'Newest 7 Things Hub edition (none yet)'], ['preseason', 'Preseason Rankings (live now)']] as const).map(([k, l]) => <button key={k} onClick={() => { setSevenPick(k); setPage('home') }} className={`border px-2 py-0.5 ${sevenPick === k ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
-          <span className="mx-1 text-slate-300">|</span>
-          <button onClick={() => { setPage('h2h'); setH2hTab('teams') }} className={`border px-2 py-0.5 ${page === 'h2h' && h2hTab === 'teams' ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>H2H → Teams</button>
+          {([...(girls ? [] : [['sample', 'Sample: From Yesterday (Dec 7 results)']] as const), ['edition', sevenFetched?.ed ? `${sevenFetched.ed.title} No. ${sevenFetched.ed.issue}${sevenFetched.ed.live ? '' : ' (not out yet)'}` : 'Newest 7 Things Hub edition (none yet)'], ['preseason', 'Preseason Rankings (live now)']] as const).map(([k, l]) => <button key={k} onClick={() => { setSevenPick(k); setPage('home') }} className={`border px-2 py-0.5 ${sevenPick === k ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
           <span className="mx-1 text-slate-300">|</span>
           <span className="font-semibold text-slate-600">Home cards — view as:</span>
           {DEMO_VIEWS.map(([k, l]) => <button key={k} onClick={() => { setFanView(k); setClaimOpen(false); setPage('home') }} className={`border px-2 py-0.5 ${fanView === k ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}

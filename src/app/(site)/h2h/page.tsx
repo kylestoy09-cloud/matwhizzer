@@ -4,6 +4,8 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import Link from 'next/link'
 import { hitLine, type WrestlerHit } from '@/lib/wrestlerHit'
 import { StdHeader } from '@/components/site/StdPage'
+import { SiteTabs } from '@/components/site/SiteTabs'
+import { TeamH2H } from '@/components/site/TeamH2H'
 import type { H2HResponse, DirectMatch, OpponentRecord, MatchDetail, PredictionResult } from '@/app/api/h2h/route'
 
 type WrestlerOption = { id: string; first_name: string; last_name: string; school?: string | null; active?: boolean; last_season?: number | null; class_year?: number | null }
@@ -141,6 +143,9 @@ function compareOpponent(opp: OpponentRecord): 'a' | 'b' | 'tie' {
 }
 
 export default function H2HPage({ gender = 'M' }: { gender?: 'M' | 'F' }) {
+  // Wrestlers | Teams (Kyle 2026-12-07: "let people pick teams and play with lineups and get predictions"; shipped from the
+  // Aesthetic Tool the same day)
+  const [tab, setTab] = useState<'wrestlers' | 'teams'>('wrestlers')
   const [wrestlerA, setWrestlerA] = useState<WrestlerOption | null>(null)
   const [wrestlerB, setWrestlerB] = useState<WrestlerOption | null>(null)
   const [data, setData] = useState<H2HResponse | null>(null)
@@ -335,7 +340,10 @@ export default function H2HPage({ gender = 'M' }: { gender?: 'M' | 'F' }) {
   return (
     <div className="max-w-3xl mx-auto px-4 py-10">
       {/* the standard header, no season picker: head to head spans seasons */}
-      <StdHeader title={`${gender === 'F' ? 'Girls' : 'Boys'} Head to Head`} summaryKey="h2h" />
+      <StdHeader title={`${gender === 'F' ? 'Girls' : 'Boys'} Head to Head`} summaryKey="h2h"
+        tabs={<SiteTabs items={[{ key: 'wrestlers', label: 'Wrestlers', onClick: () => setTab('wrestlers') }, { key: 'teams', label: 'Teams', onClick: () => setTab('teams') }]} active={tab} />} />
+
+      {tab === 'teams' ? <div className="mt-6"><TeamH2H key={gender} gender={gender} /></div> : <>
 
       {/* Wrestler pickers — B left, A right */}
       <div className="grid grid-cols-3 items-start mb-10">
@@ -354,6 +362,7 @@ export default function H2HPage({ gender = 'M' }: { gender?: 'M' | 'F' }) {
       )}
 
       {renderTable()}
+      </>}
     </div>
   )
 }
