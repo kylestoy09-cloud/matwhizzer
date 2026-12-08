@@ -45,7 +45,7 @@ type ColDef = {
 }
 
 const COLUMNS: ColDef[] = [
-  { key: 'display_name',   label: 'School',        type: 'readonly',    width: 160 },
+  { key: 'display_name',   label: 'School',        type: 'readonly',    width: 240 },
   { key: 'active',         label: 'Active',         type: 'active',      width: 90  },
   { key: 'dual_status',    label: 'Dual Status',    type: 'dual',        width: 110 },
   { key: 'grade_pct',      label: 'Grade %',        type: 'readonly',    width: 110 },
@@ -293,6 +293,12 @@ export function SchoolDirectoryWorkspaceGirls({ seasonId, coachSeasonId, archive
                       return (
                         <td key={col.key} className={`${baseCls} ${rowBg} ${pctCls} ${activeCls} ${enrollCls}`} style={{ minWidth: col.width, maxWidth: col.width }}>
                           {dispVal || <span className="text-slate-300">—</span>}
+                          {/* a Google search for the school's schedule (Kyle 2026-12-07: "a google search for that school + wrestling
+                              schedule 2026-27"), in a new tab */}
+                          {col.key === 'display_name' && seasonId != null && (
+                            <a href={`https://www.google.com/search?q=${encodeURIComponent(`${row.display_name} girls wrestling schedule ${seasonId - 1}-${String(seasonId).slice(2)}`)}`} target="_blank" rel="noopener noreferrer"
+                              title="Google this school's schedule" className="ml-2 inline-block border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 hover:bg-blue-50">Schedule ↗</a>
+                          )}
                         </td>
                       )
                     }
