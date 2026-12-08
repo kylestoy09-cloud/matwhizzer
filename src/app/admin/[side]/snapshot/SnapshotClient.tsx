@@ -14,6 +14,7 @@ import type {
 import { SECTION_SCOPE_NAMES } from '@/lib/snapshot/types'
 import { RATING_SHORT } from '@/lib/rating'
 import { EndOfSeasonPanel } from './EndOfSeasonPanel'
+import { DualPredictionsClient } from '../hammer-scores/config/DualPredictionsClient'
 
 // ── Utils ─────────────────────────────────────────────────────────────────────
 
@@ -860,6 +861,12 @@ function DailySnapshot({ seasons, gender }: { seasons: Season[]; gender: 'M' | '
           {tab !== 'tournaments' && sectionData && <SectionPanel data={sectionData} highs={seasonHighs} />}
         </div>
       )}
+
+      {/* the day's dual predictions vs the results (Kyle 2026-12-07; also on the WRR Formula page's Dual Predictions tab) */}
+      <div className="mt-8 border-t border-slate-200 pt-6">
+        <h2 className="mb-3 text-base font-bold text-slate-900">Dual Predictions — {date}</h2>
+        <DualPredictionsClient gender={gender} date={date} />
+      </div>
     </div>
   )
 }

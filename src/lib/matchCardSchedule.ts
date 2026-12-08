@@ -182,7 +182,15 @@ export async function resolveCard(id: string): Promise<{ g: 'M' | 'F'; result: s
  *     below — the unrated too (no rating yet: the Track weight, else last season's).
  *  Once wrestlers have bouts at their weights, the ratings carry those weights and this settles on its own. */
 export async function projectLineups(db: Db, g: 'M' | 'F', seasonId: number, schoolIds: number[]) {
-  const out = new Map<number, Map<number, { id: string; name: string }>>()
+  const full = await projectLineupsFull(db, g, seasonId, schoolIds)
+  return new Map([...full].map(([sid, x]) => [sid, x.slots]))
+}
+
+export type PoolMan = { id: string; name: string; weight: number | null; wrr: number | null }
+/** projectLineups, plus each school's whole roster with each wrestler's weight and rating (the dual predictions'
+ *  lineup game, src/lib/dualPredictions.ts) */
+export async function projectLineupsFull(db: Db, g: 'M' | 'F', seasonId: number, schoolIds: number[]) {
+  const out = new Map<number, { slots: Map<number, { id: string; name: string }>; pool: PoolMan[] }>()
   if (!schoolIds.length) return out
   const rosters = await seasonRosters(g, seasonId, schoolIds, db as never)
   const ids = [...new Set([...rosters.values()].flatMap(r => [...r.wrestlers]))]
@@ -191,11 +199,24 @@ export async function projectLineups(db: Db, g: 'M' | 'F', seasonId: number, sch
   const rosterTable = g === 'F' ? 'girls_season_rosters' : 'boys_season_rosters'
   // review 2026-12-06: a school with no confirmed roster yet rolls last season's over, and those wrestlers have no line
   // this season, so their weight also comes from last season (rating, then confirmed roster); roster lines confirmed only
+  // 150 ids at a time (2026-12-07: many schools at once — the dual predictions — made one request too long, and it came
+  // back empty: everyone without a weight)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const chunked = async (run: (c: string[]) => PromiseLike<{ data: any[] | null; error: { message: string } | null }>, what: string) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const all: any[] = []
+    for (let i = 0; i < ids.length; i += 150) {
+      const { data, error } = await run(ids.slice(i, i + 150))
+      if (error) throw new Error(`${what}: ${error.message}`)
+      all.push(...(data ?? []))
+    }
+    return { data: all }
+  }
   const [{ data: hs }, { data: ws }, { data: lines }, { data: lastLines }] = await Promise.all([
-    db.from('wrestler_hammer_scores').select('wrestler_id, season, hammer_score, weight_class').in('season', [label(seasonId), label(seasonId - 1)]).eq('gender', g).in('wrestler_id', ids),
-    db.from('wrestlers').select('id, first_name, last_name, suffix').in('id', ids),
-    db.from(rosterTable).select('wrestler_id, weight, last_weight').eq('season_id', seasonId).eq('status', 'confirmed').in('wrestler_id', ids),
-    db.from(rosterTable).select('wrestler_id, weight').eq('season_id', seasonId - 1).eq('status', 'confirmed').in('wrestler_id', ids),
+    chunked(c => db.from('wrestler_hammer_scores').select('wrestler_id, season, hammer_score, weight_class').in('season', [label(seasonId), label(seasonId - 1)]).eq('gender', g).in('wrestler_id', c), 'ratings'),
+    chunked(c => db.from('wrestlers').select('id, first_name, last_name, suffix').in('id', c), 'wrestlers'),
+    chunked(c => db.from(rosterTable).select('wrestler_id, weight, last_weight').eq('season_id', seasonId).eq('status', 'confirmed').in('wrestler_id', c), 'roster'),
+    chunked(c => db.from(rosterTable).select('wrestler_id, weight').eq('season_id', seasonId - 1).eq('status', 'confirmed').in('wrestler_id', c), 'last roster'),
   ])
   const rate = new Map((hs ?? []).filter(h => h.season === label(seasonId)).map(h => [h.wrestler_id as string, { v: Number(h.hammer_score) || 0, w: h.weight_class as string | null }]))
   const lastRateW = new Map((hs ?? []).filter(h => h.season === label(seasonId - 1)).map(h => [h.wrestler_id as string, h.weight_class as string | null]))
@@ -219,7 +240,10 @@ export async function projectLineups(db: Db, g: 'M' | 'F', seasonId: number, sch
       const f = rest.find(x => !used.has(x.id) && x.w === slot) ?? (i > 0 ? rest.find(x => !used.has(x.id) && x.w === ladder[i - 1]) : undefined)
       if (f) { slots.set(slot, f.id); used.add(f.id) }
     })
-    out.set(sid, new Map([...slots].map(([w, id]) => [w, { id, name: names.get(id) ?? '' }])))
+    out.set(sid, {
+      slots: new Map([...slots].map(([w, id]) => [w, { id, name: names.get(id) ?? '' }])),
+      pool: roster.map(w => ({ id: w, name: names.get(w) ?? '', weight: Number.isFinite(weightOf(w)) ? weightOf(w) : null, wrr: rate.get(w)?.v ?? null })),
+    })
   }
   return out
 }

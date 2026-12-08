@@ -2,9 +2,26 @@
 
 ---
 
+## 2026-12-07 — dual_predictions (new table)
+
+**Tables affected:** new `dual_predictions`. Migration: `docs/migrations/20261207_dual_predictions.sql`. **PENDING**.
+
+**What changed:**
+- Kyle: when dual results are imported, predict each dual two ways and track both against the results, day by day, for the dual winner and for each bout. The two predictions:
+  - **Our lineups:** the lineup game. From 106 up, home sends first, then away, alternating. The other team matches with its best answer.
+  - **The actual matchups.**
+- Both are frozen at import, using the ratings going into the meet day. The WRR rebuild fills in any dual an import path missed.
+- Results are read from the dual itself.
+- Shown on the WRR Formula page (Dual Predictions tab) and at the bottom of the Snap Shot's daily page.
+
+**Reversible?** Yes (drop the table).
+**Verified?** The migration's last query returns 0.
+
+---
+
 ## 2026-12-07 — 7 Things Hub: boys_seven_things / girls_seven_things (new tables)
 
-**Tables affected:** new `boys_seven_things` and `girls_seven_things`. Migration: `docs/migrations/20261207_seven_things_hub.sql`. **PENDING**.
+**Tables affected:** new `boys_seven_things` and `girls_seven_things`. Migration: `docs/migrations/20261207_seven_things_hub.sql`. **APPLIED** 2026-12-07 (verify returned 0 / 0).
 
 **What changed:**
 - Kyle: rebuild the Article Hub as the **7 Things Hub**.

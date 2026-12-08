@@ -15,6 +15,7 @@
  * Protected by admin session OR Vercel cron secret header.
  */
 
+import { recordDualPredictions } from '@/lib/dualPredictions'
 import { NextRequest, NextResponse } from 'next/server'
 import { tableMissing, transferTable } from '@/lib/transfers'
 import { cronSkipBeforeSeason } from '@/lib/cronGuard'
@@ -1346,6 +1347,13 @@ async function recalc(req: NextRequest) {
   try {
     projections = await recordProjections(db, gender as 'M' | 'F', CURRENT_SEASON_STR, logEntries, logOnly || archive ? 'backfill' : 'live')
   } catch (e) { projections = { error: (e as Error).message } }
+  // dual predictions (src/lib/dualPredictions.ts, Kyle 2026-12-07): any dual of the season still without one (one an
+  // import path didn't record) gets it now, from the ratings going into its day. Never fails the rating run.
+  let dualPreds: { recorded: number; skipped?: string } | { error: string } | null = null
+  if (!logOnly && !archive) {
+    try { dualPreds = await recordDualPredictions(db as never, gender as 'M' | 'F', { seasonId: CURRENT_SEASON_ID, how: 'rebuild' }) }
+    catch (e) { dualPreds = { error: (e as Error).message } }
+  }
 
   // School, district and region come from the season's own bouts and entries. Conference,
   // section and classification come from today's school record, which may have moved on
@@ -1419,7 +1427,7 @@ async function recalc(req: NextRequest) {
     p_details: { wrestlers_scored, bouts_processed, duration_ms, season: CURRENT_SEASON_STR, gender, log_only: logOnly, archive },
   })
 
-  return NextResponse.json({ wrestlers_scored, bouts_processed, duration_ms, season: CURRENT_SEASON_STR, gender, log_only: logOnly, archive, projections, log_writes: logWrites })
+  return NextResponse.json({ wrestlers_scored, bouts_processed, duration_ms, season: CURRENT_SEASON_STR, gender, log_only: logOnly, archive, projections, dual_predictions: dualPreds, log_writes: logWrites })
 }
 
 // GET handler for Vercel cron job (crons fire GET, not POST)

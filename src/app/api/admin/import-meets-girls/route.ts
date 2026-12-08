@@ -12,6 +12,7 @@
 //      weight classes to be flagged as warnings rather than failing the whole meet)
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { recordDualPredictions } from '@/lib/dualPredictions'
 import { reconcileDays } from '@/lib/trackIntake/scheduleReplan'
 import { scoreOff } from '@/lib/dualMeetCheck'
 import { NextRequest, NextResponse } from 'next/server'
@@ -705,9 +706,17 @@ export async function POST(req: NextRequest) {
     const r = await reconcileDays(supabase as never, 'girls', seasonId, dates)
     matchups = { wrestled: r.wrestled, noResult: r.noResult.length, outside: r.outside.length }
   } catch { /* before the schedule tables exist */ }
+  // dual predictions (src/lib/dualPredictions.ts, Kyle 2026-12-07): the day's duals predicted with our lineups and with
+  // the actual matchups, frozen now, from the ratings going into the day. Never fails the import.
+  let dualPredictions: { recorded: number; skipped?: string } | { error: string } | null = null
+  try {
+    const dates = [...new Set(meets.filter((_, i) => !skippedSet.has(i)).map(m => toISODate(m.date)))]
+    if (dates.length) dualPredictions = await recordDualPredictions(supabase as never, GENDER, { seasonId, dates, how: 'import' })
+  } catch (e) { dualPredictions = { error: (e as Error).message } }
 
   return NextResponse.json({
     matchups,
+    dualPredictions,
     gradesSet:      gradeResult.graded,
     gradesFromRoster: gradeResult.fromRoster,
     ok:               !errors.some(e => !e.includes('duplicate bout skipped')),
