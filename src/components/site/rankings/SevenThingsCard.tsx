@@ -14,7 +14,8 @@ import { easternDate, weekNumber, weekStart } from '@/lib/challenge'
 
 const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
-export function SevenThingsHeader({ label, date, issue, font, mobile }: { label: string; date: string; issue: number; font: string; mobile?: boolean }) {
+// under: a small extra under the No. box (Kyle 2026-12-07: the week-1 Preseason Rankings button sits there)
+export function SevenThingsHeader({ label, date, issue, font, mobile, under }: { label: string; date: string; issue: number; font: string; mobile?: boolean; under?: ReactNode }) {
   const S: CSSProperties = { fontFamily: font }
   // phone / wide / follows the screen (written out whole so Tailwind sees every class)
   const r = (phone: string, wide: string, both: string) => (mobile === undefined ? both : mobile ? phone : wide)
@@ -35,6 +36,7 @@ export function SevenThingsHeader({ label, date, issue, font, mobile }: { label:
             <p className="text-[8px] font-bold uppercase tracking-widest leading-tight">No.</p>
             <p className={`${r('text-lg', 'text-2xl', 'text-lg sm:text-2xl')} leading-none tabular-nums`} style={S}>{issue}</p>
           </div>
+          {under && <div className="mt-2">{under}</div>}
         </div>
       </div>
     </header>

@@ -2,8 +2,8 @@
 // A 7 Things edition as a reader sees it (Kyle 2026-12-07, 7 Things Hub): the approved 7 Things header with the
 // edition's title where "Preseason Rankings" was (From Yesterday, or a blank edition's own title), the day it posts and
 // its No.; then a tab per section / group; each tab's 7 things, numbered in Kyle's order; then that tab's Daily Report
-// (the Snap Shot rows he checked, under their table names and column headers). In week 1 a button leads to the
-// Preseason Rankings (Insight → Rankings). Mock first (the Aesthetic Tool) until Kyle approves.
+// (the Snap Shot rows he checked, under their table names and column headers). In week 1 a small button in the header,
+// under the No. box, leads to the Preseason Rankings (Insight → Rankings). Mock first (the Aesthetic Tool) until Kyle approves.
 import Link from 'next/link'
 import { useState, type CSSProperties } from 'react'
 import { SevenThingsHeader } from './SevenThingsCard'
@@ -57,14 +57,13 @@ export function SevenThingsEdition({ edition, gender, mobile, font, preseasonBut
   const pad = mobile ? 'px-4' : 'px-6'
   return (
     <article className="min-w-0 max-w-full overflow-hidden border border-slate-200 bg-white">
-      <SevenThingsHeader label={edition.title} issue={edition.issue ?? 0} date={fmtDate(edition.date)} font={font} mobile={mobile} />
-      {preseasonButton && (
-        <div className={`${pad} border-b border-slate-200 py-2 text-center`}>
-          <Link href={`/${gender === 'F' ? 'girls' : 'boys'}/insight/rankings`} className="inline-block px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-white" style={{ background: RANK_NAVY }}>
+      {/* week 1: a small Preseason Rankings button in the header, under the No. box (Kyle 2026-12-07) */}
+      <SevenThingsHeader label={edition.title} issue={edition.issue ?? 0} date={fmtDate(edition.date)} font={font} mobile={mobile}
+        under={preseasonButton ? (
+          <Link href={`/${gender === 'F' ? 'girls' : 'boys'}/insight/rankings`} className="inline-block whitespace-nowrap border border-white/60 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white hover:bg-white hover:text-slate-900">
             Preseason Rankings →
           </Link>
-        </div>
-      )}
+        ) : undefined} />
       {tabs.length > 1 && (
         <div className={`border-b border-slate-200 ${mobile ? 'px-3 py-3' : 'px-6 py-4'}`}>
           <Tabs items={tabs.map(t => ({ key: t.key, label: t.label }))} active={tab?.key ?? ''} onPick={setActive} />

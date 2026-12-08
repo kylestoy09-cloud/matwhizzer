@@ -18,9 +18,7 @@ import { HomeTop } from '@/components/site/HomeTop'
 import { TeamH2H } from '@/components/site/TeamH2H'
 import type { PublicEdition } from '@/lib/sevenThingsShared'
 import { SAMPLE_FROM_YESTERDAY } from '@/components/site/rankings/sevenThingsSample'
-import { WinnerNotice } from '@/components/challenge/WinnerNotice'
-import { ClaimForm } from '@/components/challenge/ChallengeExtras'
-import { DEMO_VIEWS, type DemoView } from '@/components/challenge/demoStates'
+import type { DemoView } from '@/components/challenge/demoStates'
 import { InsightRankings } from '@/components/site/rankings/InsightRankings'
 import { PollCard } from '@/components/site/PollCard'
 import { OffseasonBoard } from '@/components/site/OffseasonBoard'
@@ -268,21 +266,12 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     if (new URLSearchParams(window.location.search).get('gender') === 'girls') setGirls(true)
   }, [previews])
   const [girls, setGirls] = useState(false)
-  // 7 Things Hub (Kyle 2026-12-07) — mock first: the home card shows the side's newest edition (the draft, else the newest
-  // published) in the preseason card's place; "Preseason" shows the live card as it is
-  // 'sample' (Kyle 2026-12-07: "show a sample of that with the sections and a report"): a From Yesterday edition built
-  // from the real Dec 7 boys results (src/components/site/rankings/sevenThingsSample.ts)
-  const [sevenPick, setSevenPick] = useState<'sample' | 'edition' | 'preseason'>('sample')
+  // the one thing waiting on Kyle (2026-12-07): the 7 Things card as a From Yesterday edition — the sample built from the
+  // real Dec 7 boys results (src/components/site/rankings/sevenThingsSample.ts) in the preseason card's place. Everything
+  // else on the bar went live and came off ("clear the top of the aesthetic tool")
   // H2H Teams (Kyle 2026-12-07) — live the same day; the mock's H2H page keeps the tabs as the site has them
   const [h2hTab, setH2hTab] = useState<'wrestlers' | 'teams'>('wrestlers')
-  const [sevenFetched, setSevenFetched] = useState<{ g: string; ed: PublicEdition | null } | null>(null)
-  useEffect(() => {
-    if (!previews) return
-    let off = false
-    fetch(`/api/admin/seven-things?gender=${girls ? 'F' : 'M'}&preview=latest`).then(r => r.json()).then(j => { if (!off) setSevenFetched({ g: girls ? 'F' : 'M', ed: j.edition ?? null }) }).catch(() => {})
-    return () => { off = true }
-  }, [girls, previews])
-  const sevenEd = !previews ? null : sevenPick === 'sample' && !girls ? SAMPLE_FROM_YESTERDAY : sevenPick === 'edition' && sevenFetched?.g === (girls ? 'F' : 'M') ? sevenFetched.ed : null
+  const sevenEd: PublicEdition | null = previews && !girls ? SAMPLE_FROM_YESTERDAY : null
   const [menu, setMenu] = useState<string | null>(null)
   const [standView, setStandView] = useState('group')
   const [lbSide, setLbSide] = useState('individual')
@@ -294,11 +283,9 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   const [teamGroup, setTeamGroup] = useState('')
   const [insightTab, setInsightTab] = useState('Daily Report')
   const [reportTab, setReportTab] = useState('7 Things')
-  const [fanView, setFanView] = useState<DemoView>('out')
-  const [claimOpen, setClaimOpen] = useState(false)   // the Winner view: the claim page, opened from the banner   // the home cards seen as: signed out, signed in, playing, answered, winner
+  // the home cards as they are live (the sample views — signed out, playing, winner … — came off with the bar, 2026-12-07)
+  const fanView: DemoView = 'live'
   const [homeView, setHomeView] = useState<'desktop' | 'mobile'>('desktop')   // the home page mock: phone width too
-  // the ticker as a fan following Kingsway sees it (Kyle 2026-12-06: "show me this with kingsway")
-  const [tickerDemo, setTickerDemo] = useState(false)
   const [teamSection, setTeamSection] = useState('')
   const P = girls ? 'Girls' : 'Boys'
   const tile = (r: number) => (girls ? look.girlsTile(r) : look.boysTile(r))
@@ -530,38 +517,16 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           </div>
         </div>
         {/* the score ticker in the header, as on the live site (Kyle 2026-12-06) */}
-        {previews && <ScoreTicker key={`${girls ? 'F' : 'M'}${tickerDemo}`} gender={girls ? 'F' : 'M'} showRanks mine demoMine={tickerDemo ? [girls ? 0 : 260] : undefined} />}
+        {previews && <ScoreTicker key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} showRanks mine />}
       </header>
-      {/* the "Not live yet:" bar lists mocks waiting on Kyle; boys: empty since everything shipped 2026-12-06 */}
-      {/* girls: the 7 Things card and Insight Rankings shipped 2026-12-07 */}
-      {/* Kyle 2026-12-07: the Daily Challenge above the poll on both home pages — mock first */}
-      {previews && (
-        <div className="bg-slate-50 border-b border-slate-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
-          {/* shipped 2026-12-07 (the Daily Challenge, poll and My Schools / My Wrestlers looks; the school Ranked tab):
-              nothing waits; the views stay for testing the home cards */}
-          <span className="font-semibold text-red-700">Not live yet:</span>
-          <span className="font-semibold text-slate-600">7 Things card —</span>
-          {([...(girls ? [] : [['sample', 'Sample: From Yesterday (Dec 7 results)']] as const), ['edition', sevenFetched?.ed ? `${sevenFetched.ed.title} No. ${sevenFetched.ed.issue}${sevenFetched.ed.live ? '' : ' (not out yet)'}` : 'Newest 7 Things Hub edition (none yet)'], ['preseason', 'Preseason Rankings (live now)']] as const).map(([k, l]) => <button key={k} onClick={() => { setSevenPick(k); setPage('home') }} className={`border px-2 py-0.5 ${sevenPick === k ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
-          <span className="mx-1 text-slate-300">|</span>
-          <span className="font-semibold text-slate-600">Home cards — view as:</span>
-          {DEMO_VIEWS.map(([k, l]) => <button key={k} onClick={() => { setFanView(k); setClaimOpen(false); setPage('home') }} className={`border px-2 py-0.5 ${fanView === k ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
-        </div>
-      )}
-      {previews && fanView.startsWith('winner') && !claimOpen && <WinnerNotice key={fanView} demo={fanView === 'winner' ? 'top' : 'random'} onClaim={() => setClaimOpen(true)} />}
+      {/* the "Not live yet:" bar: only what still waits on Kyle (2026-12-07: the 7 Things From Yesterday card, boys sample) */}
       {previews && !girls && (
-        <div className="bg-sky-50 border-b border-sky-200 px-4 py-1.5 text-xs text-slate-700 flex items-center gap-3">
-          <label className="flex items-center gap-1.5"><input type="checkbox" checked={tickerDemo} onChange={e => setTickerDemo(e.target.checked)} /> Ticker: show it as a fan following Kingsway sees it</label>
-          {tickerDemo && <span className="text-slate-500">Kingsway&apos;s duals go first, in light blue, on every filter (Top 25 too). Pick Mon, Dec 7 to see one.</span>}
+        <div className="bg-slate-50 border-b border-slate-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
+          <span className="font-semibold text-red-700">Not live yet:</span>
+          <button onClick={() => setPage('home')} className={`border px-2 py-0.5 ${page === 'home' ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>7 Things: From Yesterday (sample, Dec 7 results)</button>
         </div>
       )}
-      <div className="bg-white px-4 sm:px-8 py-8">{fanView.startsWith('winner') && claimOpen ? (
-        // the claim page as a winner sees it (/challenge/claim), with a sample prize
-        <div className="max-w-xl mx-auto">
-          <button onClick={() => setClaimOpen(false)} className="mb-3 text-xs text-sky-700 underline">← back to the home page</button>
-          <h1 className="text-xl font-bold mb-4">Daily Challenge prize</h1>
-          <ClaimForm key={fanView} demo={fanView === 'winner' ? 'top' : 'random'} />
-        </div>
-      ) : body[page]}</div>
+      <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>
     </div>
   )
 }
