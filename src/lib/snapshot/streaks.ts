@@ -14,6 +14,7 @@
 // The whole season loads once (loadStreakEvents); a full-season backfill passes it to every day.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resultCategory, isContested, type ResultCategory } from './results'
+import { profileNameMap } from './extra'
 
 export type StreakKey = 'pin' | 'tech' | 'bonus' | 'win'
 export type StreakEvent = { date: string; order: string; won: boolean; cat: ResultCategory }
@@ -152,7 +153,9 @@ export async function loadStreakEvents(db: Db, gender: 'M' | 'F', seasonId: numb
 
   const schoolIds = [...new Set([...latest.values()].map(x => x.school_id).filter((x): x is number => x != null))]
   const schoolName = new Map((await inChunks(schoolIds, c => db.from('schools').select('id, display_name').in('id', c), 'schools')).map(s => [s.id as number, s.display_name as string]))
-  const names = new Map([...latest].map(([wid, x]) => [wid, { name: x.name || 'Unknown', school: x.school_id != null ? (schoolName.get(x.school_id) ?? '') : '', school_id: x.school_id }]))
+  // profile names, never the names as imported (7 Things Hub, 2026-12-07)
+  const profile = await profileNameMap(db, latest.keys())
+  const names = new Map([...latest].map(([wid, x]) => [wid, { name: profile.get(wid) || 'TBD', school: x.school_id != null ? (schoolName.get(x.school_id) ?? '') : '', school_id: x.school_id }]))
   return { events, names }
 }
 

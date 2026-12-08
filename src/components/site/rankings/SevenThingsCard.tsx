@@ -8,6 +8,9 @@ import type { CSSProperties, ReactNode } from 'react'
 import { useSiteLook } from '@/components/site/SiteLookProvider'
 import { fontStack } from '@/lib/siteLook'
 import { PreseasonLists, RANK_NAVY, RANK_RED, useRankMeta } from './RankingLists'
+import { SevenThingsEdition } from './SevenThingsEdition'
+import type { PublicEdition } from '@/lib/sevenThingsShared'
+import { easternDate, weekNumber, weekStart } from '@/lib/challenge'
 
 const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
@@ -38,11 +41,14 @@ export function SevenThingsHeader({ label, date, issue, font, mobile }: { label:
   )
 }
 
-/** the live card: the Preseason Rankings edition (No. 1, dated with the preseason ranking week) */
-export function SevenThingsCard({ gender, mobile, font: fontOverride, children }: { gender: 'M' | 'F'; mobile?: boolean; font?: string; children?: ReactNode }) {
+/** the live card: the Preseason Rankings edition (No. 1, dated with the preseason ranking week).
+ *  edition (the Aesthetic Tool mock, Kyle 2026-12-07): the newest 7 Things Hub edition in its place, with a Preseason
+ *  Rankings button during week 1 */
+export function SevenThingsCard({ gender, mobile, font: fontOverride, children, edition }: { gender: 'M' | 'F'; mobile?: boolean; font?: string; children?: ReactNode; edition?: PublicEdition | null }) {
   const look = useSiteLook()
   const font = fontOverride ?? fontStack(look.font) ?? "'Stardos Stencil', serif"
   const meta = useRankMeta(gender)
+  if (edition) return <SevenThingsEdition edition={edition} gender={gender} mobile={mobile} font={font} preseasonButton={weekNumber(weekStart(easternDate())) === 1} />
   return (
     <article className="min-w-0 max-w-full overflow-hidden border border-slate-200 bg-white">
       <SevenThingsHeader label="Preseason Rankings" issue={1} date={meta?.preseason ? fmtDate(meta.preseason.date) : ''} font={font} mobile={mobile} />

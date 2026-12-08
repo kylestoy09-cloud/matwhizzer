@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
+import type { Pick } from '@/lib/sevenThingsShared'
 import type {
   SnapshotPayload, SectionData, SectionScope,
   StreakRow, SnappedStreakRow, RatedMatchRow, UpsetByGapRow,
@@ -25,31 +26,91 @@ function pct(v: number): string {
   return `${Math.round(v * 100)}%`
 }
 
+// ── Pick mode (7 Things Hub, Kyle 2026-12-07: "add checkboxes next to every single line of the snap shot report") ──
+// In the hub's Daily Report tab every row (and every one-line card) gets a checkbox. A checked row is kept as its table's
+// title, the table's column headers and the row's cells as shown, so the report can print them as they read here.
+
+type PickApi = { picked: Set<string>; toggle: (p: Pick, on: boolean) => void }
+const PickCtx = createContext<PickApi | null>(null)
+const PanelCtx = createContext<{ title: string } | null>(null)
+const HeadCtx = createContext<string[]>([])
+
+/** where a panel sits on the page (the report keeps the Snap Shot's order) */
+function panelOrder(el: Element | null): number {
+  const panel = el?.closest('[data-snap-panel]')
+  return panel ? [...document.querySelectorAll('[data-snap-panel]')].indexOf(panel) : 999
+}
+const cellText = (el: Element) => (el as HTMLElement).innerText.replace(/\s+/g, ' ').trim()
+
+/** a checkbox for one line: its id comes from what the line shows, read after it renders */
+function usePickLine(read: (el: HTMLElement) => { headers: string[]; cells: string[] } | null) {
+  const api = useContext(PickCtx), panel = useContext(PanelCtx)
+  const ref = useRef<HTMLElement | null>(null)
+  const [line, setLine] = useState<{ id: string; headers: string[]; cells: string[] } | null>(null)
+  useLayoutEffect(() => {
+    if (!api || !panel || !ref.current) return
+    const r = read(ref.current)
+    const id = r ? `${panel.title}|${r.cells.join('|')}` : ''
+    if (r && id !== line?.id) setLine({ id, ...r })
+  })
+  if (!api || !panel) return { ref, box: null }
+  const on = !!line && api.picked.has(line.id)
+  const box = (
+    <input type="checkbox" checked={on} disabled={!line} title="Add this line to the Daily Report"
+      onChange={e => line && api.toggle({ id: line.id, panel: panel.title, order: panelOrder(ref.current), headers: line.headers, cells: line.cells }, e.target.checked)}
+      className="h-4 w-4 cursor-pointer accent-blue-600" />
+  )
+  return { ref, box }
+}
+
 // ── Base table ────────────────────────────────────────────────────────────────
 
 function Table({ headers, children }: { headers: string[]; children: React.ReactNode }) {
+  const picking = !!useContext(PickCtx)
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-200">
+            {picking && <th className="w-6 px-1 py-1" />}
             {headers.map(h => (
               <th key={h} className="px-3 py-1 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
             ))}
           </tr>
         </thead>
-        <tbody>{children}</tbody>
+        <HeadCtx.Provider value={headers}><tbody>{children}</tbody></HeadCtx.Provider>
       </table>
     </div>
   )
 }
 
 function TR({ children, star }: { children: React.ReactNode; star?: boolean }) {
+  const headers = useContext(HeadCtx)
+  const { ref, box } = usePickLine(el => ({ headers, cells: [...el.querySelectorAll('td:not([data-skip])')].map(cellText) }))
   return (
-    <tr className="border-b border-slate-100 hover:bg-slate-50">
-      {star && <td className="px-1 py-1 text-yellow-500 text-xs">★</td>}
+    <tr ref={ref as React.RefObject<HTMLTableRowElement>} className="border-b border-slate-100 hover:bg-slate-50">
+      {box && <td data-skip className="w-6 px-1 py-1 align-middle">{box}</td>}
+      {star && <td data-skip className="px-1 py-1 text-yellow-500 text-xs">★</td>}
       {children}
     </tr>
+  )
+}
+
+/** a one-line card (label over value, side by side): its labels are the headers, its values the cells */
+function PickCard({ children }: { children: React.ReactNode }) {
+  const { ref, box } = usePickLine(el => {
+    const parts = [...(el.querySelector('[data-card]')?.children ?? [])]
+    if (!parts.length) return null
+    const headers = parts.map(d => cellText(d.querySelector('span') ?? d).replace(/\s+/g, ' '))
+    const cells = parts.map((d, i) => cellText(d).slice(headers[i].length).trim())
+    return { headers, cells }
+  })
+  if (!box) return <>{children}</>
+  return (
+    <div ref={ref as React.RefObject<HTMLDivElement>} className="flex items-start gap-2">
+      <div className="pt-1">{box}</div>
+      <div data-card-wrap className="min-w-0 flex-1">{children}</div>
+    </div>
   )
 }
 
@@ -73,7 +134,8 @@ function Panel({
 }) {
   const [view, setView] = useState<'today' | 'season'>('today')
   return (
-    <div className="bg-white border border-slate-200 rounded-lg overflow-hidden mb-4">
+    <PanelCtx.Provider value={{ title: view === 'season' ? `${title} (Season Best)` : title }}>
+    <div data-snap-panel className="bg-white border border-slate-200 rounded-lg overflow-hidden mb-4">
       <div className="px-4 py-2 border-b border-slate-200 flex items-center gap-2">
         <h3 className="font-semibold text-slate-700 text-sm">{title}</h3>
         {badge && (
@@ -96,6 +158,7 @@ function Panel({
         {seasonContent == null || view === 'today' ? children : seasonContent}
       </div>
     </div>
+    </PanelCtx.Provider>
   )
 }
 
@@ -107,8 +170,8 @@ type ScalarHigh = { value: number; context: Record<string, any>; set_on: string 
 function ScalarHighCard({ stat, fmt }: { stat: ScalarHigh | undefined; fmt?: (v: number) => string }) {
   if (!stat) return <Empty msg="No season high yet" />
   const display = fmt ? fmt(stat.value) : String(stat.value)
-  return (
-    <div className="text-sm text-slate-700 flex flex-wrap gap-4 py-1">
+  return (<PickCard>
+    <div data-card className="text-sm text-slate-700 flex flex-wrap gap-4 py-1">
       <div><span className="text-slate-400 text-xs block">Season Best</span><span className="font-mono font-bold text-lg">{display}</span></div>
       {stat.context.wrestler  && <div><span className="text-slate-400 text-xs block">Wrestler</span>{stat.context.wrestler as string}</div>}
       {stat.context.school    && <div><span className="text-slate-400 text-xs block">School</span>{stat.context.school as string}</div>}
@@ -118,7 +181,7 @@ function ScalarHighCard({ stat, fmt }: { stat: ScalarHigh | undefined; fmt?: (v:
       {stat.context.loser     && <div><span className="text-slate-400 text-xs block">Loser</span>{stat.context.loser as string}</div>}
       <div><span className="text-slate-400 text-xs block">Date</span><span className="font-mono text-xs">{stat.set_on}</span></div>
     </div>
-  )
+  </PickCard>)
 }
 
 function TeamHighStoppageTable({ rows }: { rows: TeamSeasonHighRow[] }) {
@@ -236,8 +299,8 @@ function UpsetByGapTable({ rows }: { rows: UpsetByGapRow[] }) {
 
 function TourUpset({ u }: { u: TournamentBiggestUpset | null }) {
   if (u == null) return <Empty msg="No tournament upset data" />
-  return (
-    <div className="text-sm text-slate-700 flex flex-wrap gap-4">
+  return (<PickCard>
+    <div data-card className="text-sm text-slate-700 flex flex-wrap gap-4">
       <div><span className="text-slate-400 text-xs">Tournament</span><br />{u.tournament_name}</div>
       <div><span className="text-slate-400 text-xs">Weight</span><br />{u.weight_class}</div>
       <div><span className="text-slate-400 text-xs">Winner</span><br />{u.winner_name} ({u.winner_school}) <span className="font-mono">{u.winner_hammer.toFixed(1)}</span></div>
@@ -245,7 +308,7 @@ function TourUpset({ u }: { u: TournamentBiggestUpset | null }) {
       <div><span className="text-slate-400 text-xs">{RATING_SHORT} Gap</span><br /><span className="font-mono font-bold text-orange-600">{u.gap.toFixed(1)}</span></div>
       <div><span className="text-slate-400 text-xs">Result</span><br />{u.result_type}</div>
     </div>
-  )
+  </PickCard>)
 }
 
 // ── Top 25 teams ──────────────────────────────────────────────────────────────
@@ -368,20 +431,20 @@ function BonusPctTable({ rows }: { rows: TeamBonusPctRow[] }) {
 
 function ScoreCard({ row, label }: { row: TeamScoreRow | null; label: string }) {
   if (!row) return <Empty msg={`No data for ${label}`} />
-  return (
-    <div className="text-sm text-slate-700 flex flex-wrap gap-4">
+  return (<PickCard>
+    <div data-card className="text-sm text-slate-700 flex flex-wrap gap-4">
       <div><span className="text-slate-400 text-xs">School</span><br />{row.school_name}</div>
       <div><span className="text-slate-400 text-xs">Score</span><br /><span className="font-mono font-bold text-lg">{row.score}</span></div>
       {row.opponent && <div><span className="text-slate-400 text-xs">Opponent</span><br />{row.opponent}</div>}
       <div><span className="text-slate-400 text-xs">Final</span><br /><span className="font-mono">{row.meet_score}</span></div>
     </div>
-  )
+  </PickCard>)
 }
 
 function MarginCard({ row }: { row: TeamMarginRow | null }) {
   if (!row) return <Empty />
-  return (
-    <div className="text-sm text-slate-700 flex flex-wrap gap-4">
+  return (<PickCard>
+    <div data-card className="text-sm text-slate-700 flex flex-wrap gap-4">
       <div><span className="text-slate-400 text-xs">Winner</span><br />{row.winner_school}</div>
       <div>
         <span className="text-slate-400 text-xs">Margin</span><br />
@@ -391,7 +454,7 @@ function MarginCard({ row }: { row: TeamMarginRow | null }) {
       <div><span className="text-slate-400 text-xs">Loser</span><br />{row.loser_school}</div>
       <div><span className="text-slate-400 text-xs">Score</span><br /><span className="font-mono">{row.score}</span></div>
     </div>
-  )
+  </PickCard>)
 }
 
 // ── First wins ────────────────────────────────────────────────────────────────
@@ -798,5 +861,14 @@ function DailySnapshot({ seasons, gender }: { seasons: Season[]; gender: 'M' | '
         </div>
       )}
     </div>
+  )
+}
+
+/** One tab's Snap Shot with a checkbox on every line (the 7 Things Hub's Daily Report tab) */
+export function PickableSection({ data, picked, onToggle }: { data: SectionData; picked: Set<string>; onToggle: (p: Pick, on: boolean) => void }) {
+  return (
+    <PickCtx.Provider value={{ picked, toggle: onToggle }}>
+      <SectionPanel data={data} highs={null} />
+    </PickCtx.Provider>
   )
 }

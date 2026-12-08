@@ -15,6 +15,7 @@ import { AboutClient, type CalendarRow } from '@/app/(site)/about/AboutClient'
 import { ScoreTicker } from '@/components/site/ScoreTicker'
 import { ScheduleClient } from '@/app/(site)/schedule/ScheduleClient'
 import { HomeTop } from '@/components/site/HomeTop'
+import type { PublicEdition } from '@/lib/sevenThingsShared'
 import { WinnerNotice } from '@/components/challenge/WinnerNotice'
 import { ClaimForm } from '@/components/challenge/ChallengeExtras'
 import { DEMO_VIEWS, type DemoView } from '@/components/challenge/demoStates'
@@ -265,6 +266,17 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     if (new URLSearchParams(window.location.search).get('gender') === 'girls') setGirls(true)
   }, [previews])
   const [girls, setGirls] = useState(false)
+  // 7 Things Hub (Kyle 2026-12-07) — mock first: the home card shows the side's newest edition (the draft, else the newest
+  // published) in the preseason card's place; "Preseason" shows the live card as it is
+  const [sevenPick, setSevenPick] = useState<'edition' | 'preseason'>('edition')
+  const [sevenFetched, setSevenFetched] = useState<{ g: string; ed: PublicEdition | null } | null>(null)
+  useEffect(() => {
+    if (!previews) return
+    let off = false
+    fetch(`/api/admin/seven-things?gender=${girls ? 'F' : 'M'}&preview=latest`).then(r => r.json()).then(j => { if (!off) setSevenFetched({ g: girls ? 'F' : 'M', ed: j.edition ?? null }) }).catch(() => {})
+    return () => { off = true }
+  }, [girls, previews])
+  const sevenEd = previews && sevenPick === 'edition' && sevenFetched?.g === (girls ? 'F' : 'M') ? sevenFetched.ed : null
   const [menu, setMenu] = useState<string | null>(null)
   const [standView, setStandView] = useState('group')
   const [lbSide, setLbSide] = useState('individual')
@@ -332,8 +344,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
             {(['desktop', 'mobile'] as const).map(v => <button key={v} onClick={() => setHomeView(v)} className={`border px-2.5 py-0.5 font-semibold ${homeView === v ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-600'}`}>{v === 'desktop' ? 'Desktop' : 'Mobile (390)'}</button>)}
           </div>
           {homeView === 'desktop'
-            ? <HomeTop gender={girls ? 'F' : 'M'} font={look.fontFamily} next challenge view={fanView} />
-            : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] border-[10px] border-slate-900 bg-white p-3"><HomeTop gender={girls ? 'F' : 'M'} mobile font={look.fontFamily} next challenge view={fanView} /></div></div>}
+            ? <HomeTop gender={girls ? 'F' : 'M'} font={look.fontFamily} next challenge view={fanView} edition={sevenEd} />
+            : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] border-[10px] border-slate-900 bg-white p-3"><HomeTop gender={girls ? 'F' : 'M'} mobile font={look.fontFamily} next challenge view={fanView} edition={sevenEd} /></div></div>}
         </div>
       </div>
     ),
@@ -519,6 +531,10 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         <div className="bg-slate-50 border-b border-slate-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
           {/* shipped 2026-12-07 (the Daily Challenge, poll and My Schools / My Wrestlers looks; the school Ranked tab):
               nothing waits; the views stay for testing the home cards */}
+          <span className="font-semibold text-red-700">Not live yet:</span>
+          <span className="font-semibold text-slate-600">7 Things card —</span>
+          {([['edition', sevenFetched?.ed ? `${sevenFetched.ed.title} No. ${sevenFetched.ed.issue}${sevenFetched.ed.live ? '' : ' (not out yet)'}` : 'Newest 7 Things Hub edition (none yet)'], ['preseason', 'Preseason Rankings (live now)']] as const).map(([k, l]) => <button key={k} onClick={() => { setSevenPick(k); setPage('home') }} className={`border px-2 py-0.5 ${sevenPick === k ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
+          <span className="mx-1 text-slate-300">|</span>
           <span className="font-semibold text-slate-600">Home cards — view as:</span>
           {DEMO_VIEWS.map(([k, l]) => <button key={k} onClick={() => { setFanView(k); setClaimOpen(false); setPage('home') }} className={`border px-2 py-0.5 ${fanView === k ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
         </div>

@@ -132,7 +132,7 @@ function buildGender(side: AdminSide): RailEntry[] {
   {
     id: 'blog', label: 'Articles', icon: icons.blog,
     groups: [{ items: [
-      { label: 'Article Hub',  href: a('/content/article-hub') },
+      { label: '7 Things Hub', href: a('/content/article-hub') },
       { label: 'All Articles', href: a('/content/articles') },
       { label: 'New Article',  href: a('/content/articles/new') },
       { label: 'Daily Challenge', href: a('/content/daily-challenge') },

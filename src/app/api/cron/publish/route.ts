@@ -1,9 +1,9 @@
-// The publisher (Kyle 2026-11-17): Vercel cron at the top of every hour (Kyle: "60 minutes late is fine"). Publishes each side's ready article events and
-// ready ranking weeks whose time has come (src/lib/articleHub.ts); an article event not ready by its time is marked
-// missed. Only the cron (Authorization: Bearer CRON_SECRET) may call it.
+// The publisher (Kyle 2026-11-17): Vercel cron at the top of every hour (Kyle: "60 minutes late is fine"). Publishes the
+// ready ranking weeks whose time has come and keeps the schedule's day tasks current. Only the cron (Authorization:
+// Bearer CRON_SECRET) may call it. The Article Hub's article pass was retired 2026-12-07 with the hub (the 7 Things Hub
+// replaced it; a 7 Things edition is live once its publish time passes, with no cron).
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { publishDueArticles } from '@/lib/articleHub'
 import { syncScheduleTasks } from '@/lib/scheduleTasks'
 
 export const dynamic = 'force-dynamic'
@@ -14,9 +14,6 @@ export async function GET(req: NextRequest) {
   const db = createSupabaseAdmin()
   const now = new Date()
   const out: Record<string, unknown> = {}
-  for (const g of ['M', 'F'] as const) {
-    out[g] = await publishDueArticles(db, g, now)
-  }
   // the schedule's day tasks (Kyle 2026-12-03): Dual Result Import the morning of, Seed Tournaments 4 days out,
   // Tournament Results on the day — idempotent
   out.tasks = { M: await syncScheduleTasks(db, 'M'), F: await syncScheduleTasks(db, 'F') }
@@ -26,9 +23,9 @@ export async function GET(req: NextRequest) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   for (const w of weeks ?? []) await db.from('individual_ranking_weeks').update({ published_at: now.toISOString() }).eq('id', w.id)
   out.rankings = (weeks ?? []).map(w => `${w.gender} week ${w.week_number}`)
-  const acted = (['M', 'F'] as const).some(g => { const r = out[g] as { published: number; missed: number }; return r.published || r.missed }) || (weeks ?? []).length
+  const acted = (weeks ?? []).length
   if (acted) {
-    try { await db.rpc('log_admin_activity', { p_admin_email: 'cron', p_action: 'publish', p_entity_type: 'article_events', p_entity_id: null, p_details: out }) } catch { /* non-fatal */ }
+    try { await db.rpc('log_admin_activity', { p_admin_email: 'cron', p_action: 'publish', p_entity_type: 'ranking_weeks', p_entity_id: null, p_details: out }) } catch { /* non-fatal */ }
   }
   return NextResponse.json({ ok: true, at: now.toISOString(), ...out })
 }

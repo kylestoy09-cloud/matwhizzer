@@ -31,7 +31,7 @@ export type GroupRow = {
 }
 
 /** each school's county, conference and region this season */
-async function schoolGroups(db: SupabaseClient, g: Side, seasonId: number) {
+export async function schoolGroups(db: SupabaseClient, g: Side, seasonId: number) {
   const side = g === 'F' ? 'girls' : 'boys'
   const out = new Map<number, Record<GroupKind, string | null> & { name: string }>()
   const { data: schools, error } = await db.from('schools').select('id, display_name, county').eq('is_nj', true)

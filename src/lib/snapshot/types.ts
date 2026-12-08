@@ -268,6 +268,8 @@ export type SnapshotPayload = {
   central:    SectionData
   south:      SectionData
   tournaments: TournamentsData
+  /** reports for other school sets, built on demand for the 7 Things Hub (never saved) */
+  extra?:     Record<string, SectionData>
 }
 
 // ── Season highs (flat record, stat_key → value) ──────────────────────────────

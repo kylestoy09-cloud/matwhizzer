@@ -20,6 +20,7 @@ import type {
 } from './types'
 import { DB_SECTION_TO_SCOPE } from './types'
 import { loadStreakEvents, streaksOn, type StreakSeason } from './streaks'
+import { profileNames, type ExtraScope } from './extra'
 
 // Every lookup must succeed. A failed query used to read as "no rows", so a
 // busy day could be saved with whole sections silently missing.
@@ -78,6 +79,7 @@ export async function computeSnapshotGirls(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: SupabaseClient<any>,
   preloaded?: StreakSeason,   // the season's bouts for streaks, loaded once by a full-season backfill
+  extra?: ExtraScope[],       // reports for other school sets (7 Things Hub: North / South, groups), in payload.extra
 ): Promise<{
   payload:           SnapshotPayload
   seasonHighUpdates: SeasonHighs
@@ -115,6 +117,7 @@ export async function computeSnapshotGirls(
       is_forfeit_win, is_double_forfeit
     `).in('dual_meet_id', ids), 'day bouts')
   }
+  await profileNames(db, bouts)   // profile names, never the imported ones (7 Things Hub, 2026-12-07)
 
   const [hammersRes, matchLogRes, tourneyRes, teamRankingsRes] = await Promise.all([
     db.from('wrestler_hammer_scores').select('wrestler_id, hammer_score').eq('season', season).eq('gender', 'F'),
@@ -404,7 +407,10 @@ export async function computeSnapshotGirls(
   const SECTION_SCOPE_TO_DB: Record<Exclude<SectionScope, 'state'>, string> = { north_i: 'North I', north_ii: 'North II', central: 'Central', south: 'South' }
 
   function getTop25Teams(scope: SectionScope): TeamRankEntry[] {
-    const supaScope = scope === 'state' ? 'state' : 'section', supaId = scope === 'state' ? '' : SECTION_SCOPE_TO_DB[scope]
+    return getTop25By(scope === 'state' ? 'state' : 'section', scope === 'state' ? '' : SECTION_SCOPE_TO_DB[scope])
+  }
+
+  function getTop25By(supaScope: string, supaId: string): TeamRankEntry[] {
     const rpRow = latestRanking.get(`${supaScope}:${supaId}`)
     if (!rpRow) return []
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -503,9 +509,9 @@ export async function computeSnapshotGirls(
 
   // ── Assemble per-section views ────────────────────────────────────────────
 
-  function buildSection(scope: SectionScope): SectionData {
-    const isState = scope === 'state'
-    const secMeets = isState ? meets : meets.filter(m => schoolScopeMap.get(m.team1?.id) === scope || schoolScopeMap.get(m.team2?.id) === scope)
+  function buildSection(scope: SectionScope, only?: { has: Set<number>; top25: () => TeamRankEntry[] }): SectionData {
+    const isState = scope === 'state' && !only
+    const secMeets = isState ? meets : meets.filter(m => only ? (only.has.has(m.team1?.id) || only.has.has(m.team2?.id)) : (schoolScopeMap.get(m.team1?.id) === scope || schoolScopeMap.get(m.team2?.id) === scope))
     const secMeetIds = new Set(secMeets.map(m => String(m.id)))
     const secBouts   = isState ? bouts : bouts.filter(b => secMeetIds.has(String(b.dual_meet_id)))
     const secSchIds  = new Set<number>()
@@ -529,7 +535,7 @@ export async function computeSnapshotGirls(
       // an unrated winner (pre-match rating 0) gets its own list (Kyle 2026-11-11)
       top_upsets_by_gap:    filterRated(allUpsetsByGap.filter(r => r.winner_hammer !== 0)).slice(0, 10),
       top_upsets_by_gap_unrated: filterRated(allUpsetsByGap.filter(r => r.winner_hammer === 0)).slice(0, 10),
-      top25_teams:          getTop25Teams(scope),
+      top25_teams:          only ? only.top25() : getTop25Teams(scope),
       team_upsets:          isState ? teamUpsets : teamUpsets.filter(u => secSchIds.has(u.winner_school_id) || secSchIds.has(u.loser_school_id)),
       final_bout_wins:      finalBoutWins(secTeamMeets),
       fastest_pin:          fastestFromBouts(secBouts, PIN_TYPE),
@@ -545,6 +551,13 @@ export async function computeSnapshotGirls(
       first_career_matches: isState ? firstMatches : firstMatches.filter(f => f.school_id != null && secSchIds.has(f.school_id!)),
       fastest_duals:        dualMatTimes(secTeamMeets),
     }
+  }
+
+  // a report for any set of schools: its own team list when one is published, else the State list's teams in the set
+  function buildExtra(e: ExtraScope): SectionData {
+    const has = new Set(e.schoolIds)
+    const top25 = () => { const own = e.rank ? getTop25By(e.rank.scope, e.rank.id) : []; return own.length ? own : getTop25Teams('state').filter(t => has.has(t.school_id)) }
+    return buildSection('state', { has, top25 })
   }
 
   // ── Season highs ─────────────────────────────────────────────────────────
@@ -568,7 +581,7 @@ export async function computeSnapshotGirls(
   for (const type of STREAK_KEYS) { const rows = streaksData[type]; if (rows.length > 0) maybeHigh(`longest_${type}_streak`, rows[0].streak_len, { wrestler: rows[0].wrestler_name, school: rows[0].school_name }) }
 
   return {
-    payload: { date, season, state: buildSection('state'), north_i: buildSection('north_i'), north_ii: buildSection('north_ii'), central: buildSection('central'), south: buildSection('south'), tournaments: tournamentsData },
+    payload: { date, season, state: buildSection('state'), north_i: buildSection('north_i'), north_ii: buildSection('north_ii'), central: buildSection('central'), south: buildSection('south'), tournaments: tournamentsData, ...(extra?.length ? { extra: Object.fromEntries(extra.map(e => [e.key, buildExtra(e)])) } : {}) },
     seasonHighUpdates,
     updatedStreaks: changedStreaks,   // saved state: only the wrestlers who wrestled today
     todayTeamHighs,

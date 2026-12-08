@@ -2,6 +2,24 @@
 
 ---
 
+## 2026-12-07 — 7 Things Hub: boys_seven_things / girls_seven_things (new tables)
+
+**Tables affected:** new `boys_seven_things` and `girls_seven_things`. Migration: `docs/migrations/20261207_seven_things_hub.sql`. **PENDING**.
+
+**What changed:**
+- Kyle: rebuild the Article Hub as the **7 Things Hub**.
+- Each row is one 7 Things edition:
+  - **From Yesterday:** the sections, each with 7 ranked things and its Daily Report.
+  - **Blank:** any State / section / group / district / region / county / conference tabs.
+- Only one draft can exist per side at a time.
+- **Publish** sets the 8 AM Eastern publish time and the issue number. An edition is live once its time has passed.
+- The Article Hub's tables (`{side}_article_events`) stay as they are. They have 0 rows, and the hub that used them is retired.
+
+**Reversible?** Yes (drop the tables).
+**Verified?** The migration's last query returns 0 / 0.
+
+---
+
 ## 2026-12-07 — Girls co-op partners merged for 2026-27; Sparta "Do Not Use" skipped
 
 **Tables affected:** `inactive_school_seasons` (9 girls rows, merged into their co-op), `school_season_names` / `girls_schools` (each co-op's current name kept), `girls_track_teams` (1 row → skipped). No schema change. Backup: `docs/migrations/backups/20261207_girls_coops_merge.json`.
