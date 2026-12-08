@@ -105,8 +105,9 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
         <p className="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-500">Open = on the schedule with no result yet. Each needs its result pasted below, or &ldquo;didn&apos;t happen&rdquo;, or a new date. The task clears when none are open.</p>
       </section>
       <section className="border border-slate-200">
-        <div className="border-b border-slate-200 bg-slate-50 px-3 py-2 font-semibold text-slate-800">Paste the day&apos;s results (TrackWrestling) <span className="text-xs font-normal text-slate-500">· after importing, press refresh above</span></div>
-        <ImportClient />
+        <div className="border-b border-slate-200 bg-slate-50 px-3 py-2 font-semibold text-slate-800">Paste the day&apos;s results (TrackWrestling)</div>
+        {/* the list above refreshes by itself once an import is saved (Kyle 2026-12-07: imported duals still showed no result) */}
+        <ImportClient onImported={load} />
       </section>
     </div>
   )

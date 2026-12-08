@@ -66,7 +66,8 @@ function getSessionData(type: 'dual' | 'tournament'): { text: string; gender: 'M
   } catch { return { text: '', gender: 'M', seasonId: DEFAULT_SEASON } }
 }
 
-export function ImportClient() {
+/** onImported: called after an import is saved (the Dual Result Import task refreshes its list of the day's duals) */
+export function ImportClient({ onImported }: { onImported?: () => void } = {}) {
   const { seasons } = useSeasons()
   const { gender } = useAdminGender()
   const [phase,              setPhase]              = useState<Phase>('idle')
@@ -516,6 +517,7 @@ export function ImportClient() {
       const json = await resp.json()
       setImportResult(json as ImportResult)
       setPhase('done')
+      onImported?.()
 
       // Mark draft as imported so it no longer appears in the list
       await fetch('/api/admin/dual-import-draft', {
