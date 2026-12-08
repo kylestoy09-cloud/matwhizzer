@@ -9,6 +9,12 @@
 //   4. Cross-school fuzzy — added to alternates only, never primary
 //   5. No match — isNew: true, confidence: 'none'
 //
+// Who can be suggested (Kyle 2026-12-07: new kids were offered wrestlers from 12 years ago — "Trace Castellanos" got
+// Jason Castellanos, Nutley 2015, from the 2013–2024 postseason history): the close-spelling (3) and same-last-name
+// steps only offer wrestlers who could still be in school — a roster line this season or last, any dual or in-season
+// tournament bout (those go back to 2025-26 only), or a postseason entry in the last 3 seasons — and not one whose
+// graduation year has passed (unless he's on a current roster line). An exact full-name match still finds anyone.
+//
 // isNew: true is NOT an error. Most regular-season wrestlers are not in the DB
 // (which holds postseason data only). The import tool will create new records.
 //
@@ -31,9 +37,9 @@ export type WrestlerMatch = {
   alternates: { wrestlerId: string; displayName: string; score: number }[]
 }
 
-type WrestlerRow  = { id: string; first_name: string; last_name: string; suffix: string | null; gender: string | null }
+type WrestlerRow  = { id: string; first_name: string; last_name: string; suffix: string | null; gender: string | null; graduation_year: number | null }
 type WeightClassRow = { id: number; weight: number }
-type EntryRow     = { wrestler_id: string; school_id: number | null; weight_class_id: number }
+type EntryRow     = { wrestler_id: string; school_id: number | null; weight_class_id: number; tournament_id: string | number | null }
 type BoutRow      = { wrestler1_id: string | null; wrestler1_school_id: number | null; wrestler2_id: string | null; wrestler2_school_id: number | null }
 type DualMatchRow = { wrestler_a_id: string | null; school_a_id: number | null; wrestler_b_id: string | null; school_b_id: number | null }
 
@@ -80,6 +86,9 @@ function onRecordSomewhere(): Set<string> {
   return onRecordCache
 }
 
+// Wrestlers who could still be in school (see the top): the only ones the fuzzy and same-last-name steps offer
+const activeIds = new Set<string>()
+
 // wrestlerId → gender — used to gender-check alias matches
 const wrestlerGenderMap = new Map<string, string>()
 
@@ -123,8 +132,8 @@ async function loadCache(): Promise<void> {
   const weightClasses = (wcRes.data ?? []) as WeightClassRow[]
 
   const [wrestlers, entries, bouts, boutsGirls, duals, dualsGirls] = await Promise.all([
-    fetchAll<WrestlerRow>(supabase, 'wrestlers', 'id, first_name, last_name, suffix, gender'),
-    fetchAll<EntryRow>(supabase, 'tournament_entries', 'wrestler_id, school_id, weight_class_id'),
+    fetchAll<WrestlerRow>(supabase, 'wrestlers', 'id, first_name, last_name, suffix, gender, graduation_year'),
+    fetchAll<EntryRow>(supabase, 'tournament_entries', 'wrestler_id, school_id, weight_class_id, tournament_id'),
     fetchAll<BoutRow>(supabase, 'tournament_bouts', 'wrestler1_id, wrestler1_school_id, wrestler2_id, wrestler2_school_id'),
     fetchAll<BoutRow>(supabase, 'tournament_bouts_girls', 'wrestler1_id, wrestler1_school_id, wrestler2_id, wrestler2_school_id'),
     fetchAll<DualMatchRow>(supabase, 'dual_meet_matches', 'wrestler_a_id, school_a_id, wrestler_b_id, school_b_id'),
@@ -138,6 +147,30 @@ async function loadCache(): Promise<void> {
     if (error) throw new Error(`matchWrestlers: failed to load ${table} — ${error.message}`)
     freshLines.push(...((data ?? []) as { wrestler_id: string; school_id: number }[]))
   }
+
+  // ── who could still be in school ─────────────────────────────────────────────────────────────────────────────
+  // the newest season on file (seasons are keyed by their ending year: 2026-27 = 2027)
+  const { data: seasonRows, error: sErr } = await supabase.from('seasons').select('id').order('id', { ascending: false }).limit(1)
+  if (sErr) throw new Error(`matchWrestlers: failed to load seasons — ${sErr.message}`)
+  const current = Number(seasonRows?.[0]?.id ?? 0)
+  const { data: tours, error: tErr } = await supabase.from('tournaments').select('id, season_id').limit(20000)
+  if (tErr) throw new Error(`matchWrestlers: failed to load tournaments — ${tErr.message}`)
+  const tourSeason = new Map((tours ?? []).map(t => [String(t.id), Number(t.season_id)]))
+  const onRosterNow = new Set<string>()
+  for (const table of ['boys_season_rosters', 'girls_season_rosters']) {
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from(table).select('id, wrestler_id').gte('season_id', current - 1).not('wrestler_id', 'is', null).order('id').range(from, from + 999)
+      if (error) throw new Error(`matchWrestlers: failed to load ${table} — ${error.message}`)
+      for (const r of data ?? []) onRosterNow.add(r.wrestler_id as string)
+      if (!data || data.length < 1000) break
+    }
+  }
+  activeIds.clear()
+  for (const id of onRosterNow) activeIds.add(id)
+  for (const b of [...bouts, ...boutsGirls]) { if (b.wrestler1_id) activeIds.add(b.wrestler1_id); if (b.wrestler2_id) activeIds.add(b.wrestler2_id) }
+  for (const d of [...duals, ...dualsGirls]) { if (d.wrestler_a_id) activeIds.add(d.wrestler_a_id); if (d.wrestler_b_id) activeIds.add(d.wrestler_b_id) }
+  for (const e of entries) { const s = e.tournament_id != null ? tourSeason.get(String(e.tournament_id)) : undefined; if (s != null && s >= current - 3) activeIds.add(e.wrestler_id) }
+  for (const w of wrestlers) if (w.graduation_year != null && current && w.graduation_year < current && !onRosterNow.has(w.id)) activeIds.delete(w.id)
 
   // Build fast lookup maps
   const wrestlerMap = new Map<string, WrestlerRow>()
@@ -364,7 +397,9 @@ export async function matchWrestler(
   }
 
   // ── 3. Fuzzy name within school — score both raw and normalized, take the max ─
-  const schoolScored = atSchool
+  // only wrestlers who could still be in school (see the top) — not a 2015 alumnus with a similar name
+  const atSchoolNow = atSchool.filter(r => activeIds.has(r.wrestlerId))
+  const schoolScored = atSchoolNow
     .map(rec => {
       const recNorm = normalizeInitials(rec.displayName)
       const score = Math.max(
@@ -415,7 +450,7 @@ export async function matchWrestler(
   // Catches "JD Smith" → "Jake Smith" and brothers/cousins — shown as low confidence.
   const rawLast = rawNorm.trim().split(/\s+/).pop()!.toLowerCase()
   if (rawLast.length >= 2) {
-    const sameLastName = atSchool
+    const sameLastName = atSchoolNow
       .filter(rec => normalizeInitials(rec.displayName).trim().split(/\s+/).pop()?.toLowerCase() === rawLast)
       .map(rec => ({
         wrestlerId:  rec.wrestlerId,
@@ -461,6 +496,7 @@ export function clearWrestlerCache(): void {
   aliasIndex.clear()
   nameIndex.clear()
   wrestlerGenderMap.clear()
+  activeIds.clear()
   onRecordCache = null
 }
 
