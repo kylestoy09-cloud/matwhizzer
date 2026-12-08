@@ -78,7 +78,7 @@ function SectionHeader({ label, count }: { label: string; count: number }) {
 // preview.splitTables (Kyle 2026-12-03, Aesthetic mock first): one table per kind of event
 // preview.groups (Kyle 2026-12-03, live the same day): a Dual Tournaments table, and each dual tournament / quad / tri drops down
 // to its duals — results once in (from Duals), else each pairing's match card
-// preview.results (Kyle 2026-12-07, Aesthetic mock first): wrestled duals in their own Final table, apart from the ones still
+// preview.results (Kyle 2026-12-07; live the same day — "looks good ship it"): wrestled duals in their own Final table, apart from the ones still
 // to come (each table its own color), and a result reads winner first — "Collingswood over Audubon 42–21"
 export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; preview?: { splitTables?: boolean; groups?: boolean; ranks?: boolean; yourSchools?: boolean; results?: boolean } }) {
   const split = !!preview?.splitTables
