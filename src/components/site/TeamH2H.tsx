@@ -7,6 +7,50 @@ import { useEffect, useRef, useState } from 'react'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
 import { schoolIlikeOr } from '@/lib/saintNames'
 import { TeamMatchupCard, type MeetDetail } from '@/components/matchcard/MatchCard'
+import type { DualResult, TeamCommon } from '@/lib/teamCommon'
+
+const fmtD = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+const RES: Record<string, string> = { W: 'text-green-700', L: 'text-red-600', T: 'text-slate-600' }
+function Results({ list }: { list: DualResult[] }) {
+  return <div className="space-y-0.5">{list.map((r, i) => (
+    <div key={i} className="whitespace-nowrap"><span className={`font-semibold ${RES[r.result ?? ''] ?? 'text-slate-400'}`}>{r.result ?? '–'}</span> <span className="tabular-nums">{r.for ?? '?'}–{r.against ?? '?'}</span> <span className="text-xs text-slate-400">{fmtD(r.date)}</span></div>
+  ))}</div>
+}
+
+/** Under the card (Kyle 2026-12-07): the schools both teams wrestled, and each one's results; this season, then last */
+function CommonOpponents({ seasons, away, home }: { seasons: TeamCommon[]; away: string; home: string }) {
+  return (
+    <div className="mx-auto max-w-3xl space-y-4">
+      {seasons.map((c, i) => (
+        <section key={c.seasonId} className="border border-slate-200 bg-white">
+          <h3 className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-800">Common Opponents · {c.label}{i === 0 ? '' : ' (last season)'}</h3>
+          {c.meetings.length > 0 && (
+            <p className="border-b border-slate-100 px-3 py-2 text-sm">
+              <span className="font-semibold text-slate-700">Head to head:</span>{' '}
+              {c.meetings.map((m, j) => <span key={j} className="mr-3"><span className={`font-semibold ${RES[m.result ?? ''] ?? ''}`}>{away} {m.result ?? '–'}</span> <span className="tabular-nums">{m.for ?? '?'}–{m.against ?? '?'}</span> <span className="text-xs text-slate-400">{fmtD(m.date)}</span></span>)}
+            </p>
+          )}
+          {!c.rows.length ? <p className="px-3 py-3 text-sm text-slate-400">No common opponents{i === 0 ? ' yet this season' : ''}.</p> : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="border-b border-slate-200">{['Opponent', away, home].map((h, j) => <th key={j} className="px-3 py-1 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">{h}</th>)}</tr></thead>
+                <tbody>
+                  {c.rows.map(r => (
+                    <tr key={r.opponentId} className="border-b border-slate-100 align-top last:border-0">
+                      <td className="px-3 py-1 font-medium text-slate-800">{r.opponent}</td>
+                      <td className="px-3 py-1"><Results list={r.a} /></td>
+                      <td className="px-3 py-1"><Results list={r.b} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ))}
+    </div>
+  )
+}
 
 type School = { id: number; display_name: string; logo_url: string | null }
 
@@ -56,7 +100,7 @@ function SchoolPick({ label, value, onChange }: { label: string; value: School |
 export function TeamH2H({ gender }: { gender: 'M' | 'F' }) {
   const [away, setAway] = useState<School | null>(null)
   const [home, setHome] = useState<School | null>(null)
-  const [card, setCard] = useState<{ key: string; detail: MeetDetail } | null>(null)
+  const [card, setCard] = useState<{ key: string; detail: MeetDetail; common: TeamCommon[] } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const key = away && home ? `${away.id}-${home.id}` : ''
   useEffect(() => {
@@ -65,7 +109,7 @@ export function TeamH2H({ gender }: { gender: 'M' | 'F' }) {
     let off = false
     setErr(null)
     fetch(`/api/h2h/teams?gender=${gender}&away=${away.id}&home=${home.id}`).then(r => r.json())
-      .then(j => { if (off) return; if (j.error) setErr(j.error); else setCard({ key: `${away.id}-${home.id}`, detail: j.card }) })
+      .then(j => { if (off) return; if (j.error) setErr(j.error); else setCard({ key: `${away.id}-${home.id}`, detail: j.card, common: j.common ?? [] }) })
       .catch(e => { if (!off) setErr(String(e)) })
     return () => { off = true }
   }, [away, home, gender])
@@ -82,7 +126,7 @@ export function TeamH2H({ gender }: { gender: 'M' | 'F' }) {
       {err && <p className="text-center text-sm text-red-600">{err}</p>}
       {!key ? <p className="py-8 text-center text-sm text-slate-400">Pick two teams to see the dual.</p>
         : card?.key !== key ? (!err && <p className="py-8 text-center text-sm text-slate-500">Building the dual…</p>)
-        : <TeamMatchupCard key={key} detail={card.detail} />}
+        : <><TeamMatchupCard key={key} detail={card.detail} /><CommonOpponents seasons={card.common} away={away!.display_name} home={home!.display_name} /></>}
     </div>
   )
 }
