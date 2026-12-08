@@ -20,6 +20,11 @@
 **Reversible?** Yes (the backup holds every event and CBA's lines as they were).
 **Verified?** The integrity check is identical before and after. Nothing else on the schedule changed.
 
+**Follow-up (Kyle, same day):**
+- West Essex @ Newark Academy (12/7) hidden: "a bunk match because cba wrestled west essex".
+- The four CBA duals pushed (West Essex 12/7, Toms River East 12/16, Red Bank Catholic 1/20, Green Farms 1/29).
+- Dec 19 (FAB 50 vs Beast of the East) left for Kyle to resolve. Script: `scripts/.local/cba_decide.mts`.
+
 ---
 
 ## 2026-12-07 — dual_predictions (new table)
