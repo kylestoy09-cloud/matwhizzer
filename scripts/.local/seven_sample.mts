@@ -40,7 +40,9 @@ writeFileSync('src/components/site/rankings/sevenThingsSample.ts', `// A sample 
 // names) by scripts/.local/seven_sample.mts. Display only — nothing reads it but the mock.
 import type { PublicEdition } from '@/lib/sevenThingsShared'
 
+// season-literal-ok-start: a fixed sample day, not a season
 export const SAMPLE_FROM_YESTERDAY: PublicEdition = ${JSON.stringify(ed, null, 1)}
+// season-literal-ok-end
 `)
 console.log(tabs.map(x => `${x.label}: ${x.things.length} things, ${x.report.tables.length} tables`))
 console.log(tabs[2].things)

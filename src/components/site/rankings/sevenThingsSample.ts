@@ -3,6 +3,7 @@
 // names) by scripts/.local/seven_sample.mts. Display only — nothing reads it but the mock.
 import type { PublicEdition } from '@/lib/sevenThingsShared'
 
+// season-literal-ok-start: a fixed sample day, not a season
 export const SAMPLE_FROM_YESTERDAY: PublicEdition = {
  "id": "sample-from-yesterday",
  "title": "From Yesterday",
@@ -453,3 +454,4 @@ export const SAMPLE_FROM_YESTERDAY: PublicEdition = {
   }
  ]
 }
+// season-literal-ok-end
