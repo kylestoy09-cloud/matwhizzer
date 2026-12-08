@@ -10,14 +10,14 @@ export type DayItem = {
   key: string                        // the card id: a dual's event id, a pairing's matchup id; a dual tournament: its event id
   eventId: string; kind: string; label: string; group: string | null
   a: number | null; b: number | null; aName: string; bName: string
-  result: { id: string; score: string } | null   // the wrestled dual
-  results?: { id: string; label: string }[]      // a dual tournament: the duals among its teams that day
+  result: { id: string; score: string; line: string; pts: string } | null   // the wrestled dual; line = "Collingswood over Audubon", pts = "42–21" (winner's first)
+  results?: { id: string; label: string; line: string; pts: string }[]      // a dual tournament: the duals among its teams that day
   closed: 'didnt_happen' | null
 }
 // extra: duals that came in but aren't on the schedule — a team playoff dual (Kyle 2026-12-03) says which, and whether
 // it's marked is_playoff yet (the task marks them itself)
 // disagreements: a live-scored dual whose TrackWrestling import differs (the live result stays official) — for review
-export type DayReport = { date: string; items: DayItem[]; extra: { id: string; label: string; score: string; playoff: string | null; marked: boolean }[]; open: number; playoffDay: boolean; disagreements: { id: number; dual_meet_id: string; label: string; what: string; live: string | null; imported: string | null }[] }
+export type DayReport = { date: string; items: DayItem[]; extra: { id: string; label: string; score: string; line: string; pts: string; playoff: string | null; marked: boolean }[]; open: number; playoffDay: boolean; disagreements: { id: number; dual_meet_id: string; label: string; what: string; live: string | null; imported: string | null }[] }
 
 export async function dualDay(g: 'M' | 'F', date: string, db: Db = createSupabaseAdmin()): Promise<DayReport> {
   const side = g === 'F' ? 'girls' : 'boys'
@@ -37,13 +37,21 @@ export async function dualDay(g: 'M' | 'F', date: string, db: Db = createSupabas
   const nm = new Map((sch ?? []).map(s => [s.id as number, s.display_name as string]))
   const name = (id: number | null) => (id != null ? nm.get(id) : null) ?? 'TBD'
   const used = new Set<string>()
-  const score = (d: { team1_school_id: number | null; team2_school_id: number | null; team1_score: number | null; team2_score: number | null }) =>
+  type DM = { team1_school_id: number | null; team2_school_id: number | null; team1_score: number | null; team2_score: number | null }
+  const score = (d: DM) =>
     d.team1_score == null ? 'no score' : `${name(d.team1_school_id)} ${d.team1_score} – ${d.team2_score} ${name(d.team2_school_id)}`
+  // the winner first (Kyle 2026-12-07: "instead of doing the vs. maybe go with over. Collingswood over Audubon")
+  const over = (d: DM): { line: string; pts: string } => {
+    const a = name(d.team1_school_id), b = name(d.team2_school_id), x = d.team1_score, y = d.team2_score
+    if (x == null || y == null) return { line: `${a} vs ${b}`, pts: 'no score' }
+    if (x === y) return { line: `${a} tied ${b}`, pts: `${x}–${y}` }
+    return x > y ? { line: `${a} over ${b}`, pts: `${x}–${y}` } : { line: `${b} over ${a}`, pts: `${y}–${x}` }
+  }
   const find = (a: number | null, b: number | null) => {
     if (a == null || b == null) return null
     const d = (dms ?? []).find(x => !used.has(x.id) && ((x.team1_school_id === a && x.team2_school_id === b) || (x.team1_school_id === b && x.team2_school_id === a)))
     if (d) used.add(d.id)
-    return d ? { id: d.id, score: score(d) } : null
+    return d ? { id: d.id, score: score(d), ...over(d) } : null
   }
   const items: DayItem[] = []
   for (const e of events) {
@@ -57,14 +65,14 @@ export async function dualDay(g: 'M' | 'F', date: string, db: Db = createSupabas
       const res = (dms ?? []).filter(x => !used.has(x.id) && set.has(x.team1_school_id) && set.has(x.team2_school_id))
       res.forEach(x => used.add(x.id))
       items.push({ key: e.id, eventId: e.id, kind: 'dual_tournament', label: e.name, group: e.name, a: null, b: null, aName: '', bName: '',
-        result: res.length ? { id: res[0].id, score: `${res.length} dual${res.length === 1 ? '' : 's'} in` } : null, results: res.map(x => ({ id: x.id, label: score(x) })), closed })
+        result: res.length ? { id: res[0].id, score: `${res.length} dual${res.length === 1 ? '' : 's'} in`, line: e.name, pts: `${res.length} dual${res.length === 1 ? '' : 's'} in` } : null, results: res.map(x => ({ id: x.id, label: score(x), ...over(x) })), closed })
     } else {
       const label = e.title ?? (e.host_school_id ? `${name(e.host_school_id)} ${e.kind === 'tri' ? 'Tri' : 'Quad'}` : `${e.kind === 'tri' ? 'Tri' : 'Quad'} · host TBD`)
       for (const m of (mus ?? []).filter(x => x.event_id === e.id)) {
         const linked = m.dual_meet_id ? (dms ?? []).find(x => x.id === m.dual_meet_id) : undefined
         if (linked) used.add(linked.id)
         items.push({ key: m.id, eventId: e.id, kind: e.kind, label: `${name(m.school_a)} vs ${name(m.school_b)}`, group: label, a: m.school_a, b: m.school_b, aName: name(m.school_a), bName: name(m.school_b),
-          result: linked ? { id: linked.id, score: score(linked) } : find(m.school_a, m.school_b), closed: closed ?? (m.status === 'didnt_happen' ? 'didnt_happen' : null) })
+          result: linked ? { id: linked.id, score: score(linked), ...over(linked) } : find(m.school_a, m.school_b), closed: closed ?? (m.status === 'didnt_happen' ? 'didnt_happen' : null) })
       }
     }
   }
@@ -74,7 +82,7 @@ export async function dualDay(g: 'M' | 'F', date: string, db: Db = createSupabas
   const playoffDay = pDates.includes(date)
   const extra = (dms ?? []).filter(d => !used.has(d.id)).map(d => {
     const c = playoffDay && d.team1_school_id && d.team2_school_id ? classifyPlayoff(brackets, d.team1_school_id, d.team2_school_id) : null
-    return { id: d.id, label: `${name(d.team1_school_id)} vs ${name(d.team2_school_id)}`, score: score(d), playoff: c ? `${c.group.label} ${c.round}` : null, marked: !!d.is_playoff }
+    return { id: d.id, label: `${name(d.team1_school_id)} vs ${name(d.team2_school_id)}`, score: score(d), ...over(d), playoff: c ? `${c.group.label} ${c.round}` : null, marked: !!d.is_playoff }
   })
   const { data: dis } = await db.from('dual_import_disagreements').select('id, dual_meet_id, what, live_value, import_value').eq('gender', g).eq('meet_date', date).is('resolved_at', null)
   const disagreements = (dis ?? []).map(x => { const d = (dms ?? []).find(m => m.id === x.dual_meet_id); return { id: x.id, dual_meet_id: x.dual_meet_id, label: d ? `${name(d.team1_school_id)} vs ${name(d.team2_school_id)}` : 'a dual', what: x.what, live: x.live_value, imported: x.import_value } })

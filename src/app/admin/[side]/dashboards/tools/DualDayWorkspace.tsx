@@ -32,8 +32,6 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
   }
   if (!date) return <p className="p-6 text-sm text-slate-500">This task has no date.</p>
 
-  const groups = new Map<string, DayItem[]>()
-  for (const i of r?.items ?? []) { const k = i.group ?? '' ; groups.set(k, [...(groups.get(k) ?? []), i]) }
   const done = (i: DayItem) => !!i.result || !!i.closed
   return (
     <div className="space-y-4 p-4 text-sm">
@@ -49,24 +47,36 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
         {!r ? <p className="px-3 py-3 text-slate-400">Loading…</p> : (
           <table className="w-full text-[13px]">
             <tbody>
-              {[...groups].map(([g, list]) => (
-                <Fragment key={g || '_'}>
-                  {g && <tr className="bg-slate-100"><td colSpan={3} className="px-3 py-1 text-xs font-bold uppercase tracking-wide text-slate-600">{g}</td></tr>}
+              {/* Kyle 2026-12-07: completed duals pulled apart from the unscored ones, each with its own color; a result
+                  reads winner first — "Collingswood over Audubon" */}
+              {([
+                ['open', 'Awaiting results', r.items.filter(i => !done(i)), 'bg-amber-100 text-amber-900', 'bg-amber-50'],
+                ['done', 'Completed', r.items.filter(i => !!i.result && !i.closed), 'bg-emerald-100 text-emerald-900', 'bg-emerald-50/40'],
+                ['closed', "Didn't happen", r.items.filter(i => !!i.closed), 'bg-slate-100 text-slate-600', 'bg-slate-50 text-slate-500'],
+              ] as const).filter(([, , list]) => list.length).map(([k, title, list, head, row]) => (
+                <Fragment key={k}>
+                  <tr className={head}><td colSpan={3} className="px-3 py-1.5 text-xs font-bold uppercase tracking-wide">{title} · {list.length}</td></tr>
                   {list.map(i => (
-                    <tr key={i.key} className={`border-t border-slate-100 ${done(i) ? '' : 'bg-amber-50'}`}>
-                      <td className="px-3 py-1">{i.kind === 'dual_tournament' ? <span className="text-slate-600">every dual among its teams</span> : <a href={`/meets/${i.key}`} target="_blank" rel="noreferrer" className="hover:underline">{i.label}</a>}</td>
-                      <td className="px-3 py-1 text-slate-600">
-                        {i.results?.length ? i.results.map(x => <a key={x.id} href={`/meets/${x.id}`} target="_blank" rel="noreferrer" className="block text-emerald-700 hover:underline">{x.label}</a>)
-                          : i.result ? <a href={`/meets/${i.result.id}`} target="_blank" rel="noreferrer" className="text-emerald-700 hover:underline">{i.result.score}</a>
-                          : i.closed ? <span className="text-slate-400">didn&apos;t happen</span>
+                    <tr key={i.key} className={`border-t border-white ${row}`}>
+                      <td className="px-3 py-1.5">
+                        {i.group && <span className="mr-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{i.group}</span>}
+                        {i.kind === 'dual_tournament' ? <span className="text-slate-600">{i.results?.length ? `${i.results.length} dual${i.results.length === 1 ? '' : 's'} among its teams` : 'every dual among its teams'}</span>
+                          : i.result && !i.closed ? <a href={`/meets/${i.result.id}`} target="_blank" rel="noreferrer" className="font-semibold text-slate-900 hover:underline">{i.result.line}</a>
+                          : <a href={`/meets/${i.key}`} target="_blank" rel="noreferrer" className="hover:underline">{i.label}</a>}
+                      </td>
+                      <td className="px-3 py-1.5">
+                        {i.results?.length ? i.results.map(x => <a key={x.id} href={`/meets/${x.id}`} target="_blank" rel="noreferrer" className="block text-slate-800 hover:underline"><b>{x.line}</b> <span className="tabular-nums text-emerald-800">{x.pts}</span></a>)
+                          : i.result && !i.closed ? <a href={`/meets/${i.result.id}`} target="_blank" rel="noreferrer" className="font-bold tabular-nums text-emerald-800 hover:underline">{i.result.pts}</a>
+                          : i.closed && i.result ? <span className="text-sky-800">a result came in: {i.result.line} {i.result.pts}</span>
+                          : i.closed ? <span>didn&apos;t happen</span>
                           : <span className="font-semibold text-amber-700">no result</span>}
                       </td>
-                      <td className="px-3 py-1 text-right whitespace-nowrap text-xs">
-                        {i.closed && i.result ? <span><span className="mr-2 font-semibold text-sky-800">marked didn&apos;t happen — a result came in</span><button disabled={busy} onClick={() => act({ action: 'reopen', key: i.key })} className="underline text-sky-800">put back on</button></span>
+                      <td className="px-3 py-1.5 text-right whitespace-nowrap text-xs">
+                        {i.closed && i.result ? <button disabled={busy} onClick={() => act({ action: 'reopen', key: i.key })} className="font-semibold underline text-sky-800">put back on</button>
                           : i.closed ? <button disabled={busy} onClick={() => act({ action: 'reopen', key: i.key })} className="underline text-slate-500">undo</button>
                           : !i.result && <>
                             <button disabled={busy} onClick={() => act({ action: 'didnt_happen', key: i.key })} className="underline text-slate-600">didn&apos;t happen</button>
-                            {i.kind === 'dual' && <span className="ml-2"><input type="date" value={moveTo[i.key] ?? ''} onChange={e => setMoveTo(m => ({ ...m, [i.key]: e.target.value }))} className="border border-slate-300 px-1 text-xs" />
+                            {i.kind === 'dual' && <span className="ml-2"><input type="date" value={moveTo[i.key] ?? ''} onChange={e => setMoveTo(m => ({ ...m, [i.key]: e.target.value }))} className="border border-slate-300 bg-white px-1 text-xs" />
                               <button disabled={busy || !moveTo[i.key]} onClick={() => act({ action: 'postpone', key: i.key, to: moveTo[i.key] })} className="ml-1 underline text-slate-600 disabled:opacity-40">move</button></span>}
                           </>}
                       </td>
@@ -85,8 +95,8 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
               {r.extra.some(x => x.playoff) && <tr className="bg-emerald-50"><td colSpan={3} className="px-3 py-1 text-xs font-bold uppercase tracking-wide text-emerald-800">Team playoffs</td></tr>}
               {r.extra.filter(x => x.playoff).map(x => (
                 <tr key={x.id} className="border-t border-slate-100">
-                  <td className="px-3 py-1"><a href={`/meets/${x.id}`} target="_blank" rel="noreferrer" className="hover:underline">{x.label}</a></td>
-                  <td className="px-3 py-1 text-slate-600">{x.score}</td>
+                  <td className="px-3 py-1"><a href={`/meets/${x.id}`} target="_blank" rel="noreferrer" className="font-semibold hover:underline">{x.line}</a></td>
+                  <td className="px-3 py-1 font-bold tabular-nums text-slate-700">{x.pts}</td>
                   <td className="px-3 py-1 text-right text-xs text-emerald-800">{x.playoff}{x.marked ? ' ✓' : ' · marking…'}</td>
                 </tr>
               ))}
@@ -94,8 +104,8 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
                 <td className="px-3 py-1 text-right text-xs">{r.extra.filter(x => !x.playoff).length > 1 && <button disabled={busy} onClick={() => act({ action: 'add_all_to_schedule' })} className="font-semibold underline text-sky-800">confirm all</button>}</td></tr>}
               {r.extra.filter(x => !x.playoff).map(x => (
                 <tr key={x.id} className="border-t border-slate-100 bg-sky-50/40">
-                  <td className="px-3 py-1"><a href={`/meets/${x.id}`} target="_blank" rel="noreferrer" className="hover:underline">{x.label}</a></td>
-                  <td className="px-3 py-1 text-slate-600">{x.score}</td>
+                  <td className="px-3 py-1"><a href={`/meets/${x.id}`} target="_blank" rel="noreferrer" className="font-semibold hover:underline">{x.line}</a></td>
+                  <td className="px-3 py-1 font-bold tabular-nums text-slate-700">{x.pts}</td>
                   <td className="px-3 py-1 text-right text-xs"><button disabled={busy} onClick={() => act({ action: 'add_to_schedule', dual_meet_id: x.id })} className="underline text-sky-800">confirm — add to the schedule</button></td>
                 </tr>
               ))}
