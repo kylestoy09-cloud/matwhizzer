@@ -2,6 +2,26 @@
 
 ---
 
+## 2026-12-07 — data: Christian Brothers Academy's schedule loaded from its own site
+
+**Tables affected:** `boys_schedule_listings` (7 new CBA lines, 4 seen again with their times), `boys_schedule_loads` (round 2 for CBA), `boys_schedule_events` (after the usual sort: 4 new duals in review; CBA added to the Powerade, Catholic Duals and Escape the Rock events). No schema change. Backup: `docs/migrations/backups/20261207_boys_schedule_events_before_cba_load.json`. Script: `scripts/.local/cba_load.mts`.
+
+**What changed:**
+- Kyle: "can we update their schedule to include everything?" The source is CBA's 2026-27 varsity schedule on letsgocolts.com.
+- It was loaded the way any school's schedule is, then sorted again with the Schedule Import's replan.
+- New duals, held for review because only CBA lists them:
+  - West Essex 12/7
+  - Toms River East 12/16
+  - Red Bank Catholic 1/20
+  - Green Farms Academy (CT) 1/29
+- Times filled in for the Howell and Southern Regional duals.
+- Postseason dates (District 21, Region 6, States) are not schedule events, so they were not loaded.
+
+**Reversible?** Yes (the backup holds every event and CBA's lines as they were).
+**Verified?** The integrity check is identical before and after. Nothing else on the schedule changed.
+
+---
+
 ## 2026-12-07 — dual_predictions (new table)
 
 **Tables affected:** new `dual_predictions`. Migration: `docs/migrations/20261207_dual_predictions.sql`. **APPLIED** 2026-12-07 (verify returned 0).
