@@ -353,7 +353,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       </div>
     ),
     // the live Scores page itself (Kyle 2026-12-06: the mock reflects the live site); the ranks version is its own link
-    schedule: <ScheduleClient key={`s${girls ? 'F' : 'M'}`} gender={girls ? 'F' : 'M'} preview={{ splitTables: true, groups: true, ranks: true, yourSchools: true }} />,
+    schedule: <ScheduleClient key={`s${girls ? 'F' : 'M'}`} gender={girls ? 'F' : 'M'} preview={{ splitTables: true, groups: true, ranks: true, yourSchools: true, results: true }} />,   // results: Final / Scheduled duals, winner over loser (Kyle 2026-12-07, not live yet)
     standings: <>
       {header(`${P} Standings`, 'standings',
         <SiteTabs items={[['group', 'Group'], ['conference', 'Conference']].map(([k, l]) => ({ key: k, label: l, onClick: () => setStandView(k) }))} active={standView} />)}
@@ -539,6 +539,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           <span className="font-semibold text-red-700">Not live yet:</span>
           <span className="font-semibold text-slate-600">7 Things card —</span>
           {([['edition', sevenFetched?.ed ? `${sevenFetched.ed.title} No. ${sevenFetched.ed.issue}${sevenFetched.ed.live ? '' : ' (not out yet)'}` : 'Newest 7 Things Hub edition (none yet)'], ['preseason', 'Preseason Rankings (live now)']] as const).map(([k, l]) => <button key={k} onClick={() => { setSevenPick(k); setPage('home') }} className={`border px-2 py-0.5 ${sevenPick === k ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
+          <span className="mx-1 text-slate-300">|</span>
+          <button onClick={() => setPage('schedule')} className={`border px-2 py-0.5 ${page === 'schedule' ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>Scores: Final / Scheduled</button>
           <span className="mx-1 text-slate-300">|</span>
           <button onClick={() => { setPage('h2h'); setH2hTab('teams') }} className={`border px-2 py-0.5 ${page === 'h2h' && h2hTab === 'teams' ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>H2H → Teams</button>
           <span className="mx-1 text-slate-300">|</span>

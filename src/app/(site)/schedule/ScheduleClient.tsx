@@ -78,8 +78,11 @@ function SectionHeader({ label, count }: { label: string; count: number }) {
 // preview.splitTables (Kyle 2026-12-03, Aesthetic mock first): one table per kind of event
 // preview.groups (Kyle 2026-12-03, live the same day): a Dual Tournaments table, and each dual tournament / quad / tri drops down
 // to its duals — results once in (from Duals), else each pairing's match card
-export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; preview?: { splitTables?: boolean; groups?: boolean; ranks?: boolean; yourSchools?: boolean } }) {
+// preview.results (Kyle 2026-12-07, Aesthetic mock first): wrestled duals in their own Final table, apart from the ones still
+// to come (each table its own color), and a result reads winner first — "Collingswood over Audubon 42–21"
+export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; preview?: { splitTables?: boolean; groups?: boolean; ranks?: boolean; yourSchools?: boolean; results?: boolean } }) {
   const split = !!preview?.splitTables
+  const resultsOn = split && !!preview?.results
   const groupsOn = split && !!preview?.groups
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
   // team rankings by the names (Kyle 2026-12-06, mock first): the State rank; with sections picked, one Duals table per
@@ -426,6 +429,29 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
             const t1 = m.team1?.display_name ?? 'TBD'
             const t2 = m.team2?.display_name ?? 'TBD'
             const hasScore = m.team1_score != null && m.team2_score != null
+            if (resultsOn && hasScore) {
+              // winner first; a tie keeps the listed order
+              const firstWins = m.team1_score! >= m.team2_score!
+              const [w, l] = firstWins ? [m.team1, m.team2] : [m.team2, m.team1]
+              const [ws, ls] = firstWins ? [m.team1_score!, m.team2_score!] : [m.team2_score!, m.team1_score!]
+              const tie = ws === ls
+              return (
+                <tr key={m.id} onClick={() => router.push(`/meets/${m.id}`)}
+                  className={`border-t border-emerald-100 cursor-pointer hover:bg-emerald-100/60 transition-colors ${i % 2 === 0 ? 'bg-white' : 'bg-emerald-50/50'}`}>
+                  <td className="px-3 py-1 whitespace-nowrap">
+                    <Link href={`/meets/${m.id}`} className={`${tie ? 'font-medium' : 'font-bold'} text-slate-900 hover:underline`} onClick={e => e.stopPropagation()}>
+                      {rankTag(w?.id, bySection)}<SchoolTagView id={w?.id} name={w?.display_name ?? 'TBD'} badge={badgeOfSchool(w)} className="" />
+                    </Link>
+                    <span className="text-slate-500 mx-1.5 text-xs">{tie ? 'tied' : 'over'}</span>
+                    <Link href={`/meets/${m.id}`} className="font-medium text-slate-600 hover:underline" onClick={e => e.stopPropagation()}>
+                      {rankTag(l?.id, bySection)}<SchoolTagView id={l?.id} name={l?.display_name ?? 'TBD'} badge={badgeOfSchool(l)} className="" />
+                    </Link>
+                  </td>
+                  <td className="px-3 py-1 text-right font-mono font-bold text-emerald-800 whitespace-nowrap tabular-nums">{ws}–{ls}</td>
+                  <td className="px-3 py-1 text-right text-slate-300 text-xs">→</td>
+                </tr>
+              )
+            }
             return (
               <tr key={m.id} onClick={() => router.push(`/meets/${m.id}`)}
                 className={`border-t border-slate-100 cursor-pointer hover:bg-slate-100 transition-colors ${stripe(i)}`}>
@@ -521,6 +547,13 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
           }
           const looseMeets = dualMeets.filter(m => !inGroup.has(m.id))
           const dualRows = [...looseMeets.map((m, i) => meetRow(m, i)), ...schedDuals.map((e, i) => schedDualRow(e, looseMeets.length + i))]
+          // results on: the wrestled duals (with a score) in a Final table, the rest in a Scheduled table
+          const scoredOf = (ms: typeof looseMeets) => ms.filter(m => m.team1_score != null && m.team2_score != null)
+          const unscoredOf = (ms: typeof looseMeets) => ms.filter(m => m.team1_score == null || m.team2_score == null)
+          const dualSplit = (ms: typeof looseMeets, es: typeof schedDuals, label: string, bySection = false): { label: string; rows: ReactNode[]; tone?: string }[] => [
+            { label: `${label} · Final`, rows: scoredOf(ms).map((m, i) => meetRow(m, i, bySection)), tone: 'bg-emerald-800' },
+            { label: `${label} · Scheduled`, rows: [...unscoredOf(ms).map((m, i) => meetRow(m, i, bySection)), ...es.map((e, i) => schedDualRow(e, unscoredOf(ms).length + i, bySection))] },
+          ]
           // sections picked (ranks on): one Duals table per section, a dual in each table one of its teams is from
           // boys only: the girls rank by North / South, not these sections (code review 2026-12-07)
           const bySectionTables = ranksOn && gender === 'M' && split && selSections.size > 0 && !selConfs.size
@@ -528,8 +561,8 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
             const inSec = (id: number | null | undefined) => id != null && schoolSection.get(id) === sec
             const ms = looseMeets.filter(m => inSec(m.team1?.id) || inSec(m.team2?.id))
             const es = schedDuals.filter(e => e.teams.some(t => inSec(t.id)))
-            return { label: `${sec} Duals`, rows: [...ms.map((m, i) => meetRow(m, i, true)), ...es.map((e, i) => schedDualRow(e, ms.length + i, true))] }
-          }) : null
+            return resultsOn ? dualSplit(ms, es, `${sec} Duals`, true) : [{ label: `${sec} Duals`, rows: [...ms.map((m, i) => meetRow(m, i, true)), ...es.map((e, i) => schedDualRow(e, ms.length + i, true))] }]
+          }).flat() : null
           // a group's row and, dropped down, its duals (Kyle 2026-12-03)
           const groupRow = (e: ScheduledEvent, i: number) => {
             const open = openGroups.has(e.id)
@@ -557,8 +590,13 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
               ...(open ? [
                 ...meets.map(m => (
                   <tr key={`${e.id}-${m.id}`} onClick={() => router.push(`/meets/${m.id}`)} className="cursor-pointer bg-slate-50 hover:bg-slate-100">
-                    <td className="py-0.5 pl-8 pr-3 text-[12px] whitespace-nowrap"><Link href={`/meets/${m.id}`} onClick={ev => ev.stopPropagation()} className="hover:underline">{m.team1?.display_name} <span className="text-slate-400">vs</span> {m.team2?.display_name}</Link></td>
-                    <td className="px-3 py-0.5 text-right font-mono text-[12px] text-slate-600 tabular-nums">{m.team1_score != null ? `${m.team1_score}–${m.team2_score}` : '—'}</td>
+                    <td className="py-0.5 pl-8 pr-3 text-[12px] whitespace-nowrap"><Link href={`/meets/${m.id}`} onClick={ev => ev.stopPropagation()} className="hover:underline">{(() => {
+                      const scored = m.team1_score != null && m.team2_score != null
+                      if (!resultsOn || !scored) return <>{m.team1?.display_name} <span className="text-slate-400">vs</span> {m.team2?.display_name}</>
+                      const f = m.team1_score! >= m.team2_score!, tie = m.team1_score === m.team2_score
+                      return <><b>{(f ? m.team1 : m.team2)?.display_name}</b> <span className="text-slate-400">{tie ? 'tied' : 'over'}</span> {(f ? m.team2 : m.team1)?.display_name}</>
+                    })()}</Link></td>
+                    <td className="px-3 py-0.5 text-right font-mono text-[12px] text-slate-600 tabular-nums">{m.team1_score != null && m.team2_score != null ? (resultsOn ? `${Math.max(m.team1_score, m.team2_score)}–${Math.min(m.team1_score, m.team2_score)}` : `${m.team1_score}–${m.team2_score}`) : '—'}</td>
                     <td className="px-3 py-0.5 text-right text-xs text-slate-300">→</td>
                   </tr>
                 )),
@@ -592,7 +630,7 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
             ...allDuals.filter(m => !yInGroup.has(m.id) && (mine(m.team1?.id) || mine(m.team2?.id))).map((m, i) => meetRow(m, i)),
             ...schedAll.filter(e => e.kind === 'dual' && !(e.teams.length === 2 && yWrestled.has(e.teams.map(t => t.id).sort((a, b) => a - b).join('|'))) && e.teams.some(t => mine(t.id))).map((e, i) => schedDualRow(e, i)),
           ] : []
-          const sections: { label: string; rows: ReactNode[]; n?: number }[] = split ? [
+          const sections: { label: string; rows: ReactNode[]; n?: number; tone?: string }[] = split ? [
             { label: 'Your Schools', rows: yourRows },
             { label: 'Post Season Tournaments', rows: psRows },
             { label: 'Team Playoffs', rows: playoffRows },
@@ -601,7 +639,7 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
             { label: 'Jamborees', rows: jams.map(multiRow) },
             { label: 'Quads', rows: groupsOn ? quads.flatMap(groupRow) : quads.map(multiRow), n: quads.length },
             { label: 'Tris', rows: groupsOn ? tris.flatMap(groupRow) : tris.map(multiRow), n: tris.length },
-            ...(sectionDuals ?? [{ label: 'Duals', rows: dualRows }]),
+            ...(sectionDuals ?? (resultsOn ? dualSplit(looseMeets, schedDuals, 'Duals') : [{ label: 'Duals', rows: dualRows }])),
           ] : [
             { label: 'Post Season Tournaments', rows: psRows },
             { label: 'Team Playoffs', rows: playoffRows },
@@ -610,9 +648,9 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
             { label: 'Dual Meets', rows: dualRows },
           ]
           const shown = sections.filter(x => x.rows.length > 0)
-          const head = (label: string, n?: number) => (
+          const head = (label: string, n?: number, tone?: string) => (
             <thead>
-              <tr className="bg-slate-900 text-white">
+              <tr className={`${tone ?? 'bg-slate-900'} text-white`}>
                 <th className="px-3 py-1 text-left text-xs font-bold uppercase tracking-wide whitespace-nowrap">{label}{n != null ? <span className="ml-1.5 font-normal text-slate-400">{n}</span> : null}</th>
                 <th className="px-3 py-1 text-right text-xs font-bold uppercase tracking-wide whitespace-nowrap">Score</th>
                 <th className="px-3 py-1 w-6"></th>
@@ -623,7 +661,7 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
             <div className="space-y-4">
               {shown.map(x => (
                 <div key={x.label} className="border border-black rounded-none overflow-x-auto">
-                  <table className="min-w-max w-full text-[13px]">{head(x.label, x.n ?? x.rows.length)}<tbody>{x.rows}</tbody></table>
+                  <table className="min-w-max w-full text-[13px]">{head(x.label, x.n ?? x.rows.length, x.tone)}<tbody>{x.rows}</tbody></table>
                 </div>
               ))}
             </div>
