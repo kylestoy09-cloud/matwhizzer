@@ -4,7 +4,7 @@
 
 ## 2026-12-07 — dual_predictions (new table)
 
-**Tables affected:** new `dual_predictions`. Migration: `docs/migrations/20261207_dual_predictions.sql`. **PENDING**.
+**Tables affected:** new `dual_predictions`. Migration: `docs/migrations/20261207_dual_predictions.sql`. **APPLIED** 2026-12-07 (verify returned 0).
 
 **What changed:**
 - Kyle: when dual results are imported, predict each dual two ways and track both against the results, day by day, for the dual winner and for each bout. The two predictions:
