@@ -341,10 +341,12 @@ const HEATHER: React.CSSProperties = {
   backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.07'/%3E%3C/svg%3E")`,
 }
 
-function MatchHeader({ meet, phase, isPremier, premierLabel, homeColor, boutPredictions, group, onPickPair }: {
+function MatchHeader({ meet, phase, isPremier, premierLabel, homeColor, boutPredictions, group, onPickPair, noPoll }: {
   meet: MeetDetail['meet']; phase: Phase; isPremier: boolean; premierLabel: string; homeColor: string
   boutPredictions: BoutPredMap
   group?: CardGroup | null; onPickPair?: (id: string) => void
+  /** no winner poll (a made-up matchup on the H2H tool) */
+  noPoll?: boolean
 }) {
   // Compute projected team scores from per-bout H2H predictions
   let projA = 0, projB = 0, boutCount = 0, tossups = 0
@@ -456,7 +458,7 @@ function MatchHeader({ meet, phase, isPremier, premierLabel, homeColor, boutPred
         )}
 
         {/* Fan Vote inner card */}
-        {phase !== 'final' && (
+        {phase !== 'final' && !noPoll && (
           <WinnerPoll schoolA={meet.school_a} schoolB={meet.school_b} phase={phase} meetId={meet.id} gender={meet.gender} />
         )}
       </div>
@@ -1579,6 +1581,30 @@ export function PublicMatchCard({ detail, pairHref = '/meets/{id}' }: { detail: 
         awayId={detail.meet.school_a_id} homeId={detail.meet.school_b_id} awayName={detail.meet.school_a} homeName={detail.meet.school_b} />}
       {on ? <LiveBouts s={on} awayName={detail.meet.school_a} homeName={detail.meet.school_b} />
         : <BoutCard key={detail.meet.id} detail={detail} phase="future" meetId={detail.meet.id} onBoutPrediction={onPred} viewer />}
+    </div>
+  )
+}
+
+// ─── Any two teams (the H2H tool's Teams tab) ─────────────────────────────────
+// Kyle 2026-12-07: "let people pick teams and play with lineups and get predictions". The public card for a made-up dual
+// (src/lib/matchCardSchedule.ts teamCard): the Whizzer Prediction and every bout's head-to-head, and the fan can change
+// any weight (anyone on the roster, or leave it open) and the projected score follows. Nothing is saved; no poll, no
+// live scoring.
+export function TeamMatchupCard({ detail }: { detail: MeetDetail }) {
+  const [boutPredictions, setBoutPredictions] = useState<BoutPredMap>({})
+  const onPred = (matchId: string, winner: 'a' | 'b' | 'even', label: string) => setBoutPredictions(prev => ({ ...prev, [matchId]: { winner, label } }))
+  useEffect(() => {
+    setBoutPredictions(Object.fromEntries(detail.matches.filter(x => !!x.wrestler_a_id !== !!x.wrestler_b_id && !(x.wrestler_a_id ? (x as { newcomer_b?: boolean }).newcomer_b : (x as { newcomer_a?: boolean }).newcomer_a)).map(x => [x.id, { winner: x.wrestler_a_id ? 'a' as const : 'b' as const, label: 'Forfeit' }])))
+    for (const m of detail.matches.filter(x => x.wrestler_a_id && x.wrestler_b_id)) {
+      fetch(`/api/h2h?a=${m.wrestler_a_id}&b=${m.wrestler_b_id}&gender=${detail.meet.gender === 'F' ? 'F' : 'M'}&edge=b${m.weight_class ? `&weight=${m.weight_class}` : ''}`)
+        .then(r => r.json()).then(d => { if (d.prediction) onPred(m.id, d.prediction.favoredWrestler, d.prediction.outcomeLabel) }).catch(() => {})
+    }
+  }, [detail])
+  const homeColor = detail.meet.color_b ?? hashColor(detail.meet.school_b)
+  return (
+    <div className="max-w-3xl mx-auto space-y-4">
+      <MatchHeader meet={detail.meet} phase="future" isPremier={false} premierLabel="" homeColor={homeColor} boutPredictions={boutPredictions} noPoll />
+      <BoutCard key={detail.meet.id} detail={detail} phase="future" meetId={detail.meet.id} onBoutPrediction={onPred} viewer />
     </div>
   )
 }

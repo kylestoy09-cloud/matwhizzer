@@ -92,6 +92,22 @@ export async function scheduledCard(g: 'M' | 'F', id: string) {
     }
   }
 
+  return buildCard(db, g, { id, seasonId: e.season_id, date: e.date_start, time: e.meet_time, awayId, homeId, sch, group })
+}
+
+/** Any two teams (Kyle 2026-12-07: "let people pick teams and play with lineups and get predictions" — the H2H tool's
+ *  Teams tab): the same card, projected from this season's rosters, with no schedule behind it (no poll, no live
+ *  scoring, no stream). id = "teams-<away>-<home>". */
+export async function teamCard(g: 'M' | 'F', seasonId: number, awayId: number, homeId: number, date: string) {
+  const db = createSupabaseAdmin()
+  const sch = await schoolsById(db, [awayId, homeId])
+  if (!sch.get(awayId) || !sch.get(homeId)) return null
+  return buildCard(db, g, { id: `teams-${awayId}-${homeId}`, seasonId, date, time: null, awayId, homeId, sch, group: null, noStream: true })
+}
+
+async function buildCard(db: Db, g: 'M' | 'F', c: { id: string; seasonId: number; date: string; time: string | null; awayId: number | null; homeId: number | null; sch: Map<number, School>; group: CardGroup | null; noStream?: boolean }) {
+  const { id, awayId, homeId, sch, group } = c
+  const e = { season_id: c.seasonId, date_start: c.date, meet_time: c.time }
   const A = awayId != null ? sch.get(awayId) : undefined, B = homeId != null ? sch.get(homeId) : undefined
   const lineup = await projectLineups(db, g, e.season_id, [awayId, homeId].filter((x): x is number => x != null))
   // a team's newcomers (confirmed roster lines with no profile yet) can't be projected by name, but they're real: each
@@ -118,7 +134,7 @@ export async function scheduledCard(g: 'M' | 'F', id: string) {
       school_a_logo: A?.logo_url ?? null, school_b_logo: B?.logo_url ?? null, winner_id: null,
     }
   })
-  const streamB = homeId != null ? shownStreams(await streamingLinkFor(db as never, g, homeId, e.season_id)).map(s => ({ label: s.label, url: s.url })) : []
+  const streamB = homeId != null && !c.noStream ? shownStreams(await streamingLinkFor(db as never, g, homeId, e.season_id)).map(s => ({ label: s.label, url: s.url })) : []
   return {
     meet: {
       id, meet_date: e.date_start, meet_time: e.meet_time, gender: g, season_id: e.season_id,

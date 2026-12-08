@@ -15,6 +15,7 @@ import { AboutClient, type CalendarRow } from '@/app/(site)/about/AboutClient'
 import { ScoreTicker } from '@/components/site/ScoreTicker'
 import { ScheduleClient } from '@/app/(site)/schedule/ScheduleClient'
 import { HomeTop } from '@/components/site/HomeTop'
+import { TeamH2H } from '@/components/site/TeamH2H'
 import type { PublicEdition } from '@/lib/sevenThingsShared'
 import { WinnerNotice } from '@/components/challenge/WinnerNotice'
 import { ClaimForm } from '@/components/challenge/ChallengeExtras'
@@ -269,6 +270,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   // 7 Things Hub (Kyle 2026-12-07) — mock first: the home card shows the side's newest edition (the draft, else the newest
   // published) in the preseason card's place; "Preseason" shows the live card as it is
   const [sevenPick, setSevenPick] = useState<'edition' | 'preseason'>('edition')
+  // H2H Teams (Kyle 2026-12-07: "let people pick teams and play with lineups and get predictions") — mock first
+  const [h2hTab, setH2hTab] = useState<'wrestlers' | 'teams'>('wrestlers')
   const [sevenFetched, setSevenFetched] = useState<{ g: string; ed: PublicEdition | null } | null>(null)
   useEffect(() => {
     if (!previews) return
@@ -418,9 +421,11 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       <Section title="State Placewinners"><Table cols={['Wt', 'Champion', 'Runner-up', '3rd', '4th']} rows={[[106, 'Blewett', 'Burke', 'Ruane', 'Daly'], [113, 'Esposito', 'Szamreta', 'Sipper', 'Reyes']]} /></Section>
     </>,
     h2h: <>
-      {header(`${P} Head to Head`, 'h2h', undefined, true)}
-      <div className="grid gap-3 sm:grid-cols-2">{['Wrestler 1', 'Wrestler 2'].map(p => <input key={p} placeholder={p} className="border border-slate-300 px-3 py-2 text-sm" />)}</div>
-      <Section title="Common Opponents"><Table cols={['Opponent', 'Wrestler 1', 'Wrestler 2']} rows={[['Nick Clayton', 'W Dec 7-6', 'L MD 13-4'], ['Luke Geleta', 'L Fall 3:10', 'W Dec 2-1']]} /></Section>
+      {header(`${P} Head to Head`, 'h2h', previews ? <SiteTabs items={[{ key: 'wrestlers', label: 'Wrestlers', onClick: () => setH2hTab('wrestlers') }, { key: 'teams', label: 'Teams', onClick: () => setH2hTab('teams') }]} active={h2hTab} /> : undefined, true)}
+      {previews && h2hTab === 'teams' ? <TeamH2H key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} /> : <>
+        <div className="grid gap-3 sm:grid-cols-2">{['Wrestler 1', 'Wrestler 2'].map(p => <input key={p} placeholder={p} className="border border-slate-300 px-3 py-2 text-sm" />)}</div>
+        <Section title="Common Opponents"><Table cols={['Opponent', 'Wrestler 1', 'Wrestler 2']} rows={[['Nick Clayton', 'W Dec 7-6', 'L MD 13-4'], ['Luke Geleta', 'L Fall 3:10', 'W Dec 2-1']]} /></Section>
+      </>}
     </>,
     about: <>
       {/* Insight (was About): five tabs; Daily Report has 7 Things / Report */}
@@ -534,6 +539,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           <span className="font-semibold text-red-700">Not live yet:</span>
           <span className="font-semibold text-slate-600">7 Things card —</span>
           {([['edition', sevenFetched?.ed ? `${sevenFetched.ed.title} No. ${sevenFetched.ed.issue}${sevenFetched.ed.live ? '' : ' (not out yet)'}` : 'Newest 7 Things Hub edition (none yet)'], ['preseason', 'Preseason Rankings (live now)']] as const).map(([k, l]) => <button key={k} onClick={() => { setSevenPick(k); setPage('home') }} className={`border px-2 py-0.5 ${sevenPick === k ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
+          <span className="mx-1 text-slate-300">|</span>
+          <button onClick={() => { setPage('h2h'); setH2hTab('teams') }} className={`border px-2 py-0.5 ${page === 'h2h' && h2hTab === 'teams' ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>H2H → Teams</button>
           <span className="mx-1 text-slate-300">|</span>
           <span className="font-semibold text-slate-600">Home cards — view as:</span>
           {DEMO_VIEWS.map(([k, l]) => <button key={k} onClick={() => { setFanView(k); setClaimOpen(false); setPage('home') }} className={`border px-2 py-0.5 ${fanView === k ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}
