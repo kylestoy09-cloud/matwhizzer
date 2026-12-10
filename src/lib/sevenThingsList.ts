@@ -61,6 +61,7 @@ const esc = (s: string) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, 
 const absolute = (html: string) => html.replace(/href="\//g, `href="${SITE}/`)
 // the hub's text: bold / underline / strike / highlight / line breaks, and the tag links — inline styles for mail apps
 const mailHtml = (html: string) => absolute(html)
+  .replace(/<a class="meet-link" /g, '<a style="color:#1d4ed8;text-decoration:underline" ')
   .replace(/<a class="tag-link" /g, '<a style="color:#0f172a;font-weight:700;text-decoration:underline;text-decoration-color:#94a3b8" ')
   .replace(/<mark>/g, '<mark style="background:#fde047;padding:0 2px">')
   .replace(/<sup class="ord">/g, '<sup style="font-size:0.6em">')

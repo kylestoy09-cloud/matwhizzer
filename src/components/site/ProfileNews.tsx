@@ -19,7 +19,7 @@ export function ProfileNews({ items, who = 'wrestler', gender }: { items: Profil
   if (!items.length) return <p className="border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500">No news yet. When the 7 Things mentions this {who === 'school' ? 'team' : 'wrestler'} or the weekly rankings list {who === 'school' ? 'it' : 'them'}, it shows up here.</p>
   return (
     <div className="max-w-3xl space-y-3">
-      <style>{`.profile-news a.tag-link{color:inherit;text-decoration:underline;text-decoration-color:#94a3b8;text-underline-offset:2px}.profile-news a.tag-link:hover{text-decoration-color:currentColor}.profile-news mark{background:#fde047;padding:0 2px}.profile-news sup.ord{font-size:.6em;vertical-align:super;line-height:0;margin-left:1px}`}</style>
+      <style>{`.profile-news a.tag-link{color:inherit;text-decoration:underline;text-decoration-color:#94a3b8;text-underline-offset:2px}.profile-news a.tag-link:hover{text-decoration-color:currentColor}.profile-news a.meet-link{color:#1d4ed8;text-decoration:underline;text-underline-offset:2px}.profile-news mark{background:#fde047;padding:0 2px}.profile-news sup.ord{font-size:.6em;vertical-align:super;line-height:0;margin-left:1px}`}</style>
       {items.map(x => x.kind === 'rank' ? <RankCard key={`rank-${x.week}`} r={x} g={gender} /> : <SevenCard key={`${x.editionId}-${x.tab}-${x.place}`} n={x} g={gender} />)}
     </div>
   )

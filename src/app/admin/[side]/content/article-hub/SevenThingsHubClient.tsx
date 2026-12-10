@@ -22,11 +22,11 @@ import { RankHover as SiteRankHover } from '@/components/site/RankHover'
 import { useSiteLook } from '@/components/site/SiteLookProvider'
 import { fontStack } from '@/lib/siteLook'
 import type { SectionData } from '@/lib/snapshot/types'
-import { applyRank, boxText, buildReport, DEFAULT_AUTHOR, fmtEastern, hashSpots, markTagHtml, markTags, plain, rankKey, rankLabel, rankPhrases, statsLine, STATS_VERSIONS, tagForSpot, tagHref, tagRef, tagText, THINGS, withoutMarkTags, type BoxTag, type DayTotals, type TagRank, type Edition, type Pick, type PublicEdition, type Report, type Tab, type TabOptions } from '@/lib/sevenThingsShared'
-import type { PeopleSchool, PeopleWrestler, TagHit } from '@/lib/sevenThings'
+import { applyRank, boxText, buildReport, DEFAULT_AUTHOR, fmtEastern, hashSpots, markTagHtml, markTags, meetMarkHtml, plain, rankKey, rankLabel, rankPhrases, statsLine, STATS_VERSIONS, tagForSpot, tagHref, tagRef, tagText, THINGS, withoutMarkTags, type BoxTag, type DayTotals, type TagRank, type Edition, type Pick, type PublicEdition, type Report, type Tab, type TabOptions } from '@/lib/sevenThingsShared'
+import type { PeopleMatch, PeopleSchool, PeopleWrestler, TagHit } from '@/lib/sevenThings'
 
 // the click-to-tag list under a box (Kyle 2026-12-10): the people in the Daily Report lines clicked for it
-type People = { schools: PeopleSchool[]; wrestlers: PeopleWrestler[]; from: string[] }
+type People = { schools: PeopleSchool[]; wrestlers: PeopleWrestler[]; matches?: PeopleMatch[]; from: string[] }
 
 type Listed = { id: string; kind: string; title: string; covers_date: string | null; publish_at: string; issue: number | null; status: string }
 type HubData = { draft: Edition | null; editions: Listed[]; options: TabOptions; now: string }
@@ -285,7 +285,7 @@ function Workspace({ ed, gender, options, patchEd, patchTab, active: kept, setAc
       setTrays(t => {
         const cur = t[trayKey(box)] ?? { schools: [], wrestlers: [], from: [] }
         const add = <T extends { id: string }>(a: T[], b: T[]) => [...a, ...b.filter(x => !a.some(y => y.id === x.id))]
-        return { ...t, [trayKey(box)]: { schools: add(cur.schools, j.schools ?? []), wrestlers: add(cur.wrestlers, j.wrestlers ?? []), from: [...cur.from, what] } }
+        return { ...t, [trayKey(box)]: { schools: add(cur.schools, j.schools ?? []), wrestlers: add(cur.wrestlers, j.wrestlers ?? []), matches: add(cur.matches ?? [], j.matches ?? []), from: [...cur.from, what] } }
       })
       setPicking(null)
     } catch (e) { setPicking(`Couldn't read that line: ${e instanceof Error ? e.message : String(e)}`) }
@@ -426,7 +426,8 @@ function Boxes({ tab, gender, date, box, setBox, tray, clearTray, onChange }: {
               else put(i, esc(text))
             }} />}
             {tray(i) && <PeopleTray people={tray(i)!} locked={!tab.on} onClear={() => clearTray(i)}
-              onPut={(t, text) => put(i, `${markTagHtml(t, text)}&nbsp;`, { kind: t.kind, id: t.id, text, name: t.name, mark: true })} />}
+              onPut={(t, text) => put(i, `${markTagHtml(t, text)}&nbsp;`, { kind: t.kind, id: t.id, text, name: t.name, mark: true })}
+              onMatch={id => put(i, `${meetMarkHtml(id, 'match card')}&nbsp;`)} />}
             <TagCards html={html} tags={tags[i]} gender={gender} locked={!tab.on} onChange={(h, list) => { const n = [...tab.things], t = [...tags]; n[i] = h; t[i] = list; onChange(n, t) }} />
           </div>
         </div>
@@ -602,7 +603,7 @@ function RichBox({ value, onChange, locked, onFocus, register }: { value: string
       if (!range) { range = document.createRange(); range.selectNodeContents(box); range.collapse(false) }
       // never inside another name tag: just after it
       for (let n: Node | null = range.startContainer; n && n !== box; n = n.parentNode) {
-        if (n instanceof HTMLElement && n.tagName === 'MARK' && n.dataset.tag) { range = document.createRange(); range.setStartAfter(n); range.collapse(true); break }
+        if (n instanceof HTMLElement && n.tagName === 'MARK' && (n.dataset.tag || n.dataset.meet)) { range = document.createRange(); range.setStartAfter(n); range.collapse(true); break }
       }
       range.deleteContents()
       const tpl = document.createElement('template'); tpl.innerHTML = frag
@@ -656,7 +657,7 @@ function RichBox({ value, onChange, locked, onFocus, register }: { value: string
       <div ref={ref} contentEditable={!locked} suppressContentEditableWarning spellCheck lang="en" onFocus={onFocus}
         onInput={e => onChange((e.target as HTMLDivElement).innerHTML)}
         className={`seven-thing min-h-[52px] border border-slate-300 px-2 py-1.5 text-sm leading-snug outline-none focus:border-blue-500 ${locked ? 'cursor-not-allowed bg-slate-100 text-slate-400' : 'bg-white'}`} />
-      <style>{`.seven-thing mark{background:#fde047}.seven-thing mark[data-tag]{background:#bfdbfe;font-weight:700;padding:0 1px}`}</style>
+      <style>{`.seven-thing mark{background:#fde047}.seven-thing mark[data-tag]{background:#bfdbfe;font-weight:700;padding:0 1px}.seven-thing mark[data-meet]{background:#bbf7d0;text-decoration:underline;padding:0 1px}`}</style>
     </div>
   )
 }
@@ -664,7 +665,7 @@ function RichBox({ value, onChange, locked, onFocus, register }: { value: string
 /** the people from the report lines clicked for a box (Kyle 2026-12-10): a click drops the name in as a tag (highlighted,
  *  with its #) where the cursor was. Wrestlers: full / last / first name, with their rankings (P4P too); schools: the
  *  name, the short name and the mascot. */
-function PeopleTray({ people, locked, onPut, onClear }: { people: People; locked: boolean; onPut: (t: { kind: 'wrestler' | 'school'; id: string; name: string }, text: string) => void; onClear: () => void }) {
+function PeopleTray({ people, locked, onPut, onMatch, onClear }: { people: People; locked: boolean; onPut: (t: { kind: 'wrestler' | 'school'; id: string; name: string }, text: string) => void; onMatch: (id: string) => void; onClear: () => void }) {
   const chip = 'border border-blue-300 bg-white px-1.5 py-0.5 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-40'
   const last = (n: string) => n.split(' ').slice(1).join(' ') || n
   return (
@@ -693,8 +694,17 @@ function PeopleTray({ people, locked, onPut, onClear }: { people: People; locked
           </span>
         ))}
       </div>}
+      {(people.matches ?? []).length > 0 && <div className="mt-1 space-y-0.5 border-t border-blue-200 pt-1">
+        {people.matches!.map(m => (
+          <div key={m.id} className="flex flex-wrap items-center gap-1">
+            <button disabled={locked} onClick={() => onMatch(m.id)} className="border border-emerald-400 bg-white px-1.5 py-0.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-40" title="Drop in a link to this dual's match card where your cursor is">Match card</button>
+            <span className="text-slate-600">{m.label}</span>{m.date && <span className="text-slate-400">{new Date(`${m.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>}
+            <a href={`/meets/${m.id}`} target="_blank" rel="noreferrer" className="text-[10px] text-slate-400 underline">open</a>
+          </div>
+        ))}
+      </div>}
       {!people.wrestlers.length && !people.schools.length && <p className="text-slate-500">No wrestlers or schools found in those lines.</p>}
-      <p className="mt-1 text-[10px] text-slate-400">Click a name to drop it in where your cursor is. Change the words inside the highlight however you like (&quot;Prep&quot;, a nickname) — it stays one bold link. Ranking buttons show under the box once it&apos;s in.</p>
+      <p className="mt-1 text-[10px] text-slate-400">Click a name to drop it in where your cursor is. Change the words inside the highlight however you like (&quot;Prep&quot;, a nickname) — it stays one bold link. Ranking buttons show under the box once it&apos;s in. Match card drops in a green &quot;match card&quot; link to that dual — change its words however you like.</p>
     </div>
   )
 }

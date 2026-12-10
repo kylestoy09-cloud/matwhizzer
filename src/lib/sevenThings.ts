@@ -196,7 +196,9 @@ export async function tagRanks(db: SupabaseClient, g: Side, kind: TagKind, id: s
 // that is a wrestler's full name → the wrestler on a school in the same line this season (else the only active one).
 export type PeopleSchool = { id: string; name: string; mascot: string | null; nickname: string | null; ranks: TagRank[] }
 export type PeopleWrestler = { id: string; name: string; school: string | null; ranks: TagRank[] }
-export async function peopleFromRows(db: SupabaseClient, g: Side, rows: { headers: string[]; cells: string[] }[], full = false): Promise<{ schools: PeopleSchool[]; wrestlers: PeopleWrestler[] }> {
+// a dual between two schools named on one report line (Kyle 2026-12-10, link the match card): this season, newest first
+export type PeopleMatch = { id: string; label: string; date: string | null }
+export async function peopleFromRows(db: SupabaseClient, g: Side, rows: { headers: string[]; cells: string[] }[], full = false): Promise<{ schools: PeopleSchool[]; wrestlers: PeopleWrestler[]; matches: PeopleMatch[] }> {
   const side = g === 'F' ? 'girls' : 'boys'
   const season = await getWorkingSeason(g)
   const [{ data: sideSchools, error: e1 }, { data: all, error: e2 }] = await Promise.all([
@@ -249,6 +251,7 @@ export async function peopleFromRows(db: SupabaseClient, g: Side, rows: { header
     const sid = onTeam.get(pick.id) ?? null
     wrestlers.push({ id: pick.id, name: `${pick.first_name} ${pick.last_name}`.trim(), schoolId: sid })
     if (sid && !schoolIds.includes(sid)) schoolIds.push(sid)
+    if (sid) rowSchools[row].add(sid)   // his school counts for his line (a bout line → the dual)
   }
   // rankings: the newest published week, every wrestler at once; teams from the published lists
   const today = easternDate()
@@ -271,7 +274,24 @@ export async function peopleFromRows(db: SupabaseClient, g: Side, rows: { header
   const lists = schoolIds.length ? await publishedTeamRanks(db, g, season.id, today) : []
   const teamRanks = (id: number): TagRank[] => sortRanks(lists.flatMap(l => { const r = l.results.find(x => x.school_id === id); return r ? [{ scope: l.scope as TagRank['scope'], where: l.scope === 'state' ? 'State' : String(l.scope_id), rank: r.rank }] : [] }))
   const nameOf = (id: number) => ((sideSchools ?? []) as { school_id: number; display_name: string }[]).find(x => x.school_id === id)?.display_name ?? info.get(id)?.display_name ?? String(id)
+  const nameOfEarly = (id: number) => ((sideSchools ?? []) as { school_id: number; display_name: string }[]).find(x => x.school_id === id)?.display_name ?? info.get(id)?.display_name ?? String(id)
+  // the duals: every pair of schools on one line, this season (a wrestler's school counts for his line)
+  const pairs = new Set<string>()
+  for (const set of rowSchools) { const xs = [...set]; for (let a = 0; a < xs.length; a++) for (let b = a + 1; b < xs.length; b++) pairs.add([xs[a], xs[b]].sort((x, y) => x - y).join('-')) }
+  const lineIds = [...new Set(rowSchools.flatMap(s => [...s]))]
+  const matches: PeopleMatch[] = []
+  if (pairs.size && lineIds.length) {
+    const { data, error } = await db.from(g === 'F' ? 'dual_meets_girls' : 'dual_meets').select('id, meet_date, team1_school_id, team2_school_id, team1_score, team2_score')
+      .eq('season_id', season.id).in('team1_school_id', lineIds).in('team2_school_id', lineIds).order('meet_date', { ascending: false }).limit(200)
+    if (error) throw new Error(`duals: ${error.message}`)
+    for (const d of (data ?? []) as { id: string; meet_date: string | null; team1_school_id: number; team2_school_id: number; team1_score: number | null; team2_score: number | null }[]) {
+      if (!pairs.has([d.team1_school_id, d.team2_school_id].sort((x, y) => x - y).join('-'))) continue
+      const score = d.team1_score != null && d.team2_score != null ? ` ${d.team2_score}-${d.team1_score}` : ''
+      matches.push({ id: d.id, label: `${nameOfEarly(d.team2_school_id)} @ ${nameOfEarly(d.team1_school_id)}${score}`, date: d.meet_date })
+    }
+  }
   return {
+    matches,
     schools: schoolIds.map(id => ({ id: String(id), name: nameOf(id), mascot: info.get(id)?.mascot ?? null, nickname: info.get(id)?.nickname && info.get(id)!.nickname !== nameOf(id) ? info.get(id)!.nickname : null, ranks: teamRanks(id) })),
     wrestlers: wrestlers.map(w => ({ id: w.id, name: w.name, school: w.schoolId ? nameOf(w.schoolId) : null, ranks: wrRanks.get(w.id) ?? [] })),
   }

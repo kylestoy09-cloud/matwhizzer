@@ -103,7 +103,7 @@ export function SevenThingsEdition({ edition, gender, mobile, font, preseasonBut
       </>}
       {/* the 7 Things List (Kyle 2026-12-09): "Sign up for the 7 Things List" */}
       <SevenListButton gender={gender} />
-      <style>{`.seven-thing mark{background:#fde047;padding:0 2px}.seven-thing sup.ord{font-size:.6em;vertical-align:super;line-height:0;margin-left:1px}.seven-thing s{text-decoration-thickness:2px}.seven-thing a.tag-link{color:inherit;font-weight:700;text-decoration:underline;text-decoration-color:#94a3b8;text-underline-offset:2px}.seven-thing a.tag-link:hover{text-decoration-color:currentColor}`}</style>
+      <style>{`.seven-thing mark{background:#fde047;padding:0 2px}.seven-thing sup.ord{font-size:.6em;vertical-align:super;line-height:0;margin-left:1px}.seven-thing s{text-decoration-thickness:2px}.seven-thing a.tag-link{color:inherit;font-weight:700;text-decoration:underline;text-decoration-color:#94a3b8;text-underline-offset:2px}.seven-thing a.tag-link:hover{text-decoration-color:currentColor}.seven-thing a.meet-link{color:#1d4ed8;text-decoration:underline;text-underline-offset:2px}`}</style>
     </article>
     </RankHover>
   )

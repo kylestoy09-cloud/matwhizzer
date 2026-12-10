@@ -127,6 +127,8 @@ export function cleanHtml(html: string): string {
     // a name tag put in from the hub's people list (Kyle 2026-12-10): <mark data-tag="wrestler:<id>"> — who it links to
     // rides on the highlight, so the words inside can be anything ("Prep", a made-up middle name)
     if (tag === 'mark' && !close) { const ref = /data-tag\s*=\s*"([^"]*)"/i.exec(attrs)?.[1]; if (ref && TAG_REF.test(ref)) return `<mark data-tag="${ref}">` }
+    // a match card link (Kyle 2026-12-10: "when we do a write up that references a match - link the match card"): <mark data-meet="<dual id>">
+    if (tag === 'mark' && !close) { const m = /data-meet\s*=\s*"([^"]*)"/i.exec(attrs)?.[1]; if (m && MEET_ID.test(m)) return `<mark data-meet="${m}">` }
     const t = tag === 'strong' ? 'b' : tag === 'strike' ? 's' : tag === 'em' ? 'i' : tag
     return tag === 'br' ? '<br>' : `<${close}${t}>`
   })
@@ -220,6 +222,13 @@ export function liveTags(html: string, tags: BoxTag[] | undefined): BoxTag[] {
   return [...marks, ...typed]
 }
 
+// ── match card links (Kyle 2026-12-10) ─────────────────────────────────────────────────────────────────────────────────
+// The hub drops <mark data-meet="<dual id>">match card</mark> in where the cursor is; the words inside can be anything. On
+// the site it is a link to the dual's card (/meets/<id>: the result once wrestled, the match card before).
+export const MEET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const MARK_MEET = /<mark data-meet="([^"]+)">([\s\S]*?)<\/mark>/gi
+export const meetMarkHtml = (id: string, text: string) => `<mark data-meet="${id}">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</mark>`
+
 export const tagHref = (t: { kind: TagKind; id: string }, g: Side) => `/${g === 'F' ? 'girls' : 'boys'}/${t.kind === 'wrestler' ? 'wrestler' : 'schools'}/${encodeURIComponent(t.id)}`
 const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const escRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -236,6 +245,7 @@ export function linkTags(html: string, tags: BoxTag[] | undefined, g: Side): str
     }
   }
   return parts.map(p => p.startsWith('<') ? p : p.replace(/#(?=[A-Za-zÀ-ÿ])/g, '')).join('')
+    .replace(MARK_MEET, (_m, id: string, inner: string) => MEET_ID.test(id) ? `<a class="meet-link" href="/meets/${id}">${inner.replace(/<\/?mark>/gi, '')}</a>` : inner)
     // a name tag: everything in its highlight is the name — one bold link, no highlight
     .replace(MARK_TAG, (_m, kind: string, id: string, inner: string) => TAG_REF.test(`${kind}:${id}`)
       ? `<a class="tag-link" href="${tagHref({ kind: kind.toLowerCase() as TagKind, id }, g)}"><strong>${inner.replace(/<\/?(b|strong|mark)>/gi, '').replace(/^(\s|&nbsp;)*#/, '')}</strong></a>` : inner)
