@@ -156,11 +156,11 @@ function adjLabel(raw: string): string {
 // "A vs. B" line above
 // tight (Kyle 2026-12-10, approved and live the same day; phones only): logos anchored to the header's top (an uneven bottom
 // when one name wraps); a tighter table — Score | name | Wt over the result | name | Score — with first over last name on a phone
-// preview.joined (the Aesthetic Tool's phone frame, Kyle 2026-12-10, mock first; phones only): the school box and the bout
+// joined (Kyle 2026-12-10, approved and live the same day; phones only): the school box and the bout
 // list are one box — logos and names alone across the top with more room, then a two-cell row of the big scores, then the bouts
 export async function DualResultCore({ id, preview }: { id: string; preview?: { tight?: boolean; joined?: boolean } }) {
   const tight = preview?.tight !== false   // live 2026-12-10 (Kyle: "ship the dual result"); phones only
-  const joined = tight && !!preview?.joined
+  const joined = tight && preview?.joined !== false   // live 2026-12-10 (Kyle: "match result update looks good, ship it")
 
   const MEET_SELECT = `
     id, season_id, meet_date, team1_score, team2_score, status,
