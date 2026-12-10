@@ -114,7 +114,7 @@ export async function SchoolProfileCore({
   gender: 'boys' | 'girls'
   activeTab: string
   // the Trophy Case tab (Kyle 2026-11-13; live 2026-11-14: the site routes pass it); tabs that switch in place (the Aesthetic Tool)
-  preview?: { trophyCase?: boolean; localTabs?: boolean; grads?: boolean; upcoming?: boolean; teamRank?: boolean; follow?: boolean; ranked?: boolean }
+  preview?: { trophyCase?: boolean; localTabs?: boolean; grads?: boolean; upcoming?: boolean; teamRank?: boolean; follow?: boolean; ranked?: boolean; allTimeLineup?: boolean }
 }) {
   const schoolId = parseInt(schoolParam, 10)
   if (!schoolId) notFound()
@@ -458,7 +458,7 @@ export async function SchoolProfileCore({
           localTabs={preview?.localTabs}
           upcoming={preview?.upcoming ? await loadSchoolUpcoming(schoolId, genderCode, season) : null}
           // this season's rankings only, read for the co-op the page belongs to (code review 2026-12-07)
-          rankedTab={!!preview?.ranked && rankSeason} rankedSchoolId={dataSchoolId}
+          rankedTab={!!preview?.ranked && rankSeason} rankedSchoolId={dataSchoolId} allTimeTab={!!preview?.allTimeLineup}
           // the News tab after Schedule (Kyle 2026-12-09; shipped the same day)
           news={await schoolNews(genderCode === 'F' ? 'F' : 'M', schoolId, dataSchoolId).catch(() => [])}
         />

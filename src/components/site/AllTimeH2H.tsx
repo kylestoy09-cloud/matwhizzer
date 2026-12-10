@@ -16,7 +16,13 @@ import type { Chain, ChainAnswer } from '@/lib/h2hChain'
 
 type Pick = { id: string; first_name: string; last_name: string }
 const label = (s: number) => `${s - 1}-${String(s).slice(2)}`
-const span = (r: Resume) => (r.firstSeason == null ? '—' : r.firstSeason === r.lastSeason ? label(r.firstSeason) : `${label(r.firstSeason)} – ${label(r.lastSeason!)}`)
+// the years he wrestled, simply (Kyle 2026-12-10: "2016-17 through 2019-20 … he wrestled from 2016-20")
+const span = (r: Resume) => (r.firstSeason == null ? '—' : r.firstSeason === r.lastSeason ? label(r.firstSeason) : `${r.firstSeason - 1}-${String(r.lastSeason).slice(2)}`)
+/** one year's block for a drop-down (Kyle 2026-12-10: "one row per year … you jam so much into the mobile it can't even be
+ *  seen"): the year on its own line, then one finish per line */
+function YearBlock({ season, lines }: { season: number; lines: ReactNode[] }) {
+  return <span className="block py-0.5"><span className="block font-semibold text-slate-900">{label(season)}</span>{lines.map((l, i) => <span key={i} className="block">{l}</span>)}</span>
+}
 const clock = (s: number | null) => (s == null ? '—' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`)
 const rec = (t: Tally) => `${t.w}-${t.l}`
 const sumT = (ts: Tally[]): Tally => ts.reduce((a, t) => ({ w: a.w + t.w, l: a.l + t.l, pins: a.pins + t.pins, tfs: a.tfs + t.tfs, mds: a.mds + t.mds, decs: a.decs + t.decs, ffw: a.ffw + t.ffw, pinSecs: a.pinSecs + t.pinSecs, timedPins: a.timedPins + t.timedPins, tfSecs: a.tfSecs + (t.tfSecs ?? 0), timedTfs: a.timedTfs + (t.timedTfs ?? 0), fastestTf: t.fastestTf != null && (a.fastestTf == null || t.fastestTf < a.fastestTf) ? t.fastestTf : a.fastestTf, fastestPin: t.fastestPin != null && (a.fastestPin == null || t.fastestPin < a.fastestPin) ? t.fastestPin : a.fastestPin }), { w: 0, l: 0, pins: 0, tfs: 0, mds: 0, decs: 0, ffw: 0, pinSecs: 0, timedPins: 0, tfSecs: 0, timedTfs: 0, fastestTf: null, fastestPin: null } as Tally)
@@ -162,7 +168,12 @@ export function AllTimeH2H({ gender }: { gender: 'M' | 'F' }) {
     const avgPin = (t: Tally) => (t.timedPins ? clock(Math.round(t.pinSecs / t.timedPins)) : '—')
     const avgTf = (t: Tally) => (t.timedTfs ? clock(Math.round(t.tfSecs / t.timedTfs)) : '—')
     // the weights each wrestled in the postseason, season by season (Kyle 2026-12-10: "list post season weights")
-    const postWts = (r: Resume) => { const xs = r.seasons.filter(s => s.postWeights?.length).sort((x, y) => x.season - y.season); return xs.length ? <>{xs.map((s, i) => <span key={s.season} className="whitespace-nowrap">{i ? ' · ' : ''}{label(s.season)}: {s.postWeights.sort((x, y) => x - y).join('/')}</span>)}</> : NA }
+    // the postseason weights, no years, two to a line (Kyle 2026-12-10)
+    const postWts = (r: Resume) => {
+      const ws = [...new Set(r.seasons.slice().sort((x, y) => x.season - y.season).flatMap(s => (s.postWeights ?? []).slice().sort((x, y) => x - y)))]
+      if (!ws.length) return NA
+      return <>{Array.from({ length: Math.ceil(ws.length / 2) }, (_, k) => <span key={k} className="block">{ws.slice(k * 2, k * 2 + 2).join(' · ')}</span>)}</>
+    }
     const hsRows: Row[] = [
       { label: 'Postseason weights', b: postWts(b), a: postWts(a) },
       { label: 'Record', b: v(pB, rec), a: v(pA, rec), better: has(pA) && has(pB) ? cmp(pB.w, pA.w) : null },
@@ -183,24 +194,18 @@ export function AllTimeH2H({ gender }: { gender: 'M' | 'F' }) {
       b: <>{b.medals[lv].n}{b.medals[lv].titles ? <span className="ml-1 text-xs text-amber-600">({b.medals[lv].titles} title{b.medals[lv].titles > 1 ? 's' : ''})</span> : null}</>,
       a: <>{a.medals[lv].titles ? <span className="mr-1 text-xs text-amber-600">({a.medals[lv].titles} title{a.medals[lv].titles > 1 ? 's' : ''})</span> : null}{a.medals[lv].n}</>,
     })
-    const njRow = (lv: 'district' | 'region' | 'state', name: string): Row => ({ label: name, b: b.njsiaa[lv].trips ? `${rec(b.njsiaa[lv])} · ${b.njsiaa[lv].trips} trip${b.njsiaa[lv].trips > 1 ? 's' : ''}` : stored(b, lv) ? '—' : NA, a: a.njsiaa[lv].trips ? `${a.njsiaa[lv].trips} trip${a.njsiaa[lv].trips > 1 ? 's' : ''} · ${rec(a.njsiaa[lv])}` : stored(a, lv) ? '—' : NA, better: cmp(b.njsiaa[lv].w, a.njsiaa[lv].w) })
-    // the Medal Bin drop-down, a row per tournament (Kyle 2026-12-10): each finish there, n/a where that level isn't on file
-    const levelLine = (r: Resume, lv: 'district' | 'region' | 'state') => { const fs = r.finishes.filter(f => f.level === lv); return fs.length ? <>{fs.map((f, i) => <span key={i} className={f.medal ? 'font-semibold' : ''}>{i ? ', ' : ''}{label(f.season)} {place(f.place)}</span>)}</> : stored(r, lv) ? '—' : NA }
-    const levelRows = <>{(['state', 'region', 'district'] as const).map(lv => (
-      <tr key={lv} className="border-b border-slate-50 bg-slate-50/60 text-xs">
-        <td className="px-3 py-0.5 text-left text-slate-700">{levelLine(b, lv)}</td>
-        <td className="px-3 py-0.5 text-center text-slate-500">{lv === 'state' ? 'State' : lv === 'region' ? 'Region' : 'District'}</td>
-        <td className="px-3 py-0.5 text-right text-slate-700">{levelLine(a, lv)}</td>
-      </tr>
-    ))}{(b.offseason.length || a.offseason.length) ? (
-      <tr className="border-b border-slate-50 bg-slate-50/60 text-xs">
-        <td className="px-3 py-0.5 text-left text-slate-700">{b.offseason.map(x => `${x.year} ${x.label} ${place(x.place)}`).join(', ') || '—'}</td>
-        <td className="px-3 py-0.5 text-center text-slate-500">Offseason</td>
-        <td className="px-3 py-0.5 text-right text-slate-700">{a.offseason.map(x => `${x.year} ${x.label} ${place(x.place)}`).join(', ') || '—'}</td>
-      </tr>) : null}</>
+    // record over trips, one to a line (Kyle 2026-12-10: no jamming on a phone)
+    const njCell = (r: Resume, lv: 'district' | 'region' | 'state') => r.njsiaa[lv].trips ? <><span className="block">{rec(r.njsiaa[lv])}</span><span className="block text-[11px] text-slate-500">{r.njsiaa[lv].trips} trip{r.njsiaa[lv].trips > 1 ? 's' : ''}</span></> : stored(r, lv) ? '—' : NA
+    const njRow = (lv: 'district' | 'region' | 'state', name: string): Row => ({ label: name, b: njCell(b, lv), a: njCell(a, lv), better: cmp(b.njsiaa[lv].w, a.njsiaa[lv].w) })
     const postPins = (r: Resume) => r.njsiaa.district.pins + r.njsiaa.region.pins + r.njsiaa.state.pins
-    const finishLine = (f: Resume['finishes'][number]) => <span className={f.medal ? 'font-semibold' : ''}>{label(f.season)} · {f.tournament} · {place(f.place)}</span>
-    const seasonLine = (s: Resume['seasons'][number]) => <span>{label(s.season)}{s.school ? ` · ${s.school}` : ''} · Postseason <b>{rec(s.postseason)}</b> · {s.postseason.pins} pin{s.postseason.pins === 1 ? '' : 's'}</span>
+    // the drop-downs: one row per year (Kyle 2026-12-10), each finish on its own line with its weight
+    const fLine = (f: Resume['finishes'][number]) => <span className={f.medal ? 'font-semibold' : ''}>{f.tournament} {place(f.place)}{f.weight ? <span className="font-normal text-slate-500"> · {f.weight}</span> : null}</span>
+    const byYear = (r: Resume, keep: (f: Resume['finishes'][number]) => boolean) => {
+      const ys = [...new Set(r.finishes.filter(keep).map(f => f.season))].sort((x, y) => x - y)
+      return ys.map(y => <YearBlock key={y} season={y} lines={r.finishes.filter(f => f.season === y && keep(f)).map((f, i) => <span key={i}>{fLine(f)}</span>)} />)
+    }
+    const medalYears = (r: Resume) => [...byYear(r, f => f.medal), ...r.offseason.map((x, i) => <span key={`o${i}`} className="block py-0.5"><span className="block font-semibold text-slate-900">{x.year} offseason</span><span className="block">{x.label} {place(x.place)}</span></span>)]
+    const seasonLine = (s: Resume['seasons'][number]) => <YearBlock season={s.season} lines={[<>Postseason <b>{rec(s.postseason)}</b></>, `${s.postseason.pins} pin${s.postseason.pins === 1 ? '' : 's'}${s.postWeights?.length ? ` · ${s.postWeights.slice().sort((x, y) => x - y).join('/')}` : ''}`]} />
     const hasCollege = !!(a.college || b.college), hasWorld = !!(a.world || b.world), hasOff = !!(a.offseason.length || b.offseason.length)
     const wt = (r: Resume) => r.world?.totals
     const dm = h2h?.directMatches ?? [], co = h2h?.commonOpponents ?? []
@@ -209,14 +214,12 @@ export function AllTimeH2H({ gender }: { gender: 'M' | 'F' }) {
       if (chain === 'loading') return <><tr className="border-y border-slate-200 bg-slate-100"><td colSpan={3} className="px-3 py-1 text-xs font-bold uppercase tracking-widest text-slate-700">Connection</td></tr><tr><td colSpan={3} className="px-3 py-2 text-center text-xs text-slate-400">Searching every bout on file…</td></tr></>
       if (!chain) return null
       const nm = (id: string) => chain.names[id]?.name ?? 'Unknown'
+      // two lines a link (Kyle 2026-12-10, no jamming on a phone): who beat whom, then when, where and how
       const steps = (c: Chain) => c.links.map((l, i) => (
         <tr key={i} className="border-b border-slate-50 bg-slate-50/60 text-xs">
-          <td colSpan={3} className="px-3 py-0.5 text-center">
-            <span className="mr-2 font-mono text-slate-400">{i + 1}.</span>
-            <b>{nm(l.winner)}</b>{chain.names[l.winner]?.school ? <span className="text-slate-500"> ({chain.names[l.winner]!.school})</span> : null}
-            <span className="mx-1 text-slate-500">beat</span>
-            <b>{nm(l.loser)}</b>{chain.names[l.loser]?.school ? <span className="text-slate-500"> ({chain.names[l.loser]!.school})</span> : null}
-            <span className="ml-2 text-slate-500">{label(l.season)} · {l.event} · {l.result}</span>
+          <td colSpan={3} className="px-3 py-1 text-center">
+            <span className="block"><span className="mr-1 font-mono text-slate-400">{i + 1}.</span><b>{nm(l.winner)}</b> <span className="text-slate-500">beat</span> <b>{nm(l.loser)}</b></span>
+            <span className="block text-slate-500">{label(l.season)} · {l.event} · {l.result}</span>
           </td>
         </tr>
       ))
@@ -256,18 +259,18 @@ export function AllTimeH2H({ gender }: { gender: 'M' | 'F' }) {
             <tbody>
               <Section title="Medal Bin" open={!!open.medals} onToggle={() => toggle('medals')}
                 rows={[medalRow('state', 'State medals'), medalRow('region', 'Region medals'), medalRow('district', 'District medals'), { label: 'Offseason podiums', b: b.offseason.length || '—', a: a.offseason.length || '—', better: cmp(b.offseason.length, a.offseason.length) }]}
-                details={levelRows} />
+                details={<Lists b={medalYears(b)} a={medalYears(a)} />} />
               <Section title="NJSIAA Postseason Career" open={!!open.hs} onToggle={() => toggle('hs')} rows={hsRows}
                 details={<Lists b={b.seasons.filter(s => s.postseason.w + s.postseason.l).map(seasonLine)} a={a.seasons.filter(s => s.postseason.w + s.postseason.l).map(seasonLine)} />} />
               <Section title="NJSIAA Tournaments" open={!!open.nj} onToggle={() => toggle('nj')}
                 rows={[njRow('district', 'Districts'), njRow('region', 'Regions'), njRow('state', 'States'), { label: 'Postseason pins', b: postPins(b), a: postPins(a), better: cmp(postPins(b), postPins(a)) }]}
-                details={<Lists b={b.finishes.map(finishLine)} a={a.finishes.map(finishLine)} />} />
+                details={<Lists b={byYear(b, () => true)} a={byYear(a, () => true)} />} />
               {hasOff && <Section title="Offseason" open={!!open.off} onToggle={() => toggle('off')}
                 rows={[{ label: 'Podiums', b: b.offseason.length, a: a.offseason.length, better: cmp(b.offseason.length, a.offseason.length) }, { label: 'Titles', b: b.offseason.filter(x => x.place === 1).length, a: a.offseason.filter(x => x.place === 1).length }]}
                 details={<Lists b={b.offseason.map(x => <span key={x.label}>{x.year} · {x.label} · {place(x.place)}</span>)} a={a.offseason.map(x => <span key={x.label}>{x.year} · {x.label} · {place(x.place)}</span>)} />} />}
               {hasCollege && <Section title="College" open={!!open.col} onToggle={() => toggle('col')}
                 rows={[
-                  { label: 'NCAA record', b: b.college ? `${b.college.totals.wins}-${b.college.totals.losses}` : '—', a: a.college ? `${a.college.totals.wins}-${a.college.totals.losses}` : '—' },
+                  { label: 'NCAA tournament record', b: b.college ? `${b.college.totals.wins}-${b.college.totals.losses}` : '—', a: a.college ? `${a.college.totals.wins}-${a.college.totals.losses}` : '—' },
                   { label: 'All-American', b: b.college?.totals.aa ?? '—', a: a.college?.totals.aa ?? '—', better: cmp(b.college?.totals.aa ?? 0, a.college?.totals.aa ?? 0) },
                   { label: 'NCAA titles', b: b.college?.totals.titles ?? '—', a: a.college?.totals.titles ?? '—', better: cmp(b.college?.totals.titles ?? 0, a.college?.totals.titles ?? 0) },
                   { label: 'Best finish', b: place(b.college?.totals.best ?? null), a: place(a.college?.totals.best ?? null), better: cmp(b.college?.totals.best ?? null, a.college?.totals.best ?? null, true) },

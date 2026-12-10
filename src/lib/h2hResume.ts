@@ -19,7 +19,7 @@ import { getHistorySeasons } from '@/lib/seasons-server'
 export type Tally = { w: number; l: number; pins: number; tfs: number; mds: number; decs: number; ffw: number; fastestPin: number | null; pinSecs: number; timedPins: number; fastestTf: number | null; tfSecs: number; timedTfs: number }
 export type SchoolBit = { id: number; name: string; logo: string | null; color: string | null; dir: string | null; is_nj: boolean }
 export type ResumeSeason = { season: number; school: string | null; weights: number[]; postWeights: number[]; all: Tally; duals: Tally; tournaments: Tally; postseason: Tally }
-export type Finish = { season: number; level: MedalLevel | 'other'; tournament: string; place: number; medal: boolean }
+export type Finish = { season: number; level: MedalLevel | 'other'; tournament: string; place: number; medal: boolean; weight: string | null }   // weight as wrestled there (2026-12-10)
 export type EventLine = { season: number; name: string; date: string | null; tally: Tally }
 export type Resume = {
   id: string; name: string; gender: 'M' | 'F'; gradYear: number | null; oos: boolean
@@ -68,8 +68,8 @@ export async function buildResume(db: SupabaseClient, id: string): Promise<Resum
     db.from('tournament_entries').select('id, school_id, tournament:tournaments(name, tournament_type, season_id)').eq('wrestler_id', id),
     db.from(girls ? 'tournament_bouts_girls' : 'tournament_bouts').select(`winner, result_type, fall_time_seconds, weight_class, wrestler1_id, wrestler2_id, wrestler1_school_id, wrestler2_school_id, event:${girls ? 'in_season_tournaments_girls' : 'in_season_tournaments'}!in_season_tournament_id(id, name, start_date, season)`).or(`wrestler1_id.eq.${id},wrestler2_id.eq.${id}`),
     db.from(girls ? 'dual_meet_matches_girls' : 'dual_meet_matches').select(`result_type, fall_time_seconds, weight_class, is_double_forfeit, wrestler_a_id, wrestler_b_id, winner_id, meet:${girls ? 'dual_meets_girls' : 'dual_meets'}(season_id, team1_school_id, team2_school_id)`).or(`wrestler_a_id.eq.${id},wrestler_b_id.eq.${id}`),
-    db.from('history_podiums').select('place, tournament:tournaments(name, tournament_type, season_id)').eq('wrestler_id', id).not('weight', 'is', null),
-    db.from('history_finishes').select('year, level, region, place, school_id').eq('wrestler_id', id),
+    db.from('history_podiums').select('place, weight, tournament:tournaments(name, tournament_type, season_id)').eq('wrestler_id', id).not('weight', 'is', null),
+    db.from('history_finishes').select('year, level, region, place, school_id, weight').eq('wrestler_id', id),
     collegeCareer(db, g, id).catch(() => []),
     worldCareer(db, g, id).catch(() => []),
     offseasonBadges(db, g, [id]).then(m => m.get(id) ?? []).catch(() => []),
@@ -145,22 +145,23 @@ export async function buildResume(db: SupabaseClient, id: string): Promise<Resum
         for (const [r, p] of [['3rd_Place', 3], ['5th_Place', 5], ['7th_Place', 7]] as const) { const x = final(r, 'consolation'); if (x) return x.won ? p : p + 1 }
         return null
       })()
-      if (place != null) finishes.push({ season: t.season_id, level: lv ?? 'other', tournament: cleanEventName(t.name), place, medal: lv ? isMedal(lv, place) : false })
+      const wt = bouts.map(b => one(b.m.weight_class)?.weight).find(x => x != null)
+      if (place != null) finishes.push({ season: t.season_id, level: lv ?? 'other', tournament: cleanEventName(t.name), place, medal: lv ? isMedal(lv, place) : false, weight: wt != null ? String(wt) : null })
     }
     void byId
   }
-  for (const p of (podsR.data ?? []) as unknown as { place: number; tournament: { name: string; tournament_type: string; season_id: number } | null }[]) {
+  for (const p of (podsR.data ?? []) as unknown as { place: number; weight: number | string | null; tournament: { name: string; tournament_type: string; season_id: number } | null }[]) {
     const t = one(p.tournament)
     if (!t || !ok(t.season_id) || finishes.some(f => f.tournament === cleanEventName(t.name) && f.season === t.season_id)) continue
     const lv = medalLevelOf(t.tournament_type)
-    finishes.push({ season: t.season_id, level: lv ?? 'other', tournament: cleanEventName(t.name), place: p.place, medal: lv ? isMedal(lv, p.place) : false })
+    finishes.push({ season: t.season_id, level: lv ?? 'other', tournament: cleanEventName(t.name), place: p.place, medal: lv ? isMedal(lv, p.place) : false, weight: p.weight != null ? String(p.weight) : null })
   }
-  for (const f of (histR.data ?? []) as { year: number; level: string; region: number | null; place: number; school_id: number | null }[]) {
+  for (const f of (histR.data ?? []) as { year: number; level: string; region: number | null; place: number; school_id: number | null; weight: string | null }[]) {
     if (f.school_id && !schoolBySeason.has(f.year)) schoolBySeason.set(f.year, f.school_id)   // before our records: the school on the finish
     const lv: MedalLevel = f.level === 'state' ? 'state' : 'region'
     const name = lv === 'state' ? 'State' : `Region ${f.region ?? ''}`.trim()
     if (finishes.some(x => x.season === f.year && x.level === lv)) continue
-    finishes.push({ season: f.year, level: lv, tournament: name, place: f.place, medal: isMedal(lv, f.place) })
+    finishes.push({ season: f.year, level: lv, tournament: name, place: f.place, medal: isMedal(lv, f.place), weight: f.weight ?? null })
   }
   finishes.sort((a, b) => a.season - b.season || ['district', 'region', 'state', 'other'].indexOf(a.level) - ['district', 'region', 'state', 'other'].indexOf(b.level))
   const medals = { district: { n: 0, titles: 0 }, region: { n: 0, titles: 0 }, state: { n: 0, titles: 0 } } as Resume['medals']

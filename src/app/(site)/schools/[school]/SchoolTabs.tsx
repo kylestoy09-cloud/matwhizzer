@@ -1,4 +1,5 @@
 'use client'
+import { AllTimeLineup } from '@/components/site/AllTimeLineup'
 
 import { ProfileNews } from '@/components/site/ProfileNews'
 import type { ProfileNewsItem } from '@/lib/sevenThingsNews'
@@ -221,7 +222,7 @@ export function SchoolTabs({
   totalPts, totalWins, stateMedalists, tourneyLabel,
   activeSeason: activeSeason,
   basePath,
-  trophy, grads = null, localTabs = false, rankBoxes, upcoming = null, rankedTab = false, rankedSchoolId, news = null,
+  trophy, grads = null, localTabs = false, rankBoxes, upcoming = null, rankedTab = false, rankedSchoolId, news = null, allTimeTab = false,
 }: {
   school: string; gender: string; activeTab: string; primaryColor: string
   schoolData: SchoolData
@@ -237,6 +238,8 @@ export function SchoolTabs({
   // place (the mock can't follow the site's tab links)
   // the Ranked tab, after Leaders (Kyle 2026-12-07; the Aesthetic Tool mock first)
   rankedTab?: boolean
+  // the All-time Lineup tab, after Post Season (Kyle 2026-12-10; the Aesthetic Tool mock first)
+  allTimeTab?: boolean
   rankedSchoolId?: number
   // the News tab, after Schedule (Kyle 2026-12-09; the Aesthetic Tool mock first): 7 Things items that tag the school and
   // its weekly team rankings, newest first (null = no tab)
@@ -255,7 +258,7 @@ export function SchoolTabs({
   activeTab = localTab
   // Grads (Kyle 2026-12-01): only for a school with a wrestler in the college or world data
   const hasGrads = !!grads && (grads.college.length > 0 || grads.world.length > 0)
-  const base = TABS.flatMap(t => (t.id === 'leaders' && rankedTab ? [t, { id: 'ranked', label: 'Ranked' }] : t.id === 'schedule' && news ? [t, { id: 'news', label: 'News' }] : [t]))
+  const base = TABS.flatMap(t => (t.id === 'leaders' && rankedTab ? [t, { id: 'ranked', label: 'Ranked' }] : t.id === 'schedule' && news ? [t, { id: 'news', label: 'News' }] : t.id === 'postseason' && allTimeTab ? [t, { id: 'alltime', label: 'All-time Lineup' }] : [t]))
   const tabs = [...base, ...(trophy ? [{ id: 'trophy', label: 'Trophy Case' }] : []), ...(hasGrads ? [{ id: 'grads', label: 'Grads' }] : [])]
   const [gradsSub, setGradsSub] = useState<'college' | 'world'>(grads?.college.length ? 'college' : 'world')
   const [gradsLevel, setGradsLevel] = useState('year')   // By year first (2026-12-01)
@@ -898,6 +901,8 @@ export function SchoolTabs({
           )}
         </div>
       )}
+
+      {activeTab === 'alltime' && allTimeTab && <AllTimeLineup schoolId={schoolIdNum} gender={genderCode as 'M' | 'F'} />}
 
       {activeTab === 'trophy' && trophy && (
         <div className="space-y-4">

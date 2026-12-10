@@ -6,7 +6,7 @@ import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { PUBLIC_CDN_HEADERS } from '@/lib/supabase/public-cached'
 import { buildResume } from '@/lib/h2hResume'
 
-const load = (id: string) => unstable_cache(() => buildResume(createSupabaseAdmin(), id), ['h2h-resume-v3', id], { revalidate: 300, tags: ['h2h-resume'] })()
+const load = (id: string) => unstable_cache(() => buildResume(createSupabaseAdmin(), id), ['h2h-resume-v4', id], { revalidate: 300, tags: ['h2h-resume'] })()
 const UUID = /^[0-9a-f-]{36}$/i
 
 export async function GET(req: NextRequest) {
