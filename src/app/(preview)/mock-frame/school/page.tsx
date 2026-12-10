@@ -6,6 +6,9 @@ import type { Metadata } from 'next'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
 import { SchoolProfileCore } from '@/app/(site)/schools/_shared/SchoolProfileCore'
+import { SiteLookProvider } from '@/components/site/SiteLookProvider'
+import { getSiteLook } from '@/lib/siteLookServer'
+import { fontsCss } from '@/lib/siteLook'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { robots: { index: false, follow: false } }
@@ -17,5 +20,8 @@ export default async function SchoolPhoneFrame({ searchParams }: { searchParams:
   const { id, g } = await searchParams
   if (!id) notFound()
   const gender = g === 'girls' ? 'girls' : 'boys'
-  return <div className="bg-white"><SchoolProfileCore schoolParam={id} gender={gender} activeTab={gender === 'girls' ? 'postseason' : 'schedule'} preview={{ trophyCase: true, grads: true, upcoming: true, ranked: true, allTimeLineup: true, followRight: true }} /></div>
+  // the site's look around it, as on a public page (fonts, colors: without it the season picker and program link lost their style)
+  const look = await getSiteLook()
+  const css = fontsCss([look.font, look.titleFont])
+  return <SiteLookProvider look={look}>{css && <link rel="stylesheet" href={css} precedence="default" />}<main className="relative z-10 bg-white"><SchoolProfileCore schoolParam={id} gender={gender} activeTab={gender === 'girls' ? 'postseason' : 'schedule'} preview={{ trophyCase: true, grads: true, upcoming: true, ranked: true, allTimeLineup: true, followRight: true, frame: true }} /></main></SiteLookProvider>
 }

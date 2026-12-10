@@ -52,6 +52,8 @@ export interface SchoolHeaderProps {
   // Follow anchored to the header's right edge, top (Kyle 2026-12-10, mock first: "move that button and anchor to the right
   // hand side of the header"); off = by the name, as live
   followRight?: boolean
+  // the other program's address (the Aesthetic Tool's phone frame keeps it inside the frame); default: the public page
+  otherProgramHref?: string
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -89,6 +91,7 @@ export function SchoolHeader({
   otherGenderHasProgram = true,
   stateRank = null,
   followRight = false,
+  otherProgramHref,
 }: SchoolHeaderProps) {
   // the banner's colors (src/lib/schoolBanner.ts — the home page's My Schools rows use the same)
   const { bg: bgColor, text: textColor } = schoolBanner(headerBackground, colorPrimary, colorSecondary, colorTertiary)
@@ -165,7 +168,7 @@ export function SchoolHeader({
       >
         {otherGenderHasProgram && (
           <Link
-            href={gender === 'boys' ? `/girls/schools/${schoolParam}` : `/boys/schools/${schoolParam}`}
+            href={otherProgramHref ?? (gender === 'boys' ? `/girls/schools/${schoolParam}` : `/boys/schools/${schoolParam}`)}
             className="text-xs font-semibold px-3 py-1 border border-white/30 hover:bg-white/10 transition-colors mr-2 shrink-0"
             style={{ color: textColor }}
           >

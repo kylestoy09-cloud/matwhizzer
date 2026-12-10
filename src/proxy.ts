@@ -94,5 +94,7 @@ function createSupabaseProxyClient(request: NextRequest) {
 export const config = {
   matcher: ['/', '/admin/:path*', '/api/admin/:path*',
     // public pages: the season in the address (publicPage)
-    '/boys/:path*', '/girls/:path*', '/standings', '/conferences/:path*', '/groups/:path*', '/sections/:path*', '/ghost-champions', '/postseason/:path*'],
+    '/boys/:path*', '/girls/:path*', '/standings', '/conferences/:path*', '/groups/:path*', '/sections/:path*', '/ghost-champions', '/postseason/:path*',
+    // the Aesthetic Tool's phone frames: their season picker rides in the address too (2026-12-10)
+    '/mock-frame/:path*'],
 }
