@@ -36,9 +36,13 @@ export function BannerBar({ b, onClose }: { b: Pick<LiveBanner, 'lead' | 'body' 
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
 
-/** the home page's bar: one live banner, the next one each visit (same turn count on either home page) */
+/** the home page's bar: the live banners cycle while the page is open (Kyle 2026-12-10: "the home banner messages that
+ *  should always be cycling"), every CYCLE_MS, starting each visit from the next one (same turn count on either home page) */
+const CYCLE_MS = 7000
 export function HomeBanner() {
-  const [b, setB] = useState<LiveBanner | null>(null)
+  const [list, setList] = useState<LiveBanner[]>([])
+  const [at, setAt] = useState(0)
+  const [hidden, setHidden] = useState(false)
   useEffect(() => {
     const key = 'mw-banner'
     if (new URLSearchParams(window.location.search).get('bannerPreview') === '1') return   // the tool's preview frame shows its draft instead
@@ -51,11 +55,17 @@ export function HomeBanner() {
       if (!fit.length) return
       const n = Number(localStorage.getItem(`${key}-turn`) ?? '-1') + 1
       localStorage.setItem(`${key}-turn`, String(n))
-      setB(fit[n % fit.length])
+      setList(fit); setAt(n % fit.length)
     })
   }, [])
-  if (!b) return null
-  return <BannerBar b={b} onClose={() => { localStorage.setItem('mw-banner-hidden', today()); setB(null) }} />
+  useEffect(() => {
+    if (list.length < 2 || hidden) return
+    const t = setInterval(() => setAt(i => (i + 1) % list.length), CYCLE_MS)
+    return () => clearInterval(t)
+  }, [list, hidden])
+  const b = list[at]
+  if (!b || hidden) return null
+  return <BannerBar key={at} b={b} onClose={() => { localStorage.setItem('mw-banner-hidden', today()); setHidden(true) }} />
 }
 
 // ── the Home Page Banner tool's preview (Kyle 2026-12-10: "an aesthetic style tool that allows me to see what the banner
