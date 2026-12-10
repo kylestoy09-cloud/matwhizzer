@@ -2,7 +2,7 @@
 // Home Page Banner (Kyle 2026-12-09): one bar across the top of the home page, built like the Daily Challenge winner bar —
 // a bold lead, the rest of the line, a link. One site-wide list (Kyle 2026-12-10): boys and girls home pages share it. The live ones take
 // turns: each visit shows the next (kept in the browser). A signed-out-only banner (a sign-up ad) never shows to a fan
-// who is signed in, and the other way round. The × hides banners for the rest of the day. Read in the browser, so the
+// who is signed in, and the other way round. The × hides banners until the page is left or refreshed. Read in the browser, so the
 // home page stays cached. BannerBar draws one (the tool's preview and the Aesthetic Tool use it too).
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -29,12 +29,11 @@ export function BannerBar({ b, onClose }: { b: Pick<LiveBanner, 'lead' | 'body' 
   return (
     <div className="relative border-b px-8 py-2 text-center text-sm" style={{ background: b.bg_color, borderColor: b.border_color, color: b.text_color }}>
       {b.lead && <b>{b.lead}</b>}{b.lead && b.body ? ' ' : ''}{b.body}{link && (b.lead || b.body) ? ' ' : ''}{link}
-      {onClose && <button onClick={onClose} aria-label="Hide" title="Hide for today" className="absolute right-2 top-1/2 -translate-y-1/2 px-1 text-base leading-none opacity-70 hover:opacity-100">×</button>}
+      {onClose && <button onClick={onClose} aria-label="Hide" title="Hide" className="absolute right-2 top-1/2 -translate-y-1/2 px-1 text-base leading-none opacity-70 hover:opacity-100">×</button>}
     </div>
   )
 }
 
-const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
 
 /** the home page's bar: the live banners cycle while the page is open (Kyle 2026-12-10: "the home banner messages that
  *  should always be cycling"), every CYCLE_MS, starting each visit from the next one (same turn count on either home page) */
@@ -46,7 +45,9 @@ export function HomeBanner() {
   useEffect(() => {
     const key = 'mw-banner'
     if (new URLSearchParams(window.location.search).get('bannerPreview') === '1') return   // the tool's preview frame shows its draft instead
-    if (localStorage.getItem(`${key}-hidden`) === today()) return
+    // the × used to hide banners for the rest of the day (gone 2026-12-10: Kyle tapped it and then saw none; "should always
+    // be cycling"); any day-long hide still saved in a browser is cleared
+    localStorage.removeItem(`${key}-hidden`)
     Promise.all([
       fetch('/api/home-banners').then(r => r.json()).catch(() => ({ rows: [] })),
       createSupabaseBrowser().auth.getSession().then(({ data }) => !!data.session).catch(() => false),
@@ -65,7 +66,7 @@ export function HomeBanner() {
   }, [list, hidden])
   const b = list[at]
   if (!b || hidden) return null
-  return <BannerBar key={at} b={b} onClose={() => { localStorage.setItem('mw-banner-hidden', today()); setHidden(true) }} />
+  return <BannerBar key={at} b={b} onClose={() => setHidden(true)} />   // hidden until the page is left or refreshed
 }
 
 // ── the Home Page Banner tool's preview (Kyle 2026-12-10: "an aesthetic style tool that allows me to see what the banner
