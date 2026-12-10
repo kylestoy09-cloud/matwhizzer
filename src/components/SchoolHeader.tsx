@@ -110,7 +110,9 @@ export function SchoolHeader({
   return (
     <>
       {/* ── STICKY: logo + name + mascot + head coach + address ────────────── */}
-      <div data-school-bar className="sticky z-20 w-full shadow-md" style={{ top: 'var(--header-h)', backgroundColor: bgColor }}>
+      {/* followRight (the mock, Kyle 2026-12-10: "you froze the header but detached the school links attached under it"): on a phone
+          the bar scrolls away with its links; frozen from sm up, as live */}
+      <div data-school-bar className={`${followRight ? 'relative sm:sticky' : 'sticky'} z-20 w-full ${followRight ? 'sm:shadow-md' : 'shadow-md'}`} style={{ top: 'var(--header-h)', backgroundColor: bgColor }}>
         <div className="px-4 sm:px-6 py-3 sm:py-4 flex items-center gap-4">
           <div className="w-14 h-14 md:w-16 md:h-16 rounded-full bg-white/10 flex items-center justify-center shrink-0 p-1.5">
             {logoSrc ? (
