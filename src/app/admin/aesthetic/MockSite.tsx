@@ -543,7 +543,6 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           */}
       <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
         <span className="font-semibold text-amber-900">Not live yet:</span>
-        <button onClick={() => setPage('school')} className="underline">School page · Follow on the header&apos;s right (phone)</button>
         <a href={`/admin/${girls ? 'girls' : 'boys'}/content/article-hub`} target="_blank" rel="noreferrer" className="underline">7 Things Hub · Email button (preview, Send me a test)</a>
       </div>
       {/* Home Page Banner (Kyle 2026-12-09, mock first): this side's live banners take turns, one per visit */}
