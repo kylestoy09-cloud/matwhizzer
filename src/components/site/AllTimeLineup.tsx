@@ -2,7 +2,7 @@
 // The school page's All-time Lineup tab (Kyle 2026-12-10, mock first: "list out the schools best line up in history … basically
 // the h2h all star line up but on the school page"): the H2H All Star starting lineup (src/lib/historicLineup.ts
 // allStarPool): at each of today's weights the best finish the school has on file there — its postseason lineups since
-// 2012-13 and its State placers and Region champions before that — each wrestler once. One line of name, one of year
+// 2012-13 and its State placers and Region champions before that — each wrestler once. One line of name, one of year // season-literal-ok: where the data starts
 // and finish (phones: nothing jammed).
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
@@ -47,7 +47,7 @@ export function AllTimeLineup({ schoolId, gender }: { schoolId: number; gender: 
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-xs text-slate-500">The best finish the school has on file at each weight, each wrestler once: postseason lineups since 2012-13, and State placers and Region champions before that. Older weights sit at the closest weight today.</p>
+      <p className="mt-2 text-xs text-slate-500">The best finish the school has on file at each weight, each wrestler once: postseason lineups since 2012-13, and State placers and Region champions before that. Older weights sit at the closest weight today.</p> {/* season-literal-ok: where the data starts */}
     </div>
   )
 }
