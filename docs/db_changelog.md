@@ -10821,3 +10821,43 @@ Site snapshot unchanged before the deploy.
 
 **Reversible?** Yes (drop the table; profiles fall back).
 **Verified?** 40 random stored winners recomputed with the live functions: 40/40 match; a 2025-26 state Terminator shows on his live profile.
+
+---
+
+## 2026-12-10 — H2H connection graph bucket (h2h-graph)
+
+**Tables affected:** none. New private Storage bucket `h2h-graph`. Migration: `docs/migrations/20261210_h2h_graph_bucket.sql`. **APPLIED** 2026-12-10 through the Storage API by `scripts/build_h2h_chain_graph.mts`.
+
+**What changed:** Kyle: "string a modern guy to an old guy through common opponents in the data we have."
+- **What's in the graph:** every win on file, per side:
+  - postseason brackets (2012-13 on);
+  - duals and in-season tournaments (2025-26 on);
+  - history place bouts (1st over 2nd, 3rd over 4th, and so on);
+  - college bouts between matched NJ wrestlers.
+  - Forfeits and byes are left out.
+- **Size:** boys 146,726 wins across 34,979 wrestlers (1.9 MB gzip); girls 26,434 wins across 4,920 wrestlers.
+- **Refresh:** the nightly leaderboard job rebuilds it.
+- **Who uses it:** the H2H All Time Connection section (`/api/h2h/chain`; mock only).
+
+**Reversible?** Yes (delete the bucket; the Connection section then shows nothing).
+**Verified?** Hodgins vs Taulane returns a 6-win chain (2017 State to 2025 State); the bucket is private.
+
+---
+
+## 2026-12-10 — Class years for history-only profiles (data)
+
+**Tables affected:** `wrestlers.graduation_year` (data only, no schema change). Script: `scripts/fill_history_class_year_20261210.mts`. Backup of every id: `docs/migrations/backups/20261210_history_class_year_ids.json`. **APPLIED** 2026-12-10.
+
+**What changed:** Kyle: "let's do that on history."
+- The 12-08 class-year fill (last season on file, for careers ending 2022-23 or earlier) left out the boys profiles that exist only through the history finishes (`origin = 'history'`).
+- These now get class year = the year of their last history finish: 4,942 of 4,976. The other 34 have no history finish and stay blank. No girls profiles were affected.
+- **Why it matters:** names now show a class ("Gary Papa, Sr") in their last finish year.
+- **The class year is an estimate.** The finishes don't record a grade, so a junior's last finish dates him a year early. Two matchers therefore treat these profiles' class years as unknown:
+  - `src/lib/ncaa/match.ts`: college timing still uses the finishes range.
+  - `src/lib/playoffHistory/identity.ts`: postseason history linking does the same.
+
+**Reversible?** Yes (set `graduation_year` back to null for the ids in the backup).
+**Verified?**
+- `integrity_check.mts`: same results before and after.
+- `college_weight_audit.mts`: nothing to review.
+- History profiles still without a class year: 34.

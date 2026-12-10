@@ -211,6 +211,7 @@ async function buildMainWeightMap(
   gender: string,
   CURRENT_SEASON_ID: number,
   CURRENT_SEASON_STR: string,
+  skipInSeason = false,   // the postseason-only dry run (Kyle 2026-12-10, the WRR history test): no duals or in-season tournaments
 ): Promise<Map<string, string>> {
   const mainWeight = new Map<string, string>()
 
@@ -219,8 +220,8 @@ async function buildMainWeightMap(
   const meetIds: string[] = []
   for (let offset = 0; ; offset += 1000) {
     const { data } = await (gender === 'F'
-      ? db.from('dual_meets_girls').select('id').eq('season_id', CURRENT_SEASON_ID).order('id').range(offset, offset + 999)
-      : db.from('dual_meets').select('id').eq('season_id', CURRENT_SEASON_ID).eq('gender', gender).order('id').range(offset, offset + 999)
+      ? db.from('dual_meets_girls').select('id').eq('season_id', skipInSeason ? -1 : CURRENT_SEASON_ID).order('id').range(offset, offset + 999)
+      : db.from('dual_meets').select('id').eq('season_id', skipInSeason ? -1 : CURRENT_SEASON_ID).eq('gender', gender).order('id').range(offset, offset + 999)
     )
     if (!data?.length) break
     for (const m of data) meetIds.push(String(m.id))
@@ -253,7 +254,7 @@ async function buildMainWeightMap(
   const istTable  = gender === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments'
   const boutTable = gender === 'F' ? 'tournament_bouts_girls'      : 'tournament_bouts'
   const { data: isTs } = await db.from(istTable)
-    .select('id, start_date').eq('season', CURRENT_SEASON_STR)
+    .select('id, start_date').eq('season', skipInSeason ? '__none__' : CURRENT_SEASON_STR)
     .order('start_date', { ascending: true })
   for (const t of (isTs ?? [])) {
     const { data: bouts } = await db.from(boutTable)
@@ -323,6 +324,10 @@ async function recalc(req: NextRequest) {
   const logOnly = body?.logOnly === true
   const archive = body?.archive === true
   const dryRun  = body?.dryRun === true
+  // { season, dryRun: true, postseasonOnly: true } (Kyle 2026-12-10, the WRR history test: "work the WRR backwards"):
+  // the replay with only what the seasons before 2025-26 have on file — the postseason brackets — no duals, no in-season
+  // tournaments (weights included). A dry run only: compared with the full rating, it shows how close a rebuilt season comes.
+  const postseasonOnly = dryRun && body?.postseasonOnly === true
   if ((logOnly || archive || dryRun) && typeof body?.season !== 'string') {
     return NextResponse.json({ error: 'logOnly / archive / dryRun require season (a seasons.year_label)' }, { status: 400 })
   }
@@ -344,7 +349,7 @@ async function recalc(req: NextRequest) {
 
   // Pre-compute main weights before any scoring so adjustments are available
   // from the very first match of the season.
-  const mainWeightByWrestler = await buildMainWeightMap(db, gender, CURRENT_SEASON_ID, CURRENT_SEASON_STR)
+  const mainWeightByWrestler = await buildMainWeightMap(db, gender, CURRENT_SEASON_ID, CURRENT_SEASON_STR, postseasonOnly)
 
   // ── 1. Compute postseason base scores (both seasons, take best per wrestler) ───
 
@@ -850,7 +855,7 @@ async function recalc(req: NextRequest) {
     const { data: tournaments } = await db
       .from(inSeasonTable)
       .select('id, name, start_date, point_value, prior_id')
-      .eq('season', CURRENT_SEASON_STR)
+      .eq('season', postseasonOnly ? '__none__' : CURRENT_SEASON_STR)
       .order('start_date', { ascending: true })
 
     // A tournament linked to last season's edition (prior_id: the slate import or a Hub merge) keeps that edition's
@@ -896,8 +901,8 @@ async function recalc(req: NextRequest) {
     const MEET_PAGE = 1000
     for (let offset = 0; ; offset += MEET_PAGE) {
       const { data } = await (gender === 'F'
-        ? db.from('dual_meets_girls').select('id, meet_date').eq('season_id', CURRENT_SEASON_ID).order('meet_date', { ascending: true }).order('id').range(offset, offset + MEET_PAGE - 1)
-        : db.from('dual_meets').select('id, meet_date').eq('season_id', CURRENT_SEASON_ID).eq('gender', gender).order('meet_date', { ascending: true }).order('id').range(offset, offset + MEET_PAGE - 1)
+        ? db.from('dual_meets_girls').select('id, meet_date').eq('season_id', postseasonOnly ? -1 : CURRENT_SEASON_ID).order('meet_date', { ascending: true }).order('id').range(offset, offset + MEET_PAGE - 1)
+        : db.from('dual_meets').select('id, meet_date').eq('season_id', postseasonOnly ? -1 : CURRENT_SEASON_ID).eq('gender', gender).order('meet_date', { ascending: true }).order('id').range(offset, offset + MEET_PAGE - 1)
       )
       if (!data?.length) break
       for (const m of data) meetDateMap.set(String(m.id), m.meet_date as string)
@@ -1276,9 +1281,9 @@ async function recalc(req: NextRequest) {
   if (dryRun) {
     // { logDiff: true }: also how many log rows a real run would keep / insert / delete (a write-load check)
     const logDiff = body?.logDiff === true ? await storedLogDiff().then(d => ({ kept: logEntries.length - d.toInsert.length, inserted: d.toInsert.length, deleted: d.staleLogIds.length })) : undefined
-    return NextResponse.json({ dry_run: true, season: CURRENT_SEASON_STR, gender, bouts_processed: logEntries.length, log_diff: logDiff, rows: scoreRows.map(r => ({
+    return NextResponse.json({ dry_run: true, postseason_only: postseasonOnly, season: CURRENT_SEASON_STR, gender, bouts_processed: logEntries.length, log_diff: logDiff, rows: scoreRows.map(r => ({
       wrestler_id: r.wrestler_id, postseason_base: r.postseason_base, postseason_adjusted: r.postseason_adjusted,
-      tournament_score: r.tournament_score, match_score: r.match_score, hammer_score: r.hammer_score, match_count: r.match_count,
+      tournament_score: r.tournament_score, match_score: r.match_score, hammer_score: r.hammer_score, match_count: r.match_count, weight_class: r.weight_class,
       carried: carriedScore(r.wrestler_id), ps_rule: psRule.get(r.wrestler_id) ?? null,
       bump_first_on: bumpFirstOn.get(r.wrestler_id) ?? null, bump_on_at_end: !psFactMap.has(r.wrestler_id) && r.postseason_base === BUMP_SCORE,
     })) })

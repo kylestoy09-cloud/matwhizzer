@@ -6,6 +6,7 @@ import { hitLine, type WrestlerHit } from '@/lib/wrestlerHit'
 import { StdHeader } from '@/components/site/StdPage'
 import { SiteTabs } from '@/components/site/SiteTabs'
 import { TeamH2H } from '@/components/site/TeamH2H'
+import { AllTimeH2H } from '@/components/site/AllTimeH2H'
 import type { H2HResponse, DirectMatch, OpponentRecord, MatchDetail, PredictionResult } from '@/app/api/h2h/route'
 
 type WrestlerOption = { id: string; first_name: string; last_name: string; school?: string | null; active?: boolean; last_season?: number | null; class_year?: number | null }
@@ -143,7 +144,12 @@ function compareOpponent(opp: OpponentRecord): 'a' | 'b' | 'tie' {
   return 'tie'
 }
 
-export default function H2HPage({ gender = 'M' }: { gender?: 'M' | 'F' }) {
+// allTime (Kyle 2026-12-10, live the same day): — Wrestlers gets two sub tabs, Current (as it is)
+// and All Time (any two wrestlers on file, whole resume against whole resume); teamSeasons — Teams picks a season per team
+export default function H2HPage({ gender = 'M', preview: pv }: { gender?: 'M' | 'F'; preview?: { allTime?: boolean; teamSeasons?: boolean } }) {
+  // live 2026-12-10 (Kyle: "ship the … h2h updates"): All Time and Teams by season are on unless a caller turns them off
+  const preview = { allTime: pv?.allTime !== false, teamSeasons: pv?.teamSeasons !== false }
+  const [sub, setSub] = useState<'current' | 'alltime'>('current')
   // Wrestlers | Teams (Kyle 2026-12-07: "let people pick teams and play with lineups and get predictions"; shipped from the
   // Aesthetic Tool the same day)
   const [tab, setTab] = useState<'wrestlers' | 'teams'>('wrestlers')
@@ -344,7 +350,16 @@ export default function H2HPage({ gender = 'M' }: { gender?: 'M' | 'F' }) {
       <StdHeader title={`${gender === 'F' ? 'Girls' : 'Boys'} Head to Head`} summaryKey="h2h"
         tabs={<SiteTabs items={[{ key: 'wrestlers', label: 'Wrestlers', onClick: () => setTab('wrestlers') }, { key: 'teams', label: 'Teams', onClick: () => setTab('teams') }]} active={tab} />} />
 
-      {tab === 'teams' ? <div className="mt-6"><TeamH2H key={gender} gender={gender} /></div> : <>
+      {tab === 'teams' ? <div className="mt-6"><TeamH2H key={gender} gender={gender} bySeason={!!preview?.teamSeasons} /></div> : <>
+
+      {preview?.allTime && (
+        <div className="mb-6 mt-4 flex justify-center">
+          {([['current', 'Current'], ['alltime', 'All Time']] as const).map(([k, l]) => (
+            <button key={k} onClick={() => setSub(k)} className={`border px-4 py-1.5 text-sm font-semibold ${sub === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>{l}</button>
+          ))}
+        </div>
+      )}
+      {preview?.allTime && sub === 'alltime' ? <AllTimeH2H key={gender} gender={gender} /> : <>
 
       {/* Wrestler pickers — B left, A right */}
       <div className="grid grid-cols-3 items-start mb-10">
@@ -363,6 +378,7 @@ export default function H2HPage({ gender = 'M' }: { gender?: 'M' | 'F' }) {
       )}
 
       {renderTable()}
+      </>}
       </>}
     </div>
   )

@@ -60,7 +60,9 @@ export async function personSeasons(db: SupabaseClient, g: G) {
 
 // existing profiles: name → profiles; a profile's schools = name links + postseason entries + dual bouts
 async function profiles(db: SupabaseClient, g: G) {
-  const ws = await all<{ id: string; first_name: string; last_name: string; graduation_year: number | null }>((f, t) => db.from('wrestlers').select('id, first_name, last_name, graduation_year').eq('gender', g).order('id').range(f, t))
+  // a history-only profile's class year is an estimate (its last finish, 2026-12-10), not a fact: matched as if unknown
+  const ws = (await all<{ id: string; first_name: string; last_name: string; graduation_year: number | null; origin: string | null }>((f, t) => db.from('wrestlers').select('id, first_name, last_name, graduation_year, origin').eq('gender', g).order('id').range(f, t)))
+    .map(({ origin, ...w }) => (origin === 'history' ? { ...w, graduation_year: null } : w))
   const { data: made } = await db.from('playoff_history_profiles').select('wrestler_id').eq('gender', g).eq('created', true)
   const ours = new Set((made ?? []).map(r => r.wrestler_id))   // profiles this import made aren't "existing"
   const byId = new Map(ws.filter(w => !ours.has(w.id)).map(w => [w.id, w]))

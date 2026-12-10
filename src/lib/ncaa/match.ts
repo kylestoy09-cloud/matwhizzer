@@ -30,8 +30,8 @@ export async function matchPool(db: SupabaseClient, g: 'M' | 'F'): Promise<PoolW
     return out
   }
   const [wrestlers, entries, finishes, schools, playoff] = await Promise.all([
-    all<{ id: string; first_name: string; last_name: string; graduation_year: number | null; is_oos: boolean }>(f =>
-      db.from('wrestlers').select('id, first_name, last_name, graduation_year, is_oos').eq('gender', g).order('id').range(f, f + 999)),
+    all<{ id: string; first_name: string; last_name: string; graduation_year: number | null; is_oos: boolean; origin: string | null }>(f =>
+      db.from('wrestlers').select('id, first_name, last_name, graduation_year, is_oos, origin').eq('gender', g).order('id').range(f, f + 999)),
     all<{ wrestler_id: string; school_id: number | null; grade: number | null; tournament: { season_id: number; gender: string }; wc: { weight: number } | null }>(f =>
       db.from('tournament_entries').select('wrestler_id, school_id, grade, tournament:tournaments!inner(season_id, gender), wc:weight_classes(weight)').eq('tournament.gender', g).not('wrestler_id', 'is', null).order('id').range(f, f + 999)),
     all<{ wrestler_id: string; year: number; school_id: number | null; weight: string | null }>(f =>
@@ -61,7 +61,8 @@ export async function matchPool(db: SupabaseClient, g: 'M' | 'F'): Promise<PoolW
     if (w.is_oos) continue
     const s = seen.get(w.id)
     let gradMin: number, gradMax: number
-    if (w.graduation_year) gradMin = gradMax = w.graduation_year
+    // a history-only profile's class year is an estimate (its last finish, 2026-12-10): timed by its finishes instead
+    if (w.graduation_year && w.origin !== 'history') gradMin = gradMax = w.graduation_year
     else if (s?.grad) gradMin = gradMax = s.grad
     else if (s?.seasons.length) { gradMin = Math.max(...s.seasons); gradMax = Math.min(...s.seasons) + 3 }
     else continue   // nothing to time a college career by

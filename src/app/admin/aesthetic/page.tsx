@@ -16,6 +16,25 @@ import { GroupPageCore } from '@/app/(site)/sections/_shared/GroupPageCore'
 import { newestEdition } from '@/lib/sevenThingsPublic'
 import { MatchCardCore } from '@/app/(site)/meets/_shared/MatchCardCore'
 import { DualResultCore } from '@/app/(site)/meets/_shared/DualResultCore'
+
+// the dual result's phone look (Kyle 2026-12-10, mock first, phones only): the real page at phone width in a frame (its
+// below-sm styles), the desktop page under it as it is live
+function DualPhoneMock({ id }: { id: string }) {
+  return (
+    <div className="space-y-8">
+      <div>
+        <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a phone (the change)</p>
+        <div className="mx-auto w-[406px] rounded-[2.5rem] border-8 border-slate-900 bg-slate-900 shadow-xl">
+          <iframe src={`/mock-frame/dual-result?id=${encodeURIComponent(id)}`} title="Dual result on a phone" className="block h-[844px] w-[390px] rounded-[2rem] bg-white" />
+        </div>
+      </div>
+      <div>
+        <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a computer (unchanged)</p>
+        <DualResultCore id={id} />
+      </div>
+    </div>
+  )
+}
 import { easternDate } from '@/lib/challenge'
 
 export const dynamic = 'force-dynamic'
@@ -79,8 +98,8 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
   const previews = {
     sevenThings: { M: sevenM, F: sevenF },
     dualResult: {
-      M: dualM ? <DualResultCore id={dualM} /> : null,
-      F: dualF ? <DualResultCore id={dualF} /> : null,
+      M: dualM ? <DualPhoneMock id={dualM} /> : null,
+      F: dualF ? <DualPhoneMock id={dualF} /> : null,
     },
     matchCard: {
       M: cardM ? <MatchCardCore id={cardM} preview={{ rankHover: true }} /> : null,

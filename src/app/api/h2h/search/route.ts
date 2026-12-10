@@ -16,7 +16,8 @@ export async function GET(req: NextRequest) {
   try {
     // all of them, then this season's (code review 2026-12-08: a common last name ran past the first 120)
     const [found, ok] = await Promise.all([searchWrestlers(createSupabaseAdmin(), q, gender, { limit: 500, offset: 0 }), h2hEligibility(gender)])
-    const rows = found.rows.filter(r => ok(r.id, r.class_year)).slice(0, 8)
+    // all=1: H2H All Time (Kyle 2026-12-10) — anyone on file
+    const rows = (p.get('all') === '1' ? found.rows : found.rows.filter(r => ok(r.id, r.class_year))).slice(0, 8)
     return NextResponse.json({ rows }, { headers: PUBLIC_CDN_HEADERS })
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message, rows: [] }, { status: 500 })

@@ -18,6 +18,7 @@ import { ScheduleClient } from '@/app/(site)/schedule/ScheduleClient'
 import { HomeTop } from '@/components/site/HomeTop'
 import { TeamH2H } from '@/components/site/TeamH2H'
 import type { PublicEdition } from '@/lib/sevenThingsShared'
+import H2HPage from '@/app/(site)/h2h/page'
 import type { DemoView } from '@/components/challenge/demoStates'
 import { InsightRankings } from '@/components/site/rankings/InsightRankings'
 import { PollCard } from '@/components/site/PollCard'
@@ -415,7 +416,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       <Section title="On the Podium"><PodiumTable /></Section>
       <Section title="State Placewinners"><Table cols={['Wt', 'Champion', 'Runner-up', '3rd', '4th']} rows={[[106, 'Blewett', 'Burke', 'Ruane', 'Daly'], [113, 'Esposito', 'Szamreta', 'Sipper', 'Reyes']]} /></Section>
     </>,
-    h2h: <>
+    // H2H as live, with Wrestlers → Current | All Time and Teams by season (Kyle 2026-12-10, mock first)
+    h2h: previews ? <div className="-mx-4 -my-8 sm:-mx-8"><H2HPage key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} preview={{ allTime: true, teamSeasons: true }} /></div> : <>
       {header(`${P} Head to Head`, 'h2h', previews ? <SiteTabs items={[{ key: 'wrestlers', label: 'Wrestlers', onClick: () => setH2hTab('wrestlers') }, { key: 'teams', label: 'Teams', onClick: () => setH2hTab('teams') }]} active={h2hTab} /> : undefined, true)}
       {previews && h2hTab === 'teams' ? <TeamH2H key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} /> : <>
         <div className="grid gap-3 sm:grid-cols-2">{['Wrestler 1', 'Wrestler 2'].map(p => <input key={p} placeholder={p} className="border border-slate-300 px-3 py-2 text-sm" />)}</div>
@@ -532,6 +534,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           */}
       <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
         <span className="font-semibold text-amber-900">Not live yet:</span>
+        <button onClick={() => setPage('dual-result')} className="underline">Dual result · phone: one box, scores row</button>
         <a href={`/admin/${girls ? 'girls' : 'boys'}/content/article-hub`} target="_blank" rel="noreferrer" className="underline">7 Things Hub · Email button (preview, Send me a test)</a>
       </div>
       {/* Home Page Banner (Kyle 2026-12-09, mock first): this side's live banners take turns, one per visit */}

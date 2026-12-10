@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { cronSkipBeforeSeason } from '@/lib/cronGuard'
 import { loggedJob } from '@/lib/jobLog'
 import { refreshTerminators } from '@/lib/terminators'
+import { buildChainGraph, saveChainGraph } from '@/lib/h2hChain'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { getWorkingSeason, parseGender } from '@/lib/season-context'
@@ -45,6 +46,10 @@ async function refresh(req: NextRequest) {
   // never fails the leaderboards
   try { out.terminators = await refreshTerminators(db, gender, [season]) }
   catch (e) { out.terminators = { error: (e as Error).message } }
+  // the H2H connection graph (src/lib/h2hChain.ts), rebuilt with the night's bouts (~30 s boys); a failure is reported
+  // and the last graph stays
+  try { const graph = await buildChainGraph(db as never, gender as 'M' | 'F'); out.h2h_chain = { wins: graph.e.length / 5, bytes: await saveChainGraph(db as never, graph) } }
+  catch (e) { out.h2h_chain = { error: (e as Error).message } }
   return NextResponse.json({ ...out, duration_ms: Date.now() - started })
 }
 
