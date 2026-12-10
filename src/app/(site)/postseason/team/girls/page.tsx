@@ -61,7 +61,7 @@ export default async function GirlsTeamPostseasonPage({ searchParams }: { search
       <div className="bg-white border border-black">
         {rows}
         {m.meetId && (
-          <Link href={`/meets/${m.meetId}`} className="block px-3 py-1 text-[11px] text-slate-400 hover:text-slate-700 border-t border-slate-100">
+          <Link prefetch={false} href={`/meets/${m.meetId}`} className="block px-3 py-1 text-[11px] text-slate-400 hover:text-slate-700 border-t border-slate-100">
             Meet details →
           </Link>
         )}

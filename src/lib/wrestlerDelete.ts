@@ -23,6 +23,7 @@ const RECORDS: [string, string, string][] = [
   ['individual_rankings', 'wrestler_id', 'Rankings'],
   ['individual_upsets', 'winner_id', 'Upsets'], ['individual_upsets', 'loser_id', 'Upsets'],
   ['boys_prospects', 'wrestler_id', 'Hub prospect link'], ['girls_prospects', 'wrestler_id', 'Hub prospect link'], ['mixed_prospects', 'wrestler_id', 'Hub prospect link'],
+  ['boys_seven_things_tags', 'wrestler_id', '7 Things tags'], ['girls_seven_things_tags', 'wrestler_id', '7 Things tags'],   // tagged in an article (2026-12-09)
 ]
 // derived from the profile, or pointing at it: removed with it
 const CLEANUP: [string, string, string][] = [

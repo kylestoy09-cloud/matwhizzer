@@ -17,7 +17,7 @@ function Side({ p, won }: { p: BracketPerson | null; won: boolean }) {
     <div className={`h-[22px] px-1.5 flex items-center gap-1 min-w-0 ${won ? 'font-bold text-slate-900' : 'text-slate-500'}`}>
       {p.seed ? <span className="shrink-0 text-[9px] font-normal text-slate-400 tabular-nums">{p.seed}</span> : null}
       {p.nj && <NjIcon />}
-      <span className="truncate text-[11px]">{p.id ? <Link href={`/wrestler/${p.id}`} className="hover:underline">{p.name}</Link> : p.name}</span>
+      <span className="truncate text-[11px]">{p.id ? <Link prefetch={false} href={`/wrestler/${p.id}`} className="hover:underline">{p.name}</Link> : p.name}</span>
       {p.school && <span className="truncate text-[9px] font-normal text-slate-400 shrink">{p.school}</span>}
     </div>
   )

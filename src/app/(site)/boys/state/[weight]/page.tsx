@@ -1,3 +1,5 @@
+import { withoutGrade } from '@/lib/postseasonSeason'
+import { addGrades } from '@/lib/gradeNames'
 import { WeightHistoryView } from '@/components/site/TournamentHistory'
 import { supabase } from '@/lib/supabase/public-cached'
 import { IconHint } from '@/components/site/IconHint'
@@ -115,7 +117,7 @@ function Podium({ matches, ghostIds, seedMap, logos }: { matches: MatchRow[]; gh
               <SchoolLogoBadge {...logos.badgeById(p.school_id)} />
               <span className="flex-1 min-w-0 flex items-center gap-1">
                 {p.wrestlerId ? (
-                  <Link href={`/boys/wrestler/${p.wrestlerId}`} className={`text-sm hover:underline truncate ${p.place === 1 ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}`}>
+                  <Link prefetch={false} href={`/boys/wrestler/${p.wrestlerId}`} className={`text-sm hover:underline truncate ${p.place === 1 ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}`}>
                     {p.name}
                   </Link>
                 ) : (
@@ -204,13 +206,13 @@ function RosterTable({ roster, logos }: { roster: RosterItem[]; logos: LogoMap }
                 <td className="px-3 py-1.5">
                   <div className="flex items-center gap-1.5">
                     <SchoolLogoBadge {...logos.badgeById(r.school_id)} />
-                    <Link href={`/boys/wrestler/${r.wrestler_id}`} className="font-medium text-slate-700 hover:underline">
-                      {r.name}
+                    <Link prefetch={false} href={`/boys/wrestler/${r.wrestler_id}`} className="font-medium text-slate-700 hover:underline">
+                      {withoutGrade(r.name)}
                     </Link>
                   </div>
                 </td>
                 <td className="px-3 py-1.5 text-slate-500 text-xs">{r.school_id != null ? r.school_name : 'TBD'}</td>
-                <td className="px-3 py-1.5 text-slate-400 text-xs">{r.grade ?? ''}</td>
+                <td className="px-3 py-1.5 text-slate-400 text-xs">{r.grade ?? (/, (Fr|So|Jr|Sr)$/.exec(r.name)?.[1] ?? '')}</td>
               </tr>
             ))}
           </tbody>
@@ -258,7 +260,7 @@ function StateQualifiers({ entries, logos }: { entries: (BracketEntry & { tourna
                   return (
                     <div key={e.entry_id} className="flex items-center gap-2 px-3 py-1.5">
                       <SchoolLogoBadge {...logos.badgeById(e.school_id)} />
-                      <Link
+                      <Link prefetch={false}
                         href={`/boys/wrestler/${e.wrestler_id}`}
                         className="text-[13px] font-medium text-slate-800 hover:underline truncate flex-1"
                       >
@@ -340,8 +342,9 @@ export default async function StateBracketPage({
   ])
   const look = (await getSiteLook()).bracket
 
-  const matches = (data ?? []) as MatchRow[]
-  const entries = ((entryData ?? []) as (BracketEntry & { tournament_id: number; weight_class_id: number })[])
+  // names carry the wrestler's grade that season ("Name, Sr"; Kyle 2026-12-09) — the placement table keeps its own Grade column
+  const matches = await addGrades((data ?? []) as MatchRow[], season, [['winner_wrestler_id', 'winner_name'], ['loser_wrestler_id', 'loser_name']])
+  const entries = (await addGrades((entryData ?? []) as (BracketEntry & { tournament_id: number; weight_class_id: number })[], season))
     .map(e => ({ ...e, badge: logos.badgeById(e.school_id) }))
   // no bracket on file for this season yet (the season turned over): the page, not a 404 — the parent page links it
   if (matches.length === 0 && entries.length === 0) {

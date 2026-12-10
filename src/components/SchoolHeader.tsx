@@ -3,49 +3,9 @@ import mascotIndex from '@/data/mascot-index.json'
 import { Stardos_Stencil } from 'next/font/google'
 import { FollowButton } from '@/components/site/FollowButton'
 import { InlineSeasonPicker } from '@/components/SeasonPicker'
+import { schoolBanner } from '@/lib/schoolBanner'
 
 const stardos = Stardos_Stencil({ weight: '700', subsets: ['latin'] })
-
-// ── WCAG contrast helpers ─────────────────────────────────────────────────────
-
-function hexToRgb(hex: string): [number, number, number] | null {
-  const clean = hex.replace('#', '')
-  if (clean.length !== 6) return null
-  const n = parseInt(clean, 16)
-  if (isNaN(n)) return null
-  return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff]
-}
-
-function relativeLuminance(hex: string): number {
-  const rgb = hexToRgb(hex)
-  if (!rgb) return 0
-  const [r, g, b] = rgb.map(c => {
-    const s = c / 255
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
-function contrastRatio(hex1: string, hex2: string): number {
-  const l1 = relativeLuminance(hex1)
-  const l2 = relativeLuminance(hex2)
-  const lighter = Math.max(l1, l2)
-  const darker  = Math.min(l1, l2)
-  return (lighter + 0.05) / (darker + 0.05)
-}
-
-function pickTextColor(bg: string, candidates: (string | null | undefined)[]): string {
-  const valid = candidates.filter((c): c is string => !!c && c.toLowerCase() !== bg.toLowerCase())
-  let best = { color: '#FFFFFF', ratio: 0 }
-  for (const c of valid) {
-    const ratio = contrastRatio(bg, c)
-    if (ratio > best.ratio) best = { color: c, ratio }
-  }
-  if (best.ratio >= 4.5) return best.color
-  const wc = contrastRatio(bg, '#FFFFFF')
-  const bc = contrastRatio(bg, '#000000')
-  return wc >= bc ? '#FFFFFF' : '#000000'
-}
 
 // ── SVG mascot lookup ─────────────────────────────────────────────────────────
 
@@ -126,8 +86,8 @@ export function SchoolHeader({
   otherGenderHasProgram = true,
   stateRank = null,
 }: SchoolHeaderProps) {
-  const bgColor    = headerBackground ?? colorSecondary ?? '#1a1a2e'
-  const textColor  = pickTextColor(bgColor, [colorPrimary, colorSecondary, colorTertiary])
+  // the banner's colors (src/lib/schoolBanner.ts — the home page's My Schools rows use the same)
+  const { bg: bgColor, text: textColor } = schoolBanner(headerBackground, colorPrimary, colorSecondary, colorTertiary)
   const svgPath    = findMascotSvg(schoolId)
   const logoSrc    = logoUrl ?? svgPath
   const mascotLine = mascot?.replace(/\s*Wrestling\.?\s*$/i, '').trim() || null

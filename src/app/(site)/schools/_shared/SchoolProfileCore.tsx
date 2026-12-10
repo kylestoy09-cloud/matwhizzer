@@ -1,3 +1,4 @@
+import { addGrades } from '@/lib/gradeNames'
 import { supabase } from '@/lib/supabase/public-cached'
 import { loadSchoolGrads } from '@/lib/schoolGrads'
 import { getSeasonLabel, getSeasons } from '@/lib/seasons-server'
@@ -14,6 +15,7 @@ import { isPlaceholderName } from '@/lib/personName'
 import { conferenceToSlug } from '@/lib/conferences'
 import { sectionToSlug, groupToSlug } from '@/lib/sections'
 import { SchoolTabs } from '../[school]/SchoolTabs'
+import { schoolNews } from '@/lib/sevenThingsNews'
 import { SchoolHeader } from '@/components/SchoolHeader'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { seasonRosters } from '@/lib/rolledRoster'
@@ -311,7 +313,9 @@ export async function SchoolProfileCore({
   // The season roster: the postseason list (school_wrestlers) plus everyone who wrestled for the
   // school that season in duals or in-season tournaments, at her most common weight. The Roster
   // tab and season leaders use it; the postseason numbers keep `rows`.
-  const roster = await seasonRoster(dataSchoolId, genderCode, season, seasonLabel, rows)
+  // each wrestler's name with their grade that season ("Name, Sr"; Kyle 2026-12-09) — after seasonRoster, which matches on ids
+  const roster = await addGrades(await seasonRoster(dataSchoolId, genderCode, season, seasonLabel, rows), season)
+  leaderRows = await addGrades(leaderRows, season)
 
   const medalPlaces = new Set(['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'])
   const stateMedalists = rows.filter(w => w.state_placement && medalPlaces.has(w.state_placement)).length
@@ -455,6 +459,8 @@ export async function SchoolProfileCore({
           upcoming={preview?.upcoming ? await loadSchoolUpcoming(schoolId, genderCode, season) : null}
           // this season's rankings only, read for the co-op the page belongs to (code review 2026-12-07)
           rankedTab={!!preview?.ranked && rankSeason} rankedSchoolId={dataSchoolId}
+          // the News tab after Schedule (Kyle 2026-12-09; shipped the same day)
+          news={await schoolNews(genderCode === 'F' ? 'F' : 'M', schoolId, dataSchoolId).catch(() => [])}
         />
       </div>
     </>

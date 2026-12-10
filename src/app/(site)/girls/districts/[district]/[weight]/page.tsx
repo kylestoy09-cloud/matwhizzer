@@ -1,3 +1,5 @@
+import { addGrades } from '@/lib/gradeNames'
+import { withoutGrade } from '@/lib/postseasonSeason'
 import { WeightHistoryView } from '@/components/site/TournamentHistory'
 import { supabase } from '@/lib/supabase/public-cached'
 import { getSeasonIdsWithTournamentType } from '@/lib/seasons-server'
@@ -118,13 +120,13 @@ function EntryRoster({ roster, logos }: { roster: RosterEntry[]; logos: LogoMap 
                 <td className="px-3 py-1.5">
                   <div className="flex items-center gap-1.5">
                     <SchoolLogoBadge {...logos.badgeById(r.school_id)} />
-                    <Link href={`/girls/wrestler/${r.wrestler_id}`} className="font-medium text-slate-700 hover:underline">
-                      {r.name}
+                    <Link prefetch={false} href={`/girls/wrestler/${r.wrestler_id}`} className="font-medium text-slate-700 hover:underline">
+                      {withoutGrade(r.name)}
                     </Link>
                   </div>
                 </td>
                 <td className="px-3 py-1.5 text-slate-500 text-xs">{r.school_id != null ? r.school_name : 'TBD'}</td>
-                <td className="px-3 py-1.5 text-slate-400 text-xs">{r.grade ?? ''}</td>
+                <td className="px-3 py-1.5 text-slate-400 text-xs">{r.grade ?? (/, (Fr|So|Jr|Sr)$/.exec(r.name)?.[1] ?? '')}</td>
               </tr>
             ))}
           </tbody>
@@ -193,7 +195,7 @@ export default async function GirlsDistrictBracketPage({
   ])
   const look = (await getSiteLook()).bracket
 
-  const matches = (data ?? []) as MatchRow[]
+  const matches = await addGrades((data ?? []) as MatchRow[], season, [['winner_wrestler_id', 'winner_name'], ['loser_wrestler_id', 'loser_name']])   // "Name, Sr" that season (Kyle 2026-12-09)
   if (matches.length === 0) notFound()
 
   return (

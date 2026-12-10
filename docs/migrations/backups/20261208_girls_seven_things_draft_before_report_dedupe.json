@@ -1,0 +1,57 @@
+{
+  "id": "6d2c6ba6-3cc0-4e3b-ac26-7f90cf34669b",
+  "tabs": [
+    {
+      "on": false,
+      "key": "state",
+      "label": "State",
+      "picks": [],
+      "report": null,
+      "things": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "report_on": true
+    },
+    {
+      "on": true,
+      "key": "section:North",
+      "label": "North",
+      "picks": [],
+      "report": null,
+      "things": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "report_on": true
+    },
+    {
+      "on": true,
+      "key": "section:South",
+      "label": "South",
+      "picks": [],
+      "report": null,
+      "things": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "report_on": true
+    }
+  ],
+  "updated_at": "2026-12-08T11:36:51.481132+00:00"
+}

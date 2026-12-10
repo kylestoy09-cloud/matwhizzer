@@ -69,7 +69,7 @@ export function RankLines({ res, mobile, numberStyle, empty }: { res: ReturnType
           <li key={l.key} className={`flex ${mobile ? 'gap-3 px-4 py-3' : 'gap-4 px-6 py-3'}`}>
             <span style={{ background: RANK_RED, ...numberStyle }} className={`mt-0.5 flex ${mobile ? 'h-7 w-7 text-sm' : 'h-8 w-8 text-base'} shrink-0 items-center justify-center text-white`}>{i + 1}</span>
             <div className="min-w-0 flex-1">
-              <p className={`${mobile ? 'text-sm' : 'text-base'} font-bold leading-snug text-slate-900`}>{l.href ? <Link href={l.href} className="hover:underline">{l.title}</Link> : l.title}</p>
+              <p className={`${mobile ? 'text-sm' : 'text-base'} font-bold leading-snug text-slate-900`}>{l.href ? <Link prefetch={false} href={l.href} className="hover:underline">{l.title}</Link> : l.title}</p>
               {l.sub && <p className="text-xs text-slate-500">{l.sub}</p>}
               {has && <>
                 {isOpen && (
@@ -127,16 +127,18 @@ export function PreseasonLists({ gender, mobile, numberStyle }: { gender: 'M' | 
   )
 }
 
+/** where a link opens the weekly rankings (a profile's News lines, Kyle 2026-12-09) */
+export type SeasonPick = { week: number | null; level: 'State' | 'Section' | 'Region' | 'District'; list: string; wt: number; kind?: 'team' | 'individual' }
 /** the weekly rankings, any published week */
-export function SeasonLists({ gender, numberStyle }: { gender: 'M' | 'F'; numberStyle?: CSSProperties }) {
+export function SeasonLists({ gender, numberStyle, initial }: { gender: 'M' | 'F'; numberStyle?: CSSProperties; initial?: SeasonPick | null }) {
   const meta = useRankMeta(gender)
-  const [weekPick, setWeek] = useState<number | null>(null)
-  const [kind, setKind] = useState<'team' | 'individual'>('individual')
-  const [level, setLevel] = useState<'State' | 'Section' | 'Region' | 'District'>('State')
-  const [listPick, setList] = useState('State')
-  const [wt, setWt] = useState(0)
+  const [weekPick, setWeek] = useState<number | null>(initial?.week ?? null)
+  const [kind, setKind] = useState<'team' | 'individual'>(initial?.kind ?? 'individual')
+  const [level, setLevel] = useState<'State' | 'Section' | 'Region' | 'District'>(initial?.level ?? 'State')
+  const [listPick, setList] = useState(initial?.list ?? 'State')
+  const [wt, setWt] = useState(initial?.wt ?? 0)
   const weeks = meta?.weeks ?? []
-  const week = weekPick ?? weeks[weeks.length - 1]?.id ?? null
+  const week = (weekPick != null && weeks.some(w => w.id === weekPick) ? weekPick : null) ?? weeks[weeks.length - 1]?.id ?? null
   const levelLists = meta ? meta.lists.individual[level] : []
   const list = kind === 'team' ? (meta?.lists.team.includes(listPick) ? listPick : 'State') : levelLists.includes(listPick) ? listPick : levelLists[0] ?? 'State'
   const url = meta && week ? `/api/rankings/insight?gender=${gender}&mode=season&week=${week}&kind=${kind}&list=${encodeURIComponent(list)}&wt=${kind === 'team' ? 0 : wt}` : null

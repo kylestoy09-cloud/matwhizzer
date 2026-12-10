@@ -104,7 +104,7 @@ export function WrestlerCell({ base, id, name, school }: { base: string; id: str
   return (
     <span className="flex items-center gap-1.5 min-w-0">
       <SchoolLogoBadge logoUrl={school?.logo_url} bgColor={school?.header_background} placeholder />
-      <Link href={`${base}/wrestler/${id}`} className="font-medium text-slate-800 hover:text-slate-600 truncate">{name}</Link>
+      <Link prefetch={false} href={`${base}/wrestler/${id}`} className="font-medium text-slate-800 hover:text-slate-600 truncate">{name}</Link>
       {school && <span className="text-slate-400 text-xs shrink-0">{school.display_name}</span>}
     </span>
   )

@@ -1,0 +1,711 @@
+{
+  "id": "4fe87865-ef3c-49e7-ab04-84ccee4b766d",
+  "tabs": [
+    {
+      "on": true,
+      "key": "state",
+      "label": "State",
+      "picks": [
+        {
+          "id": "My Top Duals|9e7dbba2-68bf-48cb-b6d1-9fd150569f92",
+          "cells": [
+            "1",
+            "#24 Point Pleasant Boro @ #21 Kingsway",
+            "Kingsway 38–32",
+            "42.37"
+          ],
+          "order": 15,
+          "panel": "My Top Duals",
+          "headers": [
+            "Rank",
+            "Dual",
+            "Result",
+            "Team WRR"
+          ]
+        },
+        {
+          "id": "My Top Duals|a7b913ec-c1d6-421a-8862-be18ad8be445",
+          "cells": [
+            "2",
+            "#25 West Essex @ #3 Christian Brothers",
+            "Christian Brothers 38–9",
+            "63.98"
+          ],
+          "order": 15,
+          "panel": "My Top Duals",
+          "headers": [
+            "Rank",
+            "Dual",
+            "Result",
+            "Team WRR"
+          ]
+        },
+        {
+          "id": "Top 10 Highest-Rated Matches|0d7841bd-7fe3-46fe-89a9-a897c88feddb-027cd7e1-a300-42e4-91bb-cf86285989de",
+          "cells": [
+            "190",
+            "Antonio Maiden",
+            "Nutley",
+            "Dean Silva",
+            "Lyndhurst-North Arlington",
+            "50.4",
+            "36.2",
+            "86.6",
+            "Fall"
+          ],
+          "order": 8,
+          "panel": "Top 10 Highest-Rated Matches",
+          "headers": [
+            "Wt",
+            "Winner",
+            "School",
+            "Loser",
+            "School",
+            "W WRR",
+            "L WRR",
+            "Combined",
+            "Result"
+          ]
+        },
+        {
+          "id": "Top 10 Upsets by WRR Gap|cb5c9522-2db3-4e20-b867-0e63b073ccb1-6da6f182-b43f-4ce2-859a-220e6b28978f",
+          "cells": [
+            "138",
+            "Ryan Kuhn",
+            "Toms River North",
+            "Kevin Sanchez-Mena",
+            "Manchester Township",
+            "0.0",
+            "4.5",
+            "4.5",
+            "Dec"
+          ],
+          "order": 10,
+          "panel": "Top 10 Upsets by WRR Gap",
+          "headers": [
+            "Wt",
+            "Winner",
+            "School",
+            "Loser",
+            "School",
+            "Winner H",
+            "Loser H",
+            "Gap",
+            "Result"
+          ]
+        },
+        {
+          "id": "Top 10 Upsets by WRR Gap|b233c718-ec67-4284-95e0-a1570f981f2c-349c7ede-9456-4e4d-bfbc-fcee767a2a8f",
+          "cells": [
+            "126",
+            "Dean Gutierrez Sanchez",
+            "Bloomfield",
+            "Joseph Milfort",
+            "East Orange",
+            "-0.4",
+            "3.9",
+            "4.2",
+            "Fall"
+          ],
+          "order": 10,
+          "panel": "Top 10 Upsets by WRR Gap",
+          "headers": [
+            "Wt",
+            "Winner",
+            "School",
+            "Loser",
+            "School",
+            "Winner H",
+            "Loser H",
+            "Gap",
+            "Result"
+          ]
+        },
+        {
+          "id": "Top 10 Upsets by WRR Gap|c5bbec93-eaf2-4a09-b6b1-606a98070f10-db70819b-6d74-4e4d-8877-3792894e9098",
+          "cells": [
+            "150",
+            "Jovenson Milfort",
+            "East Orange",
+            "Colin Schott",
+            "Bloomfield",
+            "0.0",
+            "3.9",
+            "3.9",
+            "Fall"
+          ],
+          "order": 10,
+          "panel": "Top 10 Upsets by WRR Gap",
+          "headers": [
+            "Wt",
+            "Winner",
+            "School",
+            "Loser",
+            "School",
+            "Winner H",
+            "Loser H",
+            "Gap",
+            "Result"
+          ]
+        },
+        {
+          "id": "Top 10 Upsets by WRR Gap|0bdeade2-98e8-4f3c-86c4-03cf66935b5c-a8017bfa-e135-4288-9e9e-0ed819462e05",
+          "cells": [
+            "106",
+            "Anthony Andres",
+            "Nutley",
+            "Dominic Yandola",
+            "Lyndhurst-North Arlington",
+            "0.0",
+            "3.7",
+            "3.7",
+            "Fall"
+          ],
+          "order": 10,
+          "panel": "Top 10 Upsets by WRR Gap",
+          "headers": [
+            "Wt",
+            "Winner",
+            "School",
+            "Loser",
+            "School",
+            "Winner H",
+            "Loser H",
+            "Gap",
+            "Result"
+          ]
+        },
+        {
+          "id": "Top 10 Upsets by WRR Gap|29169e96-3011-4184-b842-ab810f7dc74d-9ef4f1a9-e46f-4fd4-8e19-f23e487857b6",
+          "cells": [
+            "144",
+            "Cristian Hernandez",
+            "Lyndhurst-North Arlington",
+            "Evan Seborowski",
+            "Nutley",
+            "0.5",
+            "4.2",
+            "3.6",
+            "Fall"
+          ],
+          "order": 10,
+          "panel": "Top 10 Upsets by WRR Gap",
+          "headers": [
+            "Wt",
+            "Winner",
+            "School",
+            "Loser",
+            "School",
+            "Winner H",
+            "Loser H",
+            "Gap",
+            "Result"
+          ]
+        },
+        {
+          "id": "Top 10 Upsets by WRR Gap|9a6e26af-e32a-4e89-9c97-e7639d536e21-041022b8-060c-461a-8068-782ca021d4f1",
+          "cells": [
+            "126",
+            "Julian Polanco",
+            "Paramus Catholic",
+            "Sebastian Grullon",
+            "College Achieve Paterson",
+            "-0.3",
+            "3.1",
+            "3.4",
+            "TF"
+          ],
+          "order": 10,
+          "panel": "Top 10 Upsets by WRR Gap",
+          "headers": [
+            "Wt",
+            "Winner",
+            "School",
+            "Loser",
+            "School",
+            "Winner H",
+            "Loser H",
+            "Gap",
+            "Result"
+          ]
+        },
+        {
+          "id": "Top 10 Upsets by WRR Gap|22a56a09-e2d0-47ee-b549-296b46209e1a-84c8e3d1-0ef6-4dd3-a6b9-abb68c24d590",
+          "cells": [
+            "126",
+            "Erik Payumo",
+            "Ridgefield Park/Bogota",
+            "Amir Tubbs",
+            "Newark Collegiate",
+            "0.0",
+            "3.3",
+            "3.3",
+            "Fall"
+          ],
+          "order": 10,
+          "panel": "Top 10 Upsets by WRR Gap",
+          "headers": [
+            "Wt",
+            "Winner",
+            "School",
+            "Loser",
+            "School",
+            "Winner H",
+            "Loser H",
+            "Gap",
+            "Result"
+          ]
+        },
+        {
+          "id": "Top 10 Upsets by WRR Gap|e6bc4fe3-44e1-45f9-8285-b783a39fafef-605aa632-eb0a-46fe-a152-f0e128f9a4fb",
+          "cells": [
+            "150",
+            "Harry Rondinelli Rondinelli",
+            "Paramus Catholic",
+            "Chris Lopez",
+            "College Achieve Paterson",
+            "0.0",
+            "3.0",
+            "3.0",
+            "Fall"
+          ],
+          "order": 10,
+          "panel": "Top 10 Upsets by WRR Gap",
+          "headers": [
+            "Wt",
+            "Winner",
+            "School",
+            "Loser",
+            "School",
+            "Winner H",
+            "Loser H",
+            "Gap",
+            "Result"
+          ]
+        },
+        {
+          "id": "Top 25 Teams|197",
+          "cells": [
+            "3",
+            "Christian Brothers",
+            "43.4",
+            "W 38–9 vs West Essex"
+          ],
+          "order": 12,
+          "panel": "Top 25 Teams",
+          "headers": [
+            "Rank",
+            "School",
+            "Score",
+            "Today's Result"
+          ]
+        },
+        {
+          "id": "Top 25 Teams|153",
+          "cells": [
+            "7",
+            "Paramus Catholic",
+            "31.9",
+            "W 53–0 vs College Achieve Paterson"
+          ],
+          "order": 12,
+          "panel": "Top 25 Teams",
+          "headers": [
+            "Rank",
+            "School",
+            "Score",
+            "Today's Result"
+          ]
+        },
+        {
+          "id": "Top 25 Teams|260",
+          "cells": [
+            "21",
+            "Kingsway",
+            "21.6",
+            "W 38–32 vs Point Pleasant Boro"
+          ],
+          "order": 12,
+          "panel": "Top 25 Teams",
+          "headers": [
+            "Rank",
+            "School",
+            "Score",
+            "Today's Result"
+          ]
+        },
+        {
+          "id": "Top 25 Teams|224",
+          "cells": [
+            "24",
+            "Point Pleasant Boro",
+            "20.8",
+            "L 32–38 vs Kingsway"
+          ],
+          "order": 12,
+          "panel": "Top 25 Teams",
+          "headers": [
+            "Rank",
+            "School",
+            "Score",
+            "Today's Result"
+          ]
+        },
+        {
+          "id": "Top 25 Teams|39",
+          "cells": [
+            "25",
+            "West Essex",
+            "20.6",
+            "L 9–38 vs Christian Brothers"
+          ],
+          "order": 12,
+          "panel": "Top 25 Teams",
+          "headers": [
+            "Rank",
+            "School",
+            "Score",
+            "Today's Result"
+          ]
+        },
+        {
+          "id": "Fastest Pin|c7ff4574-3cf8-4741-aa13-803ad0b3f597-12",
+          "cells": [
+            "1",
+            "0:12",
+            "Yeshua Moreta",
+            "Ridgefield Park/Bogota",
+            "Tobias Smith",
+            "175"
+          ],
+          "order": 17,
+          "panel": "Fastest Pin",
+          "headers": [
+            "#",
+            "Time",
+            "Wrestler",
+            "School",
+            "Opponent",
+            "Wt"
+          ]
+        },
+        {
+          "id": "Fastest Pin|c6d2a740-869d-45a9-ae9b-bb34524b6dab-13",
+          "cells": [
+            "2",
+            "0:13",
+            "Christopher Flores",
+            "Bloomfield",
+            "Harlem Brazil",
+            "157"
+          ],
+          "order": 17,
+          "panel": "Fastest Pin",
+          "headers": [
+            "#",
+            "Time",
+            "Wrestler",
+            "School",
+            "Opponent",
+            "Wt"
+          ]
+        },
+        {
+          "id": "Fastest Pin|8948af9f-8150-41d2-b423-7961764194f9-18",
+          "cells": [
+            "3",
+            "0:18",
+            "Giammaria Giordano",
+            "Paramus Catholic",
+            "Keury Almonte",
+            "175"
+          ],
+          "order": 17,
+          "panel": "Fastest Pin",
+          "headers": [
+            "#",
+            "Time",
+            "Wrestler",
+            "School",
+            "Opponent",
+            "Wt"
+          ]
+        },
+        {
+          "id": "Fastest Tech Fall|381d3f92-c52a-4b17-9138-66c893d04a9e-151",
+          "cells": [
+            "1",
+            "2:31",
+            "Thomas Narcisi",
+            "Kingsway",
+            "Yeison Rijo",
+            "113"
+          ],
+          "order": 18,
+          "panel": "Fastest Tech Fall",
+          "headers": [
+            "#",
+            "Time",
+            "Wrestler",
+            "School",
+            "Opponent",
+            "Wt"
+          ]
+        },
+        {
+          "id": "Most Tech Falls in a Match|260",
+          "cells": [
+            "Kingsway",
+            "4",
+            "3:23"
+          ],
+          "order": 20,
+          "panel": "Most Tech Falls in a Match",
+          "headers": [
+            "School",
+            "Count",
+            "Avg Time"
+          ]
+        },
+        {
+          "id": "Totals|day",
+          "cells": [
+            "Yesterday",
+            "8",
+            "112",
+            "10 (8.9%)",
+            "24 (21.4%)",
+            "51 (45.5%)",
+            "10 (8.9%)",
+            "5 (4.5%)",
+            "11 (9.8%)"
+          ],
+          "order": 0,
+          "panel": "Totals",
+          "headers": [
+            "",
+            "Duals",
+            "Matches",
+            "Dbl For.",
+            "Forfeits",
+            "Pins",
+            "Techs",
+            "MD",
+            "Dec"
+          ]
+        },
+        {
+          "id": "Top 25 Teams|73",
+          "cells": [
+            "9",
+            "Immaculata",
+            "30.0",
+            "W 75–3 vs Robbinsville"
+          ],
+          "order": 12,
+          "panel": "Top 25 Teams",
+          "headers": [
+            "Rank",
+            "School",
+            "Score",
+            "Today's Result"
+          ]
+        },
+        {
+          "id": "Fastest Tech Fall|c243e545-fe6f-428b-804a-a71525fd70b8-120",
+          "cells": [
+            "2",
+            "2:00",
+            "Landan Riddell",
+            "Immaculata",
+            "Joseph Ciccia",
+            "132"
+          ],
+          "order": 18,
+          "panel": "Fastest Tech Fall",
+          "headers": [
+            "#",
+            "Time",
+            "Wrestler",
+            "School",
+            "Opponent",
+            "Wt"
+          ]
+        },
+        {
+          "id": "Fastest Tech Fall|f6805f94-2c1f-464a-b051-ee4b60ab6db6-118",
+          "cells": [
+            "1",
+            "1:58",
+            "Justin Marcello",
+            "Northern Burlington",
+            "Vincenzo Maltese",
+            "144"
+          ],
+          "order": 18,
+          "panel": "Fastest Tech Fall",
+          "headers": [
+            "#",
+            "Time",
+            "Wrestler",
+            "School",
+            "Opponent",
+            "Wt"
+          ]
+        },
+        {
+          "id": "Most Pins in a Match|73",
+          "cells": [
+            "Immaculata",
+            "9",
+            "1:57"
+          ],
+          "order": 19,
+          "panel": "Most Pins in a Match",
+          "headers": [
+            "School",
+            "Count",
+            "Avg Time"
+          ]
+        },
+        {
+          "id": "Most Combined Stoppages in a Match|73",
+          "cells": [
+            "Immaculata",
+            "10",
+            "1:57"
+          ],
+          "order": 21,
+          "panel": "Most Combined Stoppages in a Match",
+          "headers": [
+            "School",
+            "Count",
+            "Avg Time"
+          ]
+        },
+        {
+          "id": "Highest Bonus Win %|73",
+          "cells": [
+            "Immaculata",
+            "79%",
+            "11",
+            "14",
+            "9",
+            "1"
+          ],
+          "order": 22,
+          "panel": "Highest Bonus Win %",
+          "headers": [
+            "School",
+            "Bonus%",
+            "Bonus",
+            "Bouts",
+            "Pins",
+            "Techs"
+          ]
+        },
+        {
+          "id": "Fastest Duals|590c7ee0-23de-432b-b935-8f0588b40e33",
+          "cells": [
+            "Allentown",
+            "Northern Burlington",
+            "40:39",
+            "14",
+            "84:00",
+            "48%"
+          ],
+          "order": 28,
+          "panel": "Fastest Duals",
+          "headers": [
+            "School 1",
+            "School 2",
+            "Mat Time",
+            "Bouts",
+            "Allotted",
+            "Pct Used"
+          ]
+        }
+      ],
+      "report": null,
+      "things": [
+        "Tracking NJSIAA wrestling is fun. Some teams use TrackWrestling to preload their entire schedule, some teams use it to score matches live, some teams use it to get fictional matches into the system and other teams put duals on the schedule, but never load the scores. Then when schools don't report through Track, NJ.com will sometimes have the results, and those results will be fun. Take the Kingsway match for example. Wasn't in Track last night, but NJ.com reported that Kingsway won, no box score and I don't recall what they had the final as. Now NJ.com has a box score that shows Kingsway won 38-32 or 34-33 depending on where you look. based on the score it's 38-32, based on the results they have, it's 34-33. NJSIAA wrestling is a well oiled machine. Super easy to track! Maybe someone should build a social media platform that allows fans to score matches. It can't be any less consistent than what we are working with now.",
+        "<p>21st ranked Kingsway didn’t schedule any cupcakes to start the season as they hosted the 24th ranked team in the state, Point Pleasant Borough, for their opener, winning a tight back and forth match 38-32.</p>",
+        "3rd ranked Christian Brothers Academy and 25th ranked West Essex was the other match up between state ranked teams. The Colts made easy work of the Knights, winning 38-9.&nbsp;",
+        "<p><mark>Justin Marcello of Northern Burlington needed just a buck 58 to secure the fastest tech fall of the night/season in his bout against Allentown.&nbsp;</mark></p>",
+        "<p>Yeshua Moreta of Ridgefield Park/Bogota only needed 12 seconds to secure his first win of the season and so far, the quickest pin of the year.</p>",
+        "<p>Antonio Maiden of Nutley had the hardest match of the night going up against District 11's 190 lb champ from last season, Dean Silva of Lyndhurst-North Arlington. Maiden got the fall half way through the second.&nbsp;</p>",
+        "Finish him! The 10 duals on opening day had the potential for 140 bouts. Sadly, 27 were forfeits and 10 were double forfeits, so 26% of the allotted bouts didn't even happen. Of the contested 103 bouts, only 20 went the distance. 82 bouts ended in falls or techs. Almost 80% of contested bouts ended in a finish. Lots of forfeits, lots of finishes, few decisions.&nbsp;"
+      ],
+      "report_on": true
+    },
+    {
+      "on": false,
+      "key": "section:North I",
+      "label": "North I",
+      "picks": [],
+      "report": null,
+      "things": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "report_on": true
+    },
+    {
+      "on": false,
+      "key": "section:North II",
+      "label": "North II",
+      "picks": [],
+      "report": null,
+      "things": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "report_on": true
+    },
+    {
+      "on": false,
+      "key": "section:Central",
+      "label": "Central",
+      "picks": [],
+      "report": null,
+      "things": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "report_on": true
+    },
+    {
+      "on": false,
+      "key": "section:South",
+      "label": "South",
+      "picks": [],
+      "report": null,
+      "things": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "report_on": true
+    }
+  ],
+  "updated_at": "2026-12-08T15:29:08.342+00:00"
+}

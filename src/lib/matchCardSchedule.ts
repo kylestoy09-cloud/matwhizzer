@@ -6,6 +6,7 @@
 // "<Host> Tri / Quad" — its own name when it has one, "Quad · host TBD" with no host — and a dropdown to its other duals).
 // The card ids are the schedule's own uuids (the event for a dual, the matchup for a pairing), so the card's head-to-head
 // lookups can leave "this meet" out without a clash. Server key: the schedule and roster tables are service-role only.
+import { withGrade } from '@/lib/personName'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { streamingLinkFor, shownStreams } from '@/lib/streamingLinks'
 import { bestLineup } from '@/lib/teamRank'
@@ -230,13 +231,14 @@ export async function projectLineupsFull(db: Db, g: 'M' | 'F', seasonId: number,
   }
   const [{ data: hs }, { data: ws }, { data: lines }, { data: lastLines }] = await Promise.all([
     chunked(c => db.from('wrestler_hammer_scores').select('wrestler_id, season, hammer_score, weight_class').in('season', [label(seasonId), label(seasonId - 1)]).eq('gender', g).in('wrestler_id', c), 'ratings'),
-    chunked(c => db.from('wrestlers').select('id, first_name, last_name, suffix').in('id', c), 'wrestlers'),
+    chunked(c => db.from('wrestlers').select('id, first_name, last_name, suffix, graduation_year').in('id', c), 'wrestlers'),
     chunked(c => db.from(rosterTable).select('wrestler_id, weight, last_weight').eq('season_id', seasonId).eq('status', 'confirmed').in('wrestler_id', c), 'roster'),
     chunked(c => db.from(rosterTable).select('wrestler_id, weight').eq('season_id', seasonId - 1).eq('status', 'confirmed').in('wrestler_id', c), 'last roster'),
   ])
   const rate = new Map((hs ?? []).filter(h => h.season === label(seasonId)).map(h => [h.wrestler_id as string, { v: Number(h.hammer_score) || 0, w: h.weight_class as string | null }]))
   const lastRateW = new Map((hs ?? []).filter(h => h.season === label(seasonId - 1)).map(h => [h.wrestler_id as string, h.weight_class as string | null]))
-  const names = new Map((ws ?? []).map(w => [w.id as string, [w.first_name, w.last_name, w.suffix].filter(Boolean).join(' ')]))
+  // each name with its grade this season ("Name, Sr"; Kyle 2026-12-09)
+  const names = new Map((ws ?? []).map(w => [w.id as string, withGrade([w.first_name, w.last_name, w.suffix].filter(Boolean).join(' '), w.graduation_year as number | null, seasonId)]))
   const track = new Map((lines ?? []).map(l => [l.wrestler_id as string, (l.weight ?? l.last_weight) as number | null]))
   const lastTrack = new Map((lastLines ?? []).map(l => [l.wrestler_id as string, l.weight as number | null]))
   // a wrestler's weight: this season's rating, this season's roster, last season's rating, last season's roster

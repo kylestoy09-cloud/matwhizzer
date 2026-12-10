@@ -125,7 +125,7 @@ export function CollegeRosterTable({ rows, live, side = '/boys' }: { rows: Roste
                 <tr className={`border-t border-slate-100 cursor-pointer hover:bg-slate-100 ${bg}`} onClick={() => toggle(r.wrestler_id)}>
                   <td className="pl-3 pr-1 py-1 text-slate-400 w-4" aria-label={isOpen ? 'Hide' : 'Show'}>{isOpen ? '▾' : '▸'}</td>
                   <td className="px-3 py-1 whitespace-nowrap" onClick={e => e.stopPropagation()}>
-                    {live ? <Link href={`${side}/wrestler/${r.wrestler_id}`} className="font-semibold text-slate-800 hover:underline">{r.name}</Link> : <button type="button" className="font-semibold text-slate-800" onClick={() => toggle(r.wrestler_id)}>{r.name}</button>}
+                    {live ? <Link prefetch={false} href={`${side}/wrestler/${r.wrestler_id}`} className="font-semibold text-slate-800 hover:underline">{r.name}</Link> : <button type="button" className="font-semibold text-slate-800" onClick={() => toggle(r.wrestler_id)}>{r.name}</button>}
                   </td>
                   <td className="px-3 py-1 whitespace-nowrap">{r.hs}</td>
                   <td className="px-3 py-1 whitespace-nowrap tabular-nums text-slate-600">{years.map(y => `${y.year} ${tab(y.level)}${y.place ? ` (${ordinal(y.place)})` : ''}`).join(', ')}</td>

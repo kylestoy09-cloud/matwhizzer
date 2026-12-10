@@ -41,7 +41,7 @@ function StatCard<T extends { wrestler_id: string; wrestler_name: string; school
             <span className="text-xs text-slate-400 w-4 shrink-0 text-right">{i + 1}</span>
             <SchoolLogoBadge logoUrl={r.logo_url} bgColor={r.bg_color} />
             <div className="flex-1 min-w-0">
-              <Link href={`/wrestler/${r.wrestler_id}`} className="text-sm font-medium text-slate-800 hover:underline truncate block">
+              <Link prefetch={false} href={`/wrestler/${r.wrestler_id}`} className="text-sm font-medium text-slate-800 hover:underline truncate block">
                 {r.wrestler_name}
               </Link>
               <div className="text-[11px] text-slate-400 truncate">{subtitle(r)}</div>
@@ -113,7 +113,7 @@ export function StateContent({ gender, season, data }: { gender: 'M' | 'F', seas
                       return (
                         <td key={place} className="px-4 py-2.5">
                           <div className="flex items-center gap-1">
-                            <Link
+                            <Link prefetch={false}
                               href={`/wrestler/${p.wrestler_id}`}
                               className={`font-medium hover:underline leading-tight ${place === 1 ? 'text-slate-900' : 'text-slate-700'}`}
                             >
@@ -281,7 +281,7 @@ export function StateContent({ gender, season, data }: { gender: 'M' | 'F', seas
                   </span>
                   <SchoolLogoBadge {...logos.badgeById(gc.school_id)} />
                   <div className="flex-1 min-w-0">
-                    <Link
+                    <Link prefetch={false}
                       href={`/wrestler/${gc.wrestler_id}`}
                       className="text-sm font-semibold text-slate-900 hover:underline"
                     >

@@ -61,7 +61,7 @@ export function PodiumTable({ side, schools }: { side: 'boys' | 'girls'; schools
                     <tbody>{s.placers.map(p => (
                       <tr key={`${p.weight}-${p.wrestler_id}`}>
                         <td className="px-3 py-0.5 tabular-nums">{p.weight}</td>
-                        <td className="px-3 py-0.5"><Link href={`/${side}/wrestler/${p.wrestler_id}`} className="hover:underline">{p.wrestler_name}</Link></td>
+                        <td className="px-3 py-0.5"><Link prefetch={false} href={`/${side}/wrestler/${p.wrestler_id}`} className="hover:underline">{p.wrestler_name}</Link></td>
                         <td className="px-3 py-0.5">{ordinal(p.place)}</td>
                       </tr>
                     ))}</tbody>

@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { Fragment, type ReactNode } from 'react'
 import { offseasonFor, offseasonMatches } from '@/lib/offseasonPublic'
 import { OffseasonProfileTable } from '@/components/site/OffseasonBoard'
-import { personLabel } from '@/lib/personName'
+import { personLabel, withGrade } from '@/lib/personName'
 import { SchoolTag } from '@/components/SchoolTag'
 import { notFound } from 'next/navigation'
 import { WrestlerHeader } from '@/components/WrestlerHeader'
@@ -22,6 +22,8 @@ import { collegeCareer } from '@/lib/ncaa/stats'
 import { CollegeBars, CollegeMedals, CollegeSection } from '@/components/site/CollegeProfile'
 import { WorldBanner, WorldSection } from '@/components/site/WorldProfile'
 import { ProfileTabs } from '@/components/site/ProfileTabs'
+import { ProfileNews } from '@/components/site/ProfileNews'
+import { profileNews } from '@/lib/sevenThingsNews'
 import { worldCareer } from '@/lib/world/career'
 import { RATING_NAME, RATING_SHORT } from '@/lib/rating'
 import { profileWhizRank } from '@/lib/whizRank'
@@ -292,6 +294,9 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
   const badges = (await offseasonBadges(histDb, wrestler.gender === 'F' ? 'F' : 'M', [id])).get(id) ?? []
   // a wrestler who has passed away shows the years he wrestled in place of a grade ("Wrestled 2024-2026")
   const inMemory = (statusRow as { status?: string | null } | null)?.status === 'deceased'
+  // News, a running log (Kyle 2026-12-09; approved in the mock and shipped the same day): the 7 Things items that tag him
+  // and the weekly rankings he's on
+  const news = await profileNews(wrestler.gender === 'F' ? 'F' : 'M', wrestlerId).catch(() => [])
 
   // Playoff History seasons (2013 on): shown only once switched on (history_public); until then their entries are left
   // out entirely (2026-11-14: a hidden 2023-24 showed on a live girls profile) — except for an admin, who sees them to
@@ -373,8 +378,8 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
           id, weight_class, round, winner,
           result_type, result_detail, fall_time_seconds,
           wrestler1_id, wrestler1_name_raw, wrestler2_id, wrestler2_name_raw,
-          w1:wrestlers!wrestler1_id(first_name, last_name),
-          w2:wrestlers!wrestler2_id(first_name, last_name),
+          w1:wrestlers!wrestler1_id(first_name, last_name, graduation_year),
+          w2:wrestlers!wrestler2_id(first_name, last_name, graduation_year),
           wrestler1_school:schools!wrestler1_school_id(id, display_name, is_nj),
           wrestler2_school:schools!wrestler2_school_id(id, display_name, is_nj),
           event:${wrestler.gender === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments'}!in_season_tournament_id(id, name, start_date, season)
@@ -385,8 +390,8 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
         .select(`
           id, weight_class, result_type, result_detail, fall_time_seconds,
           is_double_forfeit, is_forfeit_win, wrestler_a_id, wrestler_b_id, winner_id,
-          wrestler_a:wrestlers!wrestler_a_id(id, first_name, last_name, is_stub),
-          wrestler_b:wrestlers!wrestler_b_id(id, first_name, last_name, is_stub),
+          wrestler_a:wrestlers!wrestler_a_id(id, first_name, last_name, is_stub, graduation_year),
+          wrestler_b:wrestlers!wrestler_b_id(id, first_name, last_name, is_stub, graduation_year),
           meet:${wrestler.gender === 'F' ? 'dual_meets_girls' : 'dual_meets'}(
             id, meet_date, team1_score, team2_score, season_id,
             school_a:schools!team1_school_id(id, display_name, is_nj),
@@ -521,10 +526,11 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
   if (opponentEntryIds.length > 0) {
     const { data: oppEntries } = await supabase
       .from('tournament_entries')
-      .select('id, school_id, school:schools(id, display_name), wrestler:wrestlers(id, first_name, last_name)')
+      .select('id, school_id, grade_label, tournament:tournaments(season_id), school:schools(id, display_name), wrestler:wrestlers(id, first_name, last_name, graduation_year)')
       .in('id', opponentEntryIds)
 
-    type OppEntry = { id: string; school_id: number | null; school: { id: number; display_name: string } | null; wrestler: { id: string; first_name: string; last_name: string } | { id: string; first_name: string; last_name: string }[] | null }
+    type OppW = { id: string; first_name: string; last_name: string; graduation_year: number | null }
+    type OppEntry = { id: string; school_id: number | null; grade_label: string | null; tournament: { season_id: number } | null; school: { id: number; display_name: string } | null; wrestler: OppW | OppW[] | null }
     const typedOppEntries = (oppEntries ?? []) as unknown as OppEntry[]
 
     // State entries have null school_id — find their school from other entries (district/region)
@@ -546,30 +552,14 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
       }
     }
 
-    // Fetch grades for opponent wrestlers
-    const oppWrestlerIds = typedOppEntries.map(e => unwrap(e.wrestler)?.id).filter((id): id is string => id != null)
-    const oppGradeMap: Record<string, string> = {}
-    if (oppWrestlerIds.length > 0) {
-      const { data: oppGrades } = await supabase.rpc('wrestler_grade', { p_wrestler_id: oppWrestlerIds[0] })
-      // wrestler_grade is scalar — need to batch. Use tournament_entries instead
-      const { data: gradeRows } = await supabase
-        .from('tournament_entries')
-        .select('wrestler_id, grade_label, tournament:tournaments(season_id)')
-        .in('wrestler_id', oppWrestlerIds)
-        .not('grade_label', 'is', null)
-        .order('tournament_id', { ascending: false })
-      for (const gr of (gradeRows ?? []) as { wrestler_id: string; grade_label: string }[]) {
-        if (!oppGradeMap[gr.wrestler_id]) oppGradeMap[gr.wrestler_id] = gr.grade_label
-      }
-    }
-
     for (const e of typedOppEntries) {
       const w = unwrap(e.wrestler)
-      const grade = w?.id ? oppGradeMap[w.id] : null
-      const name = w ? `${w.first_name} ${w.last_name}${grade ? `, ${grade}` : ''}`.trim() : '—'
+      // the grade that bout's season (Kyle 2026-12-09: "have it follow"): from the class year, else the entry's own label
+      const name = w ? withGrade(`${w.first_name} ${w.last_name}`.trim(), w.graduation_year, e.tournament?.season_id) : '—'
+      const labelled = w && name === `${w.first_name} ${w.last_name}`.trim() && /^(Fr|So|Jr|Sr)$/.test(e.grade_label ?? '') ? `${name}, ${e.grade_label}` : name
       const oppSchool = e.school?.display_name ?? (w?.id ? fallbackSchoolMap[w.id] : null) ?? null
       const oppSchoolId = e.school_id ?? (w?.id ? fallbackSchoolIdMap[w.id] : null) ?? null
-      opponentMap[e.id] = { name, school: oppSchool, schoolId: oppSchoolId, wrestlerId: w?.id ?? null }
+      opponentMap[e.id] = { name: labelled, school: oppSchool, schoolId: oppSchoolId, wrestlerId: w?.id ?? null }
     }
   }
 
@@ -746,12 +736,12 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
       ? null
       : row.winner_id === id ? 'W' : 'L'
 
-    type WrestlerRef = { id: string; first_name: string; last_name: string; is_stub: boolean }
+    type WrestlerRef = { id: string; first_name: string; last_name: string; is_stub: boolean; graduation_year: number | null }
     const oppWrestlerRaw = (isWrestlerA
       ? unwrap(row.wrestler_b as WrestlerRef | WrestlerRef[] | null)
       : unwrap(row.wrestler_a as WrestlerRef | WrestlerRef[] | null)) as WrestlerRef | null
     const oppName = oppWrestlerRaw
-      ? `${oppWrestlerRaw.first_name} ${oppWrestlerRaw.last_name}`
+      ? withGrade(`${oppWrestlerRaw.first_name} ${oppWrestlerRaw.last_name}`, oppWrestlerRaw.graduation_year, meet.season_id)
       : row.is_forfeit_win ? 'Forfeit' : row.is_double_forfeit ? 'Double Forfeit' : '—'
     const oppId: string | null = oppWrestlerRaw?.id ?? null
     const oppIsStub: boolean = oppWrestlerRaw?.is_stub ?? false
@@ -860,7 +850,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
         const result: 'W' | 'L' | null = bout.winner === null ? null
           : (isW1 && bout.winner === 1) || (!isW1 && bout.winner === 2) ? 'W' : 'L'
         // opponent's profile name; never the imported text (an empty side is a forfeit / unknown)
-        const oppName = isW1 ? personLabel(bout.w2, bout.wrestler2_name_raw) : personLabel(bout.w1, bout.wrestler1_name_raw)
+        const oppName = isW1 ? personLabel(bout.w2, bout.wrestler2_name_raw, eventSeasonId) : personLabel(bout.w1, bout.wrestler1_name_raw, eventSeasonId)
         const oppId = isW1 ? bout.wrestler2_id : bout.wrestler1_id
         const oppSchoolJoin = isW1 ? bout.wrestler2_school : bout.wrestler1_school
         const oppIsNJ = oppSchoolJoin?.is_nj ?? false
@@ -1278,7 +1268,12 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
 
   const baseName = [wrestler.first_name, wrestler.last_name, wrestler.suffix]
     .filter(Boolean).join(' ')
-  const displayName = primaryGrade ? `${baseName}, ${primaryGrade}` : baseName
+  // The header's class (Kyle 2026-12-09: a senior showed "So" — the grade on his only postseason entry, 2024-25): from the
+  // class year this season while he's in high school; a postseason entry's grade only when there's no class year
+  // (graduated, or none on file). Never for a wrestler who has passed away (his years show instead).
+  const liveForGrade = liveSeasonId(allSeasons, wrestler.gender === 'F' ? 'F' : 'M')
+  const headerGrade = inMemory ? null : (liveForGrade ? classInSeason(gradYear, liveForGrade)?.[1] : null) ?? rosterGrade ?? primaryGrade
+  const displayName = headerGrade ? `${baseName}, ${headerGrade}` : baseName
 
   // Years active (Kyle 2026-11-14), for a wrestler with no grade on file (Playoff History, graduated): first season to last —
   // every season he has a medal or award in counts too (Kyle 2026-11-17: a 4-time placer whose bout records begin in
@@ -1287,7 +1282,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
   const histYears = [...new Set(linked.map(f => f.year))].sort((a, b) => a - b)
   const spanYears = [...new Set([...activeIds, ...histYears, ...placements.map(p => p.seasonId), ...awards.map(a => a.seasonId)].filter(y => y > 0))].sort((a, b) => a - b)
   // as calendar years, first fall to last spring (Kyle 2026-11-19: "2014-2018", not "2014-15-2017-18")
-  const activeYears = primaryGrade || !spanYears.length ? null : `${spanYears[0] - 1}–${spanYears[spanYears.length - 1]}`
+  const activeYears = headerGrade || !spanYears.length ? null : `${spanYears[0] - 1}–${spanYears[spanYears.length - 1]}`
 
   const totalTournaments = groups.size
   const pc = schoolProfile.primary_color ?? '#1a1a2e'
@@ -1319,7 +1314,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
         secondaryColor={schoolProfile.secondary_color as string | null}
         headerBackground={headerBackground}
         wrestlerName={baseName}
-        grade={rosterGrade ?? primaryGrade}
+        grade={headerGrade}
         active={activeYears}
         primaryWeight={bestWeight ?? (linked.length ? (/^h/i.test(linked[linked.length - 1].weight) ? null : Number(linked[linked.length - 1].weight) || null) : null)}
         schoolLink={schoolLink}
@@ -1441,6 +1436,9 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
         )
       })()}
 
+      {/* under the stats board: Stats | News (Kyle 2026-12-09: "under the top table, let's put all the stats on one tab and
+          create a second tab called news. this is where tagged items from 7 things will go"; live 2026-12-09) */}
+      {(() => { const statsPanel = (<>
       {activeSectionKeys.map(key => {
         switch (key) {
           case 'placements':
@@ -1693,7 +1691,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
                           </td>
                           <td className="px-3 py-1 text-slate-800 font-medium text-xs whitespace-nowrap">
                             {r.opponentId ? (
-                              <Link href={`/wrestler/${r.opponentId}`} className="hover:text-blue-600 transition-colors">
+                              <Link prefetch={false} href={`/wrestler/${r.opponentId}`} className="hover:text-blue-600 transition-colors">
                                 {r.opponentName}
                               </Link>
                             ) : r.opponentName}
@@ -1739,6 +1737,9 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
             return null
         }
       })}
+      </>)
+      return <ProfileTabs tabs={[{ key: 'stats', label: 'Stats', panel: statsPanel }, { key: 'news', label: `News${news.length ? ` (${news.length})` : ''}`, panel: <ProfileNews items={news} gender={wrestler.gender === 'F' ? 'F' : 'M'} /> }]} />
+      })()}
       </>)
       return tabsOn
         ? <ProfileTabs tabs={[

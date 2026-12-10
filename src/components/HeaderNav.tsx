@@ -461,7 +461,7 @@ setWrestlers(wrestlerRes.rows ?? [])
                           Wrestlers
                         </div>
                         {wrestlers.map(w => (
-                          <Link
+                          <Link prefetch={false}
                             key={w.id}
                             href={`/wrestler/${w.id}`}
                             onClick={handleResultClick}

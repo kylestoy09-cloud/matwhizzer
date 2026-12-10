@@ -170,12 +170,12 @@ export function TournamentBoutList({
                 <td className="px-3 py-1 text-xs font-medium">
                   {isBye ? (
                     b.wrestler1_id
-                      ? <Link href={`/wrestler/${b.wrestler1_id}`} className="text-slate-800 hover:underline">{b.wrestler1_name}</Link>
+                      ? <Link prefetch={false} href={`/wrestler/${b.wrestler1_id}`} className="text-slate-800 hover:underline">{b.wrestler1_name}</Link>
                       : <span className="text-slate-800">{b.wrestler1_name}</span>
                   ) : isDff || !winnerName ? (
                     <span className="text-slate-300">—</span>
                   ) : winnerId ? (
-                    <Link href={`/wrestler/${winnerId}`} className="text-slate-800 hover:underline">{winnerName}</Link>
+                    <Link prefetch={false} href={`/wrestler/${winnerId}`} className="text-slate-800 hover:underline">{winnerName}</Link>
                   ) : (
                     <span className="text-slate-800">{winnerName}</span>
                   )}
@@ -230,7 +230,7 @@ export function TournamentBoutList({
                   ) : loserName ? (
                     <span>
                       {loserId
-                        ? <Link href={`/wrestler/${loserId}`} className="text-slate-700 hover:underline">{loserName}</Link>
+                        ? <Link prefetch={false} href={`/wrestler/${loserId}`} className="text-slate-700 hover:underline">{loserName}</Link>
                         : <span className="text-slate-700">{loserName}</span>}
                       {loserId && <span className="ml-1.5 inline-flex align-middle"><SchoolTagView id={loserSch?.id} name={loserSch?.display_name} badge={badgeOfSchool(loserSch)} className="text-xs text-slate-400" /></span>}
                       {!isOutside && loserSchool && !loserIsNJ && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded-full bg-blue-900 text-white">Non-NJSIAA</span>}

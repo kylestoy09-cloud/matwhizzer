@@ -10,6 +10,8 @@ import { PageHeader } from '@/components/PageHeader'
 import { getSchoolLogos } from '@/lib/school-logos'
 import { SchoolLogoBadge } from '@/components/SchoolLogoBadge'
 import { HomeTop } from '@/components/site/HomeTop'
+import { newestEdition } from '@/lib/sevenThingsPublic'
+import { BannerPreviewSlot, HomeBanner } from '@/components/site/HomeBannerBar'
 import { HomeVideo } from '@/components/site/HomeVideo'
 import { currentHomeVideo } from '@/lib/homeVideo'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -103,12 +105,18 @@ export default async function BoysPage({
       .slice(0, 20)
   }
 
+  // the newest 7 Things edition that is out takes the Preseason Rankings card's place (Kyle 2026-12-08: published = live)
+  const sevenThings = await newestEdition('M')
   return (
     <>
+    {/* the Home Page Banner tool's preview frame only (draws nothing for visitors) */}
+    <BannerPreviewSlot />
+    {/* the Home Page Banner (Kyle 2026-12-10, approved from the mock: "ship the home page banner bar"): one live banner per visit */}
+    <HomeBanner />
     {/* the 7 Things card (Kyle 2026-12-06: approved from the Aesthetic Tool mock); the score ticker is in the header */}
     {/* approved 2026-12-06 ("make all aesthetic updates live"): 7 Things with today's poll beside it (under it on a phone),
         My Schools / My Wrestlers under 7 Things; then the Classic Match of the Week when its switch is on */}
-    <div className="max-w-5xl mx-auto px-4 pt-8 space-y-10"><HomeTop gender="M" next challenge />{homeVideo && <HomeVideo video={homeVideo} />}</div>
+    <div className="max-w-5xl mx-auto px-4 pt-8 space-y-10"><HomeTop gender="M" next challenge edition={sevenThings} />{homeVideo && <HomeVideo video={homeVideo} />}</div>
     <div className="max-w-5xl mx-auto px-4 py-10">
 
 

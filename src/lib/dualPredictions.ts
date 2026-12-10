@@ -77,6 +77,88 @@ function inputsMaker(rows: LogRow[], current: Map<string, number | null>, streng
   }
 }
 
+type Lineup = Awaited<ReturnType<typeof projectLineupsFull>> extends Map<number, infer V> ? V : never
+
+/** the lineup game (Kyle 2026-12-07): from the lightest weight up, the team sending first alternates (home first); the
+ *  sender puts out its man at the weight (else its best left there, else one moving up from the weight below); the other
+ *  side answers with whoever left scores it the most points (a loss counts against). Each bout projected and scored;
+ *  rank = the projection's finish rank (how close it is: 16 / 17 are the even middle) */
+function playLineups(L: { home: Lineup; away: Lineup }, names: Map<string, string>, projectPair: ReturnType<typeof inputsMaker>, d: string, ladder: number[]) {
+  const used = { home: new Set<string>(), away: new Set<string>() }
+  const man = (p: PoolMan): Man => ({ id: p.id, name: p.name || names.get(p.id) || '', wrr: p.wrr })
+  const left = (s: HA, w: number) => L[s].pool.filter(p => !used[s].has(p.id) && p.weight === w).sort((a, b) => (b.wrr ?? -1) - (a.wrr ?? -1))
+  const lineup: (LineupBout & { rank?: number | null })[] = []
+  let H = 0, A = 0
+  ladder.forEach((w, i) => {
+    const first: HA = i % 2 === 0 ? 'home' : 'away', second = other(first)
+    const below = i > 0 ? ladder[i - 1] : null
+    const starter = L[first].slots.get(w)
+    const send = (starter && !used[first].has(starter.id) ? L[first].pool.find(p => p.id === starter.id) : undefined) ?? left(first, w)[0] ?? (below != null ? left(first, below)[0] : undefined)
+    const answers = [...left(second, w), ...(below != null ? left(second, below) : [])]
+    const st2 = L[second].slots.get(w)
+    if (st2 && !used[second].has(st2.id) && !answers.some(a => a.id === st2.id)) { const p = L[second].pool.find(x => x.id === st2.id); if (p) answers.unshift(p) }
+    if (!send && !answers.length) { lineup.push({ weight: w, first, home: null, away: null, winner: null, kind: null, pts: 0 }); return }
+    if (!send || !answers.length) {
+      // one side has nobody: a forfeit to the other
+      const has: HA = send ? first : second
+      const p = send ?? answers[0]
+      used[has].add(p.id)
+      lineup.push({ weight: w, first, home: has === 'home' ? man(p) : null, away: has === 'away' ? man(p) : null, winner: has, kind: 'forfeit', pts: 6 })
+      if (has === 'home') H += 6; else A += 6
+      return
+    }
+    used[first].add(send.id)
+    let best: { p: PoolMan; s: ReturnType<typeof scored>; v: number; rank: number | null } | null = null
+    for (const c of answers) {
+      const pr = projectPair(c.id, send.id, d, w, second === 'home' ? 'a' : 'b')
+      const s = scored(pr, second)
+      const v = s.winner === second ? s.pts : s.winner === first ? -s.pts : 0
+      if (!best || v > best.v || (v === best.v && c.weight === w && best.p.weight !== w)) best = { p: c, s, v, rank: pr.rank ?? null }
+    }
+    used[second].add(best!.p.id)
+    const hm = first === 'home' ? send : best!.p, aw = first === 'home' ? best!.p : send
+    lineup.push({ weight: w, first, home: man(hm), away: man(aw), winner: best!.s.winner, kind: best!.s.kind, pts: best!.s.pts, rank: best!.rank })
+    if (best!.s.winner === 'home') H += best!.s.pts; else if (best!.s.winner === 'away') A += best!.s.pts
+  })
+  return { lineup, home: H, away: A }
+}
+
+/** Upcoming duals (the 7 Things Hub's Upcoming Week, Kyle 2026-12-08): each pair's lineup game, as the dual predictions
+ *  play it for an imported dual, from the ratings as they stand. Pairs whose team has no roster come back without one. */
+export async function predictUpcoming(db: Db, g: Side, seasonId: number, pairs: { key: string; date: string; homeId: number; awayId: number }[]) {
+  const settings = await activeProjectionSettings(db, g)
+  const out = new Map<string, { lineup: (LineupBout & { rank?: number | null })[]; home: number; away: number } | null>()
+  if (!settings || !pairs.length) return out
+  const schools = [...new Set(pairs.flatMap(p => [p.homeId, p.awayId]))]
+  const lineups = await projectLineupsFull(db as never, g, seasonId, schools)
+  const ids = [...new Set([...lineups.values()].flatMap(l => l.pool.map(p => p.id)))]
+  const label = seasonLabel(seasonId)
+  const rows: LogRow[] = [], current = new Map<string, number | null>(), strength = new Map<string, number>()
+  for (let i = 0; i < ids.length; i += 150) {
+    const chunk = ids.slice(i, i + 150)
+    for (let from = 0; ; from += 1000) {
+      const { data, error: e } = await db.from('wrestler_match_score_log').select('wrestler_id, opponent_wrestler_id, match_date, outcome_rank, pre_match_hammer')
+        .eq('gender', g).eq('season', label).in('wrestler_id', chunk).order('id').range(from, from + 999)
+      if (e) throw new Error(`wrestler_match_score_log: ${e.message}`)
+      rows.push(...((data ?? []) as LogRow[]))
+      if (!data || data.length < 1000) break
+    }
+    const [{ data: hs }, { data: st }] = await Promise.all([
+      db.from('wrestler_hammer_scores').select('wrestler_id, hammer_score').eq('gender', g).eq('season', label).in('wrestler_id', chunk),
+      db.from('wrestler_strength').select('wrestler_id, strength').eq('gender', g).eq('season', label).in('wrestler_id', chunk),
+    ])
+    for (const h of hs ?? []) current.set(h.wrestler_id as string, Number(h.hammer_score))
+    for (const x of st ?? []) strength.set(x.wrestler_id as string, Number(x.strength))
+  }
+  const projectPair = inputsMaker(rows, current, strength, `${seasonId - 1}-08-01`, settings.params, g)
+  const names = await profileNameMap(db, ids)
+  for (const p of pairs) {
+    const L = { home: lineups.get(p.homeId), away: lineups.get(p.awayId) }
+    out.set(p.key, L.home?.pool.length && L.away?.pool.length ? playLineups(L as { home: Lineup; away: Lineup }, names, projectPair, p.date, WEIGHTS[g]) : null)
+  }
+  return out
+}
+
 /** a projection from `as`'s side, as points to each side */
 function scored(pr: Projection, aSide: HA): { winner: HA | 'even'; kind: string | null; pts: number } {
   if (pr.winner === 'even' || pr.rank == null) return { winner: 'even', kind: null, pts: 0 }
@@ -85,7 +167,9 @@ function scored(pr: Projection, aSide: HA): { winner: HA | 'even'; kind: string 
 }
 
 /** Record the predictions for the duals given (or every dual of the season, then the dates) that don't have one yet */
-export async function recordDualPredictions(db: Db, g: Side, opts: { seasonId: number; dates?: string[]; how?: 'import' | 'rebuild' | 'backfill'; dryRun?: boolean }) {
+/** redo (Kyle 2026-12-08: "a button … that re-runs the tool with the updated records"): make every dual of the dates again,
+ *  overwriting what was recorded, instead of only the duals with none yet */
+export async function recordDualPredictions(db: Db, g: Side, opts: { seasonId: number; dates?: string[]; how?: 'import' | 'rebuild' | 'backfill'; dryRun?: boolean; redo?: boolean }) {
   const settings = await activeProjectionSettings(db, g)
   if (!settings) return { recorded: 0, skipped: 'no active projection settings' }
   const { seasonId } = opts
@@ -96,7 +180,7 @@ export async function recordDualPredictions(db: Db, g: Side, opts: { seasonId: n
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let meets = ((meetsRaw ?? []) as any[]).filter(m => m.team1_school_id && m.team2_school_id && (m.meet_kind ?? 'dual') === 'dual')
   if (!meets.length) return { recorded: 0 }
-  if (!opts.dryRun) {
+  if (!opts.dryRun && !opts.redo) {
     const have = new Set<string>()
     for (let i = 0; i < meets.length; i += 200) {
       const { data, error: e } = await db.from('dual_predictions').select('dual_meet_id').eq('gender', g).in('dual_meet_id', meets.slice(i, i + 200).map(m => m.id))
@@ -152,49 +236,14 @@ export async function recordDualPredictions(db: Db, g: Side, opts: { seasonId: n
   for (const m of meets) {
     const d = m.meet_date as string
     const homeId = homeOf(m), awayId = homeId === m.team1_school_id ? m.team2_school_id : m.team1_school_id
-    const row: Record<string, unknown> = { gender: g, season_id: seasonId, dual_meet_id: m.id, match_date: d, home_school_id: homeId, away_school_id: awayId, settings_id: settings.id, recorded_how: opts.how ?? 'import' }
+    const row: Record<string, unknown> = { gender: g, season_id: seasonId, dual_meet_id: m.id, match_date: d, home_school_id: homeId, away_school_id: awayId, settings_id: settings.id, recorded_how: opts.how ?? 'import', recorded_at: new Date().toISOString() }
     // 1. our lineups
     const L = { home: lineups.get(homeId), away: lineups.get(awayId) }
     if (!L.home?.pool.length || !L.away?.pool.length) {
       row.lineup_note = `${!L.home?.pool.length ? 'home' : 'away'} team has no roster`
     } else {
-      const used = { home: new Set<string>(), away: new Set<string>() }
-      const man = (p: PoolMan): Man => ({ id: p.id, name: p.name || names.get(p.id) || '', wrr: p.wrr })
-      const left = (s: HA, w: number) => L[s]!.pool.filter(p => !used[s].has(p.id) && p.weight === w).sort((a, b) => (b.wrr ?? -1) - (a.wrr ?? -1))
-      const lineup: LineupBout[] = []
-      let H = 0, A = 0
-      ladder.forEach((w, i) => {
-        const first: HA = i % 2 === 0 ? 'home' : 'away', second = other(first)
-        const below = i > 0 ? ladder[i - 1] : null
-        const starter = L[first]!.slots.get(w)
-        const send = (starter && !used[first].has(starter.id) ? L[first]!.pool.find(p => p.id === starter.id) : undefined) ?? left(first, w)[0] ?? (below != null ? left(first, below)[0] : undefined)
-        const answers = [...left(second, w), ...(below != null ? left(second, below) : [])]
-        const st2 = L[second]!.slots.get(w)
-        if (st2 && !used[second].has(st2.id) && !answers.some(a => a.id === st2.id)) { const p = L[second]!.pool.find(x => x.id === st2.id); if (p) answers.unshift(p) }
-        if (!send && !answers.length) { lineup.push({ weight: w, first, home: null, away: null, winner: null, kind: null, pts: 0 }); return }
-        if (!send || !answers.length) {
-          // one side has nobody: a forfeit to the other
-          const has: HA = send ? first : second
-          const p = send ?? answers[0]
-          used[has].add(p.id)
-          lineup.push({ weight: w, first, home: has === 'home' ? man(p) : null, away: has === 'away' ? man(p) : null, winner: has, kind: 'forfeit', pts: 6 })
-          if (has === 'home') H += 6; else A += 6
-          return
-        }
-        used[first].add(send.id)
-        // the matching team's best answer: the most points for it (a loss counts against), then the man at the weight
-        let best: { p: PoolMan; s: ReturnType<typeof scored>; v: number } | null = null
-        for (const c of answers) {
-          const s = scored(projectPair(c.id, send.id, d, w, second === 'home' ? 'a' : 'b'), second)
-          const v = s.winner === second ? s.pts : s.winner === first ? -s.pts : 0
-          if (!best || v > best.v || (v === best.v && c.weight === w && best.p.weight !== w)) best = { p: c, s, v }
-        }
-        used[second].add(best!.p.id)
-        const hm = first === 'home' ? send : best!.p, aw = first === 'home' ? best!.p : send
-        lineup.push({ weight: w, first, home: man(hm), away: man(aw), winner: best!.s.winner, kind: best!.s.kind, pts: best!.s.pts })
-        if (best!.s.winner === 'home') H += best!.s.pts; else if (best!.s.winner === 'away') A += best!.s.pts
-      })
-      Object.assign(row, { lineup, lineup_home: H, lineup_away: A })
+      const g1 = playLineups(L as { home: Lineup; away: Lineup }, names, projectPair, d, ladder)
+      Object.assign(row, { lineup: g1.lineup, lineup_home: g1.home, lineup_away: g1.away })
     }
     // 2. the actual matchups
     const mine = bouts.filter(b => b.dual_meet_id === m.id)
@@ -216,7 +265,7 @@ export async function recordDualPredictions(db: Db, g: Side, opts: { seasonId: n
   }
   if (opts.dryRun) return { recorded: 0, rows: out }
   for (let i = 0; i < out.length; i += 200) {
-    const { error: e } = await db.from('dual_predictions').upsert(out.slice(i, i + 200), { onConflict: 'gender,dual_meet_id', ignoreDuplicates: true })
+    const { error: e } = await db.from('dual_predictions').upsert(out.slice(i, i + 200), { onConflict: 'gender,dual_meet_id', ignoreDuplicates: !opts.redo })
     if (e) throw new Error(`INSERT dual_predictions: ${e.message}`)
   }
   return { recorded: out.length }

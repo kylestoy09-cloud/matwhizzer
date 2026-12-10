@@ -614,7 +614,7 @@ export function TournamentPageClient({
                               {p ? <>
                                 <span className="flex items-center gap-1 whitespace-nowrap">
                                   {p.school?.is_nj && podiumHasOthers && <NjIcon />}
-                                  {p.wrestler_id ? <Link href={`/wrestler/${p.wrestler_id}`} className={`text-slate-800 hover:underline ${k === 0 ? 'font-semibold' : ''}`}>{p.wrestler_name}</Link> : <span className="text-slate-800">{p.wrestler_name}</span>}
+                                  {p.wrestler_id ? <Link prefetch={false} href={`/wrestler/${p.wrestler_id}`} className={`text-slate-800 hover:underline ${k === 0 ? 'font-semibold' : ''}`}>{p.wrestler_name}</Link> : <span className="text-slate-800">{p.wrestler_name}</span>}
                                 </span>
                                 <span className="block text-[11px] text-slate-400 whitespace-nowrap">{p.school?.display_name ?? ''}</span>
                               </> : <span className="text-slate-300">—</span>}

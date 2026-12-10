@@ -160,6 +160,9 @@ export async function POST(req: NextRequest) {
     ? await supabase.from('seasons').select('id, label').eq('id', seasonId).maybeSingle()
     : { data: null }
   if (!seasonRow) return NextResponse.json({ error: `Unknown season: ${seasonId}` }, { status: 400 })
+  // never into a finished season (Kyle 2026-12-08: girls Dec 7 duals landed in archived 2025-26)
+  const { data: stageRow } = await supabase.from('season_gender_state').select('stage').eq('season_id', seasonId).eq('gender', GENDER).maybeSingle()
+  if (stageRow?.stage === 'archived') return NextResponse.json({ error: 'That season is archived — pick the current season' }, { status: 400 })
 
   // ── Fetch draft ───────────────────────────────────────────────────────────────
   const { data: draft, error: draftErr } = await supabase

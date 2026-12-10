@@ -5,6 +5,9 @@
 // seasonId   = integer FK — used in dual_meets / in_season_tournaments
 // The girls version is compute-girls.ts and mirrors this file using _girls tables.
 
+import { publishedTeamRanks } from './publishedTeamRanks'
+import { snapshotTotals } from './totals'
+import { rateDuals } from './ratedDuals'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type {
   SnapshotPayload, SectionData, SectionScope,
@@ -160,12 +163,8 @@ export async function computeSnapshot(
       .lte('start_date', date).eq('season', season)   // in-season tournaments key the season by label
       // single-day events often have no end_date (31 of 41 girls, 10 of 74 boys in 2025-26)
       .or(`end_date.gte.${date},and(end_date.is.null,start_date.eq.${date})`),
-    db.from('ranking_published').select('scope, scope_id, results, published_at')
-      .eq('ranking_type', 'team')
-      .eq('gender', 'M')
-      .lte('published_at', `${date}T23:59:59.999Z`)   // as of the report date (backfills must not see later rankings)
-      .order('published_at', { ascending: false })
-      .limit(20),
+    // the Whiz Rank team lists of the newest week published by the report date (backfills must not see later rankings)
+    publishedTeamRanks(db as never, 'M', seasonId, date).then(data => ({ data, error: null })),
   ])
 
   // ── 4. Build lookup maps ─────────────────────────────────────────────────
@@ -746,10 +745,13 @@ export async function computeSnapshot(
       top_rated_matches:    filterRated(allRatedSorted).slice(0, 10),
       top_rated_upsets:     filterRated(allUpsetsByLoser).slice(0, 10),
       // an unrated winner (pre-match rating 0) gets its own list (Kyle 2026-11-11)
-      top_upsets_by_gap:    filterRated(allUpsetsByGap.filter(r => r.winner_hammer !== 0)).slice(0, 10),
+      // every upset, unrated winners (rating 0) included (Kyle 2026-12-08: "i want both lists to exist, i just want 0's to
+      // be able to show up on the WRR gap list"); the unrated list below stays as it was
+      top_upsets_by_gap:    filterRated(allUpsetsByGap).slice(0, 10),
       top_upsets_by_gap_unrated: filterRated(allUpsetsByGap.filter(r => r.winner_hammer === 0)).slice(0, 10),
       top25_teams:          only ? only.top25() : getTop25Teams(scope),
       team_upsets:          isState ? teamUpsets : teamUpsets.filter(u => secSchIds.has(u.winner_school_id) || secSchIds.has(u.loser_school_id)),
+      rated_duals:          rateDuals(secMeets, latestRanking),   // Kyle 2026-12-08
       final_bout_wins:      finalBoutWins(secMeets),
       fastest_pin:          fastestFromBouts(secBouts, PIN_TYPE),
       fastest_tech:         fastestFromBouts(secBouts, TECH_TYPE),
@@ -809,6 +811,7 @@ export async function computeSnapshot(
       central:  buildSection('central'),
       south:    buildSection('south'),
       tournaments: tournamentsData,
+      totals: await snapshotTotals(db as never, 'M', seasonId, date),   // the day's and the season's duals and results
       ...(extra?.length ? { extra: Object.fromEntries(extra.map(e => [e.key, buildExtra(e)])) } : {}),
     },
     seasonHighUpdates,

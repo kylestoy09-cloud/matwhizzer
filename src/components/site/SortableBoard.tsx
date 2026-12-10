@@ -57,7 +57,7 @@ export function SortableBoard({ cols, rows, initial, then, live, maxHeight = 480
             <tr key={r.id} className={`border-t border-slate-100 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
               <td className="px-3 py-1 tabular-nums text-slate-500">{rankOf(i)}</td>
               <td className="px-3 py-1 whitespace-nowrap">
-                {live ? <Link href={r.href} className="font-semibold text-slate-800 hover:underline">{r.name}</Link> : <span className="font-semibold text-slate-800">{r.name}</span>}
+                {live ? <Link prefetch={false} href={r.href} className="font-semibold text-slate-800 hover:underline">{r.name}</Link> : <span className="font-semibold text-slate-800">{r.name}</span>}
                 {r.sub && <span className="block text-[11px] text-slate-500">{r.sub}</span>}
               </td>
               {cols.map(c => <td key={c.key} className={`px-3 py-1 whitespace-nowrap ${c.num ? 'text-right tabular-nums font-semibold' : 'text-slate-600'}`}>{showVal(r.values[c.key])}</td>)}

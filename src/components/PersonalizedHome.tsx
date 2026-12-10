@@ -426,7 +426,7 @@ export function PersonalizedHome() {
                 {wr.slice(0, 14).map(w => (
                   <div key={w.wrestler_id} className="flex items-center gap-2 px-5 py-2">
                     <span className="text-[10px] text-slate-400 w-8 shrink-0 text-right tabular-nums">{w.primary_weight}</span>
-                    <Link
+                    <Link prefetch={false}
                       href={`/wrestler/${w.wrestler_id}`}
                       className="text-sm font-medium text-slate-800 hover:underline truncate flex-1"
                     >
@@ -529,7 +529,7 @@ export function PersonalizedHome() {
                   {placers.map(w => (
                     <div key={w.wrestler_id} className="flex items-center gap-2 px-4 py-2">
                       <span className="text-[10px] text-slate-400 w-8 shrink-0 text-right tabular-nums">{w.primary_weight}</span>
-                      <Link
+                      <Link prefetch={false}
                         href={`/wrestler/${w.wrestler_id}`}
                         className="text-sm font-medium text-slate-800 hover:underline truncate flex-1"
                       >
@@ -571,7 +571,7 @@ export function PersonalizedHome() {
 
               return (
                 <div key={w.id} className="flex items-center gap-2 px-5 py-2.5">
-                  <Link
+                  <Link prefetch={false}
                     href={`/wrestler/${w.id}`}
                     className="text-sm font-medium text-slate-800 hover:underline truncate flex-1"
                   >

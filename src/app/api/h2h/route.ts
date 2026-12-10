@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { h2hEligibility } from '@/lib/h2hEligible'
 import { getSeasons, getHistorySeasons } from '@/lib/seasons-server'
 import { liveSeasonId, seasonLabel } from '@/lib/seasons'
+import { gradeAbbr } from '@/lib/personName'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { PUBLIC_CDN_HEADERS } from '@/lib/supabase/public-cached'
 import { project, V1_PARAMS, NO_FINISHES, type Finishes } from '@/lib/projection'
@@ -32,7 +34,7 @@ export type MatchDetail = {
 }
 
 export type OpponentRecord = {
-  opponent: { id: string; first_name: string; last_name: string; school_name: string | null }
+  opponent: { id: string; first_name: string; last_name: string; school_name: string | null; grade?: string | null }
   aWins: number
   aLosses: number
   bWins: number
@@ -56,8 +58,9 @@ export type PredictionResult = {
 }
 
 export type H2HResponse = {
-  wrestlerA: { id: string; first_name: string; last_name: string }
-  wrestlerB: { id: string; first_name: string; last_name: string }
+  // grade: this season's ("Sr"), shown after the name (Kyle 2026-12-09)
+  wrestlerA: { id: string; first_name: string; last_name: string; grade?: string | null }
+  wrestlerB: { id: string; first_name: string; last_name: string; grade?: string | null }
   directMatches: DirectMatch[]
   commonOpponents: OpponentRecord[]
   prediction: PredictionResult
@@ -133,7 +136,7 @@ export async function GET(req: NextRequest) {
   const db = createSupabaseAdmin()
   const [seasons, historySeasons, { data: names }] = await Promise.all([
     getSeasons(), getHistorySeasons(gender === 'F' ? 'F' : 'M'),
-    db.from('wrestlers').select('id, first_name, last_name, is_oos').in('id', [idA, idB]),
+    db.from('wrestlers').select('id, first_name, last_name, is_oos, graduation_year').in('id', [idA, idB]),
   ])
   const seasonById = new Map(seasons.map(x => [x.id, x]))
   const hammerSeasonLabel = seasonLabel(seasons, liveSeasonId(seasons, gender) ?? 0)
@@ -148,6 +151,13 @@ export async function GET(req: NextRequest) {
   const strengthP = hammerSeasonLabel ? Promise.resolve(db.from('wrestler_strength').select('wrestler_id, strength').in('wrestler_id', [idA, idB]).eq('season', hammerSeasonLabel)) : null
 
   const nameMap = new Map((names ?? []).map(w => [w.id as string, w as { id: string; first_name: string; last_name: string; is_oos: boolean }]))
+  // the Head to Head page (tool=1): both wrestlers must be able to wrestle this season (Kyle 2026-12-08; src/lib/h2hEligible.ts).
+  // Match cards, school pages and follow cards ask for past duals' bouts too, so only the tool is held to it.
+  if (searchParams.get('tool') === '1') {
+    const ok = await h2hEligibility(gender)
+    const out = (names ?? []).filter(w => w.is_oos || !ok(w.id as string, w.graduation_year as number | null))
+    if (out.length) return NextResponse.json({ error: `${out.map(w => `${w.first_name} ${w.last_name}`).join(' and ')} ${out.length === 1 ? "isn't" : "aren't"} wrestling this season — Head to Head is for this season's wrestlers`, inactive: out.map(w => w.id) }, { status: 400 })
+  }
   const wrestlerA = nameMap.get(idA)
   const wrestlerB = nameMap.get(idB)
   if (!wrestlerA || !wrestlerB) return NextResponse.json({ error: 'Wrestler not found' }, { status: 404 })
@@ -360,12 +370,12 @@ export async function GET(req: NextRequest) {
 
   // Fetch names for all common opponents
   // wrestlers table has no FK to schools; get school via tournament_entries → schools
-  const oppNames = new Map<string, { id: string; first_name: string; last_name: string; school_name: string | null }>()
+  const oppNames = new Map<string, { id: string; first_name: string; last_name: string; school_name: string | null; grade: string | null }>()
   for (let i = 0; i < commonIds.length; i += 100) {
     const chunk = commonIds.slice(i, i + 100)
     // Step 1: wrestler names
     const [{ data: wData }, { data: eData }] = await Promise.all([
-      db.from('wrestlers').select('id, first_name, last_name').in('id', chunk),
+      db.from('wrestlers').select('id, first_name, last_name, graduation_year').in('id', chunk),
       db.from('tournament_entries').select('wrestler_id, schools(display_name)').in('wrestler_id', chunk),
     ])
     for (const w of (wData ?? [])) {
@@ -374,6 +384,7 @@ export async function GET(req: NextRequest) {
         first_name: w.first_name as string,
         last_name: w.last_name as string,
         school_name: null,
+        grade: gradeAbbr(w.graduation_year as number | null, liveSeasonId(seasons, gender)),
       })
     }
     // Step 2: school name via tournament_entries (use first match found per wrestler)
@@ -512,8 +523,8 @@ export async function GET(req: NextRequest) {
   }
 
   return NextResponse.json({
-    wrestlerA,
-    wrestlerB,
+    wrestlerA: { ...wrestlerA, grade: gradeAbbr((wrestlerA as { graduation_year?: number | null }).graduation_year, liveSeasonId(seasons, gender)) },
+    wrestlerB: { ...wrestlerB, grade: gradeAbbr((wrestlerB as { graduation_year?: number | null }).graduation_year, liveSeasonId(seasons, gender)) },
     directMatches,
     commonOpponents,
     prediction,

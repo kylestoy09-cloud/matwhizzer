@@ -12,7 +12,17 @@ import { ensureUserRow } from '@/lib/ensureUserRow'
 type Kind = 'school' | 'wrestler'
 const COL: Record<Kind, 'followed_school_ids' | 'followed_wrestler_ids'> = { school: 'followed_school_ids', wrestler: 'followed_wrestler_ids' }
 
-export function FollowButton({ kind, id, color = '#ffffff' }: { kind: Kind; id: number | string; color?: string }) {
+// showCount: the follower count under the button (Kyle 2026-12-09; approved in the Aesthetic Tool and shipped the same day)
+export function FollowButton({ kind, id, color = '#ffffff', showCount = true }: { kind: Kind; id: number | string; color?: string; showCount?: boolean }) {
+  const [count, setCount] = useState<number | null>(null)
+  useEffect(() => {
+    if (!showCount) return
+    fetch(`/api/follow-count?kind=${kind}&id=${encodeURIComponent(String(id))}`).then(r => r.json()).then(d => { if (typeof d.count === 'number') setCount(d.count) }).catch(() => {})
+  }, [kind, id, showCount])
+  const countEl = showCount && count != null
+    ? <span className="text-[10px] font-semibold leading-none tabular-nums" style={{ color, opacity: 0.85 }}>{count.toLocaleString()} follower{count === 1 ? '' : 's'}</span> : null
+  // the count under the button (Kyle 2026-12-09: "move it to under the button")
+  const withCount = (btn: React.ReactNode) => (countEl ? <span className="inline-flex flex-col items-center gap-1">{btn}{countEl}</span> : btn)
   const [state, setState] = useState<'loading' | 'out' | 'in'>('loading')
   const [userId, setUserId] = useState<string | null>(null)
   const [following, setFollowing] = useState(false)
@@ -48,20 +58,24 @@ export function FollowButton({ kind, id, color = '#ffffff' }: { kind: Kind; id: 
     const next = following ? cur.filter(x => String(x) !== String(id)) : [...cur.filter(x => String(x) !== String(id)), val]
     const { data: saved, error } = await sb.from('users').update({ [COL[kind]]: next }).eq('id', userId).select('id')
     if (error || !saved?.length) setErr('Could not save — try again')   // no row updated = not saved
-    else { setFollowing(!following); window.dispatchEvent(new Event('mw-follows')) }   // the ticker and cards re-read
+    else {
+      setFollowing(!following); window.dispatchEvent(new Event('mw-follows'))
+      // a school picked as the fan's school counts already: following it too doesn't add one
+      if (!primary) setCount(c => (c == null ? c : Math.max(0, c + (following ? -1 : 1))))
+    }   // the ticker and cards re-read
     setBusy(false)
   }
 
   const base = 'border px-2.5 py-1 text-xs font-semibold transition-colors'
-  if (state === 'loading') return <span className={`${base} opacity-40`} style={{ color, borderColor: color }}>Follow</span>
-  if (state === 'out') return <Link href="/signin" className={`${base} hover:opacity-80`} style={{ color, borderColor: color }} title="Sign in to follow">Follow</Link>
+  if (state === 'loading') return withCount(<span className={`${base} opacity-40`} style={{ color, borderColor: color }}>Follow</span>)
+  if (state === 'out') return withCount(<Link href="/signin" className={`${base} hover:opacity-80`} style={{ color, borderColor: color }} title="Sign in to follow">Follow</Link>)
   return (
     <span className="inline-flex items-center gap-2">
       {primary && <span className="text-[11px] font-semibold" style={{ color, opacity: 0.8 }}>Your school</span>}
-      <button onClick={toggle} disabled={busy} className={`${base} disabled:opacity-50`}
+      {withCount(<button onClick={toggle} disabled={busy} className={`${base} disabled:opacity-50`}
         style={following ? { color, borderColor: color, background: `${color}26` } : { color, borderColor: color }}>
         {following ? '✓ Following' : 'Follow'}
-      </button>
+      </button>)}
       {err && <span className="text-[11px] font-semibold text-red-300">{err}</span>}
     </span>
   )

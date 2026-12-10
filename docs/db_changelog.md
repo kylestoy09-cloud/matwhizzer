@@ -2,6 +2,153 @@
 
 ---
 
+## 2026-12-10 — 7 Things author (boys_seven_things / girls_seven_things.author)
+
+**Tables affected:** `boys_seven_things`, `girls_seven_things` (+ `author text`, nullable). Migration: `docs/migrations/20261210_seven_things_author.sql`. **APPLIED 2026-12-10** (verify: author_columns 2). Kyle: an author line under the title, prefilled K. Stoy, changeable per edition; null = K. Stoy (every edition already out shows "- K. Stoy"). The Preseason Rankings card is always "- Whizzer Staff" (code, not stored). Until applied, the hub saves everything but the author (the API retries without it).
+**Reversible?** Yes (drop the column).
+
+## 2026-12-10 — home_banners goes universal (drop gender)
+
+**Tables affected:** `home_banners` (drops `gender` and its index; adds `home_banners_sort_idx`). Migration: `docs/migrations/20261210_home_banners_universal.sql`. **APPLIED 2026-12-10** (verify: gender_columns 0). Kyle: banners rotate site-wide, not per gender. Table was empty, no data lost. Admin tool moved to `/admin/home-banners` (universal Admin Settings).
+
+## 2026-12-09 — home_banners (new table)
+
+**Tables affected:** new `home_banners`. Migration: `docs/migrations/20261209_home_banners.sql`. **APPLIED 2026-12-10** (verify: home_banners 0).
+
+**What changed:**
+- Kyle: "a new tool in the admin settings called Home page banner … a series of banners similar to the daily challenge winners that users see when going on the site — little ads for reasons to sign up or check out the h2h … i can make a bunch and have them rotate — set it up so that i could essentially create the daily challenge winner banner on my own".
+- One row per banner, boys or girls (`gender`): a bold lead line, the rest of the line, an optional link (words + address), background / border / text colors, who sees it (`audience`: everyone, signed-out visitors, signed-in fans), on/off, rotation order, optional first and last days.
+- Written from Admin Settings → Home Page Banner (`/api/admin/home-banners`, admins only); read by `/api/home-banners` (the live banners for one side). RLS on, no policies; service_role grants.
+
+**Reversible?** Yes (drop the table).
+**Verified?** Pending — the migration's last query should return 0.
+
+---
+
+## 2026-12-09 — 7 Things List: {boys,girls}_seven_things_list / _sends (new tables)
+
+**Tables affected:** new `boys_seven_things_list`, `girls_seven_things_list`, `boys_seven_things_sends`, `girls_seven_things_sends`. Migration: `docs/migrations/20261209_seven_things_list.sql`. **APPLIED 2026-12-09** (Kyle, SQL editor; verify: 0, 0, 0, 0).
+
+**What changed:**
+- Kyle: signed-in fans "can signup to receive the 7 things daily by email"; boys and girls lists separately ("users can choose both"); "let users choose to only receive 7 things that include their team, wrestler, section"; "make it crazy easy to unsubscribe".
+- `_list`: one row per fan on that side's list — `mode` all / mine (only editions that tag a school or wrestler they follow, or their own school) / section (only editions with that section's tab), and a `token` for the one-click unsubscribe link in every email.
+- `_sends`: one row per edition per fan it went to (sent or failed), so an edition never goes to the same fan twice.
+- Both tables are read and written only by the server (RLS on, no policies; service_role grants). The user FKs cascade: a deleted account leaves the list. The edition FK cascades with the edition.
+- Testing first (2026-12-09): only admins can sign up and the emails go out only from the hub's test buttons.
+
+**Reversible?** Yes (drop the four tables).
+**Verified?** Yes — the migration's last query returned four zeros (2026-12-09).
+
+---
+
+## 2026-12-09 — boys_seven_things_tags / girls_seven_things_tags (new tables)
+
+**Tables affected:** new `boys_seven_things_tags` and `girls_seven_things_tags`. Migration: `docs/migrations/20261209_seven_things_tags.sql`. **APPLIED 2026-12-09** (Kyle, SQL editor; verify: boys_rows 0, girls_rows 0).
+
+**What changed:**
+- Kyle: "i should be able to tag wrestlers and teams so that these issues get attached to their profile and we can eventually add a news line that links to articles linked to them."
+- In a 7 Things box he types `#Name`. The hub matches it to a wrestler or school, and he locks it with a check. On the site, the locked name links to the profile.
+- The locked tags are saved in the edition (`tabs[].tags`). These tables hold the same tags as rows (edition, tab, box, wrestler or school), rebuilt on every save, so a profile can find the articles that tag it (the news line, later).
+- The edition FK cascades: discarding a draft takes its tags. The wrestler and school FKs don't cascade: a tagged profile is in an article, so a delete stops. Wrestler delete (`src/lib/wrestlerDelete.ts`) and merge (`src/lib/historySplitMerge.ts` REFS) count these rows.
+
+**Reversible?** Yes (drop the tables; the tags stay in the editions).
+**Verified?** Yes — the migration's last query returned 0 and 0 (2026-12-09).
+
+---
+
+## 2026-12-08 — social_template_placements (new table)
+
+**Tables affected:** new `social_template_placements`. Migration: `docs/migrations/20261208_social_template_placements.sql`. **APPLIED** 2026-12-08 (verify returned 0).
+
+**What changed:**
+- Kyle made a Daily Challenge badge for the social graphics: "let me go through each template and resize/move this badge as i see fit. let me move the play today's challenge text as well … once i set the placement … they are locked in".
+- One row per social media template holds where the badge and the "Play today's Daily Challenge" line sit, and whether the placement is locked.
+- Written from Social Media → Daily Challenge through `/api/admin/social-placements`.
+
+**Reversible?** Yes (drop the table).
+**Verified?** The migration's last query returned 0.
+
+---
+
+## 2026-12-08 — boys_weekly_reports / girls_weekly_reports (new tables)
+
+**Tables affected:** new `boys_weekly_reports` and `girls_weekly_reports`. Migration: `docs/migrations/20261208_weekly_reports.sql`. **APPLIED** 2026-12-08 (verify returned 0 and 0).
+
+**What changed:**
+- Kyle: Insight → Daily Report gets a Weekly Report tab, listed by week, with two tabs of its own:
+  - **Upcoming Week:** published on Sunday from the hub's Upcoming Week Snap Shot. Lines drop off once their date has passed.
+  - **This Week's Report:** the lines marked "Weekly" on that week's Daily Reports.
+- One row per side and Monday–Sunday week holds the Upcoming Week picks and when they were published.
+- This Week's Report needs no table: its "Weekly" marks are saved with each 7 Things edition.
+
+**Reversible?** Yes (drop the tables).
+**Verified?** The migration's last query returned 0 and 0.
+
+---
+
+## 2026-12-08 — data: class year filled from the last season on record (profiles with none, last season 2022-23 or earlier)
+
+**Tables affected:** `wrestlers.graduation_year` — 18,291 boys and 972 girls profiles that had none (NULL) now hold their last season on record (season keyed by its ending year: last 2022-23 → 2023). No schema change. Backup (every id changed, by year; all NULL before): `docs/migrations/backups/20261208_wrestlers_class_year_from_last_season_ids.json`. Script: `scripts/.local/class_year_backfill.mts`.
+
+**What changed:**
+- Kyle: "anyone who wrestled in 2023 or earlier seasons are automatically given their final year of data as their grad year".
+- He accepted the risk: not everyone's last season was senior year, "but … the % is high enough to err that way".
+- Seasons came from dual bouts, in-season tournament bouts, tournament entries (postseason included) and roster lines.
+- Boys by year: 2013 1,813 · 2014 1,839 · 2015 1,852 · 2016 1,729 · 2017 1,715 · 2018 1,709 · 2019 1,726 · 2020 2,282 · 2021 437 · 2022 1,570 · 2023 1,619.
+- Girls: 2019 139 · 2020 274 · 2021 80 · 2022 205 · 2023 274.
+- For the Head to Head tool's this-season limit (src/lib/h2hEligible.ts). It also keeps these alumni out of the import matcher's suggestions.
+
+**Reversible?** Yes (set those ids back to NULL from the backup).
+**Verified?** Integrity check identical before and after; site check unchanged.
+
+---
+
+## 2026-12-08 — data: Kingsway vs Point Pleasant Boro (12/7) corrected to TrackWrestling's sheet
+
+**Tables affected:** `dual_meet_matches` (6 bouts of dual 9e7dbba2…), `dual_meets` (score 34-33 → 38-32), `dual_meet_deductions` (1 new: Point Pleasant Boro misconduct −1), `live_bouts` / `live_duals` (the live card's copy), `wrestlers` (1 new profile, Miles Fleming of Point Pleasant Boro, from his Track roster line, which it is linked to). No schema change. Backup: `docs/migrations/backups/20261208_kingsway_ppb_dual_before_track_fix.json`. Script: `scripts/.local/kingsway_fix.mts`.
+
+**What changed (Kyle: "just make the kingsway match reflect these results"):**
+- 138: was a double forfeit → Luciano Palmisano (Kingsway) over Miles Fleming, Fall 0:23.
+- 165: was TF 8-6 → Dec 8-6.
+- Times: 106 4:00, 126 2:48, 132 3:00, 175 3:34.
+- Point Pleasant Boro misconduct −1. Final 38-32 (bouts 38-33).
+- The dual was scored live; a re-import skips it, which is why it was corrected by hand.
+- Bout order set to Track's (126 first … 285, 106, 113, 120 last; the live card had run 106 → 285) on `dual_meet_matches` and `live_bouts`, so 120 is the final bout (Kyle: "chris owen is no longer a final bout victory"). Backup: `docs/migrations/backups/20261208_kingsway_ppb_bout_order_before.json`.
+
+**Reversible?** Yes (backup).
+**Verified?** Integrity check identical before and after.
+
+---
+
+## 2026-12-08 — snapshot_dual_order (new table)
+
+**Tables affected:** new `snapshot_dual_order`. Migration: `docs/migrations/20261208_snapshot_dual_order.sql`. **APPLIED** 2026-12-08 (verify returned 0).
+
+**What changed:**
+- Kyle: add the day's highest-rated duals under Team Upsets ("two ranked teams would be a highly rated match"), and let him rank the duals he felt were best.
+- Highest-Rated Duals is computed (the two teams' team WRR added, from the published team lists) and isn't stored.
+- His own order ("My Top Duals") is stored here: one row per side and match day.
+- Both are shown on the Snap Shot page and the 7 Things Daily Report.
+
+**Reversible?** Yes (drop the table).
+**Verified?** The migration's last query returned 0.
+
+---
+
+## 2026-12-08 — data: girls Dec 7 duals moved to 2026-27; girls 2026-27 in-season
+
+**Tables affected:** `dual_meets_girls` (2 rows: season_id 2026 → 2027), `dual_predictions` (their 2 rows re-made for 2026-27), `season_gender_state` (girls 2026-27 stage preseason → season and public default; 2025-26 no longer the default). No schema change. Backup: `docs/migrations/backups/20261208_girls_dec7_duals_before_season_move.json`. Scripts: `scripts/.local/girls_dec7_move.mts`, `scripts/.local/girls_in_season.mts`.
+
+**What changed:**
+- The girls dual import picked the public season (archived 2025-26), so Ridgefield Park/Bogota–Newark Collegiate and Kingsway–Point Pleasant Boro (Dec 7) landed there. The 7 Things Daily Report came up empty as a result.
+- Kyle approved the move and switched girls 2026-27 to in-season.
+- Imports now start on the season in progress, and the dual imports refuse an archived season.
+
+**Reversible?** Yes (backup).
+**Verified?** Integrity check the same except one problem cleared (26 girls 2025-26 bouts missing from the rating log); the site check changed only the expected girls pages.
+
+---
+
 ## 2026-12-07 — data: Christian Brothers Academy's schedule loaded from its own site
 
 **Tables affected:** `boys_schedule_listings` (7 new CBA lines, 4 seen again with their times), `boys_schedule_loads` (round 2 for CBA), `boys_schedule_events` (after the usual sort: 4 new duals in review; CBA added to the Powerade, Catholic Duals and Escape the Rock events). No schema change. Backup: `docs/migrations/backups/20261207_boys_schedule_events_before_cba_load.json`. Script: `scripts/.local/cba_load.mts`.

@@ -5,6 +5,7 @@
 // changed or left open) and each bout scored with the scoring panel; Finalize writes the official dual.
 import { useCallback, useEffect, useState } from 'react'
 import { LiveScoringPanel, type BoutExtra } from './LiveScoringPanel'
+import { WrestlerSearch } from './WrestlerSearch'
 import type { LiveState } from '@/lib/liveDual'
 
 type ViewState = (Omit<LiveState, 'scorer'> & { live: true; scorer: { holding: boolean; email?: string | null; seenAgo?: number | null } }) | { live: false }
@@ -19,6 +20,17 @@ export function useLive(card: string, admin: boolean) {
   const load = useCallback(() => fetch(admin ? `/api/admin/live?card=${card}` : `/api/live/${card}`, { cache: 'no-store' }).then(r => r.json()).then(d => setS(d.card_id ? { live: true, ...d } : { live: false })).catch(() => {}), [card, admin])
   useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t) }, [load])
   return { s, reload: load, set: setS }
+}
+
+/** the team score after each weight, in the order the dual is wrestled (Kyle 2026-12-08); a weight not scored yet has none */
+export function runningScore(bouts: { weight: number; order_index: number; winner: string | null; result_type: string | null; away_points: number; home_points: number }[]) {
+  const out = new Map<number, string>()
+  let a = 0, h = 0
+  for (const b of [...bouts].sort((x, y) => x.order_index - y.order_index)) {
+    a += Number(b.away_points) || 0; h += Number(b.home_points) || 0
+    if (b.winner || b.result_type === 'DFF') out.set(b.weight, `${a}–${h}`)
+  }
+  return out
 }
 
 /** everyone: the live score and each weight */
@@ -49,7 +61,7 @@ export function LiveBouts({ s, awayName, homeName }: { s: Extract<ViewState, { l
   )
 }
 
-type Opt = { id: string; first_name: string; last_name: string }
+type Opt = { id: string; first_name: string; last_name: string; weight?: number | null; new?: boolean }
 
 /** admins: start / take over, and the scorer's controls */
 export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayName, homeName }: {
@@ -82,6 +94,19 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
       fetch(`/api/admin/wrestlers-at-weight?school_id=${sid}&weight_class=${weight}&gender=${gender}`).then(r => r.json()).then(d => setOpts(o => ({ ...o, [k]: d.wrestlers ?? [] }))).catch(() => {})
     }
   }
+  // a pick: a profile, open, or a Track roster kid with no profile yet ("r:<line>") — that one gets a profile first
+  const pickWrestler = async (weight: number, side: 'a' | 'b', v: string) => {
+    let id: string | null = v === 'open' || !v ? null : v
+    if (id?.startsWith('r:')) {
+      setBusy(true)
+      const r = await fetch('/api/admin/wrestlers-at-weight', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, line: id }) }).then(x => x.json()).catch(e => ({ error: String(e) }))
+      setBusy(false)
+      if (!r.id) { setMsg(r.error ?? 'Could not add that wrestler'); return }
+      id = r.id as string
+      setOpts({})   // the lists reload with the new profile in place of the roster line
+    }
+    post({ action: 'lineup', weight, side, wrestler_id: id })
+  }
   if (!s) return null
   if (live?.status === 'final') return <p className="text-xs text-emerald-700">Final — the official result is saved{live.dual_meet_id ? <> (<a className="underline" href={`/meets/${live.dual_meet_id}`}>open it</a>)</> : null}.</p>
   if (!mine) {
@@ -96,12 +121,19 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
     )
   }
   const unscored = live!.bouts.filter(b => !b.winner && b.result_type !== 'DFF').length
+  const run = runningScore(live!.bouts)
   const result = (weight: number, winner: 'a' | 'b' | null, result_type?: string, extra?: BoutExtra) =>
     post({ action: 'bout', weight, winner, result_type, winner_score: extra?.winnerScore ?? null, loser_score: extra?.loserScore ?? null, fall_time_seconds: extra?.fallTimeSeconds ?? null }).then(() => setOpen(null))
   return (
     <div className="rounded-lg border border-green-600 bg-white text-xs">
       <div className="flex flex-wrap items-center gap-2 border-b border-green-200 bg-green-50 px-3 py-2">
         <span className="font-semibold text-green-900">● You&apos;re scoring this dual — it&apos;s live for everyone</span>
+        {/* the weight the dual starts at (Kyle 2026-12-08): the card reorders from it, wrapping round */}
+        <label className="flex items-center gap-1 text-slate-600">Start at
+          <select disabled={busy} value={live!.bouts[0]?.weight ?? ''} onChange={e => post({ action: 'start', weight: Number(e.target.value) })} className="border border-slate-300 bg-white px-1 py-0.5 text-[11px]">
+            {[...live!.bouts].map(b => b.weight).sort((x, y) => x - y).map(w => <option key={w} value={w}>{w}</option>)}
+          </select>
+        </label>
         <span className="text-slate-600">{unscored ? `${unscored} weight${unscored === 1 ? '' : 's'} to go` : 'every weight scored'}</span>
         <button disabled={busy || unscored > 0} onClick={() => { if (window.confirm(`Finalize ${awayName} ${live!.away_score} – ${live!.home_score} ${homeName}? This saves the official result.`)) post({ action: 'finalize' }) }}
           className="ml-auto bg-emerald-700 px-3 py-1 font-semibold text-white disabled:opacity-40">Finalize</button>
@@ -115,14 +147,11 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
               const curName = side === 'a' ? b.away_name : b.home_name
               const list = opts[`${side}${b.weight}`] ?? []
               return (
-                <select value={cur} onFocus={() => loadOpts(b.weight)} disabled={busy || !!b.winner}
-                  onChange={e => post({ action: 'lineup', weight: b.weight, side, wrestler_id: e.target.value === 'open' || !e.target.value ? null : e.target.value })}
-                  className="w-full border border-slate-300 px-1 py-0.5 text-[11px]">
-                  {cur && cur !== 'open' && <option value={cur}>{curName ?? 'wrestler'}</option>}
-                  {!cur && <option value="">— pick —</option>}
-                  {list.filter(w => w.id !== cur).map(w => <option key={w.id} value={w.id}>{w.first_name} {w.last_name}</option>)}
-                  <option value="open">Open (no one — forfeit)</option>
-                </select>
+                <WrestlerSearch disabled={busy || !!b.winner} onOpen={() => loadOpts(b.weight)} align={side === 'b' ? 'right' : 'left'}
+                  current={cur === 'open' ? 'Open (forfeit)' : cur ? (curName ?? 'wrestler') : '— pick —'}
+                  options={list.filter(w => w.id !== cur).map(w => ({ value: w.id, label: `${w.first_name} ${w.last_name}`, hint: `${w.weight ?? ''}${w.new ? ' · new' : ''}`.trim() || undefined }))}
+                  extras={[{ value: 'open', label: 'Open (no one — forfeit)' }]}
+                  onPick={v => pickWrestler(b.weight, side, v)} />
               )
             }
             return [
@@ -131,7 +160,8 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
                 <td className="w-24 px-1 py-1 text-center">
                   <div className="font-semibold tabular-nums">{b.weight}</div>
                   {b.winner || b.result_type === 'DFF'
-                    ? <div className="text-[10px]">{b.winner === 'a' ? '◀ ' : ''}{RESULT_LABEL[b.result_type ?? ''] ?? b.result_type} {detail(b)}{b.winner === 'b' ? ' ▶' : ''} <button disabled={busy} onClick={() => result(b.weight, null)} className="ml-1 text-slate-400 underline">undo</button></div>
+                    ? <><div className="text-[10px]">{b.winner === 'a' ? '◀ ' : ''}{RESULT_LABEL[b.result_type ?? ''] ?? b.result_type} {detail(b)}{b.winner === 'b' ? ' ▶' : ''} <button disabled={busy} onClick={() => result(b.weight, null)} className="ml-1 text-slate-400 underline">undo</button></div>
+                    {run.get(b.weight) && <div className="text-[10px] font-bold tabular-nums text-slate-700" title="Team score after this weight">{run.get(b.weight)}</div>}</>
                     : b.away_open && b.home_open ? <button disabled={busy} onClick={() => result(b.weight, null, 'DFF')} className="text-[10px] underline">double forfeit</button>
                     : b.away_open ? <button disabled={busy} onClick={() => result(b.weight, 'b', 'FORFEIT')} className="text-[10px] underline">forfeit ▶</button>
                     : b.home_open ? <button disabled={busy} onClick={() => result(b.weight, 'a', 'FORFEIT')} className="text-[10px] underline">◀ forfeit</button>

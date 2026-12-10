@@ -122,7 +122,7 @@ export function WorldSection({ spots, tab = false }: { spots: WorldSpot[]; tab?:
 export function WorldListCore({ rows, embedded = false, live = true }: { rows: WorldRosterRow[]; embedded?: boolean; live?: boolean }) {
   const all = rows.flatMap(r => r.spots.map(s => ({ r, s }))).sort((a, b) => b.s.year - a.s.year || a.r.name.localeCompare(b.r.name))
   const medals = all.filter(x => x.s.place != null && x.s.place <= 3).length
-  const link = (r: WorldRosterRow) => (live ? <Link href={`/wrestler/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link> : <span className="font-medium text-slate-900">{r.name}</span>)
+  const link = (r: WorldRosterRow) => (live ? <Link prefetch={false} href={`/wrestler/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link> : <span className="font-medium text-slate-900">{r.name}</span>)
   return (
     <div className={embedded ? '' : 'max-w-4xl mx-auto px-4 py-10'}>
       <div className="mb-4 border-t-[3px] border-b-[3px] px-4 py-3 text-white" style={{ background: NAVY, borderColor: RED }}>

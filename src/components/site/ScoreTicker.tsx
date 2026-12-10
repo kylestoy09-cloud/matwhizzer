@@ -9,11 +9,11 @@ import { createSupabaseBrowser } from '@/lib/supabase/client'
 import type { Scoreboard, ScoreFilter } from '@/lib/scoreboard'
 
 const OPTIONS: { v: ScoreFilter; label: string }[] = [
-  { v: 'top25', label: 'Top 25' }, { v: 'North I', label: 'North I' }, { v: 'North II', label: 'North II' }, { v: 'Central', label: 'Central' }, { v: 'South', label: 'South' },
+  { v: 'all', label: 'All' }, { v: 'top25', label: 'Top 25' }, { v: 'North I', label: 'North I' }, { v: 'North II', label: 'North II' }, { v: 'Central', label: 'Central' }, { v: 'South', label: 'South' },
 ]
 const dayLabel = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-// showRanks (Kyle 2026-12-06, mock first): with Top 25 picked, each ranked school's place in front of its name
+// showRanks (Kyle 2026-12-06, mock first): with Top 25 (or All) picked, each ranked school's place in front of its name
 // mine (Kyle 2026-12-06, mock first): the fan's schools — their school, followed schools, followed wrestlers' schools —
 // first and lit up (boys light blue, girls light rose) so they stand out
 // demoMine: the Aesthetic Tool's preview — these schools shown as if the fan follows them
@@ -114,7 +114,7 @@ export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, dem
           const pal = mineId != null ? palette[mineId] : undefined
           const tone = (win: boolean) => (lit ? (!m.final || win ? '' : 'opacity-60') : !m.final || win ? 'text-white' : 'text-slate-400')
           return (
-            <Link key={m.id} href={m.href} style={lit && pal ? { background: pal.fill, border: `2px solid ${pal.border}`, color: pal.text } : lit ? { color: '#0f172a' } : undefined}
+            <Link key={m.id} href={m.href} prefetch={false} style={lit && pal ? { background: pal.fill, border: `2px solid ${pal.border}`, color: pal.text } : lit ? { color: '#0f172a' } : undefined}
               className={`shrink-0 flex flex-col justify-center px-3 py-1.5 transition-colors cursor-pointer min-w-[130px] ${lit ? (pal ? 'hover:brightness-95' : gender === 'F' ? 'bg-rose-200 border-r border-rose-300' : 'bg-sky-200 border-r border-sky-300') : 'border-r border-[#1a2540] hover:bg-[#111f36]'}`}>
               <div className="flex items-center justify-between gap-2">
                 <span className={`text-[11px] font-semibold truncate ${tone(awayWins)}`}>{showRanks && sb?.ranks && m.away.id != null && sb.ranks[m.away.id] ? <span className="mr-1 text-[10px] font-bold text-slate-400">{sb.ranks[m.away.id]}</span> : null}{m.away.name}</span>

@@ -38,11 +38,15 @@ export const publishedWeeks = (g: Side) => unstable_cache(async (): Promise<Week
   return (data ?? []) as Week[]
 }, ['public-rank-weeks', g], { revalidate: 120, tags: ['public-rankings'] })()
 
+/** the boys' group team lists (girls have no groups) */
+export const GROUP_LISTS = ['Group 1', 'Group 2', 'Group 3', 'Group 4', 'Group 5', 'Non-Public A', 'Non-Public B']
+
 /** the lists a side ranks: team lists, individual lists (by level), the weights */
 export function rankingLists(g: Side) {
   const L = whizLists(g)
   return {
-    team: ['State', ...WHIZ_SECTIONS[g]],
+    // the groups too, boys (Kyle 2026-12-09: a school's News lines link to its group list)
+    team: ['State', ...WHIZ_SECTIONS[g], ...(g === 'M' ? GROUP_LISTS : [])],
     individual: { State: ['State'], Section: WHIZ_SECTIONS[g], Region: L.regions, District: L.districts },
     weights: L.weights,
     preseasonTeams: g === 'M' ? ['State', ...WHIZ_SECTIONS.M, 'Group 1', 'Group 2', 'Group 3', 'Group 4', 'Group 5'] : ['State', ...WHIZ_SECTIONS.F],
@@ -133,7 +137,6 @@ export const preseasonWeek = (g: Side) => unstable_cache(async () => {
 // group: the school's place on its group list (Group 1-5, Non-Public A/B; Kyle 2026-12-06: the school stat table shows
 // state / group / section ranks); of: how many that list ranks
 export type TeamRank = { state: number | null; section: { name: string; rank: number; of: number } | null; group?: { name: string; rank: number; of: number } | null }
-const GROUP_LISTS = ['Group 1', 'Group 2', 'Group 3', 'Group 4', 'Group 5', 'Non-Public A', 'Non-Public B']
 export const teamRanks = (g: Side) => unstable_cache(async (): Promise<Record<number, TeamRank>> => {
   const weeks = await publishedWeeks(g)
   const wk = weeks[weeks.length - 1]
@@ -205,3 +208,50 @@ export const schoolRanked = (g: Side, schoolId: number) => unstable_cache(async 
     .map(({ o: _o, ...r }) => r)   // eslint-disable-line @typescript-eslint/no-unused-vars
   return { week: wk, rows: one }
 }, ['public-rank-school', g, String(schoolId)], { revalidate: TTL, tags: ['public-rankings'] })()
+
+/** Each State-ranked wrestler's State rank at their weight on the newest published week (Kyle 2026-12-10: "state ranked
+ *  wrestlers should carry their state ranking around with them" — "#3 Name" on the match card). The public top 25; a
+ *  wrestler ranked at two weights carries the better one. { wrestler_id: rank } */
+export const wrestlerStateRanks = (g: Side) => unstable_cache(async (): Promise<Record<string, number>> => {
+  const weeks = await publishedWeeks(g)
+  const wk = weeks[weeks.length - 1]
+  if (!wk) return {}
+  const { data } = await db().from('individual_rankings').select('wrestler_id, manual_rank').eq('week_id', wk.id).eq('gender', g).eq('stage', 'state')
+    .gt('weight_class', 0).not('manual_rank', 'is', null).lte('manual_rank', 25)
+  const out: Record<string, number> = {}
+  for (const r of data ?? []) { const id = r.wrestler_id as string, n = r.manual_rank as number; if (!(id in out) || n < out[id]) out[id] = n }
+  return out
+}, ['public-wrestler-state-ranks', g], { revalidate: 120, tags: ['public-rankings'] })()
+
+/** The same as of a day (a finished dual: the State ranks that stood the day it was wrestled — Kyle 2026-12-10, "lock
+ *  in that days ranking, not current"): the week published on or before that day in that season. */
+export const wrestlerStateRanksOn = (g: Side, seasonId: number, date: string) => unstable_cache(async (): Promise<Record<string, number>> => {
+  const { data: wk } = await db().from('individual_ranking_weeks').select('id').eq('gender', g).eq('season_id', seasonId)
+    .not('published_at', 'is', null).lte('published_at', `${date}T23:59:59.999Z`).order('published_at', { ascending: false }).limit(1).maybeSingle()
+  if (!wk) return {}
+  const { data } = await db().from('individual_rankings').select('wrestler_id, manual_rank').eq('week_id', wk.id).eq('gender', g).eq('stage', 'state')
+    .gt('weight_class', 0).not('manual_rank', 'is', null).lte('manual_rank', 25)
+  const out: Record<string, number> = {}
+  for (const r of data ?? []) { const id = r.wrestler_id as string, n = r.manual_rank as number; if (!(id in out) || n < out[id]) out[id] = n }
+  return out
+}, ['public-wrestler-state-ranks-on', g, String(seasonId), date], { revalidate: 86400, tags: ['public-rankings'] })()
+
+/** Each ranked school's place as of a day (a finished dual: the team ranks that stood the day it was wrestled — Kyle
+ *  2026-12-10, "team seeds should lock at match time as well"): the week published on or before that day, that season. */
+export const teamRanksOn = (g: Side, seasonId: number, date: string) => unstable_cache(async (): Promise<Record<number, TeamRank>> => {
+  const { data: wk } = await db().from('individual_ranking_weeks').select('id').eq('gender', g).eq('season_id', seasonId)
+    .not('published_at', 'is', null).lte('published_at', `${date}T23:59:59.999Z`).order('published_at', { ascending: false }).limit(1).maybeSingle()
+  if (!wk) return {}
+  const { data } = await db().from('team_ranking_lists').select('list, school_ids').eq('gender', g).eq('season_id', seasonId).eq('week_id', wk.id).in('list', ['State', ...WHIZ_SECTIONS[g], ...GROUP_LISTS])
+  const out: Record<number, TeamRank> = {}
+  for (const l of data ?? []) {
+    const ids = ((l.school_ids ?? []) as number[]).slice(0, 25)
+    ids.forEach((id, i) => {
+      const o = out[id] ?? (out[id] = { state: null, section: null, group: null })
+      if (l.list === 'State') o.state = i + 1
+      else if (GROUP_LISTS.includes(l.list as string)) o.group = { name: l.list as string, rank: i + 1, of: ids.length }
+      else o.section = { name: l.list as string, rank: i + 1, of: ids.length }
+    })
+  }
+  return out
+}, ['public-team-ranks-on', g, String(seasonId), date], { revalidate: 86400, tags: ['public-rankings'] })()

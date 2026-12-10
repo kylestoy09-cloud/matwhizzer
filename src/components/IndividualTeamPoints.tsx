@@ -58,7 +58,7 @@ export function IndividualTeamPoints({
                     <div className="flex items-center gap-1.5">
                       <SchoolLogoBadge logoUrl={r.logo_url} bgColor={r.bg_color} />
                       <div>
-                        <Link
+                        <Link prefetch={false}
                           href={`/wrestler/${r.wrestler_id}`}
                           className="font-medium text-slate-800 hover:underline"
                         >
@@ -89,7 +89,7 @@ export function IndividualTeamPoints({
               <span className="text-xs text-slate-400 w-4 shrink-0 text-right">{i + 1}</span>
               <SchoolLogoBadge logoUrl={r.logo_url} bgColor={r.bg_color} />
               <div className="flex-1 min-w-0">
-                <Link
+                <Link prefetch={false}
                   href={`/wrestler/${r.wrestler_id}`}
                   className="text-sm font-medium text-slate-800 hover:underline truncate block"
                 >

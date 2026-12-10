@@ -1,0 +1,132 @@
+{
+  "dual_meet_matches": [
+    {
+      "id": "8f860a8e-cde0-435c-9b17-b4a73fb4921a",
+      "weight_class": 106,
+      "order_index": 0
+    },
+    {
+      "id": "b0091fe1-5a24-486a-a151-e5216cc499e0",
+      "weight_class": 113,
+      "order_index": 1
+    },
+    {
+      "id": "d55e2b70-1842-4400-a047-7ce5b105c6be",
+      "weight_class": 120,
+      "order_index": 2
+    },
+    {
+      "id": "4f087f80-78c3-4405-ba67-794ba9bbb5c2",
+      "weight_class": 126,
+      "order_index": 3
+    },
+    {
+      "id": "54428ba0-f161-4dbe-94c9-dda48801e411",
+      "weight_class": 132,
+      "order_index": 4
+    },
+    {
+      "id": "708771bc-1b73-47e6-ba11-5f1e0bf03951",
+      "weight_class": 144,
+      "order_index": 6
+    },
+    {
+      "id": "26cb0f2e-114b-4bd8-a77e-bab3d5b8b68f",
+      "weight_class": 150,
+      "order_index": 7
+    },
+    {
+      "id": "83316ed8-9448-489c-99be-2dda455abbed",
+      "weight_class": 157,
+      "order_index": 8
+    },
+    {
+      "id": "06e94fd8-fa04-4d77-ab92-adb3cb1676ae",
+      "weight_class": 165,
+      "order_index": 9
+    },
+    {
+      "id": "952f39e8-1b13-4504-a7a4-b5ad1782ee9b",
+      "weight_class": 175,
+      "order_index": 10
+    },
+    {
+      "id": "6b6786af-99db-4143-90b2-b0e3f7ae657d",
+      "weight_class": 190,
+      "order_index": 11
+    },
+    {
+      "id": "2661e1e6-fd84-4e1c-9853-1b78bae3e416",
+      "weight_class": 215,
+      "order_index": 12
+    },
+    {
+      "id": "30a0c93b-c8eb-4574-9e62-3d59500734da",
+      "weight_class": 285,
+      "order_index": 13
+    },
+    {
+      "id": "150b1940-a4dc-4752-84de-1c9523e78f1a",
+      "weight_class": 138,
+      "order_index": 5
+    }
+  ],
+  "live_bouts": [
+    {
+      "weight": 113,
+      "order_index": 1
+    },
+    {
+      "weight": 144,
+      "order_index": 6
+    },
+    {
+      "weight": 150,
+      "order_index": 7
+    },
+    {
+      "weight": 157,
+      "order_index": 8
+    },
+    {
+      "weight": 190,
+      "order_index": 11
+    },
+    {
+      "weight": 215,
+      "order_index": 12
+    },
+    {
+      "weight": 285,
+      "order_index": 13
+    },
+    {
+      "weight": 120,
+      "order_index": 2
+    },
+    {
+      "weight": 106,
+      "order_index": 0
+    },
+    {
+      "weight": 126,
+      "order_index": 3
+    },
+    {
+      "weight": 132,
+      "order_index": 4
+    },
+    {
+      "weight": 175,
+      "order_index": 10
+    },
+    {
+      "weight": 138,
+      "order_index": 5
+    },
+    {
+      "weight": 165,
+      "order_index": 9
+    }
+  ]
+}

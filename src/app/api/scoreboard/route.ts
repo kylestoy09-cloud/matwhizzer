@@ -1,4 +1,4 @@
-// The home page score ticker (Kyle 2026-12-04): GET ?gender=M|F&filter=top25|North I|North II|Central|South[&date=]
+// The home page score ticker (Kyle 2026-12-04): GET ?gender=M|F&filter=all|top25|North I|North II|Central|South[&date=]
 // → one day's duals (src/lib/scoreboard.ts). No date = the day Kyle's 3 PM rule opens on. Public, CDN-cached 2 minutes.
 import { NextRequest, NextResponse } from 'next/server'
 import { FILTERS, scoreboard, type ScoreFilter } from '@/lib/scoreboard'

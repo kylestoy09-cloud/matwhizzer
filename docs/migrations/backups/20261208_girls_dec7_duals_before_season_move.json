@@ -1,0 +1,636 @@
+{
+  "dual_meets_girls": [
+    {
+      "id": "08b679c4-d9fe-4a61-be48-042cb83056db",
+      "season_id": 2026,
+      "team1_school_id": 260,
+      "team2_school_id": 224,
+      "team1_school_name_raw": "Kingsway Regional",
+      "team2_school_name_raw": "Point Pleasant Boro",
+      "meet_date": "2026-12-07",
+      "team1_score": 12,
+      "team2_score": 17,
+      "status": "final",
+      "is_playoff": false,
+      "criteria_winner_school_id": null,
+      "confirmed_by_both_schools": false,
+      "schedule_source": null,
+      "meet_time": null,
+      "is_complete": false,
+      "created_at": "2026-12-08T04:55:40.347614+00:00",
+      "tiebreaker_pending": false,
+      "meet_kind": "dual",
+      "counts_toward_record": true,
+      "jamboree_id": null,
+      "stream_url": null,
+      "premier_label": null,
+      "live_scored": false,
+      "live_card_id": null
+    },
+    {
+      "id": "ec7ec4ed-926f-4090-90ee-09dd6a27851c",
+      "season_id": 2026,
+      "team1_school_id": 393,
+      "team2_school_id": 85,
+      "team1_school_name_raw": "Ridgefield Park/ Bogota",
+      "team2_school_name_raw": "Newark Collegiate Charter",
+      "meet_date": "2026-12-07",
+      "team1_score": 54,
+      "team2_score": 18,
+      "status": "final",
+      "is_playoff": false,
+      "criteria_winner_school_id": null,
+      "confirmed_by_both_schools": false,
+      "schedule_source": null,
+      "meet_time": null,
+      "is_complete": false,
+      "created_at": "2026-12-08T04:55:39.748613+00:00",
+      "tiebreaker_pending": false,
+      "meet_kind": "dual",
+      "counts_toward_record": true,
+      "jamboree_id": null,
+      "stream_url": null,
+      "premier_label": null,
+      "live_scored": false,
+      "live_card_id": null
+    }
+  ],
+  "dual_predictions": [
+    {
+      "id": 8,
+      "gender": "F",
+      "season_id": 2026,
+      "dual_meet_id": "ec7ec4ed-926f-4090-90ee-09dd6a27851c",
+      "match_date": "2026-12-07",
+      "home_school_id": 393,
+      "away_school_id": 85,
+      "settings_id": 8,
+      "lineup": [
+        {
+          "pts": 6,
+          "away": null,
+          "home": {
+            "id": "c18b87c2-00db-411d-9b37-6420dfb8992a",
+            "wrr": 0.06,
+            "name": "Alexa Urrego"
+          },
+          "kind": "forfeit",
+          "first": "home",
+          "weight": 100,
+          "winner": "home"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "a4f8ea79-f23d-47b9-8ed9-91047c9554c8",
+            "wrr": 4.02,
+            "name": "Tyeisha Clementson"
+          },
+          "home": {
+            "id": "39d395dc-08a9-4e60-9c19-aef277de958d",
+            "wrr": 12.43,
+            "name": "Chastelyn Hechavarria Vasquez"
+          },
+          "kind": "pin",
+          "first": "away",
+          "weight": 107,
+          "winner": "home"
+        },
+        {
+          "pts": 6,
+          "away": null,
+          "home": {
+            "id": "9b2cf785-e724-4cf7-a157-f34f66d6bdcc",
+            "wrr": -0.4,
+            "name": "Abby Parada Garces"
+          },
+          "kind": "forfeit",
+          "first": "home",
+          "weight": 114,
+          "winner": "home"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "d5ca1843-9b9a-4abb-8120-94a5b720b2c6",
+            "wrr": 3.73,
+            "name": "Elianny Roman"
+          },
+          "home": {
+            "id": "7b451415-4f07-4c39-b0e9-c1d4cb3f4b08",
+            "wrr": 3.62,
+            "name": "Sophia Ramos"
+          },
+          "kind": "pin",
+          "first": "away",
+          "weight": 120,
+          "winner": "away"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "21155ae0-d534-4322-9ef2-e4a90a07b41e",
+            "wrr": 4.28,
+            "name": "Teana Lustal"
+          },
+          "home": {
+            "id": "c95f8529-cb5a-4d61-8b68-df7ac63f04c0",
+            "wrr": 18.67,
+            "name": "Isabella Vargas"
+          },
+          "kind": "pin",
+          "first": "home",
+          "weight": 126,
+          "winner": "home"
+        },
+        {
+          "pts": 6,
+          "away": null,
+          "home": {
+            "id": "538282c9-ba70-47f0-a67f-88c5986ddb31",
+            "wrr": 10.3,
+            "name": "Layla Thomas"
+          },
+          "kind": "forfeit",
+          "first": "away",
+          "weight": 132,
+          "winner": "home"
+        },
+        {
+          "pts": 6,
+          "away": null,
+          "home": {
+            "id": "4e67cecd-544b-408f-9ec1-bfa5a328bc59",
+            "wrr": 4.12,
+            "name": "Jaralee Rodriguez"
+          },
+          "kind": "forfeit",
+          "first": "home",
+          "weight": 138,
+          "winner": "home"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "c81f2a72-71af-4e62-b32e-becfa8da4ffc",
+            "wrr": 7.2,
+            "name": "Freddie Murray"
+          },
+          "home": {
+            "id": "95a2e112-5434-421b-94b1-7dc8a4efbe32",
+            "wrr": 14.82,
+            "name": "Gabriella Correa"
+          },
+          "kind": "pin",
+          "first": "away",
+          "weight": 145,
+          "winner": "home"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "5f138fd5-de19-4b50-98ae-fd2386830ca8",
+            "wrr": 29.07,
+            "name": "Zamiya Wright"
+          },
+          "home": {
+            "id": "946af97a-74b5-4cf2-8084-fbbe422e0f64",
+            "wrr": 14.6,
+            "name": "Juliana Vargas"
+          },
+          "kind": "pin",
+          "first": "home",
+          "weight": 152,
+          "winner": "away"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "5cb73bfc-e3aa-40a5-92d0-02bc4a4c56cb",
+            "wrr": 36.78,
+            "name": "Dai'Ja Coleman"
+          },
+          "home": {
+            "id": "9b32742e-6c8e-4aaa-921c-559af07bf1d7",
+            "wrr": 11.79,
+            "name": "Ava Montes de Oca"
+          },
+          "kind": "pin",
+          "first": "away",
+          "weight": 165,
+          "winner": "away"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "f28f2fe6-a512-4519-8afa-999d0e7b2858",
+            "wrr": 4.48,
+            "name": "Korotimi Nikiema"
+          },
+          "home": {
+            "id": "87fe546d-99c6-4bbe-a0e6-37a6a96d43bb",
+            "wrr": 8.38,
+            "name": "Ashley Vilela Armijos"
+          },
+          "kind": "pin",
+          "first": "home",
+          "weight": 185,
+          "winner": "home"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "0681351c-f700-478d-8c5d-b27134956477",
+            "wrr": 13.98,
+            "name": "Esther Adjogble"
+          },
+          "home": {
+            "id": "dc274c5c-2d1a-45ab-8aea-44e70e47a7e8",
+            "wrr": 3.63,
+            "name": "Nina De La Vina"
+          },
+          "kind": "pin",
+          "first": "away",
+          "weight": 235,
+          "winner": "away"
+        }
+      ],
+      "lineup_home": 48,
+      "lineup_away": 24,
+      "lineup_note": null,
+      "actual_pred": [
+        {
+          "pts": 6,
+          "kind": "forfeit",
+          "weight": 100,
+          "winner": "home",
+          "away_id": null,
+          "bout_id": "5d755c8f-a8b4-49c8-9ebd-1143f0000090",
+          "home_id": "785a7a93-bbb0-4e61-9f44-3c44b21861a5"
+        },
+        {
+          "pts": 6,
+          "kind": "forfeit",
+          "weight": 138,
+          "winner": "home",
+          "away_id": null,
+          "bout_id": "fdca7ca8-ef68-4a29-a0dc-7ee9e74fb701",
+          "home_id": "538282c9-ba70-47f0-a67f-88c5986ddb31"
+        },
+        {
+          "pts": 6,
+          "kind": "forfeit",
+          "weight": 152,
+          "winner": "home",
+          "away_id": null,
+          "bout_id": "aa3dd785-e965-4cd2-9c1e-4ee27af68416",
+          "home_id": "9b32742e-6c8e-4aaa-921c-559af07bf1d7"
+        },
+        {
+          "pts": 6,
+          "kind": "forfeit",
+          "weight": 165,
+          "winner": "home",
+          "away_id": null,
+          "bout_id": "2e6c50f4-df85-4c86-aecd-e156466905d5",
+          "home_id": "3339bcfb-9a05-4b7f-9777-a704084ec2dd"
+        },
+        {
+          "pts": 6,
+          "kind": "forfeit",
+          "weight": 185,
+          "winner": "home",
+          "away_id": null,
+          "bout_id": "0049fc11-b771-4822-93c7-056ebcc18438",
+          "home_id": "dc274c5c-2d1a-45ab-8aea-44e70e47a7e8"
+        },
+        {
+          "pts": 6,
+          "kind": "pin",
+          "weight": 107,
+          "winner": "home",
+          "away_id": "39a1bdec-5aa4-478d-9156-7d691532dec5",
+          "bout_id": "a89f7618-9b63-44db-9e5e-ec6410dae18c",
+          "home_id": "39d395dc-08a9-4e60-9c19-aef277de958d"
+        },
+        {
+          "pts": 6,
+          "kind": "pin",
+          "weight": 114,
+          "winner": "away",
+          "away_id": "a4f8ea79-f23d-47b9-8ed9-91047c9554c8",
+          "bout_id": "5c329542-dfee-44d6-b4f5-7ccc24ddcd33",
+          "home_id": "6c8700e1-64bb-4654-94f5-07d1868d8d7d"
+        },
+        {
+          "pts": 3,
+          "kind": "ot",
+          "weight": 120,
+          "winner": "home",
+          "away_id": "d5ca1843-9b9a-4abb-8120-94a5b720b2c6",
+          "bout_id": "aa1a2545-09e7-4595-801f-e522df725e37",
+          "home_id": "76eedd5b-8682-43c6-8161-8b1b057626cb"
+        },
+        {
+          "pts": 6,
+          "kind": "pin",
+          "weight": 126,
+          "winner": "home",
+          "away_id": "18d634a5-1c1a-475b-9658-803cb4e84438",
+          "bout_id": "b1a5dc67-1d4a-48b0-abf8-7fa138af654c",
+          "home_id": "7b451415-4f07-4c39-b0e9-c1d4cb3f4b08"
+        },
+        {
+          "pts": 6,
+          "kind": "pin",
+          "weight": 132,
+          "winner": "home",
+          "away_id": "21155ae0-d534-4322-9ef2-e4a90a07b41e",
+          "bout_id": "f26986d4-f4f1-4ef2-a5a9-2b2fe0dcd9d2",
+          "home_id": "c95f8529-cb5a-4d61-8b68-df7ac63f04c0"
+        },
+        {
+          "pts": 6,
+          "kind": "pin",
+          "weight": 145,
+          "winner": "away",
+          "away_id": "c81f2a72-71af-4e62-b32e-becfa8da4ffc",
+          "bout_id": "0eaf1bb4-8d3c-4005-ba35-6541c5d7e612",
+          "home_id": "b61a0845-0c59-46e2-9876-ca53b02c6587"
+        },
+        {
+          "pts": 6,
+          "kind": "pin",
+          "weight": 235,
+          "winner": "away",
+          "away_id": "0681351c-f700-478d-8c5d-b27134956477",
+          "bout_id": "b33b1e83-f360-4d03-be82-5d11ff690e10",
+          "home_id": "3e2f559d-314a-4296-9ccb-c13ef2d5ae7a"
+        }
+      ],
+      "actual_pred_home": 51,
+      "actual_pred_away": 18,
+      "recorded_how": "import",
+      "recorded_at": "2026-12-08T04:55:42.0133+00:00"
+    },
+    {
+      "id": 9,
+      "gender": "F",
+      "season_id": 2026,
+      "dual_meet_id": "08b679c4-d9fe-4a61-be48-042cb83056db",
+      "match_date": "2026-12-07",
+      "home_school_id": 224,
+      "away_school_id": 260,
+      "settings_id": 8,
+      "lineup": [
+        {
+          "pts": 6,
+          "away": {
+            "id": "d3d59bbe-b738-4ac4-be22-dcf1d557aaa2",
+            "wrr": 21.58,
+            "name": "Elaine Luoma"
+          },
+          "home": null,
+          "kind": "forfeit",
+          "first": "home",
+          "weight": 100,
+          "winner": "away"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "20bfeeb1-ee8f-4db2-9d57-3557df5d4916",
+            "wrr": 28.11,
+            "name": "Palina Zavuholnik"
+          },
+          "home": null,
+          "kind": "forfeit",
+          "first": "away",
+          "weight": 107,
+          "winner": "away"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "89219a34-18f1-4381-8ba7-c11d4b02e1a4",
+            "wrr": 55.5,
+            "name": "Lauren Gambale"
+          },
+          "home": {
+            "id": "c4e936ea-f648-4a37-bd2f-d26fc34fef08",
+            "wrr": 4.11,
+            "name": "Willa Walsh"
+          },
+          "kind": "pin",
+          "first": "home",
+          "weight": 114,
+          "winner": "away"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "a00eca03-6342-4c47-9b7f-ae1e77707a53",
+            "wrr": 18.12,
+            "name": "Katalina Marquez"
+          },
+          "home": null,
+          "kind": "forfeit",
+          "first": "away",
+          "weight": 120,
+          "winner": "away"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "8ae16c18-5969-4bfe-b0d4-85fcf8fe5481",
+            "wrr": 85.25,
+            "name": "Reagan Roxas"
+          },
+          "home": {
+            "id": "9e0d1a5f-a16c-4cfd-b6e9-0e0b7e7968b3",
+            "wrr": 18.82,
+            "name": "Erin Welch"
+          },
+          "kind": "pin",
+          "first": "home",
+          "weight": 126,
+          "winner": "away"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "92a9b6ab-4079-49e0-b6d8-e2d499880353",
+            "wrr": 5.59,
+            "name": "Keylin Lopez"
+          },
+          "home": {
+            "id": "9aa5e03a-7763-4a12-9f85-44ab5ef260d1",
+            "wrr": 3.59,
+            "name": "Riley Schrek"
+          },
+          "kind": "pin",
+          "first": "away",
+          "weight": 132,
+          "winner": "away"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "8268e011-4db1-47d7-b615-2f1fcc65c940",
+            "wrr": 3.72,
+            "name": "Ava Irizarry"
+          },
+          "home": {
+            "id": "619224c8-1aac-424d-9ac8-eec8343c6dbd",
+            "wrr": 16.74,
+            "name": "Mikayla Williams"
+          },
+          "kind": "pin",
+          "first": "home",
+          "weight": 138,
+          "winner": "home"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "4af4e20c-5fb2-4345-bca6-b375c3366fbe",
+            "wrr": 19.68,
+            "name": "Veronica Rojas"
+          },
+          "home": {
+            "id": "eef86fa5-f7b3-484f-8464-ac218cfe33f0",
+            "wrr": 85.95,
+            "name": "Charlize Schlam"
+          },
+          "kind": "pin",
+          "first": "away",
+          "weight": 145,
+          "winner": "home"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "34cbf4c0-d5b7-4fec-8063-594bbf7119ae",
+            "wrr": 3.53,
+            "name": "Samantha Vicente"
+          },
+          "home": {
+            "id": "48bdc584-aeb7-4dbf-9159-06132d491833",
+            "wrr": 53.5,
+            "name": "Jadyn Clayton"
+          },
+          "kind": "pin",
+          "first": "home",
+          "weight": 152,
+          "winner": "home"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "7bf5a8ef-b6b0-49e1-b56b-17c08fee10e3",
+            "wrr": 23.3,
+            "name": "Cayden Lacorte"
+          },
+          "home": {
+            "id": "64e2f4bf-ad99-484e-9e49-8e08a81836fe",
+            "wrr": 80.9,
+            "name": "Eliza Toth"
+          },
+          "kind": "pin",
+          "first": "away",
+          "weight": 165,
+          "winner": "home"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "b25b61d2-b6c8-4d4f-9ddd-d68ac52742eb",
+            "wrr": 26.8,
+            "name": "Leila Hernandez"
+          },
+          "home": null,
+          "kind": "forfeit",
+          "first": "home",
+          "weight": 185,
+          "winner": "away"
+        },
+        {
+          "pts": 6,
+          "away": {
+            "id": "88a392d2-9fe6-4629-a69d-322bb807d821",
+            "wrr": 12.14,
+            "name": "Fanasia Kallon"
+          },
+          "home": null,
+          "kind": "forfeit",
+          "first": "away",
+          "weight": 235,
+          "winner": "away"
+        }
+      ],
+      "lineup_home": 24,
+      "lineup_away": 48,
+      "lineup_note": null,
+      "actual_pred": [
+        {
+          "pts": 3,
+          "kind": "ot",
+          "weight": 114,
+          "winner": "home",
+          "away_id": "ab604b9e-2a1d-4783-9fa0-54ef2136e21d",
+          "bout_id": "b550413c-2051-4b47-9725-a04aabb5496c",
+          "home_id": "6eb36899-83cb-4eea-9b58-700edff8e15f"
+        },
+        {
+          "pts": 6,
+          "kind": "pin",
+          "weight": 126,
+          "winner": "away",
+          "away_id": "89219a34-18f1-4381-8ba7-c11d4b02e1a4",
+          "bout_id": "79c5364d-8bb9-4b73-a5d0-549fc48baa46",
+          "home_id": "c4e936ea-f648-4a37-bd2f-d26fc34fef08"
+        },
+        {
+          "pts": 6,
+          "kind": "pin",
+          "weight": 138,
+          "winner": "away",
+          "away_id": "6a48b03c-93bf-4284-ae7d-689a6cfa4dca",
+          "bout_id": "ded45c70-0916-4f51-9313-c197c13adf45",
+          "home_id": "7f0060d6-96fd-41c4-8f41-92862259e2a2"
+        },
+        {
+          "pts": 6,
+          "kind": "pin",
+          "weight": 145,
+          "winner": "home",
+          "away_id": "5c70964d-bd75-4763-ab3c-533d9f1537c0",
+          "bout_id": "fb4d32b3-921d-44a6-8c1f-8f5a478e692a",
+          "home_id": "9aa5e03a-7763-4a12-9f85-44ab5ef260d1"
+        },
+        {
+          "pts": 6,
+          "kind": "pin",
+          "weight": 152,
+          "winner": "home",
+          "away_id": "7bf5a8ef-b6b0-49e1-b56b-17c08fee10e3",
+          "bout_id": "bb0bc311-5418-442d-af40-31719c901d2d",
+          "home_id": "48bdc584-aeb7-4dbf-9159-06132d491833"
+        },
+        {
+          "pts": 6,
+          "kind": "pin",
+          "weight": 165,
+          "winner": "home",
+          "away_id": "f0dd85da-8bab-4d89-b264-a1152bd42b01",
+          "bout_id": "e2f56e14-72ec-4da6-8bbb-a798c4070751",
+          "home_id": "64e2f4bf-ad99-484e-9e49-8e08a81836fe"
+        }
+      ],
+      "actual_pred_home": 21,
+      "actual_pred_away": 12,
+      "recorded_how": "import",
+      "recorded_at": "2026-12-08T04:55:42.0133+00:00"
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 'use client'
 
+import { ProfileNews } from '@/components/site/ProfileNews'
+import type { ProfileNewsItem } from '@/lib/sevenThingsNews'
 import { StatBoard, BoardCell } from '@/components/site/StatBoard'
 import { NjwhLink } from '@/components/site/NjwhLink'
 import { groupTrophyRows, cleanTrophyName } from '@/lib/trophyRows'
@@ -219,7 +221,7 @@ export function SchoolTabs({
   totalPts, totalWins, stateMedalists, tourneyLabel,
   activeSeason: activeSeason,
   basePath,
-  trophy, grads = null, localTabs = false, rankBoxes, upcoming = null, rankedTab = false, rankedSchoolId,
+  trophy, grads = null, localTabs = false, rankBoxes, upcoming = null, rankedTab = false, rankedSchoolId, news = null,
 }: {
   school: string; gender: string; activeTab: string; primaryColor: string
   schoolData: SchoolData
@@ -236,6 +238,9 @@ export function SchoolTabs({
   // the Ranked tab, after Leaders (Kyle 2026-12-07; the Aesthetic Tool mock first)
   rankedTab?: boolean
   rankedSchoolId?: number
+  // the News tab, after Schedule (Kyle 2026-12-09; the Aesthetic Tool mock first): 7 Things items that tag the school and
+  // its weekly team rankings, newest first (null = no tab)
+  news?: ProfileNewsItem[] | null
   trophy?: TrophyCaseData | null
   grads?: SchoolGrads | null
   localTabs?: boolean
@@ -250,7 +255,7 @@ export function SchoolTabs({
   activeTab = localTab
   // Grads (Kyle 2026-12-01): only for a school with a wrestler in the college or world data
   const hasGrads = !!grads && (grads.college.length > 0 || grads.world.length > 0)
-  const base = rankedTab ? TABS.flatMap(t => (t.id === 'leaders' ? [t, { id: 'ranked', label: 'Ranked' }] : [t])) : TABS
+  const base = TABS.flatMap(t => (t.id === 'leaders' && rankedTab ? [t, { id: 'ranked', label: 'Ranked' }] : t.id === 'schedule' && news ? [t, { id: 'news', label: 'News' }] : [t]))
   const tabs = [...base, ...(trophy ? [{ id: 'trophy', label: 'Trophy Case' }] : []), ...(hasGrads ? [{ id: 'grads', label: 'Grads' }] : [])]
   const [gradsSub, setGradsSub] = useState<'college' | 'world'>(grads?.college.length ? 'college' : 'world')
   const [gradsLevel, setGradsLevel] = useState('year')   // By year first (2026-12-01)
@@ -332,13 +337,13 @@ export function SchoolTabs({
       setExpandLoading(true)
       const { data } = await (supabase as any)
         .from(matchTable)
-        .select('id, weight_class, result_type, result_detail, fall_time_seconds, is_double_forfeit, is_forfeit_win, winner_id, wrestler_a_id, wrestler_b_id, school_a_id, school_b_id, wrestler_a_name_raw, wrestler_b_name_raw, wa:wrestlers!wrestler_a_id(first_name, last_name), wb:wrestlers!wrestler_b_id(first_name, last_name)')
+        .select('id, weight_class, result_type, result_detail, fall_time_seconds, is_double_forfeit, is_forfeit_win, winner_id, wrestler_a_id, wrestler_b_id, school_a_id, school_b_id, wrestler_a_name_raw, wrestler_b_name_raw, wa:wrestlers!wrestler_a_id(first_name, last_name, graduation_year), wb:wrestlers!wrestler_b_id(first_name, last_name, graduation_year)')
         .eq('dual_meet_id', id)
         .order('order_index', { ascending: true })
       // names from profiles, never the imported text; an empty side stays empty (forfeit)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const rows = (data ?? []).map(({ wrestler_a_name_raw, wrestler_b_name_raw, wa, wb, ...m }: any) => ({
-        ...m, wrestler_a_name: personLabel(wa, wrestler_a_name_raw) || null, wrestler_b_name: personLabel(wb, wrestler_b_name_raw) || null,
+        ...m, wrestler_a_name: personLabel(wa, wrestler_a_name_raw, activeSeason) || null, wrestler_b_name: personLabel(wb, wrestler_b_name_raw, activeSeason) || null,
       })) as MeetMatch[]
       setMeetMatchCache(prev => new Map(prev).set(id, rows))
       setExpandLoading(false)
@@ -346,13 +351,13 @@ export function SchoolTabs({
       setExpandLoading(true)
       const { data } = await supabase
         .from(boutTable)
-        .select('id, weight_class, round, winner, result_type, fall_time_seconds, winner_score, loser_score, wrestler1_name_raw, wrestler2_name_raw, wrestler1_school_id, wrestler2_school_id, w1:wrestlers!wrestler1_id(first_name, last_name), w2:wrestlers!wrestler2_id(first_name, last_name), wrestler1_school:schools!wrestler1_school_id(id, display_name, logo_url, header_background), wrestler2_school:schools!wrestler2_school_id(id, display_name, logo_url, header_background)')
+        .select('id, weight_class, round, winner, result_type, fall_time_seconds, winner_score, loser_score, wrestler1_name_raw, wrestler2_name_raw, wrestler1_school_id, wrestler2_school_id, w1:wrestlers!wrestler1_id(first_name, last_name, graduation_year), w2:wrestlers!wrestler2_id(first_name, last_name, graduation_year), wrestler1_school:schools!wrestler1_school_id(id, display_name, logo_url, header_background), wrestler2_school:schools!wrestler2_school_id(id, display_name, logo_url, header_background)')
         .eq('in_season_tournament_id', id)
         .or(`wrestler1_school_id.eq.${schoolIdNum},wrestler2_school_id.eq.${schoolIdNum}`)
         .order('weight_class').order('round')
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const bouts = (data ?? []).map(({ wrestler1_name_raw, wrestler2_name_raw, w1, w2, ...b }: any) => ({
-        ...b, wrestler1_name: personLabel(w1, wrestler1_name_raw), wrestler2_name: personLabel(w2, wrestler2_name_raw),
+        ...b, wrestler1_name: personLabel(w1, wrestler1_name_raw, activeSeason), wrestler2_name: personLabel(w2, wrestler2_name_raw, activeSeason),
       })) as TourBout[]
       setTourBoutCache(prev => new Map(prev).set(id, bouts))
       const firstWt = bouts[0]?.weight_class ?? null
@@ -840,7 +845,7 @@ export function SchoolTabs({
                           <tr key={`${y.year}-${r.level}-${r.wrestler_id}-${r.weight}`} className={`${i === 0 ? 'border-t-2 border-slate-300' : 'border-t border-slate-100'} ${yi % 2 ? 'bg-slate-50' : 'bg-white'}`}>
                             <td className="px-3 py-1 font-semibold tabular-nums text-slate-700">{i === 0 ? y.year : ''}</td>
                             <td className="px-3 py-1 text-slate-600">{i === 0 || y.rows[i - 1].level !== r.level ? r.tab : ''}</td>
-                            <td className="px-3 py-1 whitespace-nowrap"><Link href={`/${gender}/wrestler/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link></td>
+                            <td className="px-3 py-1 whitespace-nowrap"><Link prefetch={false} href={`/${gender}/wrestler/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link></td>
                             <td className="px-3 py-1 whitespace-nowrap text-slate-700">{r.college}</td>
                             <td className="px-3 py-1 tabular-nums">{r.weight}</td>
                             <td className={`px-3 py-1 whitespace-nowrap ${r.place === 1 ? 'font-semibold text-amber-700' : r.place != null ? 'text-slate-800' : 'text-slate-400'}`}>{finish(r.place)}</td>
@@ -856,7 +861,7 @@ export function SchoolTabs({
                     <thead><tr className="bg-slate-900 text-white">{['Wrestler', 'College', 'Years', 'W-L', 'AA', 'Titles', 'Finishes'].map(h => <th key={h} className="px-3 py-1 text-left text-xs font-bold uppercase tracking-wide whitespace-nowrap">{h}</th>)}</tr></thead>
                     <tbody>{lv.rows.map((r, i) => (
                       <tr key={r.wrestler_id} className={`border-t border-slate-100 ${i % 2 ? 'bg-slate-50' : 'bg-white'}`}>
-                        <td className="px-3 py-1 whitespace-nowrap"><Link href={`/${gender}/wrestler/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link></td>
+                        <td className="px-3 py-1 whitespace-nowrap"><Link prefetch={false} href={`/${gender}/wrestler/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link></td>
                         <td className="px-3 py-1 whitespace-nowrap text-slate-700">{r.college}</td>
                         <td className="px-3 py-1 text-center tabular-nums">{r.years}</td>
                         <td className="px-3 py-1 text-center tabular-nums">{r.wl}</td>
@@ -879,7 +884,7 @@ export function SchoolTabs({
                   <thead><tr className="bg-slate-900 text-white">{['Wrestler', 'Olympics', 'Worlds', 'Medals', 'W-L'].map(h => <th key={h} className="px-3 py-1 text-left text-xs font-bold uppercase tracking-wide whitespace-nowrap">{h}</th>)}</tr></thead>
                   <tbody>{grads.world.map((r, i) => (
                     <tr key={r.wrestler_id} className={`border-t border-slate-100 ${i % 2 ? 'bg-slate-50' : 'bg-white'}`}>
-                      <td className="px-3 py-1 whitespace-nowrap"><Link href={`/${gender}/wrestler/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link></td>
+                      <td className="px-3 py-1 whitespace-nowrap"><Link prefetch={false} href={`/${gender}/wrestler/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link></td>
                       <td className="px-3 py-1 tabular-nums text-slate-700">{r.olympics}</td>
                       <td className="px-3 py-1 tabular-nums text-slate-700">{r.worlds}</td>
                       <td className="px-3 py-1 whitespace-nowrap">{[r.gold ? `${r.gold} gold` : '', r.silver ? `${r.silver} silver` : '', r.bronze ? `${r.bronze} bronze` : ''].filter(Boolean).join(' · ') || '—'}</td>
@@ -939,7 +944,7 @@ export function SchoolTabs({
                     return (
                       <tr key={i} className={i % 2 ? 'bg-slate-50' : 'bg-white'}>
                         <td className="px-3 py-1 tabular-nums">{fs[0].year}</td>
-                        <td className="px-3 py-1 font-medium">{(() => { const wid = sorted.find(f => f.wid)?.wid; const nm = cleanTrophyName(sorted[0].name); return wid ? <Link href={`/${gender}/wrestler/${wid}`} className="hover:underline">{nm}</Link> : nm })()}{sorted[0].as && <span className="ml-1.5 text-xs font-normal text-slate-500">{sorted[0].as}</span>}</td>
+                        <td className="px-3 py-1 font-medium">{(() => { const wid = sorted.find(f => f.wid)?.wid; const nm = cleanTrophyName(sorted[0].name); return wid ? <Link prefetch={false} href={`/${gender}/wrestler/${wid}`} className="hover:underline">{nm}</Link> : nm })()}{sorted[0].as && <span className="ml-1.5 text-xs font-normal text-slate-500">{sorted[0].as}</span>}</td>
                         <td className="px-3 py-1 tabular-nums">{sorted[0].weight}</td>
                         <td className="px-3 py-1">{sorted.map((f, j) => (
                           <span key={j}>{j > 0 && <span className="text-slate-400"> · </span>}{f.level === 'state'
@@ -1052,7 +1057,7 @@ export function SchoolTabs({
                             <tr key={w.wrestler_id} className={`border-t border-slate-100 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
                               <td className="px-3 py-1.5 tabular-nums text-right text-slate-400">{w.primary_weight}</td>
                               <td className="px-3 py-1.5">
-                                <Link href={`/${gender}/wrestler/${w.wrestler_id}`} className="font-medium text-slate-800 hover:underline">{w.wrestler_name}</Link>
+                                <Link prefetch={false} href={`/${gender}/wrestler/${w.wrestler_id}`} className="font-medium text-slate-800 hover:underline">{w.wrestler_name}</Link>
                               </td>
                             </tr>
                           )),
@@ -1097,7 +1102,7 @@ export function SchoolTabs({
                               <tr key={`${level}-${w.wrestler_id}`} className={`border-t border-slate-100 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
                                 <td className="px-3 py-1.5 tabular-nums text-right text-slate-400">{w.primary_weight}</td>
                                 <td className="px-3 py-1.5">
-                                  <Link href={`/${gender}/wrestler/${w.wrestler_id}`} className="font-medium text-slate-800 hover:underline">{w.wrestler_name}</Link>
+                                  <Link prefetch={false} href={`/${gender}/wrestler/${w.wrestler_id}`} className="font-medium text-slate-800 hover:underline">{w.wrestler_name}</Link>
                                 </td>
                                 <td className="px-3 py-1.5 text-right">
                                   <PlaceBadge placement={level === 'State' ? w.state_placement : level === 'Regions' ? w.regions_placement : w.districts_placement} />
@@ -1145,7 +1150,7 @@ export function SchoolTabs({
                           <tr key={w.wrestler_id} className={`border-t border-slate-100 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
                             <td className="px-3 py-1.5 text-right text-slate-400 tabular-nums">{w.primary_weight}</td>
                             <td className="px-3 py-1.5">
-                              <Link href={`/${gender}/wrestler/${w.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{w.wrestler_name}</Link>
+                              <Link prefetch={false} href={`/${gender}/wrestler/${w.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{w.wrestler_name}</Link>
                             </td>
                             <td className="px-3 py-1.5 text-center tabular-nums text-slate-600">
                               {rec ? `${rec.wins}-${rec.losses}` : '—'}
@@ -1163,6 +1168,9 @@ export function SchoolTabs({
           )}
         </div>
       )}
+
+      {/* ── Tab: News (preview) ── */}
+      {activeTab === 'news' && news && <ProfileNews items={news} who="school" gender={genderCode === 'F' ? 'F' : 'M'} />}
 
       {/* ── Tab: Ranked (preview) ── */}
       {activeTab === 'ranked' && rankedTab && <RankedTab schoolId={rankedSchoolId ?? schoolIdNum} gender={genderCode} />}
@@ -1265,7 +1273,7 @@ export function SchoolTabs({
                           <tr key={w.wrestler_id} className={i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
                             <td className="px-2 py-1.5 tabular-nums text-right text-slate-400">{w.primary_weight}</td>
                             <td className="px-2 py-1.5 font-medium text-slate-800">
-                              <Link href={`/${gender}/wrestler/${w.wrestler_id}`} className="hover:underline">{w.wrestler_name}</Link>
+                              <Link prefetch={false} href={`/${gender}/wrestler/${w.wrestler_id}`} className="hover:underline">{w.wrestler_name}</Link>
                             </td>
                             <td className="px-2 py-1.5 tabular-nums text-right text-slate-700">{total > 0 ? `${s.wins}-${s.losses}` : '—'}</td>
                             <td className="px-2 py-1.5 tabular-nums text-right text-slate-700">{winPct}</td>
@@ -1370,7 +1378,7 @@ export function SchoolTabs({
                               <tr key={r.wrestler_id} className={i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
                                 <td className="px-2 py-1 tabular-nums text-right text-slate-400">{r.primary_weight}</td>
                                 <td className="px-2 py-1 font-medium text-slate-800">
-                                  <Link href={`/${gender}/wrestler/${r.wrestler_id}`} className="hover:underline">{r.wrestler_name}</Link>
+                                  <Link prefetch={false} href={`/${gender}/wrestler/${r.wrestler_id}`} className="hover:underline">{r.wrestler_name}</Link>
                                 </td>
                                 <td className="px-2 py-1 tabular-nums text-right text-slate-700">{r.win_count    || '—'}</td>
                                 <td className="px-2 py-1 tabular-nums text-right text-slate-700">{r.fall_count   || '—'}</td>
@@ -1649,7 +1657,7 @@ export function SchoolTabs({
                             <td className="px-3 py-2 font-medium">
                               {opponentIsNJ ? (
                                 // the dual's own page (its result / match card), not the other school's (Kyle 2026-12-03)
-                                <Link href={`/meets/${meet.id}`} onClick={e => e.stopPropagation()} className={`hover:underline ${isExpanded ? 'text-white' : 'text-slate-800'}`}>
+                                <Link prefetch={false} href={`/meets/${meet.id}`} onClick={e => e.stopPropagation()} className={`hover:underline ${isExpanded ? 'text-white' : 'text-slate-800'}`}>
                                   {!isHome && <span className="mr-0.5">@</span>}{opponentName ?? '—'}
                                 </Link>
                               ) : (
@@ -1783,7 +1791,7 @@ function UpcomingRow({ u, bg, siteBase, schoolId, gender }: { u: UpcomingEvent; 
   void siteBase
   const opp = (o: UpcomingEvent['opponents'][number]) => (
     u.cards?.[o.id]
-      ? <Link key={o.id} href={`/meets/${u.cards[o.id]}`} onClick={e => e.stopPropagation()} className={`hover:underline ${ink}`}>{o.display_name}</Link>
+      ? <Link prefetch={false} key={o.id} href={`/meets/${u.cards[o.id]}`} onClick={e => e.stopPropagation()} className={`hover:underline ${ink}`}>{o.display_name}</Link>
       : <span key={o.id} className={ink}>{o.display_name}</span>
   )
   const join = (parts: React.ReactNode[]) => parts.flatMap((p, i) => (i ? [<span key={`c${i}`}>, </span>, p] : [p]))
@@ -1828,7 +1836,7 @@ function PairRow({ o, card, schoolId, gender }: { o: UpcomingEvent['opponents'][
     <>
       <tr className={`border-t border-slate-300 cursor-pointer ${open ? 'bg-slate-700' : 'bg-slate-100 hover:bg-slate-200'}`} onClick={() => setOpen(v => !v)}>
         <td className="px-3 py-1.5" />
-        <td className="py-1.5 pl-6 pr-3 text-[12px]"><span className={open ? 'text-slate-300' : 'text-slate-500'}>↳ vs </span><Link href={`/meets/${card}`} onClick={e => e.stopPropagation()} className={`font-semibold hover:underline ${open ? 'text-white' : 'text-slate-800'}`}>{o.display_name}</Link></td>
+        <td className="py-1.5 pl-6 pr-3 text-[12px]"><span className={open ? 'text-slate-300' : 'text-slate-500'}>↳ vs </span><Link prefetch={false} href={`/meets/${card}`} onClick={e => e.stopPropagation()} className={`font-semibold hover:underline ${open ? 'text-white' : 'text-slate-800'}`}>{o.display_name}</Link></td>
         <td className="px-3 py-1.5" />
         <td className={`px-3 py-1.5 text-xs ${open ? 'text-slate-300' : 'text-slate-500'}`}>Dual {open ? '▲' : '▼'}</td>
         <td className="px-3 py-1.5" />
@@ -1866,7 +1874,7 @@ function ProjectedBouts({ card, schoolId, gender }: { card: string; schoolId: nu
   if (d === 'none') return <p className="text-xs text-slate-500">No lineups to project yet.</p>
   let us = 0, them = 0
   for (const r of d.rows) { if (r.fav === 'us') us += boutPoints(r.how); else if (r.fav === 'them') them += boutPoints(r.how) }
-  const name = (w: CardSide) => (w?.id ? <Link href={`/wrestler/${w.id}`} className="hover:underline">{w.name}</Link> : <span className="text-slate-300">—</span>)
+  const name = (w: CardSide) => (w?.id ? <Link prefetch={false} href={`/${gender === 'F' ? 'girls' : 'boys'}/wrestler/${w.id}`} className="hover:underline">{w.name}</Link> : <span className="text-slate-300">—</span>)
   // its own card (Kyle 2026-12-06: "the match up needs to be more defined and set apart from the schedule")
   return (
     <div className="overflow-hidden border border-slate-300 bg-white shadow-sm">
@@ -1890,7 +1898,7 @@ function ProjectedBouts({ card, schoolId, gender }: { card: string; schoolId: nu
           </tr>
         ))}</tbody>
       </table>
-      <div className="border-t border-slate-200 bg-slate-50 px-3 py-1.5 text-right"><Link href={`/meets/${card}`} className="text-xs font-semibold text-[#d4192a] hover:underline">Open the match card →</Link></div>
+      <div className="border-t border-slate-200 bg-slate-50 px-3 py-1.5 text-right"><Link prefetch={false} href={`/meets/${card}`} className="text-xs font-semibold text-[#d4192a] hover:underline">Open the match card →</Link></div>
     </div>
   )
 }
@@ -1928,7 +1936,7 @@ function RankedTab({ schoolId, gender }: { schoolId: number; gender: 'M' | 'F' }
                 <Fragment key={w.wrestler_id}>
                   <tr className={`border-t border-slate-100 ${bg}`}>
                     <td className="px-3 py-1.5 text-right text-slate-400 tabular-nums">{w.weight ?? '—'}</td>
-                    <td className="px-3 py-1.5"><Link href={`/${gender === 'F' ? 'girls' : 'boys'}/wrestler/${w.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{w.name}</Link>{w.grade && <span className="ml-1.5 text-xs text-slate-400">{w.grade}</span>}</td>
+                    <td className="px-3 py-1.5"><Link prefetch={false} href={`/${gender === 'F' ? 'girls' : 'boys'}/wrestler/${w.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{w.name}</Link>{w.grade && <span className="ml-1.5 text-xs text-slate-400">{w.grade}</span>}</td>
                     <td className="px-3 py-1.5 text-slate-700">{spotText(w.best)}</td>
                     <td className="px-3 py-1.5 text-right">{w.others.length > 0 && <button onClick={() => setOpen(o => { const n = new Set(o); if (n.has(w.wrestler_id)) n.delete(w.wrestler_id); else n.add(w.wrestler_id); return n })} className="text-xs text-slate-500 underline hover:text-slate-800">{on ? 'Hide' : `+${w.others.length} more`}</button>}</td>
                   </tr>

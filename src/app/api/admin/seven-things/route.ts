@@ -4,15 +4,17 @@
 // GET  ?gender&preview=draft|latest|<id>  one edition as a reader sees it (a draft shows the No. it will get)
 // POST { gender, action: 'start', kind, covers_date? }       start the draft (one per side)
 // POST { gender, action: 'save', id, title?, covers_date?, tabs }   save the draft (or a published edition's fixes)
-// POST { gender, action: 'publish', id }                       schedule it (8 AM) and number it
+// POST { gender, action: 'publish', id }                       schedule it (noon) and number it
 // POST { gender, action: 'unpublish', id }                     back to a draft, before it goes live
 // POST { gender, action: 'discard', id }                       throw the draft away
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidateTag } from 'next/cache'
+import { SEVEN_THINGS_TAG } from '@/lib/sevenThingsPublic'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
 import { getWorkingSeason } from '@/lib/season-context'
-import { buildReport, cleanHtml, fromYesterdayTabs, FROM_YESTERDAY, publicShape, publishTime, table, tabOptions, THINGS, type Edition, type Kind, type Pick, type Side, type Tab } from '@/lib/sevenThings'
+import { buildReport, cleanHtml, cleanTags, fromYesterdayTabs, syncTagRows, FROM_YESTERDAY, publicShape, publishTime, table, tabOptions, THINGS, type Edition, type Kind, type Pick, type Side, type Tab } from '@/lib/sevenThings'
 
 export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
@@ -38,13 +40,24 @@ async function load(g: Side, id: string): Promise<Edition | null> {
 /** a saved tab, cleaned: 7 boxes of allowed HTML, picks as sent, the report rebuilt from the picks when completed */
 function cleanTab(t: Partial<Tab>, keep: Tab | undefined): Tab {
   const things = Array.from({ length: THINGS }, (_, i) => cleanHtml(String(t.things?.[i] ?? '')))
-  const picks: Pick[] = (Array.isArray(t.picks) ? t.picks : []).slice(0, 500).map(p => ({
-    id: String(p.id), panel: String(p.panel).slice(0, 200), order: Number(p.order) || 0,
-    headers: (p.headers ?? []).map(String).slice(0, 20), cells: (p.cells ?? []).map(x => String(x).slice(0, 300)).slice(0, 20),
-  }))
+  // the week's report marks (taken off it: weekly false; its place there: wpos) are set on the This Week's Report screen,
+  // so they come from the saved line, never from the hub's copy (which may not have them yet)
+  const was = new Map((keep?.picks ?? []).map(p => [p.id, p]))
+  const picks: Pick[] = (Array.isArray(t.picks) ? t.picks : []).slice(0, 500).map(p => {
+    const old = was.get(String(p.id))
+    const weekly = old && typeof old.weekly === 'boolean' ? old.weekly : p.weekly ? true : undefined
+    return {
+      id: String(p.id), panel: String(p.panel).slice(0, 200), order: Number(p.order) || 0,
+      headers: (p.headers ?? []).map(String).slice(0, 20), cells: (p.cells ?? []).map(x => String(x).slice(0, 300)).slice(0, 20),
+      ...(p.daily === false ? { daily: false } : {}), ...(weekly !== undefined ? { weekly } : {}),
+      ...(typeof old?.wpos === 'number' ? { wpos: old.wpos } : {}),
+    }
+  }).filter(p => p.daily !== false || p.weekly === true)
   // the report stays as completed; "complete" (report: true) freezes the current picks into it
   const report = (t.report as unknown) === true ? buildReport(picks) : t.report === null ? null : keep?.report ?? null
-  return { key: String(t.key ?? keep?.key), label: String(t.label ?? keep?.label ?? '').slice(0, 80), on: !!t.on, things, report_on: !!t.report_on, picks, report }
+  // the locked #tags, one list per box, only those whose # is still in the box (Kyle 2026-12-09)
+  const tags = cleanTags(t.tags !== undefined ? t.tags : keep?.tags, things)
+  return { key: String(t.key ?? keep?.key), label: String(t.label ?? keep?.label ?? '').slice(0, 80), on: !!t.on, things, report_on: !!t.report_on, picks, report, tags }
 }
 
 export async function GET(req: NextRequest) {
@@ -62,7 +75,7 @@ export async function GET(req: NextRequest) {
         : await q.eq('id', prev).maybeSingle()
       if (error) return bad(error.message, 500)
       if (!data) return NextResponse.json({ edition: null })
-      const shaped = publicShape(data as Edition)
+      const shaped = publicShape(data as Edition, g)
       if (shaped.issue == null) shaped.issue = await nextIssue(g)
       return NextResponse.json({ edition: shaped })
     }
@@ -120,9 +133,19 @@ export async function POST(req: NextRequest) {
       }
       // the match day (From Yesterday) / the report's day (blank): set while it's a draft
       if (typeof b.covers_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.covers_date) && cur.status === 'draft') patch.covers_date = b.covers_date
-      const { data, error } = await db.from(T).update(patch).eq('id', cur.id).select('*').single()
+      // the author line (Kyle 2026-12-10): blank = K. Stoy
+      if (typeof b.author === 'string') patch.author = b.author.trim().slice(0, 60) || null
+      let { data, error } = await db.from(T).update(patch).eq('id', cur.id).select('*').single()
+      // before docs/migrations/20261210_seven_things_author.sql is run there is no author column: save the rest
+      if (error && 'author' in patch && /author/.test(error.message)) {
+        delete patch.author
+        ;({ data, error } = await db.from(T).update(patch).eq('id', cur.id).select('*').single())
+      }
       if (error) return bad(error.message, 500)
-      return NextResponse.json({ edition: data })
+      revalidateTag(SEVEN_THINGS_TAG, { expire: 0 })   // the home page and Insight show it on the next load
+      // the tag rows profiles read; the tags themselves are already saved in the tabs
+      const tagRows = await syncTagRows(db, g, data as Edition).catch(e => `error: ${e instanceof Error ? e.message : String(e)}`)
+      return NextResponse.json({ edition: data, tag_rows: tagRows })
     }
 
     if (b.action === 'publish') {
@@ -134,7 +157,10 @@ export async function POST(req: NextRequest) {
       const at = publishTime(cur.kind, cur.covers_date).toISOString()
       const { data, error } = await db.from(T).update({ status: 'scheduled', publish_at: at, issue, published_by: by, updated_at: new Date().toISOString() }).eq('id', cur.id).select('*').single()
       if (error) return bad(error.message, 500)
+      // the Season dashboard's task for this match day is done (src/lib/scheduleTasks.ts)
+      if (cur.kind === 'from_yesterday' && cur.covers_date) await db.from('admin_tasks').update({ completed_at: new Date().toISOString(), completed_by: by }).eq('gender', g).eq('process_key', `seven_things:${cur.covers_date}`).is('completed_at', null)
       try { await db.rpc('log_admin_activity', { p_admin_email: by, p_action: 'publish', p_entity_type: T, p_entity_id: cur.id, p_details: { issue, publish_at: at, title: cur.title } }) } catch { /* non-fatal */ }
+      revalidateTag(SEVEN_THINGS_TAG, { expire: 0 })   // the home page and Insight show it on the next load
       return NextResponse.json({ edition: data })
     }
 
@@ -145,9 +171,39 @@ export async function POST(req: NextRequest) {
       if (have) return bad('Another draft is open — finish or discard it first', 409)
       const { data, error } = await db.from(T).update({ status: 'draft', publish_at: null, issue: null, updated_at: new Date().toISOString() }).eq('id', cur.id).select('*').single()
       if (error) return bad(error.message, 500)
+      revalidateTag(SEVEN_THINGS_TAG, { expire: 0 })   // the home page and Insight show it on the next load
       return NextResponse.json({ edition: data })
     }
 
+    // one line's W box, saved now (Kyle 2026-12-08: This Week's Report in the hub, "saved immediately upon clicking or
+    // unclicking a box"): on every tab of this edition that has the line; a line with neither box left goes
+    if (b.action === 'weekly') {
+      const pid = String(b.pick ?? ''), on = b.on === true
+      if (!pid) return bad('pick is required')
+      let hit = 0
+      const tabs = cur.tabs.map(t => ({ ...t, picks: t.picks.flatMap(p => {
+        if (p.id !== pid) return [p]
+        hit++
+        if (!on && p.daily === false) return []
+        // a Daily Report line is on the week's report unless taken off (Kyle 2026-12-10); a weekly-only line keeps weekly: true
+        const { weekly: _w, ...rest } = p
+        return [on ? (p.daily === false ? { ...rest, weekly: true } : rest) : { ...rest, weekly: false }]
+      }) }))
+      if (!hit) return bad('That line is no longer in the edition', 404)
+      const { data, error } = await db.from(T).update({ tabs, updated_at: new Date().toISOString() }).eq('id', cur.id).select('*').single()
+      if (error) return bad(error.message, 500)
+      revalidateTag(SEVEN_THINGS_TAG, { expire: 0 })   // This Week's Report on the site follows
+      return NextResponse.json({ edition: data })
+    }
+    // the week's report in Kyle's order (2026-12-10: "give me the ability to change order"): { positions: { pickId: n } }
+    if (b.action === 'weekly_order') {
+      const pos = (b.positions ?? {}) as Record<string, unknown>
+      const tabs = cur.tabs.map(t => ({ ...t, picks: t.picks.map(p => (typeof pos[p.id] === 'number' ? { ...p, wpos: Math.max(0, Math.floor(pos[p.id] as number)) } : p)) }))
+      const { error } = await db.from(T).update({ tabs, updated_at: new Date().toISOString() }).eq('id', cur.id)
+      if (error) return bad(error.message, 500)
+      revalidateTag(SEVEN_THINGS_TAG, { expire: 0 })
+      return NextResponse.json({ ok: true })
+    }
     if (b.action === 'discard') {
       if (cur.status !== 'draft') return bad('Only a draft can be thrown away')
       const { error } = await db.from(T).delete().eq('id', cur.id).eq('status', 'draft')

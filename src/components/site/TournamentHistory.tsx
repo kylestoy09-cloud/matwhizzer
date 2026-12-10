@@ -61,7 +61,7 @@ const ghost = (p: { place: number; seed?: number | null }, what: string) => p.pl
   ? <IconHint className="ml-1" hint={`Ghost champion: won this ${what.toLowerCase()} as the #${p.seed} seed (seeded 5th or lower)`}>👻</IconHint> : null
 
 const Wrestler = ({ side, id, name }: { side: string; id: string | null; name: string }) =>
-  id ? <Link href={`/${side}/wrestler/${id}`} className="font-medium text-slate-900 hover:underline">{name}</Link> : <span className="font-medium">{name}</span>
+  id ? <Link prefetch={false} href={`/${side}/wrestler/${id}`} className="font-medium text-slate-900 hover:underline">{name}</Link> : <span className="font-medium">{name}</span>
 
 export function TournamentHistory({ gender, level, data, current, seasonWeights, showEvent }: {
   gender: 'M' | 'F'

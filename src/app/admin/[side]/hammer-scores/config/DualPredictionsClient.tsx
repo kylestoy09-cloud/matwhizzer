@@ -45,15 +45,32 @@ export function DualPredictionsClient({ gender, date }: { gender: 'M' | 'F'; dat
   const [day, setDay] = useState<string | null>(date ?? null)
   const [duals, setDuals] = useState<{ day: string; rows: DualRow[] } | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  // Re-run (Kyle 2026-12-08): predict a day's duals again from the current records — a dual scored live or corrected
+  // since gets its prediction; then the tables reload
+  const [reload, setReload] = useState(0)
+  const [runDay, setRunDay] = useState<string>(date ?? '')
+  const [running, setRunning] = useState(false)
+  const [runMsg, setRunMsg] = useState<string | null>(null)
+  const rerun = async () => {
+    const d = runDay || day || days?.[0]?.date
+    if (!d) return
+    setRunning(true); setRunMsg(null)
+    try {
+      const j = await fetch('/api/admin/dual-predictions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, date: d }) }).then(r => r.json())
+      setRunMsg(j.error ? j.error : `Re-ran ${d}: ${j.run?.recorded ?? 0} dual${j.run?.recorded === 1 ? '' : 's'} predicted${j.run?.skipped ? ` (${j.run.skipped})` : ''}.`)
+      if (!j.error) setReload(n => n + 1)
+    } catch (e) { setRunMsg(String(e)) }
+    setRunning(false)
+  }
 
   useEffect(() => {
     fetch(`/api/admin/dual-predictions?gender=${gender}`).then(r => r.json()).then(j => (j.error ? setErr(j.error) : setDays(j.days))).catch(e => setErr(String(e)))
-  }, [gender])
+  }, [gender, reload])
   useEffect(() => { setDay(date ?? null) }, [date])
   useEffect(() => {
     if (!day) return
     fetch(`/api/admin/dual-predictions?gender=${gender}&date=${day}`).then(r => r.json()).then(j => (j.error ? setErr(j.error) : setDuals({ day, rows: j.duals }))).catch(e => setErr(String(e)))
-  }, [gender, day])
+  }, [gender, day, reload])
 
   if (err) return <p className="text-sm text-red-600">{err}</p>
   if (!days) return <p className="text-sm text-slate-500">Loading…</p>
@@ -63,6 +80,12 @@ export function DualPredictionsClient({ gender, date }: { gender: 'M' | 'F'; dat
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        {!date && <input type="date" value={runDay || day || days[0]?.date || ''} onChange={e => setRunDay(e.target.value)} className="border border-slate-300 px-2 py-1 font-mono text-sm" />}
+        <button disabled={running} onClick={rerun} className="border border-slate-900 bg-slate-900 px-3 py-1 text-sm font-semibold text-white disabled:opacity-40">{running ? 'Re-running…' : date ? 'Re-run this day' : 'Re-run the day'}</button>
+        <span className="text-xs text-slate-500">predicts that day&apos;s duals again from the current records (a dual scored live or fixed since gets its prediction)</span>
+        {runMsg && <span className="text-xs font-semibold text-slate-700">{runMsg}</span>}
+      </div>
       {!date && (
         <p className="text-sm text-slate-500">
           Each imported dual is predicted two ways, frozen at import from the ratings going into its day. <b>Our lineups</b>: the

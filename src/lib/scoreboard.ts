@@ -10,7 +10,9 @@ import { getWorkingSeason } from '@/lib/season-context'
 import { seasonRosters } from '@/lib/rolledRoster'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
-export const FILTERS = ['top25', 'North I', 'North II', 'Central', 'South'] as const
+// all (Kyle 2026-12-08): every dual of the day — ranked teams' duals first (best rank), then the rest by the two teams'
+// WRR added together
+export const FILTERS = ['all', 'top25', 'North I', 'North II', 'Central', 'South'] as const
 export type ScoreFilter = (typeof FILTERS)[number]
 export type Tile = { id: string; href: string; away: { id: number | null; name: string; score: number | null }; home: { id: number | null; name: string; score: number | null }; status: string; section: string | null; final: boolean; live?: boolean }
 export type Scoreboard = { date: string; prev: string | null; next: string | null; filter: ScoreFilter; total: number; tiles: Tile[]; ranks?: Record<number, number> }   // ranks: Top 25 place by school (Kyle 2026-12-06)
@@ -40,14 +42,13 @@ export function defaultDay(dates: string[]) {
   return dates.find(d => d >= base) ?? dates[dates.length - 1] ?? base
 }
 
-async function buildTop25(g: 'M' | 'F'): Promise<number[]> {
+/** each NJ school's strength: its roster's Whizzer Resume Ratings added up (src/lib/rolledRoster.ts) — the ticker's
+ *  measure for teams without a published rank, and the Top 25 until the first ranking is published */
+async function buildStrength(g: 'M' | 'F'): Promise<Record<number, number>> {
   const db = createSupabaseAdmin()
-  const { data: pub } = await db.from('ranking_published').select('results').eq('ranking_type', 'team').eq('scope', 'state').eq('gender', g).order('period_end', { ascending: false }).limit(1).maybeSingle()
-  const ranked = ((pub?.results ?? []) as { rank: number; school_id?: number }[]).filter(r => r.school_id != null).sort((a, b) => a.rank - b.rank).map(r => r.school_id!)
-  if (ranked.length) return ranked.slice(0, 25)
   const season = await getWorkingSeason(g)
   const { data: s } = await db.from('seasons').select('id').eq('year_label', season.label).maybeSingle()
-  if (!s) return []
+  if (!s) return {}
   const rosters = await seasonRosters(g, s.id, null, db)
   const { data: nj } = await db.from('schools').select('id').eq('is_nj', true).limit(2000)
   const njIds = new Set((nj ?? []).map(x => x.id as number))
@@ -57,10 +58,32 @@ async function buildTop25(g: 'M' | 'F'): Promise<number[]> {
     const { data: hs } = await db.from('wrestler_hammer_scores').select('wrestler_id, season, hammer_score').in('wrestler_id', wids.slice(i, i + 300))
     for (const h of hs ?? []) { const c = best.get(h.wrestler_id); if (!c || h.season > c.season) best.set(h.wrestler_id, { season: h.season, v: Number(h.hammer_score) || 0 }) }
   }
-  return [...rosters].filter(([sid]) => njIds.has(sid)).map(([sid, r]) => ({ sid, v: [...r.wrestlers].reduce((n, w) => n + (best.get(w)?.v ?? 0), 0) }))
-    .sort((a, b) => b.v - a.v).slice(0, 25).map(x => x.sid)
+  return Object.fromEntries([...rosters].filter(([sid]) => njIds.has(sid)).map(([sid, r]) => [sid, Math.round([...r.wrestlers].reduce((n, w) => n + (best.get(w)?.v ?? 0), 0) * 100) / 100]))
 }
-const top25 = (g: 'M' | 'F') => unstable_cache(() => buildTop25(g), ['scoreboard-top25', g], { revalidate: 3600 })().catch(() => buildTop25(g))
+const strength = (g: 'M' | 'F') => unstable_cache(() => buildStrength(g), ['scoreboard-strength', g], { revalidate: 3600 })().catch(() => buildStrength(g))
+
+/** the Top 25: the newest published Whiz Rank State team list (what the public rankings show; Kyle 2026-12-08 — it read
+ *  the old ranking_published table, which never had a 2026-27 ranking), else the 25 strongest rosters */
+async function buildTop25(g: 'M' | 'F'): Promise<number[]> {
+  const db = createSupabaseAdmin()
+  const season = await getWorkingSeason(g)
+  const { data: wk } = await db.from('individual_ranking_weeks').select('id').eq('gender', g).eq('season_id', season.id).not('published_at', 'is', null).order('published_at', { ascending: false }).limit(1).maybeSingle()
+  if (wk) {
+    const { data: l } = await db.from('team_ranking_lists').select('school_ids').eq('gender', g).eq('season_id', season.id).eq('week_id', wk.id).eq('list', 'State').maybeSingle()
+    const ids = ((l?.school_ids ?? []) as number[]).slice(0, 25)
+    if (ids.length) return ids
+  }
+  const st = await strength(g)
+  return Object.entries(st).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([id]) => Number(id))
+}
+const top25 = (g: 'M' | 'F') => unstable_cache(() => buildTop25(g), ['scoreboard-top25-v2', g], { revalidate: 600 })().catch(() => buildTop25(g))
+
+/** the published State rank (1–25) and team strength (roster WRR added up) of every school — the ticker's All order, and
+ *  the 7 Things Hub's Upcoming Week (Kyle 2026-12-08) */
+export async function teamStanding(g: 'M' | 'F'): Promise<{ rank: Record<number, number>; strength: Record<number, number> }> {
+  const [list, st] = await Promise.all([top25(g), strength(g)])
+  return { rank: Object.fromEntries(list.map((id, i) => [id, i + 1])), strength: st }
+}
 
 // pin: the fan's schools (favorite first, then followed): their duals always show, first (Kyle 2026-12-04)
 export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string | null, db: Db = createSupabaseAdmin(), pin: number[] = []): Promise<Scoreboard> {
@@ -131,9 +154,17 @@ export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string
   const pinRank = (x: Tile) => { const r = [x.away.id, x.home.id].map(id => (id == null ? -1 : pin.indexOf(id))).filter(i => i >= 0); return r.length ? Math.min(...r) : Infinity }
   let ranks: Record<number, number> | undefined
   if (filter === 'top25') { const list = await top25(g); ranks = Object.fromEntries(list.map((id, i) => [id, i + 1])); const t = new Set(list); shown = tiles.filter(x => pinRank(x) < Infinity || (x.away.id != null && t.has(x.away.id)) || (x.home.id != null && t.has(x.home.id))) }
-  else shown = tiles.filter(x => pinRank(x) < Infinity || [x.away.id, x.home.id].some(id => id != null && info.get(id)?.section === filter))
+  else if (filter !== 'all') shown = tiles.filter(x => pinRank(x) < Infinity || [x.away.id, x.home.id].some(id => id != null && info.get(id)?.section === filter))
   // finals first, then by start time
   const mins = (t: string) => { const m = /(\d{1,2})(?::(\d{2}))?\s*([ap])/i.exec(t); return m ? (Number(m[1]) % 12 + (m[3].toLowerCase() === 'p' ? 12 : 0)) * 60 + Number(m[2] ?? 0) : 9999 }
-  shown.sort((a, b) => pinRank(a) - pinRank(b) || Number(!!b.live) - Number(!!a.live) || Number(b.final) - Number(a.final) || mins(a.status) - mins(b.status) || a.home.name.localeCompare(b.home.name))
+  if (filter === 'all') {
+    // All: the fan's schools first, then duals with a ranked team (its best-ranked team first), then the rest by the two
+    // teams' strength added together (Kyle 2026-12-08: "ranked teams first and then everyone else … on total match wrr score")
+    const [list, st] = await Promise.all([top25(g), strength(g)])
+    ranks = Object.fromEntries(list.map((id, i) => [id, i + 1]))
+    const best = (x: Tile) => Math.min(...[x.away.id, x.home.id].map(id => (id != null && ranks![id]) || Infinity))
+    const sum = (x: Tile) => (x.away.id != null ? st[x.away.id] ?? 0 : 0) + (x.home.id != null ? st[x.home.id] ?? 0 : 0)
+    shown = [...tiles].sort((a, b) => pinRank(a) - pinRank(b) || best(a) - best(b) || sum(b) - sum(a) || a.home.name.localeCompare(b.home.name))
+  } else shown.sort((a, b) => pinRank(a) - pinRank(b) || Number(!!b.live) - Number(!!a.live) || Number(b.final) - Number(a.final) || mins(a.status) - mins(b.status) || a.home.name.localeCompare(b.home.name))
   return { date: day, prev, next, filter, total, tiles: shown, ...(ranks ? { ranks } : {}) }
 }

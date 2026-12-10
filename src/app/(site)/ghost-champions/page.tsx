@@ -95,7 +95,7 @@ export default async function GhostChampionsPage() {
                   </span>
                   <SchoolLogoBadge {...logos.badgeById(g.school_id)} />
                   <div className="flex-1 min-w-0">
-                    <Link
+                    <Link prefetch={false}
                       href={`/wrestler/${g.wrestler_id}`}
                       className="text-base font-semibold text-slate-900 hover:underline"
                     >

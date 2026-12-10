@@ -13,6 +13,10 @@ import { WorldListCore } from '@/components/site/WorldProfile'
 import { worldNjRoster } from '@/lib/world/career'
 import { ConferencePageCore } from '@/app/(site)/conferences/_shared/ConferencePageCore'
 import { GroupPageCore } from '@/app/(site)/sections/_shared/GroupPageCore'
+import { newestEdition } from '@/lib/sevenThingsPublic'
+import { MatchCardCore } from '@/app/(site)/meets/_shared/MatchCardCore'
+import { DualResultCore } from '@/app/(site)/meets/_shared/DualResultCore'
+import { easternDate } from '@/lib/challenge'
 
 export const dynamic = 'force-dynamic'
 
@@ -58,7 +62,30 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
       ? <ConferencePageCore slug={cf} raw={raw} path="/admin/aesthetic" keep={{ page: 'conference', cf }} />
       : <GroupPageCore secSlug={secSlug} grpSlug={grpSlug} raw={raw} path="/admin/aesthetic" keep={{ page: 'group', sg: `${secSlug}/${grpSlug}` }} />
   }
+  const [sevenM, sevenF] = await Promise.all([newestEdition('M'), newestEdition('F')])
+  // the rankings hover on a match card (Kyle 2026-12-10, mock first): each side's next scheduled dual
+  const nextDual = async (side: 'boys' | 'girls') => {
+    const { data } = await createSupabaseAdmin().from(`${side}_schedule_events`).select('id').eq('status', 'pushed').eq('kind', 'dual')
+      .gte('date_start', easternDate()).order('date_start').limit(1)
+    return (data?.[0]?.id as string | undefined) ?? null
+  }
+  const [cardM, cardF] = await Promise.all([nextDual('boys'), nextDual('girls')])
+  // the finished dual's flatter header (Kyle 2026-12-10, mock first): each side's newest wrestled dual (boys: ?dr=<id>)
+  const lastDual = async (t: 'dual_meets' | 'dual_meets_girls') => {
+    const { data } = await createSupabaseAdmin().from(t).select('id').not('team1_score', 'is', null).lte('meet_date', easternDate()).order('meet_date', { ascending: false }).limit(1)
+    return (data?.[0]?.id as string | undefined) ?? null
+  }
+  const [dualM, dualF] = await Promise.all([sp.dr ? Promise.resolve(sp.dr) : lastDual('dual_meets'), lastDual('dual_meets_girls')])
   const previews = {
+    sevenThings: { M: sevenM, F: sevenF },
+    dualResult: {
+      M: dualM ? <DualResultCore id={dualM} /> : null,
+      F: dualF ? <DualResultCore id={dualF} /> : null,
+    },
+    matchCard: {
+      M: cardM ? <MatchCardCore id={cardM} preview={{ rankHover: true }} /> : null,
+      F: cardF ? <MatchCardCore id={cardF} preview={{ rankHover: true }} /> : null,
+    },
     conference: { M: orgPage('boys', 'conference'), F: orgPage('girls', 'conference') },
     group: { M: orgPage('boys', 'group'), F: orgPage('girls', 'group') },
     tournament: { M: <TournamentPageCore id={pick.mt} preview={{ memorial: true }} />, F: <TournamentPageCore id={pick.ft} preview={{ memorial: true }} /> },

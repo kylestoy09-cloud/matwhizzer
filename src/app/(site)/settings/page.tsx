@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
 import type { User } from '@supabase/supabase-js'
+import { hitLine, type WrestlerHit } from '@/lib/wrestlerHit'
+import { SevenListSettings } from '@/components/site/SevenThingsList'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -90,22 +92,22 @@ function SchoolSearch({ onSelect }: { onSelect: (s: SchoolOption) => void }) {
 
 function WrestlerSearch({ onSelect }: { onSelect: (w: WrestlerInfo) => void }) {
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<WrestlerInfo[]>([])
+  const [results, setResults] = useState<(WrestlerInfo & { line?: string })[]>([])
   const [showDropdown, setShowDropdown] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (query.length < 2) { setResults([]); return }
-    const supabase = createSupabaseBrowser()
+    // the site's wrestler search, as the header's (Kyle 2026-12-09: "Chase Wright" found nothing — the old search looked
+    // for the whole text in the first name or the last name alone); boys and girls both, since a fan follows either
     const timer = setTimeout(async () => {
-      const { data } = await supabase
-        .from('wrestlers')
-        .select('id, first_name, last_name, gender')
-        .or(`first_name.ilike.%${query}%,last_name.ilike.%${query}%`)
-        .order('last_name').order('first_name').limit(15)
-      setResults((data ?? []) as WrestlerInfo[])
+      const get = (g: 'M' | 'F') => fetch(`/api/search/wrestlers?q=${encodeURIComponent(query)}&gender=${g}&limit=8`)
+        .then(r => r.json() as Promise<{ rows?: WrestlerHit[] }>).then(d => (d.rows ?? []).map(h => ({ id: h.id, first_name: h.first_name, last_name: h.last_name, gender: g, line: hitLine(h) })))
+        .catch(() => [])
+      const [m, f] = await Promise.all([get('M'), get('F')])
+      setResults([...m, ...f])
       setShowDropdown(true)
-    }, 200)
+    }, 250)
     return () => clearTimeout(timer)
   }, [query])
 
@@ -133,7 +135,7 @@ function WrestlerSearch({ onSelect }: { onSelect: (w: WrestlerInfo) => void }) {
             <button key={w.id} type="button"
               onClick={() => { onSelect(w); setShowDropdown(false); setQuery('') }}
               className="flex items-center justify-between w-full text-left px-3 py-2 text-sm hover:bg-slate-100 text-slate-800">
-              <span>{w.first_name} {w.last_name}</span>
+              <span className="min-w-0"><span className="block">{w.first_name} {w.last_name}</span>{w.line && <span className="block truncate text-[11px] text-slate-500">{w.line}</span>}</span>
               <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${
                 w.gender === 'F' ? 'bg-pink-100 text-pink-700' : 'bg-blue-100 text-blue-700'
               }`}>
@@ -445,7 +447,7 @@ export default function SettingsPage() {
           <div className="space-y-1.5 mb-3">
             {followedWrestlers.map(w => (
               <div key={w.id} className="flex items-center justify-between border border-slate-200 rounded-none px-3 py-2">
-                <Link href={`/wrestler/${w.id}`} className="text-sm font-medium text-slate-800 hover:text-blue-600 hover:underline">
+                <Link prefetch={false} href={`/wrestler/${w.id}`} className="text-sm font-medium text-slate-800 hover:text-blue-600 hover:underline">
                   {w.first_name} {w.last_name}
                 </Link>
                 <div className="flex items-center gap-2">
@@ -465,6 +467,9 @@ export default function SettingsPage() {
           <p className="text-[11px] text-slate-400 mt-2">Follow wrestlers to track them across tournaments</p>
         )}
       </section>
+
+      {/* ── 7 Things List (Kyle 2026-12-09) ── */}
+      <SevenListSettings />
     </div>
   )
 }

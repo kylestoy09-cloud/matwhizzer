@@ -39,6 +39,15 @@ export function liveSeasonId(seasons: SeasonInfo[], gender: Gender): number | un
   )?.id
 }
 
+/** The season an admin import starts on (Kyle 2026-12-08: girls Dec 7 duals landed in archived 2025-26 because the
+ *  import picked the public season while girls 2026-27 was still preseason): the season in progress for that side
+ *  (workingSeason), or a remembered pick if that season isn't archived for the side. */
+export function importSeasonId(seasons: SeasonInfo[], gender: Gender, remembered?: number | null): number {
+  const keep = remembered != null && seasons.find(s => s.id === remembered)
+  if (keep && keep.stages[gender] && keep.stages[gender] !== 'archived') return keep.id
+  return workingSeason(seasons, gender)?.id ?? seasons[0]?.id ?? 0
+}
+
 /** Request header src/proxy.ts sets from the address's ?season= (src/lib/get-season.ts reads it) */
 export const SEASON_HEADER = 'x-mw-season'
 

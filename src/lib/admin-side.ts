@@ -23,6 +23,7 @@ export const UNIVERSAL_ADMIN_SEGMENTS = [
   'data-health',
   'page-layout',
   'homepage-test',
+  'home-banners', // Admin Settings · Home Page Banner, site-wide (2026-12-10)
   'aesthetic',
 ] as const
 

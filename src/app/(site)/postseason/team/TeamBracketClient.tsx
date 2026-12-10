@@ -120,7 +120,7 @@ function MatchupCard({
     </div>
   )
   return meet?.meetId
-    ? <Link href={`/meets/${meet.meetId}`} className="block">{inner}</Link>
+    ? <Link prefetch={false} href={`/meets/${meet.meetId}`} className="block">{inner}</Link>
     : inner
 }
 
@@ -149,7 +149,7 @@ function ChampionBox({
     </div>
   )
   return meet?.meetId
-    ? <Link href={`/meets/${meet.meetId}`} className="block">{box}</Link>
+    ? <Link prefetch={false} href={`/meets/${meet.meetId}`} className="block">{box}</Link>
     : box
 }
 

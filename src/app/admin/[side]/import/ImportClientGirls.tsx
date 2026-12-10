@@ -20,7 +20,7 @@ import { MeetCard }             from './MeetCard'
 import { ReviewPanel }          from './ReviewPanel'
 import { WrestlerReviewPanel }  from './WrestlerReviewPanel'
 import { useSeasons } from '@/components/SeasonsProvider'
-import { liveSeasonId } from '@/lib/seasons'
+import { importSeasonId } from '@/lib/seasons'
 
 const GENDER = 'F' as const
 
@@ -71,7 +71,7 @@ export function ImportClientGirls() {
   const { seasons } = useSeasons()
   const [phase,              setPhase]              = useState<Phase>('idle')
   const [sessionData]                               = useState(() => getSessionData())
-  const [seasonId,           setSeasonId]           = useState<number>(() => sessionData.seasonId ?? liveSeasonId(seasons, 'F') ?? 0)
+  const [seasonId,           setSeasonId]           = useState<number>(() => importSeasonId(seasons, 'F', sessionData.seasonId))
   const [rawText,            setRawText]            = useState(sessionData.text)
   const [meets,              setMeets]              = useState<ParsedMeet[]>([])
   const [schoolResolutions,  setSchoolResolutions]  = useState<Record<string, SchoolMatch>>({})

@@ -83,9 +83,18 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
     <section className="border" style={{ borderColor: SKY_LINE, background: SKY, fontFamily: TEXT }}>
       {fontLink && <link rel="stylesheet" href={fontLink} precedence="default" />}
       {/* the title centered (Kyle 2026-12-07); the clock sits at the right */}
-      <div className="relative px-4 py-2 text-center" style={{ background: RED }}>
-        <p className="text-lg font-bold uppercase tracking-wide" style={{ fontFamily: HEAD, color: POWDER }}>Daily Challenge</p>
+      {/* as big as it fits on one line (Kyle 2026-12-08): sized to the bar's width (the card is narrow beside 7 Things on the
+          home page, wide on Insight) — "DAILY CHALLENGE" runs ~9.4 of its letters' heights wide; room kept for the clock */}
+      <div className="relative px-4 py-2.5 text-center" style={{ background: RED, containerType: 'inline-size' }}>
+        <p className="whitespace-nowrap font-bold uppercase leading-none tracking-wide" style={{ fontFamily: HEAD, color: POWDER, fontSize: `clamp(16px, calc((100cqw - ${right ? 130 : 36}px) / 9.6), 56px)` }}>Daily Challenge</p>
         {right && <div className="absolute right-3 top-1/2 -translate-y-1/2">{right}</div>}
+      </div>
+      {/* the sponsor, above the question (Kyle 2026-12-08) */}
+      <div className="px-4 pt-3 text-center">
+        <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-600">Brought to you in part thanks to</p>
+        <a href="http://njwrestlinghistory.info" target="_blank" rel="noopener noreferrer" className="mx-auto mt-1.5 block w-fit" title="NJ Wrestling History (njwrestlinghistory.info)">
+          <img src="/sponsors/nj-wrestling-history.png" alt="NJ Wrestling History" width={1328} height={160} className="h-auto w-[260px] max-w-full border-4 sm:w-[320px]" style={{ borderColor: NAVY }} />   {/* navy, twice the question box's 2px (Kyle 2026-12-08) */}
+        </a>
       </div>
       <div className="px-4 py-3">{body}</div>
     </section>

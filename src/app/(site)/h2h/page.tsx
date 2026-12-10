@@ -32,7 +32,8 @@ function WrestlerSearch({ label, value, onChange, align = 'left', gender }: {
     if (value && `${value.first_name} ${value.last_name}` === q) return
     const t = setTimeout(async () => {
       // nicknames, close spellings, every wrestler with the last name (src/lib/wrestlerSearch.ts)
-      const data = await fetch(`/api/search/wrestlers?q=${encodeURIComponent(q)}&gender=${gender}&limit=8`).then(r => r.json()).catch(() => ({ rows: [] }))
+      // only wrestlers who can be in high school this season (Kyle 2026-12-08; src/lib/h2hEligible.ts)
+      const data = await fetch(`/api/h2h/search?q=${encodeURIComponent(q)}&gender=${gender}`).then(r => r.json()).catch(() => ({ rows: [] }))
       setResults((data.rows ?? []) as WrestlerOption[])
       setOpen(true)
     }, 250)
@@ -85,7 +86,7 @@ function WrestlerSearch({ label, value, onChange, align = 'left', gender }: {
         </div>
       )}
       {value && (
-        <Link href={`/wrestler/${value.id}`} className={`mt-1 text-xs text-slate-400 hover:text-slate-700 hover:underline ${align === 'right' ? 'text-right' : ''}`}>
+        <Link prefetch={false} href={`/wrestler/${value.id}`} className={`mt-1 text-xs text-slate-400 hover:text-slate-700 hover:underline ${align === 'right' ? 'text-right' : ''}`}>
           View profile →
         </Link>
       )}
@@ -155,7 +156,7 @@ export default function H2HPage({ gender = 'M' }: { gender?: 'M' | 'F' }) {
   const fetchH2H = useCallback(async (a: WrestlerOption, b: WrestlerOption) => {
     setLoading(true); setError(null); setData(null)
     try {
-      const res = await fetch(`/api/h2h?a=${a.id}&b=${b.id}&gender=${gender}`)
+      const res = await fetch(`/api/h2h?a=${a.id}&b=${b.id}&gender=${gender}&tool=1`)   // tool=1: this season's wrestlers only
       const json = await res.json()
       if (!res.ok) throw new Error(json.error ?? 'Failed to load')
       setData(json)
@@ -176,8 +177,8 @@ export default function H2HPage({ gender = 'M' }: { gender?: 'M' | 'F' }) {
     else setData(null)
   }, [wrestlerA, wrestlerB, fetchH2H])
 
-  const nameA = wrestlerA ? `${wrestlerA.first_name} ${wrestlerA.last_name}` : 'Wrestler A'
-  const nameB = wrestlerB ? `${wrestlerB.first_name} ${wrestlerB.last_name}` : 'Wrestler B'
+  const nameA = wrestlerA ? `${wrestlerA.first_name} ${wrestlerA.last_name}${data?.wrestlerA?.id === wrestlerA.id && data.wrestlerA.grade ? `, ${data.wrestlerA.grade}` : ''}` : 'Wrestler A'
+  const nameB = wrestlerB ? `${wrestlerB.first_name} ${wrestlerB.last_name}${data?.wrestlerB?.id === wrestlerB.id && data.wrestlerB.grade ? `, ${data.wrestlerB.grade}` : ''}` : 'Wrestler B'
 
   const renderTable = () => {
     if (!data) return null
@@ -288,8 +289,8 @@ export default function H2HPage({ gender = 'M' }: { gender?: 'M' | 'F' }) {
                     ))}
                   </td>
                   <td className="px-3 py-1 text-center">
-                    <Link href={`/wrestler/${opp.opponent.id}`} className="font-medium text-slate-900 hover:underline">
-                      {opp.opponent.first_name} {opp.opponent.last_name}
+                    <Link prefetch={false} href={`/wrestler/${opp.opponent.id}`} className="font-medium text-slate-900 hover:underline">
+                      {opp.opponent.first_name} {opp.opponent.last_name}{opp.opponent.grade ? `, ${opp.opponent.grade}` : ''}
                     </Link>
                   </td>
                   <td className={`px-3 py-1 text-right ${edge === 'a' ? 'bg-green-50' : ''}`}>

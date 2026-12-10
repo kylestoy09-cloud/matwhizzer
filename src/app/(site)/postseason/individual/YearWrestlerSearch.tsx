@@ -33,7 +33,7 @@ export function YearWrestlerSearch({ gender, season }: { gender: 'M' | 'F'; seas
       {open && rows && (
         <div className="absolute left-0 top-full mt-0.5 w-80 max-w-[calc(100vw-2rem)] bg-white border border-black shadow-md z-30 divide-y divide-slate-100">
           {rows.length === 0 ? <p className="px-3 py-1.5 text-sm text-slate-400">No one by that name this season.</p> : rows.map(r => (
-            <Link key={r.id} href={`/${side}/wrestler/${r.id}`} className="flex items-baseline gap-2 px-3 py-1.5 text-sm hover:bg-slate-50">
+            <Link prefetch={false} key={r.id} href={`/${side}/wrestler/${r.id}`} className="flex items-baseline gap-2 px-3 py-1.5 text-sm hover:bg-slate-50">
               <span className="font-medium text-slate-900 whitespace-nowrap">{r.name}</span>
               <span className="text-slate-500 truncate">{r.school ?? 'TBD'}</span>
               <span className="ml-auto text-xs text-slate-500 whitespace-nowrap">{r.event}{r.place ? ` · ${ord(r.place)}` : ''}</span>

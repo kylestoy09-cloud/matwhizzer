@@ -19,7 +19,7 @@ import { MeetCard }             from '../import/MeetCard'
 import { ReviewPanel }          from '../import/ReviewPanel'
 import { WrestlerReviewPanel }  from '../import/WrestlerReviewPanel'
 import { useSeasons } from '@/components/SeasonsProvider'
-import { liveSeasonId } from '@/lib/seasons'
+import { importSeasonId } from '@/lib/seasons'
 
 const GENDER = 'F' as const
 
@@ -49,7 +49,7 @@ type DraftSummary = {
 export function ImportJamboreeClientGirls() {
   const { seasons } = useSeasons()
   const [phase,              setPhase]              = useState<Phase>('idle')
-  const [seasonId,           setSeasonId]           = useState<number>(() => liveSeasonId(seasons, 'F') ?? 0)
+  const [seasonId,           setSeasonId]           = useState<number>(() => importSeasonId(seasons, 'F'))
   const [rawText,            setRawText]            = useState('')
   const [jamboreeDate,       setJamboreeDate]       = useState('')  // MM/DD/YYYY
   const [jamboreeName,       setJamboreeName]       = useState('')  // the event, saved without year or number

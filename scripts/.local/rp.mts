@@ -1,4 +1,4 @@
 import { createClient } from '@supabase/supabase-js'
-const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
-for (const r of ['1', '2', '3', '4']) { const { data } = await anon.rpc('girls_region_placements', { p_region: r, p_season: 2026 }); const d = data as any[]; console.log(`Region ${r}: ${d.length} placers, max place ${Math.max(...d.map(x => x.place))}`) }
-const { data } = await anon.rpc('girls_region_placements', { p_region: '1', p_season: 2026 }); console.log('R1 120:', (data as any[]).filter(x => x.weight === 120).map(x => `${x.place} ${x.wrestler_name}`).join(' | '))
+const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+const { data, error } = await db.from('ranking_published').select('*').eq('ranking_type', 'team').order('published_at', { ascending: false }).limit(12)
+console.log(error?.message); for (const r of data ?? []) { const { results, ...rest } = r as any; console.log(JSON.stringify(rest), "results", Array.isArray(results) ? results.length : typeof results, Array.isArray(results) && results[0] ? JSON.stringify(results[0]).slice(0,200) : "") }

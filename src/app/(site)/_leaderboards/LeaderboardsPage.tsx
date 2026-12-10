@@ -238,7 +238,7 @@ async function AnalyticsView({ gender, season, p, base, L }: ViewArgs) {
     return (
       <span className="flex items-center gap-1.5 min-w-0">
         <SchoolLogoBadge logoUrl={s?.logo_url} bgColor={s?.header_background} placeholder />
-        <Link href={`${base}/wrestler/${id}`} className="text-slate-500 text-xs hover:underline truncate">{String(name ?? '')}{extra ? ` ${extra}` : ''}</Link>
+        <Link prefetch={false} href={`${base}/wrestler/${id}`} className="text-slate-500 text-xs hover:underline truncate">{String(name ?? '')}{extra ? ` ${extra}` : ''}</Link>
       </span>
     )
   }

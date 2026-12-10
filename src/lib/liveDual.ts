@@ -5,6 +5,7 @@
 // docs/migrations/20261204_live_dual_scoring.sql
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { scheduledCard } from '@/lib/matchCardSchedule'
+import { recordDualPredictions } from '@/lib/dualPredictions'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
 export const HOLD_MS = 2 * 60 * 1000   // a scorer seen this recently still holds the dual
@@ -87,13 +88,56 @@ export async function heartbeat(card: string, userId: string, db: Db = createSup
   return { ok: true }
 }
 
+/** the dual's starting weight (Kyle 2026-12-08: Kingsway–PPB started at 126, the card ran 106 first): the weights in
+ *  order from it, wrapping round — the running score, the final bout and the saved dual all follow this order */
+export async function setStart(card: string, userId: string, weight: number, db: Db = createSupabaseAdmin()) {
+  const bad = await mine(card, userId, db)
+  if (bad) return { error: bad }
+  const { data: rows, error } = await db.from('live_bouts').select('weight').eq('card_id', card)
+  if (error) return { error: error.message }
+  const ws = (rows ?? []).map(r => Number(r.weight)).sort((a, b) => a - b)
+  const at = ws.indexOf(weight)
+  if (at < 0) return { error: `No ${weight} on this card` }
+  const order = [...ws.slice(at), ...ws.slice(0, at)]
+  for (let i = 0; i < order.length; i++) {
+    const e = (await db.from('live_bouts').update({ order_index: i }).eq('card_id', card).eq('weight', order[i])).error
+    if (e) return { error: e.message }
+  }
+  return { ok: true }
+}
+
 /** a weight's lineup: a wrestler, or open (a forfeit) */
 export async function setLineup(card: string, userId: string, weight: number, side: 'a' | 'b', wrestlerId: string | null, db: Db = createSupabaseAdmin()) {
   const bad = await mine(card, userId, db)
   if (bad) return { error: bad }
   const patch = side === 'a' ? { away_wrestler_id: wrestlerId, away_open: !wrestlerId } : { home_wrestler_id: wrestlerId, home_open: !wrestlerId }
   const e = (await db.from('live_bouts').update({ ...patch, updated_at: new Date().toISOString() }).eq('card_id', card).eq('weight', weight)).error
-  return e ? { error: e.message } : { ok: true }
+  if (e) return { error: e.message }
+  return scoreOpenWeight(card, weight, db)
+}
+
+/** an open weight scores itself (Kyle 2026-12-08: a 120 left open never counted the forfeit — it took a second tap):
+ *  one side open, the other with a wrestler → a forfeit win (6) for the other side; both open → a double forfeit (0);
+ *  a lineup that's no longer open clears the forfeit it had. A bout already wrestled is left alone. */
+export async function scoreOpenWeight(card: string, weight: number, db: Db = createSupabaseAdmin()) {
+  const { data: b, error } = await db.from('live_bouts').select('away_wrestler_id, home_wrestler_id, away_open, home_open, winner, result_type').eq('card_id', card).eq('weight', weight).maybeSingle()
+  if (error || !b) return error ? { error: error.message } : { ok: true }
+  const auto = b.result_type === 'FORFEIT' || b.result_type === 'DFF'
+  if (b.winner && !auto) return { ok: true }
+  const want: { winner: 'a' | 'b' | null; rt: string | null } =
+    b.away_open && b.home_open ? { winner: null, rt: 'DFF' }
+    : b.away_open && b.home_wrestler_id ? { winner: 'b', rt: 'FORFEIT' }
+    : b.home_open && b.away_wrestler_id ? { winner: 'a', rt: 'FORFEIT' }
+    : { winner: null, rt: null }
+  if (!want.rt && !auto) return { ok: true }
+  const pts = want.winner ? POINTS.FORFEIT : 0
+  const u = (await db.from('live_bouts').update({
+    winner: want.winner, result_type: want.rt, winner_score: null, loser_score: null, fall_time_seconds: null,
+    away_points: want.winner === 'a' ? pts : 0, home_points: want.winner === 'b' ? pts : 0, updated_at: new Date().toISOString(),
+  }).eq('card_id', card).eq('weight', weight)).error
+  if (u) return { error: u.message }
+  await retotal(card, db)
+  return { ok: true }
 }
 
 /** a bout's result (winner null = clear it) */
@@ -155,6 +199,8 @@ export async function finalize(card: string, user: { id: string; email: string |
   await db.from('live_duals').update({ status: 'final', dual_meet_id: dualId, finalized_at: now, finalized_by: user.email, updated_at: now }).eq('card_id', card)
   // a tri / quad pairing links to its dual
   await db.from(g === 'F' ? 'girls_schedule_matchups' : 'boys_schedule_matchups').update({ dual_meet_id: dualId, status: 'wrestled' }).eq('id', card)
+  // its dual predictions, as an import makes them (Kyle 2026-12-08: a live-scored Kingsway dual had none). Never fails the finalize.
+  try { await recordDualPredictions(db as never, g, { seasonId: d.season_id, dates: [d.meet_date], how: 'import' }) } catch { /* the Dual Predictions page's Re-run fills it */ }
   return { ok: true, dual_meet_id: dualId }
 }
 

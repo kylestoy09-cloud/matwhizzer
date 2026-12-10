@@ -2,7 +2,7 @@
 // Aesthetic tool's bracket preview (Kyle 2026-11-21) read the same. Names from the wrestler's profile; the bout's
 // imported text never reaches a page.
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { personLabel } from '@/lib/personName'
+import { personLabel, seasonIdFromLabel } from '@/lib/personName'
 import { buildWeightBracket, resultText, type BracketBout, type WeightBracket } from '@/lib/boutBracket'
 
 export type TournamentBrackets = { tournament: { id: string; name: string; start_date: string | null; season: string | null }; weights: number[]; brackets: Record<number, WeightBracket>; mixed: boolean }
@@ -15,18 +15,19 @@ export async function loadTournamentBrackets(supabase: SupabaseClient, id: strin
   const tournament = boysTourn ?? girlsTourn
   if (!tournament) return null
   const boutTable = boysTourn ? 'tournament_bouts' : 'tournament_bouts_girls'
+  const sid = seasonIdFromLabel(tournament.season)   // names carry the grade that season ("Name, Sr")
 
   type Row = {
     id: string; weight_class: string | number; round: string; winner: number | null
     result_type: string | null; fall_time_seconds: number | null; winner_score: number | null; loser_score: number | null
     wrestler1_id: string | null; wrestler1_name_raw: string | null; wrestler2_id: string | null; wrestler2_name_raw: string | null // raw-ok: the row's type; the text only reaches personLabel
-    w1: { first_name: string; last_name: string } | null; w2: { first_name: string; last_name: string } | null
+    w1: { first_name: string; last_name: string; graduation_year: number | null } | null; w2: { first_name: string; last_name: string; graduation_year: number | null } | null
     s1: { id: number; display_name: string; is_nj: boolean | null } | null; s2: { id: number; display_name: string; is_nj: boolean | null } | null
   }
   const rows: Row[] = []
   for (let from = 0; ; from += 1000) {
     const { data } = await supabase.from(boutTable)
-      .select('id, weight_class, round, winner, result_type, fall_time_seconds, winner_score, loser_score, wrestler1_id, wrestler1_name_raw, wrestler2_id, wrestler2_name_raw, w1:wrestlers!wrestler1_id(first_name, last_name), w2:wrestlers!wrestler2_id(first_name, last_name), s1:schools!wrestler1_school_id(id, display_name, is_nj), s2:schools!wrestler2_school_id(id, display_name, is_nj)')
+      .select('id, weight_class, round, winner, result_type, fall_time_seconds, winner_score, loser_score, wrestler1_id, wrestler1_name_raw, wrestler2_id, wrestler2_name_raw, w1:wrestlers!wrestler1_id(first_name, last_name, graduation_year), w2:wrestlers!wrestler2_id(first_name, last_name, graduation_year), s1:schools!wrestler1_school_id(id, display_name, is_nj), s2:schools!wrestler2_school_id(id, display_name, is_nj)')
       .eq('in_season_tournament_id', id).order('id').range(from, from + 999)
     rows.push(...((data ?? []) as unknown as Row[]))
     if (!data || data.length < 1000) break
@@ -45,8 +46,8 @@ export async function loadTournamentBrackets(supabase: SupabaseClient, id: strin
     if (!Number.isFinite(wt)) continue
     const b: BracketBout = {
       id: r.id, round: (r.round ?? '').trim(),
-      top: person(r.wrestler1_id, personLabel(r.w1, r.wrestler1_name_raw), r.s1, wt),
-      bottom: person(r.wrestler2_id, personLabel(r.w2, r.wrestler2_name_raw), r.s2, wt),
+      top: person(r.wrestler1_id, personLabel(r.w1, r.wrestler1_name_raw, sid), r.s1, wt),
+      bottom: person(r.wrestler2_id, personLabel(r.w2, r.wrestler2_name_raw, sid), r.s2, wt),
       winner: r.winner === 1 ? 'top' : r.winner === 2 ? 'bottom' : null,
       result: resultText(r.result_type, r.fall_time_seconds, r.winner_score, r.loser_score),
     }

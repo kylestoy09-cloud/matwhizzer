@@ -75,7 +75,7 @@ export default async function JamboreePage({ params }: { params: Promise<{ id: s
                 <td className="px-3 py-1 whitespace-nowrap"><SchoolTag id={r.a} name={name.get(r.a)} className="" /></td>
                 <td className="px-3 py-1 tabular-nums whitespace-nowrap text-slate-800">{r.as ?? 0} – {r.bs ?? 0}</td>
                 <td className="px-3 py-1 whitespace-nowrap"><SchoolTag id={r.b} name={name.get(r.b)} className="" /></td>
-                <td className="px-3 py-1 whitespace-nowrap"><Link href={`/meets/${r.id}`} className="text-xs text-blue-600 hover:underline">Bouts →</Link></td>
+                <td className="px-3 py-1 whitespace-nowrap"><Link prefetch={false} href={`/meets/${r.id}`} className="text-xs text-blue-600 hover:underline">Bouts →</Link></td>
               </tr>
             ))}
           </tbody>

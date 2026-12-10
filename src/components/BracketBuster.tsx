@@ -111,7 +111,7 @@ export async function BracketBuster({
                   <div className="flex items-center gap-1">
                     <SchoolLogoBadge {...logos.badgeById(r.winner_school_id)} />
                     <div>
-                      <Link href={`/wrestler/${r.winner_id}`} className="font-medium text-slate-800 hover:underline text-sm truncate block max-w-[130px]">
+                      <Link prefetch={false} href={`/wrestler/${r.winner_id}`} className="font-medium text-slate-800 hover:underline text-sm truncate block max-w-[130px]">
                         {r.winner_name}
                       </Link>
                       <span className="text-[10px] text-slate-400 truncate block max-w-[130px]">{r.winner_school_id != null ? r.winner_school_name : 'TBD'}</span>
@@ -123,7 +123,7 @@ export async function BracketBuster({
                   <div className="flex items-center gap-1">
                     <SchoolLogoBadge {...logos.badgeById(r.loser_school_id)} />
                     <div>
-                      <Link href={`/wrestler/${r.loser_id}`} className="text-slate-500 hover:underline text-sm truncate block max-w-[130px]">
+                      <Link prefetch={false} href={`/wrestler/${r.loser_id}`} className="text-slate-500 hover:underline text-sm truncate block max-w-[130px]">
                         {r.loser_name}
                       </Link>
                       <span className="text-[10px] text-slate-400 truncate block max-w-[130px]">{r.loser_school_id != null ? r.loser_school_name : 'TBD'}</span>

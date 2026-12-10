@@ -70,7 +70,7 @@ export type RatedMatchRow = {
 
 export type UpsetByGapRow = RatedMatchRow & { gap: number }
 
-// ── Team rankings (from ranking_published) ────────────────────────────────────
+// ── Team rankings (the published Whiz Rank team lists, src/lib/snapshot/publishedTeamRanks.ts) ────────────────────────────────────
 
 export type TeamRankEntry = {
   rank:        number
@@ -78,6 +78,16 @@ export type TeamRankEntry = {
   school_name: string
   score:       number
   meet_result: string | null   // e.g. 'W 42–6 vs Hackettstown', null if no meet today
+}
+
+// ── Highest-rated duals (src/lib/snapshot/ratedDuals.ts) ──────────────────────
+
+export type DualRatingRow = {
+  dual_meet_id: string
+  home_id: number; home_name: string; home_rank: number | null; home_wrr: number | null   // home = team1
+  away_id: number; away_name: string; away_rank: number | null; away_wrr: number | null
+  combined: number             // the two teams' team WRR added
+  result: string | null        // 'Delbarton 35–28'
 }
 
 // ── Team upsets ───────────────────────────────────────────────────────────────
@@ -252,6 +262,7 @@ export type SectionData = {
   most_points_single:  TeamScoreRow | null
   most_points_combined:TeamScoreRow | null
   largest_margin:      TeamMarginRow | null
+  rated_duals?:        DualRatingRow[]      // every dual of the day, highest combined team WRR first (missing on older saved days)
   first_career_wins:   FirstWinRow[]        // won today, 0 prior wins
   first_career_matches:FirstWinRow[]        // won today, 0 prior wins AND 0 prior losses
   fastest_duals:       DualMatTimeRow[]     // top 3
@@ -268,6 +279,8 @@ export type SnapshotPayload = {
   central:    SectionData
   south:      SectionData
   tournaments: TournamentsData
+  /** the day's and the season's duals and results (Kyle 2026-12-08); missing on Snap Shots saved before then */
+  totals?:    import('./totals').SnapshotTotals
   /** reports for other school sets, built on demand for the 7 Things Hub (never saved) */
   extra?:     Record<string, SectionData>
 }

@@ -2,25 +2,30 @@
 // signed-in fan only (their own users row), never cached publicly.
 //   My Schools: their school (first) and the schools they follow — State rank, the next scheduled event, the last result.
 //   My Wrestlers: the wrestlers they follow — school, weight, Whiz Rank, the last bout.
+import { withGrade } from '@/lib/personName'
+import { classYears } from '@/lib/gradeNames'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { getWorkingSeason } from '@/lib/season-context'
 import { teamRanks } from '@/lib/publicRankings'
 import { profileWhizRank } from '@/lib/whizRank'
 import { OUTCOME_LABELS } from '@/lib/hammerScore'
-import { projectLineups } from '@/lib/matchCardSchedule'
+import { projectLineups, projectLineupsFull } from '@/lib/matchCardSchedule'
 import { roundRank } from '@/lib/snapshot/streaks'
 
 type Side = 'M' | 'F'
 // the next events (Kyle 2026-12-06): a dual / a tri-quad pairing carries its match card id (cardId), which the team-score
 // prediction reads; a tournament links to its page
 export type NextEvent = { date: string; kind: 'dual' | 'tournament'; label: string; href: string | null; cardId: string | null }
-export type MySchool = { rankText?: string | null; id: number; name: string; logo: string | null; bg: string | null; color?: string | null; color2?: string | null; primary: boolean; rank: number | null
+export type MySchool = { rankText?: string | null; id: number; name: string; logo: string | null; bg: string | null; color?: string | null; color2?: string | null; color3?: string | null; primary: boolean; rank: number | null
   next: { date: string; label: string; href: string | null } | null; last: { date: string; label: string; href: string } | null
   events?: NextEvent[] }
 // the next 3 likely opponents (Kyle 2026-12-06): one per dual (the other team's projected starter at his weight, as the
 // match card has it), then a tournament's top foes at his weight (by WRR) for the slots left
-export type Foe = { date: string; event: string; kind: 'dual' | 'tournament'; id: string; name: string; school: string | null }
-export type MyWrestler = { id: string; name: string; school: string | null; weight: string | null; rank: string | null; logo?: string | null; bg?: string | null; color?: string | null; color2?: string | null
+export type Foe = { date: string; event: string; kind: 'dual' | 'tournament'; id: string; name: string; school: string | null; options?: FoeOption[] }
+// pick mode (Kyle 2026-12-09): one row per event, the expected opponent picked, and a dropdown
+// of who else he could see there — the other team's roster (nearest weights first) or the tournament's field at his weight
+export type FoeOption = { id: string; name: string; school: string | null; weight: string | null }
+export type MyWrestler = { id: string; name: string; school: string | null; weight: string | null; rank: string | null; logo?: string | null; bg?: string | null; color?: string | null; color2?: string | null; color3?: string | null
   last: { date: string; won: boolean; how: string; opponent: string } | null; foes?: Foe[] }
 
 // a school's best team ranking in words (Kyle 2026-12-07: as the wrestlers' "16th in South")
@@ -29,7 +34,7 @@ const rankWords = (r?: { state: number | null; section: { name: string; rank: nu
   !r ? null : r.state != null ? `${ordinal(r.state)} in State` : r.section ? `${ordinal(r.section.rank)} in ${r.section.name}` : null
 const easternToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date())
 
-export async function followingFor(userId: string, g: Side, withNext = false): Promise<{ schools: MySchool[]; wrestlers: MyWrestler[] }> {
+export async function followingFor(userId: string, g: Side, withNext = false, pick = false): Promise<{ schools: MySchool[]; wrestlers: MyWrestler[] }> {
   const db = createSupabaseAdmin()
   const { data: u } = await db.from('users').select('primary_school_id, followed_school_ids, followed_wrestler_ids').eq('id', userId).maybeSingle()
   if (!u) return { schools: [], wrestlers: [] }
@@ -48,7 +53,7 @@ export async function followingFor(userId: string, g: Side, withNext = false): P
   const wrestlerIds = allWrestlers.filter(id => sideW.has(id)).slice(0, 20)
 
   const [{ data: sch }, ranks] = await Promise.all([
-    schoolIds.length ? db.from('schools').select('id, display_name, logo_url, header_background, color_primary, color_secondary').in('id', schoolIds) : Promise.resolve({ data: [] }),
+    schoolIds.length ? db.from('schools').select('id, display_name, logo_url, header_background, color_primary, color_secondary, color_tertiary').in('id', schoolIds) : Promise.resolve({ data: [] }),
     teamRanks(g),
   ])
   const byId = new Map((sch ?? []).map(s => [s.id as number, s]))
@@ -80,20 +85,20 @@ export async function followingFor(userId: string, g: Side, withNext = false): P
       const nm = await name([oppId])
       last = { date: m.meet_date as string, label: `${us > them ? 'W' : us < them ? 'L' : 'T'} ${us}–${them} vs ${nm.get(oppId) ?? ''}`, href: `/meets/${m.id}` }
     }
-    return { id, name: s.display_name as string, logo: s.logo_url as string | null, bg: s.header_background as string | null, color: s.color_primary as string | null, color2: s.color_secondary as string | null, primary: id === u.primary_school_id, rank: ranks[id]?.state ?? null, rankText: rankWords(ranks[id]), next, last }
+    return { id, name: s.display_name as string, logo: s.logo_url as string | null, bg: s.header_background as string | null, color: s.color_primary as string | null, color2: s.color_secondary as string | null, color3: s.color_tertiary as string | null, primary: id === u.primary_school_id, rank: ranks[id]?.state ?? null, rankText: rankWords(ranks[id]), next, last }
   }))
 
   const wrestlers: MyWrestler[] = []
   if (wrestlerIds.length) {
     const [{ data: ws }, { data: hs }] = await Promise.all([
-      db.from('wrestlers').select('id, first_name, last_name, suffix, gender').in('id', wrestlerIds),
+      db.from('wrestlers').select('id, first_name, last_name, suffix, gender, graduation_year').in('id', wrestlerIds),
       db.from('wrestler_hammer_scores').select('wrestler_id, weight_class, school_id').eq('season', season.label).in('wrestler_id', wrestlerIds),
     ])
     const h = new Map((hs ?? []).map(r => [r.wrestler_id as string, r]))
     const schNames = await name([...new Set((hs ?? []).map(r => r.school_id as number).filter(Boolean))])
     // the school's logo and color for the row (Kyle 2026-12-07: "do the same for wrestlers with logo and colors")
     const wsIds = [...new Set((hs ?? []).map(r => r.school_id as number).filter(Boolean))]
-    const look = new Map(((wsIds.length ? (await db.from('schools').select('id, logo_url, header_background, color_primary, color_secondary').in('id', wsIds)).data : []) ?? []).map(s => [s.id as number, { logo: s.logo_url as string | null, bg: s.header_background as string | null, color: s.color_primary as string | null, color2: s.color_secondary as string | null }]))
+    const look = new Map(((wsIds.length ? (await db.from('schools').select('id, logo_url, header_background, color_primary, color_secondary, color_tertiary').in('id', wsIds)).data : []) ?? []).map(s => [s.id as number, { logo: s.logo_url as string | null, bg: s.header_background as string | null, color: s.color_primary as string | null, color2: s.color_secondary as string | null, color3: s.color_tertiary as string | null }]))
     for (const id of wrestlerIds) {
       const w = (ws ?? []).find(x => x.id === id)
       if (!w || (w.gender ?? 'M') !== g) continue
@@ -104,14 +109,14 @@ export async function followingFor(userId: string, g: Side, withNext = false): P
       const b = lg
       let last: MyWrestler['last'] = null
       if (b) {
-        const { data: o } = b.opponent_wrestler_id ? await db.from('wrestlers').select('first_name, last_name').eq('id', b.opponent_wrestler_id).maybeSingle() : { data: null }
-        last = { date: b.match_date as string, won: !!b.is_winner, how: OUTCOME_LABELS[b.outcome_rank as number] ?? '', opponent: o ? `${o.first_name} ${o.last_name}` : 'Unknown' }
+        const { data: o } = b.opponent_wrestler_id ? await db.from('wrestlers').select('first_name, last_name, graduation_year').eq('id', b.opponent_wrestler_id).maybeSingle() : { data: null }
+        last = { date: b.match_date as string, won: !!b.is_winner, how: OUTCOME_LABELS[b.outcome_rank as number] ?? '', opponent: o ? withGrade(`${o.first_name} ${o.last_name}`, o.graduation_year as number | null, seasonOfDate(b.match_date as string)) : 'Unknown' }
       }
       const hr = h.get(id)
-      wrestlers.push({ id, name: [w.first_name, w.last_name, w.suffix].filter(Boolean).join(' '), school: hr?.school_id ? schNames.get(hr.school_id as number) ?? null : null,
+      wrestlers.push({ id, name: withGrade([w.first_name, w.last_name, w.suffix].filter(Boolean).join(' '), w.graduation_year as number | null, season.id), school: hr?.school_id ? schNames.get(hr.school_id as number) ?? null : null,
         weight: (hr?.weight_class as string | null) ?? null, rank: rank && typeof rank === 'object' ? rank.text : null, last,
         logo: hr?.school_id ? look.get(hr.school_id as number)?.logo ?? null : null, bg: hr?.school_id ? look.get(hr.school_id as number)?.bg ?? null : null,
-        color: hr?.school_id ? look.get(hr.school_id as number)?.color ?? null : null, color2: hr?.school_id ? look.get(hr.school_id as number)?.color2 ?? null : null })
+        color: hr?.school_id ? look.get(hr.school_id as number)?.color ?? null : null, color2: hr?.school_id ? look.get(hr.school_id as number)?.color2 ?? null : null, color3: hr?.school_id ? look.get(hr.school_id as number)?.color3 ?? null : null })
     }
   }
   if (withNext) {
@@ -119,8 +124,13 @@ export async function followingFor(userId: string, g: Side, withNext = false): P
     const wh = new Map(((wrestlerIds.length ? (await db.from('wrestler_hammer_scores').select('wrestler_id, school_id, weight_class').eq('season', season.label).in('wrestler_id', wrestlerIds)).data : []) ?? []).map(r => [r.wrestler_id as string, r]))
     for (const w of wrestlers) {
       const r = wh.get(w.id), wt = Number(r?.weight_class)
-      if (r?.school_id && wt) w.foes = await nextFoes(db, g, season.id, season.label, r.school_id as number, wt, w.id, today)
+      if (r?.school_id && wt) w.foes = pick ? await nextFoePicks(db, g, season.id, season.label, r.school_id as number, wt, w.id, today)
+        : await nextFoes(db, g, season.id, season.label, r.school_id as number, wt, w.id, today)
     }
+    // the next opponents carry their grade this season ("Name, Sr"; Kyle 2026-12-09)
+    const yrs = await classYears(wrestlers.flatMap(w => (w.foes ?? []).flatMap(f => [f.id, ...(f.options ?? []).map(o => o.id)])), db as never)
+    const gr = (id: string, n: string) => withGrade(n, yrs.get(id), season.id)
+    for (const w of wrestlers) for (const f of w.foes ?? []) { f.name = gr(f.id, f.name); for (const o of f.options ?? []) o.name = gr(o.id, o.name) }
   }
   return { schools, wrestlers }
 }
@@ -193,6 +203,49 @@ async function nextFoes(db: ReturnType<typeof createSupabaseAdmin>, g: Side, sea
   return out.slice(0, 3)
 }
 
+/** pick mode: a wrestler's next 3 events (a dual, each tri / quad pairing, a tournament), each with the opponent he's
+ *  expected to see and the others he could. A dual: the other team's projected starter at his weight, then its roster
+ *  by nearest weight (rating breaks ties). A tournament: the best rated at his weight from the other teams there. */
+async function nextFoePicks(db: ReturnType<typeof createSupabaseAdmin>, g: Side, seasonId: number, seasonLabel: string, schoolId: number, weight: number, me: string, today: string): Promise<Foe[]> {
+  const { evs, pairs } = await upcoming(db, g, schoolId, today, 5)
+  const out: Foe[] = []
+  for (const e of evs) {
+    if (out.length >= 3) break
+    const duals = e.kind === 'dual' ? [e.teams.find(t => t !== schoolId)].filter((x): x is number => x != null)
+      : e.kind === 'tri' || e.kind === 'quad' ? pairs.filter(p => p.event_id === e.id).map(p => (p.school_a === schoolId ? p.school_b : p.school_a)) : null
+    if (duals) {
+      const [full, nm] = await Promise.all([projectLineupsFull(db as never, g, seasonId, duals), schoolNameMap(db, duals)])
+      for (const opp of duals) {
+        if (out.length >= 3) break
+        const x = full.get(opp), school = nm.get(opp) ?? null
+        const dist = (w: number | null) => (w == null ? 999 : Math.abs(w - weight))
+        const options: FoeOption[] = [...(x?.pool ?? [])].filter(m => m.id !== me)
+          .sort((a, b) => dist(a.weight) - dist(b.weight) || (b.wrr ?? -1) - (a.wrr ?? -1) || a.name.localeCompare(b.name))
+          .map(m => ({ id: m.id, name: m.name, school, weight: m.weight != null ? String(m.weight) : null }))
+        const proj = x?.slots.get(weight)
+        if (proj && proj.id !== me && !options.some(o => o.id === proj.id)) options.unshift({ id: proj.id, name: proj.name, school, weight: String(weight) })
+        const first = (proj && proj.id !== me ? options.find(o => o.id === proj.id) : null) ?? options[0]
+        if (!first) continue
+        out.push({ date: e.date_start, event: e.kind === 'dual' ? `vs ${school ?? ''}` : `${e.kind} vs ${school ?? ''}`, kind: 'dual', id: first.id, name: first.name, school, options })
+      }
+    } else {
+      const others = e.teams.filter(t => t !== schoolId)
+      if (!others.length) continue
+      const { data } = await db.from('wrestler_hammer_scores').select('wrestler_id, school_id, hammer_score').eq('season', seasonLabel).eq('gender', g).eq('weight_class', String(weight)).in('school_id', others).order('hammer_score', { ascending: false }).limit(40)
+      const ids = (data ?? []).map(r => r.wrestler_id as string)
+      if (!ids.length) continue
+      const [{ data: ws }, nm] = await Promise.all([db.from('wrestlers').select('id, first_name, last_name').in('id', ids), schoolNameMap(db, (data ?? []).map(r => r.school_id as number))])
+      const options: FoeOption[] = (data ?? []).flatMap(r => {
+        const w = (ws ?? []).find(x => x.id === r.wrestler_id)
+        return w ? [{ id: w.id as string, name: `${w.first_name} ${w.last_name}`, school: nm.get(r.school_id as number) ?? null, weight: String(weight) }] : []
+      })
+      if (!options.length) continue
+      out.push({ date: e.date_start, event: e.name, kind: 'tournament', id: options[0].id, name: options[0].name, school: options[0].school, options })
+    }
+  }
+  return out
+}
+
 // a bout's place in its day (Kyle 2026-12-06: "the last match of the last day is their last match", not the first): the
 // bracket round, consolation rounds after the championship ones, and finals / placement bouts last
 function dayOrder(round: string | null | undefined): number {
@@ -201,6 +254,9 @@ function dayOrder(round: string | null | undefined): number {
   return roundRank(r)
 }
 /** a wrestler's last bout: his latest day, and the last round on it */
+// the season a date falls in (seasons are keyed by end year: Dec 2026 → 2027, Feb 2027 → 2027)
+const seasonOfDate = (d: string) => { const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)); return m >= 8 ? y + 1 : y }
+
 async function lastBout(db: ReturnType<typeof createSupabaseAdmin>, g: Side, wrestlerId: string) {
   const { data: top } = await db.from('wrestler_match_score_log').select('match_date').eq('wrestler_id', wrestlerId).order('match_date', { ascending: false }).limit(1)
   const date = top?.[0]?.match_date

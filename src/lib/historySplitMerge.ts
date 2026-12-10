@@ -6,6 +6,7 @@
 // history_split_review.backup.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logAdmin } from '@/lib/adminLog'
+import { tableMissing } from '@/lib/transfers'
 
 // every column that points at wrestlers.id (FK list 2026-11-02 in scripts/delete_empty_profiles.mts + tables since)
 const REFS: [string, string][] = [
@@ -17,6 +18,7 @@ const REFS: [string, string][] = [
   ['individual_rankings', 'wrestler_id'], ['individual_upsets', 'loser_id'], ['individual_upsets', 'winner_id'],
   ['boys_transfers', 'wrestler_id'], ['girls_transfers', 'wrestler_id'], ['roster_grade_import', 'wrestler_id'],
   ['snapshot_streak_state', 'wrestler_id'], ['snapshot_streak_state_girls', 'wrestler_id'],
+  ['boys_seven_things_tags', 'wrestler_id'], ['girls_seven_things_tags', 'wrestler_id'],   // 7 Things #tags (2026-12-09)
   ['tournament_bouts', 'wrestler1_id'], ['tournament_bouts', 'wrestler2_id'], ['tournament_bouts_girls', 'wrestler1_id'], ['tournament_bouts_girls', 'wrestler2_id'],
   ['tournament_bracket_slots', 'bottom_wrestler_id'], ['tournament_bracket_slots', 'top_wrestler_id'], ['tournament_bracket_slots', 'winner_wrestler_id'],
   ['tournament_entries', 'wrestler_id'], ['tournament_placements', 'wrestler_id'], ['wrestler_hammer_scores', 'wrestler_id'],
@@ -39,6 +41,7 @@ export async function profileRefs(db: SupabaseClient, id: string): Promise<{ tab
   const out: { table: string; n: number }[] = []
   for (const [t, c] of [...MOVED, ...REFS]) {
     const r = await db.from(t).select(c, { count: 'exact', head: true }).eq(c, id)
+    if (r.error && tableMissing(r.error)) continue   // a table whose migration hasn't run yet holds nothing
     if (r.error) throw new Error(`${t}.${c}: ${r.error.message}`)
     if (r.count) out.push({ table: `${t}.${c}`, n: r.count })
   }

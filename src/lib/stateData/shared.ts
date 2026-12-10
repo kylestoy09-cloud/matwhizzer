@@ -1,3 +1,4 @@
+import { addGrades } from '@/lib/gradeNames'
 // State section data both sides read the same way: placements, seeds, ghost champions, the
 // district and weight tables, and logos. Each side's own rules (weights, leaders, team totals)
 // live in boys.ts / girls.ts.
@@ -96,8 +97,10 @@ export async function loadStateCommon(gender: 'M' | 'F', season: number, stateTy
     if (e.wrestler_id && e.seed) seedMap.set(e.wrestler_id, e.seed)
   }
   const history = !!(await historySeasonInfo(gender, season))   // a Playoff History year: names without today's grade
+  // then each name with its grade that season, from the class year ("Name, Sr"; Kyle 2026-12-09: "have it follow")
+  const placements = await addGrades(((placementsRes.data ?? []) as PlacementRow[]).map(p => history ? { ...p, wrestler_name: withoutGrade(p.wrestler_name) } : p), season)
   return {
-    placements: ((placementsRes.data ?? []) as PlacementRow[]).map(p => history ? { ...p, wrestler_name: withoutGrade(p.wrestler_name) } : p),
+    placements,
     distStrength: ((distStrengthRes.data ?? []) as StateData['distStrength']).sort((a, b) => b.state_qualifiers - a.state_qualifiers),
     podiumDist: (podiumDistRes.data ?? []) as StateData['podiumDist'],
     margins: ((marginsRes.data ?? []) as StateData['margins']).sort((a, b) => Number(a.avg_margin) - Number(b.avg_margin)),

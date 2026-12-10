@@ -11,7 +11,7 @@ import { memorialTable, rootOf } from '@/lib/tournamentMemorials'
 import { SchoolLogoBadge } from '@/components/SchoolLogoBadge'
 import { RegionQualifierTable } from '@/components/site/RegionQualifierTable'
 import { loadTournamentEntrants, type TournamentEntrants } from '@/lib/tournamentEntrants'
-import { personLabel } from '@/lib/personName'
+import { personLabel, seasonIdFromLabel } from '@/lib/personName'
 
 
 // ── Color helpers (duplicated from SchoolHeader to avoid cross-import) ─────────
@@ -55,12 +55,12 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
     result_type, result_detail, fall_time_seconds, result_time_estimated,
     winner_score, loser_score,
     wrestler1_id, wrestler1_name_raw, wrestler2_id, wrestler2_name_raw,
-    w1:wrestlers!wrestler1_id(first_name, last_name),
-    w2:wrestlers!wrestler2_id(first_name, last_name),
+    w1:wrestlers!wrestler1_id(first_name, last_name, graduation_year),
+    w2:wrestlers!wrestler2_id(first_name, last_name, graduation_year),
     wrestler1_school:schools!wrestler1_school_id(id, display_name, is_nj, logo_url, header_background),
     wrestler2_school:schools!wrestler2_school_id(id, display_name, is_nj, logo_url, header_background)
   `
-  const TOURN_SELECT = 'id, name, start_date, end_date, location, source_format, tournament_type, podium_depth, is_oos'
+  const TOURN_SELECT = 'id, name, season, start_date, end_date, location, source_format, tournament_type, podium_depth, is_oos'
   const PAGE = 1000
 
   // Try boys table first; fall back to girls table. IDs are globally unique UUIDs.
@@ -112,7 +112,7 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
       .from('tournament_placements')
       .select(`
         weight_class, place, wrestler_name_raw, school_id, wrestler_id,
-        wrestler:wrestlers!wrestler_id(first_name, last_name),
+        wrestler:wrestlers!wrestler_id(first_name, last_name, graduation_year),
         school:schools!school_id(id, display_name, is_nj, logo_url, header_background)
       `)
       .eq('in_season_tournament_id', id)
@@ -147,16 +147,17 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
   ])
 
   const tournData = { ...tournBase, ...(venueData ?? {}) }
+  const sid = seasonIdFromLabel((tournBase as { season?: string | null }).season)   // names carry the grade that season ("Name, Sr")
 
   // Names come from the wrestler's profile and schools from the school id; the imported text
   // never reaches the page. A side with no wrestler is a forfeit slot or an unknown opponent.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const bouts = (boutsData ?? []).map(({ wrestler1_name_raw, wrestler2_name_raw, w1, w2, ...b }: any) => ({
-    ...b, wrestler1_name: personLabel(w1, wrestler1_name_raw), wrestler2_name: personLabel(w2, wrestler2_name_raw),
+    ...b, wrestler1_name: personLabel(w1, wrestler1_name_raw, sid), wrestler2_name: personLabel(w2, wrestler2_name_raw, sid),
   }))
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const placements = (placementsData ?? []).map(({ wrestler_name_raw, wrestler, ...p }: any) => ({
-    ...p, wrestler_name: personLabel(wrestler, wrestler_name_raw),
+    ...p, wrestler_name: personLabel(wrestler, wrestler_name_raw, sid),
   }))
 
   // Compute banner colors server-side

@@ -1,11 +1,11 @@
 'use client'
 
-import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Pick } from '@/lib/sevenThingsShared'
 import type {
   SnapshotPayload, SectionData, SectionScope,
   StreakRow, SnappedStreakRow, RatedMatchRow, UpsetByGapRow,
-  TeamRankEntry, TeamUpsetRow, FinalBoutRow,
+  TeamRankEntry, TeamUpsetRow, FinalBoutRow, DualRatingRow,
   SpeedRecord, TeamStoppageRow, TeamBonusPctRow,
   TeamScoreRow, TeamMarginRow, FirstWinRow, DualMatTimeRow,
   TournamentsData, TournamentBiggestUpset, TeamSeasonHighRow, SeasonHighsBundle,
@@ -31,10 +31,17 @@ function pct(v: number): string {
 // In the hub's Daily Report tab every row (and every one-line card) gets a checkbox. A checked row is kept as its table's
 // title, the table's column headers and the row's cells as shown, so the report can print them as they read here.
 
-type PickApi = { picked: Set<string>; toggle: (p: Pick, on: boolean) => void }
+// seen: every line on the Snap Shot reports its id, so the Daily Report can list checked lines no longer on it (Kyle 2026-12-08)
+// saved: what a checked line held when it was saved — a line showing something else takes the new text (Kyle 2026-12-08:
+// a rebuilt Snap Shot never reached the report or the Preview)
+// weekly / toggleWeekly: the second box on each line, for that week's This Week's Report (Kyle 2026-12-08); update: a
+// checked line's new text, its boxes left as they are
+type PickApi = { picked: Set<string>; toggle: (p: Pick, on: boolean) => void; seen?: (id: string) => void; saved?: (id: string) => Pick | undefined; weekly?: Set<string>; toggleWeekly?: (p: Pick, on: boolean) => void; update?: (p: Pick) => void }
 const PickCtx = createContext<PickApi | null>(null)
 const PanelCtx = createContext<{ title: string } | null>(null)
 const HeadCtx = createContext<string[]>([])
+/** the day and side on view — My Top Duals saves Kyle's order under them */
+const DayCtx = createContext<{ gender: 'M' | 'F'; date: string } | null>(null)
 
 /** where a panel sits on the page (the report keeps the Snap Shot's order) */
 function panelOrder(el: Element | null): number {
@@ -44,38 +51,63 @@ function panelOrder(el: Element | null): number {
 const cellText = (el: Element) => (el as HTMLElement).innerText.replace(/\s+/g, ' ').trim()
 
 /** a checkbox for one line: its id comes from what the line shows, read after it renders */
-function usePickLine(read: (el: HTMLElement) => { headers: string[]; cells: string[] } | null) {
+// key: a line that moves (My Top Duals' ▲▼) keeps its id by this instead of what it shows, and a checked one takes its
+// new rank into the report (Kyle 2026-12-08: a reordered dual was checked twice and showed twice)
+function usePickLine(read: (el: HTMLElement) => { headers: string[]; cells: string[] } | null, key?: string) {
   const api = useContext(PickCtx), panel = useContext(PanelCtx)
   const ref = useRef<HTMLElement | null>(null)
   const [line, setLine] = useState<{ id: string; headers: string[]; cells: string[] } | null>(null)
   useLayoutEffect(() => {
     if (!api || !panel || !ref.current) return
     const r = read(ref.current)
-    const id = r ? `${panel.title}|${r.cells.join('|')}` : ''
-    if (r && id !== line?.id) setLine({ id, ...r })
+    if (!r) return
+    const id = key ? `${panel.title}|${key}` : `${panel.title}|${r.cells.join('|')}`
+    const moved = !!line && line.id === id && line.cells.join('|') !== r.cells.join('|')
+    if (id !== line?.id || moved) setLine({ id, ...r })
+    const pick = { id, panel: panel.title, order: panelOrder(ref.current), headers: r.headers, cells: r.cells }
+    api.seen?.(id)
+    // a checked line whose saved text differs from what it shows now (results changed, the day rebuilt, columns moved)
+    const kept = api.picked.has(id) || !!api.weekly?.has(id)
+    const was = kept ? api.saved?.(id) : undefined
+    if (was ? was.cells.join('|') !== r.cells.join('|') || was.headers.join('|') !== r.headers.join('|') : moved && kept) (api.update ?? (q => api.toggle(q, true)))(pick)
+    // a line checked before lines had fixed ids (2026-12-08) is saved under what it showed: take it over to the fixed id
+    const legacy = `${panel.title}|${r.cells.join('|')}`
+    if (key && legacy !== id && api.picked.has(legacy) && !api.picked.has(id)) { api.toggle({ ...pick, id: legacy }, false); api.toggle(pick, true) }
   })
   if (!api || !panel) return { ref, box: null }
   const on = !!line && api.picked.has(line.id)
-  const box = (
+  const pickNow = () => ({ id: line!.id, panel: panel.title, order: panelOrder(ref.current), headers: line!.headers, cells: line!.cells })
+  const daily = (
     <input type="checkbox" checked={on} disabled={!line} title="Add this line to the Daily Report"
-      onChange={e => line && api.toggle({ id: line.id, panel: panel.title, order: panelOrder(ref.current), headers: line.headers, cells: line.cells }, e.target.checked)}
+      onChange={e => line && api.toggle(pickNow(), e.target.checked)}
       className="h-4 w-4 cursor-pointer accent-blue-600" />
   )
+  const box = api.toggleWeekly ? (
+    <span className="inline-flex items-center gap-1">
+      {daily}
+      <input type="checkbox" checked={!!line && !!api.weekly?.has(line.id)} disabled={!line} title="Add this line to this week's Weekly Report"
+        onChange={e => line && api.toggleWeekly!(pickNow(), e.target.checked)}
+        className="h-4 w-4 cursor-pointer accent-amber-500" />
+    </span>
+  ) : daily
   return { ref, box }
 }
 
 // ── Base table ────────────────────────────────────────────────────────────────
 
-function Table({ headers, children }: { headers: string[]; children: React.ReactNode }) {
-  const picking = !!useContext(PickCtx)
+/** lead: a first column of controls (My Top Duals' ▲▼) — no heading, and never read into the report */
+function Table({ headers, children, lead }: { headers: string[]; children: React.ReactNode; lead?: boolean }) {
+  const pickApi = useContext(PickCtx)
+  const picking = !!pickApi, weeklyCols = !!pickApi?.toggleWeekly
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-200">
-            {picking && <th className="w-6 px-1 py-1" />}
-            {headers.map(h => (
-              <th key={h} className="px-3 py-1 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+            {picking && <th className="w-6 px-1 py-1 text-[9px] font-semibold text-slate-400" title="D = the Daily Report · W = this week's Weekly Report">{weeklyCols ? 'D W' : ''}</th>}
+            {lead && <th className="w-10 px-1 py-1" />}
+            {headers.map((h, i) => (
+              <th key={i} className="px-3 py-1 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
             ))}
           </tr>
         </thead>
@@ -85,13 +117,12 @@ function Table({ headers, children }: { headers: string[]; children: React.React
   )
 }
 
-function TR({ children, star }: { children: React.ReactNode; star?: boolean }) {
+function TR({ children, pickKey }: { children: React.ReactNode; pickKey?: string }) {
   const headers = useContext(HeadCtx)
-  const { ref, box } = usePickLine(el => ({ headers, cells: [...el.querySelectorAll('td:not([data-skip])')].map(cellText) }))
+  const { ref, box } = usePickLine(el => ({ headers, cells: [...el.querySelectorAll('td:not([data-skip])')].map(cellText) }), pickKey)
   return (
     <tr ref={ref as React.RefObject<HTMLTableRowElement>} className="border-b border-slate-100 hover:bg-slate-50">
       {box && <td data-skip className="w-6 px-1 py-1 align-middle">{box}</td>}
-      {star && <td data-skip className="px-1 py-1 text-yellow-500 text-xs">★</td>}
       {children}
     </tr>
   )
@@ -190,7 +221,7 @@ function TeamHighStoppageTable({ rows }: { rows: TeamSeasonHighRow[] }) {
   return (
     <Table headers={['School', 'Count', 'Avg Time', 'Date']}>
       {rows.map(r => (
-        <TR key={r.school_id}>
+        <TR key={r.school_id} pickKey={String(r.school_id)}>
           <TD>{r.school_name}</TD>
           <TD mono>{r.best_value}</TD>
           <TD mono>{r.avg_time_sec != null ? fmtTime(r.avg_time_sec) : '—'}</TD>
@@ -206,7 +237,7 @@ function TeamHighBonusPctTable({ rows }: { rows: TeamSeasonHighRow[] }) {
   return (
     <Table headers={['School', 'Bonus%', 'Bonus', 'Bouts', 'Pins', 'Techs', 'Date']}>
       {rows.map(r => (
-        <TR key={r.school_id}>
+        <TR key={r.school_id} pickKey={String(r.school_id)}>
           <TD>{r.school_name}</TD>
           <TD mono>{pct(r.best_value)}</TD>
           <TD mono>{r.bonus_wins ?? '—'}</TD>
@@ -227,7 +258,7 @@ function StreakTable({ rows, label }: { rows: StreakRow[]; label: string }) {
   return (
     <Table headers={['Wrestler', 'School', 'Streak', 'Season Hi']}>
       {rows.map(r => (
-        <TR key={r.wrestler_id}>
+        <TR key={r.wrestler_id} pickKey={r.wrestler_id}>
           <TD>{r.wrestler_name}</TD>
           <TD>{r.school_name}</TD>
           <TD mono>{r.streak_len}</TD>
@@ -243,7 +274,7 @@ function SnappedTable({ rows, label }: { rows: SnappedStreakRow[]; label: string
   return (
     <Table headers={['Wrestler', 'School', 'Was', 'Ended By']}>
       {rows.map(r => (
-        <TR key={r.wrestler_id}>
+        <TR key={r.wrestler_id} pickKey={r.wrestler_id}>
           <TD>{r.wrestler_name}</TD>
           <TD>{r.school_name}</TD>
           <TD mono>{r.streak_was}</TD>
@@ -261,7 +292,7 @@ function RatedMatchTable({ rows }: { rows: RatedMatchRow[] }) {
   return (
     <Table headers={['Wt', 'Winner', 'School', 'Loser', 'School', `W ${RATING_SHORT}`, `L ${RATING_SHORT}`, 'Combined', 'Result']}>
       {rows.map((r, i) => (
-        <TR key={i}>
+        <TR key={i} pickKey={`${r.winner_id}-${r.loser_id}`}>
           <TD mono>{r.weight_class}</TD>
           <TD>{r.winner_name}</TD>
           <TD>{r.winner_school}</TD>
@@ -282,7 +313,7 @@ function UpsetByGapTable({ rows }: { rows: UpsetByGapRow[] }) {
   return (
     <Table headers={['Wt', 'Winner', 'School', 'Loser', 'School', 'Winner H', 'Loser H', 'Gap', 'Result']}>
       {rows.map((r, i) => (
-        <TR key={i}>
+        <TR key={i} pickKey={`${r.winner_id}-${r.loser_id}`}>
           <TD mono>{r.weight_class}</TD>
           <TD>{r.winner_name}</TD>
           <TD>{r.winner_school}</TD>
@@ -319,13 +350,83 @@ function Top25Table({ rows }: { rows: TeamRankEntry[] }) {
   return (
     <Table headers={['Rank', 'School', 'Score', "Today's Result"]}>
       {rows.map(r => (
-        <TR key={r.school_id}>
+        <TR key={r.school_id} pickKey={String(r.school_id)}>
           <TD mono>{r.rank}</TD>
           <TD>{r.school_name}</TD>
           <TD mono>{r.score?.toFixed ? r.score.toFixed(1) : r.score}</TD>
           <TD>{r.meet_result ?? '—'}</TD>
         </TR>
       ))}
+    </Table>
+  )
+}
+
+// ── Highest-rated duals / My Top Duals ────────────────────────────────────────
+
+const teamLabel = (rank: number | null, name: string) => `${rank ? `#${rank} ` : ''}${name}`
+const dualLabel = (r: DualRatingRow) => `${teamLabel(r.away_rank, r.away_name)} @ ${teamLabel(r.home_rank, r.home_name)}`
+
+function RatedDualTable({ rows }: { rows: DualRatingRow[] }) {
+  if (rows.length === 0) return <Empty msg="No duals today" />
+  return (
+    <Table headers={['Rank', 'Dual', 'Result', `Team ${RATING_SHORT}`]}>
+      {rows.map((r, i) => (
+        <TR key={r.dual_meet_id} pickKey={r.dual_meet_id}>
+          <TD mono>{i + 1}</TD>
+          <TD>{dualLabel(r)}</TD>
+          <TD>{r.result ?? '—'}</TD>
+          <TD mono>{r.combined.toFixed(2)}</TD>
+        </TR>
+      ))}
+    </Table>
+  )
+}
+
+/** Kyle's own order of the day's duals (▲▼), saved per side and day; duals he hasn't moved follow in the computed order.
+ *  A section shows its own duals; moving them keeps the rest of the day's order as it was. */
+function MyTopDuals({ rows }: { rows: DualRatingRow[] }) {
+  const day = useContext(DayCtx)
+  const [saved, setSaved] = useState<string[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    if (!day) return
+    fetch(`/api/admin/snapshot-dual-order?gender=${day.gender}&date=${day.date}`).then(r => r.json())
+      .then(j => { if (j.error) setErr(j.error); else setSaved(j.dual_ids ?? []) }).catch(e => setErr(String(e)))
+  }, [day?.gender, day?.date])  // eslint-disable-line react-hooks/exhaustive-deps
+  if (!day) return null
+  if (err) return <Empty msg={err} />
+  if (!saved) return <Empty msg="Loading…" />
+  if (rows.length === 0) return <Empty msg="No duals today" />
+  const here = new Set(rows.map(r => r.dual_meet_id))
+  const byId = new Map(rows.map(r => [r.dual_meet_id, r]))
+  const shown = [...saved.filter(id => here.has(id)), ...rows.map(r => r.dual_meet_id).filter(id => !saved.includes(id))]
+  const move = (i: number, d: number) => {
+    const j = i + d
+    if (j < 0 || j >= shown.length) return
+    const next = [...shown]; [next[i], next[j]] = [next[j], next[i]]
+    // this list's places in the day's order take the new order; the rest of the day stays put
+    const slots = [...saved]
+    let k = 0
+    const merged = slots.map(id => (here.has(id) ? next[k++] : id))
+    while (k < next.length) merged.push(next[k++])
+    setSaved(merged)
+    fetch('/api/admin/snapshot-dual-order', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender: day.gender, date: day.date, dual_ids: merged }) })
+      .then(r => r.json()).then(j => { if (j.error) setErr(j.error) }).catch(e => setErr(String(e)))
+  }
+  return (
+    <Table lead headers={['Rank', 'Dual', 'Result', `Team ${RATING_SHORT}`]}>
+      {shown.map((id, i) => { const r = byId.get(id)!; return (
+        <TR key={id} pickKey={id}>
+          <td data-skip className="w-10 px-1 py-1 align-middle whitespace-nowrap">
+            <button onClick={() => move(i, -1)} disabled={i === 0} className="px-0.5 text-xs text-slate-500 disabled:opacity-20" title="Move up">▲</button>
+            <button onClick={() => move(i, 1)} disabled={i === shown.length - 1} className="px-0.5 text-xs text-slate-500 disabled:opacity-20" title="Move down">▼</button>
+          </td>
+          <TD mono>{i + 1}</TD>
+          <TD>{dualLabel(r)}</TD>
+          <TD>{r.result ?? '—'}</TD>
+          <TD mono>{r.combined.toFixed(2)}</TD>
+        </TR>
+      ) })}
     </Table>
   )
 }
@@ -337,7 +438,7 @@ function TeamUpsetTable({ rows }: { rows: TeamUpsetRow[] }) {
   return (
     <Table headers={['Winner', 'Rank', 'Loser', 'Rank', 'Score', 'Rank Gap']}>
       {rows.map((r, i) => (
-        <TR key={i}>
+        <TR key={i} pickKey={`${r.winner_school_id}-${r.loser_school_id}`}>
           <TD>{r.winner_school_name}</TD>
           <TD mono>#{r.winner_rank}</TD>
           <TD>{r.loser_school_name}</TD>
@@ -357,7 +458,7 @@ function FinalBoutTable({ rows }: { rows: FinalBoutRow[] }) {
   return (
     <Table headers={['Winner', 'Loser', 'Score', 'Last Wt', 'Last Winner', 'Result']}>
       {rows.map((r, i) => (
-        <TR key={i}>
+        <TR key={i} pickKey={r.dual_meet_id}>
           <TD>{r.winning_school}</TD>
           <TD>{r.losing_school}</TD>
           <TD mono>{r.score}</TD>
@@ -377,7 +478,7 @@ function SpeedCard({ recs, label }: { recs: SpeedRecord[]; label: string }) {
   return (
     <Table headers={['#', 'Time', 'Wrestler', 'School', 'Opponent', 'Wt']}>
       {recs.map((rec, i) => (
-        <TR key={i}>
+        <TR key={i} pickKey={`${rec.wrestler_id ?? rec.wrestler_name}-${rec.fall_time_sec}`}>
           <TD mono>{i + 1}</TD>
           <TD mono>
             <span className="font-bold">{fmtTime(rec.fall_time_sec)}</span>
@@ -400,7 +501,7 @@ function StoppageTable({ rows, label }: { rows: TeamStoppageRow[]; label: string
   return (
     <Table headers={['School', 'Count', 'Avg Time']}>
       {rows.map(r => (
-        <TR key={r.school_id}>
+        <TR key={r.school_id} pickKey={String(r.school_id)}>
           <TD>{r.school_name}</TD>
           <TD mono>{r.count}</TD>
           <TD mono>{r.avg_time_sec != null ? fmtTime(r.avg_time_sec) : '—'}</TD>
@@ -415,7 +516,7 @@ function BonusPctTable({ rows }: { rows: TeamBonusPctRow[] }) {
   return (
     <Table headers={['School', 'Bonus%', 'Bonus', 'Bouts', 'Pins', 'Techs']}>
       {rows.map(r => (
-        <TR key={r.school_id}>
+        <TR key={r.school_id} pickKey={String(r.school_id)}>
           <TD>{r.school_name}</TD>
           <TD mono>{pct(r.bonus_pct)}</TD>
           <TD mono>{r.bonus_wins}</TD>
@@ -465,8 +566,9 @@ function FirstWinsTable({ rows, showStar }: { rows: FirstWinRow[]; showStar?: bo
   return (
     <Table headers={['Wrestler', 'School', 'Wt', 'Opponent', `Opp ${RATING_SHORT}`, 'Result']}>
       {rows.map((r, i) => (
-        <TR key={i} star={showStar && r.truly_first_match}>
-          <TD>{r.wrestler_name}</TD>
+        <TR key={i} pickKey={r.wrestler_id}>
+          {/* ★ = his first match ever; beside the name (as its own cell it pushed every column one to the right) */}
+          <TD>{r.wrestler_name}{showStar && r.truly_first_match && <span className="ml-1 text-xs text-yellow-500" title="First match ever">★</span>}</TD>
           <TD>{r.school_name}</TD>
           <TD mono>{r.weight_class}</TD>
           <TD>{r.opponent_name}</TD>
@@ -485,7 +587,7 @@ function DualTimeTable({ rows }: { rows: DualMatTimeRow[] }) {
   return (
     <Table headers={['School 1', 'School 2', 'Mat Time', 'Bouts', 'Allotted', 'Pct Used']}>
       {rows.map((r, i) => (
-        <TR key={i}>
+        <TR key={i} pickKey={r.dual_meet_id}>
           <TD>{r.school1}</TD>
           <TD>{r.school2}</TD>
           <TD mono>
@@ -511,7 +613,7 @@ function TournamentsPanel({ data }: { data: TournamentsData }) {
           ? <Empty msg="No tournament data today" />
           : <Table headers={['Tournament', 'Wt', 'Champion', 'School', `Opp ${RATING_SHORT}`]}>
               {data.top_champs.map((r, i) => (
-                <TR key={i}>
+                <TR key={i} pickKey={`${r.tournament_id}-${r.wrestler_id ?? i}`}>
                   <TD>{r.tournament_name}</TD>
                   <TD mono>{r.weight_class}</TD>
                   <TD>{r.wrestler_name}</TD>
@@ -528,7 +630,7 @@ function TournamentsPanel({ data }: { data: TournamentsData }) {
           ? <Empty msg="No seeded champions today" />
           : <Table headers={['Tournament', 'Wt', 'Wrestler', 'School', 'Seed']}>
               {data.lowest_seed_wins.map((r, i) => (
-                <TR key={i}>
+                <TR key={i} pickKey={`${r.tournament_id}-${r.wrestler_id ?? i}-${i}`}>
                   <TD>{r.tournament_name}</TD>
                   <TD mono>{r.weight_class}</TD>
                   <TD>{r.wrestler_name}</TD>
@@ -545,7 +647,7 @@ function TournamentsPanel({ data }: { data: TournamentsData }) {
           ? <Empty msg="No tournament mat time data" />
           : <Table headers={['Tournament', 'Total Time', 'Bouts', 'Avg / Bout']}>
               {data.mat_times.sort((a, b) => a.total_seconds - b.total_seconds).map((r, i) => (
-                <TR key={i}>
+                <TR key={i} pickKey={r.tournament_id}>
                   <TD>{r.tournament_name}</TD>
                   <TD mono>{fmtTime(r.total_seconds)}</TD>
                   <TD mono>{r.bout_count}</TD>
@@ -609,7 +711,7 @@ function SectionPanel({ data, highs }: { data: SectionData; highs: SeasonHighsBu
       <Panel title="Top 10 Highest-Rated Upsets" badge={`by loser ${RATING_SHORT}`}>
         <RatedMatchTable rows={data.top_rated_upsets} />
       </Panel>
-      <Panel title={`Top 10 Upsets by ${RATING_SHORT} Gap`} badge="rated winners">
+      <Panel title={`Top 10 Upsets by ${RATING_SHORT} Gap`} badge="all winners">
         <UpsetByGapTable rows={data.top_upsets_by_gap} />
       </Panel>
       <Panel title="Top 10 Upsets by Unrated Winners" badge={`winner's ${RATING_SHORT} was 0`}>
@@ -624,6 +726,14 @@ function SectionPanel({ data, highs }: { data: SectionData; highs: SeasonHighsBu
       {/* Team upsets */}
       <Panel title="Team Upsets" badge="higher-ranked team lost">
         <TeamUpsetTable rows={data.team_upsets} />
+      </Panel>
+
+      {/* the day's best duals: by the two teams' team WRR, and in Kyle's own order (Kyle 2026-12-08) */}
+      <Panel title="Highest-Rated Duals" badge={`combined team ${RATING_SHORT}`}>
+        {data.rated_duals ? <RatedDualTable rows={data.rated_duals.slice(0, 10)} /> : <Empty msg="Rebuild this day to see it" />}
+      </Panel>
+      <Panel title="My Top Duals" badge="your order">
+        {data.rated_duals ? <MyTopDuals rows={data.rated_duals} /> : <Empty msg="Rebuild this day to see it" />}
       </Panel>
 
       {/* Final bout victories */}
@@ -654,7 +764,7 @@ function SectionPanel({ data, highs }: { data: SectionData; highs: SeasonHighsBu
         seasonContent={
           <Table headers={['School', 'Count', 'Pins', 'Techs', 'Avg Time', 'Date']}>
             {th.combined.slice(0, 3).map(r => (
-              <TR key={r.school_id}>
+              <TR key={r.school_id} pickKey={String(r.school_id)}>
                 <TD>{r.school_name}</TD>
                 <TD mono>{r.best_value}</TD>
                 <TD mono>{r.pins ?? '—'}</TD>
@@ -840,6 +950,7 @@ function DailySnapshot({ seasons, gender }: { seasons: Season[]; gender: 'M' | '
 
       {payload && (
         <div>
+          <TotalsPanel totals={payload.totals && { date: payload.date, ...payload.totals }} />
           {/* Section tabs */}
           <div className="flex border-b border-slate-200 mb-4 overflow-x-auto">
             {TABS.map(t => (
@@ -858,7 +969,7 @@ function DailySnapshot({ seasons, gender }: { seasons: Season[]; gender: 'M' | '
           </div>
 
           {tab === 'tournaments' && <TournamentsPanel data={payload.tournaments} />}
-          {tab !== 'tournaments' && sectionData && <SectionPanel data={sectionData} highs={seasonHighs} />}
+          {tab !== 'tournaments' && sectionData && <DayCtx.Provider value={{ gender, date: payload.date }}><SectionPanel data={sectionData} highs={seasonHighs} /></DayCtx.Provider>}
         </div>
       )}
 
@@ -871,11 +982,76 @@ function DailySnapshot({ seasons, gender }: { seasons: Season[]; gender: 'M' | '
   )
 }
 
-/** One tab's Snap Shot with a checkbox on every line (the 7 Things Hub's Daily Report tab) */
-export function PickableSection({ data, picked, onToggle }: { data: SectionData; picked: Set<string>; onToggle: (p: Pick, on: boolean) => void }) {
+/** Totals (Kyle 2026-12-08): the duals and how their matches ended, today and the season through today under it; each
+ *  result with its share of the matches (src/lib/snapshot/totals.ts). On the Snap Shot page (every dual) and on each
+ *  7 Things Daily Report tab (its schools' duals), where every line has its checkbox. */
+/** the report's day: "Yesterday" when it is (Kyle 2026-12-08: the Snap Shot is yesterday's results), else its date */
+function dayLabel(date?: string) {
+  if (!date) return 'Day'
+  const y = new Date(Date.parse(`${new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}T12:00:00Z`) - 864e5).toISOString().slice(0, 10)
+  return date === y ? 'Yesterday' : new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+}
+
+function TotalsPanel({ totals }: { totals: NonNullable<SnapshotPayload['totals']> | undefined }) {
+  if (!totals) return <p className="mb-4 text-xs text-slate-400">Totals: click Compute &amp; Save to add them to this day.</p>
+  const pct = (n: number, of: number) => (of ? ` (${((100 * n) / of).toFixed(1)}%)` : '')
   return (
-    <PickCtx.Provider value={{ picked, toggle: onToggle }}>
-      <SectionPanel data={data} highs={null} />
+    <Panel title="Totals">
+      <Table headers={['', 'Duals', 'Matches', 'Dbl For.', 'Forfeits', 'Pins', 'Techs', 'MD', 'Dec']}>
+        {([[dayLabel(totals.date), totals.day], ['Season', totals.season]] as const).map(([label, t]) => (
+          // keyed by the row, not its numbers: a checked line follows the totals when they change (Kyle 2026-12-08: two Yesterday lines)
+          <TR key={label} pickKey={label === 'Season' ? 'season' : 'day'}>
+            <TD><b>{label}</b></TD>
+            <TD mono>{t.duals}</TD>
+            <TD mono>{t.matches}</TD>
+            {/* weights nobody filled — the first result column (Kyle 2026-12-08); Matches counts them too, so every column is a share of the same total */}
+            <TD mono>{t.doubleForfeits ?? '—'}{t.doubleForfeits != null ? pct(t.doubleForfeits, t.matches) : ''}</TD>
+            {(['forfeits', 'pins', 'techs', 'majors', 'decisions'] as const).map(k => <TD key={k} mono>{t[k]}{pct(t[k], t.matches)}</TD>)}
+          </TR>
+        ))}
+      </Table>
+    </Panel>
+  )
+}
+
+/** One tab's Snap Shot with a checkbox on every line (the 7 Things Hub's Daily Report tab) */
+// The Snap Shot page and the 7 Things Daily Report are one tool (Kyle 2026-12-08: "if i ask for one to be blue, make
+// both blue"): both draw Totals, the section, its Season Bests and the Tournaments from these same pieces.
+export function PickableSection({ data, totals, highs, tournaments, picked, onToggle, onSeen, saved, weekly, onToggleWeekly, onUpdate, gender, date }: { data: SectionData; totals?: SnapshotPayload['totals']; highs?: SeasonHighsBundle | null; tournaments?: TournamentsData | null; picked: Set<string>; onToggle: (p: Pick, on: boolean) => void; onSeen?: (id: string) => void; saved?: (id: string) => Pick | undefined; weekly?: Set<string>; onToggleWeekly?: (p: Pick, on: boolean) => void; onUpdate?: (p: Pick) => void; gender: 'M' | 'F'; date: string }) {
+  return (
+    <DayCtx.Provider value={{ gender, date }}>
+    <PickCtx.Provider value={{ picked, toggle: onToggle, seen: onSeen, saved, weekly, toggleWeekly: onToggleWeekly, update: onUpdate }}>
+      <TotalsPanel totals={totals} />
+      <SectionPanel data={data} highs={highs ?? null} />
+      {tournaments && <><h3 className="mb-2 mt-6 text-sm font-bold uppercase tracking-wide text-slate-500">Tournaments</h3><TournamentsPanel data={tournaments} /></>}
+    </PickCtx.Provider>
+    </DayCtx.Provider>
+  )
+}
+
+/** Ready-made panels with a checkbox on every line (the 7 Things Hub's Upcoming Week Snap Shot, Kyle 2026-12-08): each
+ *  row keeps its key as its id, so a checked line stays checked when the Snap Shot is built again */
+export function PickablePanels({ panels, picked, onToggle, onUpdate, saved }: {
+  panels: { title: string; badge?: string; headers: string[]; rows: { key: string; cells: string[] }[] }[]
+  picked: Set<string>; onToggle: (p: Pick, on: boolean) => void; onUpdate?: (p: Pick) => void; saved?: (id: string) => Pick | undefined
+}) {
+  return (
+    <PickCtx.Provider value={{ picked, toggle: onToggle, update: onUpdate, saved }}>
+      <div className="space-y-4">
+        {panels.map(p => (
+          <Panel key={p.title} title={p.title} badge={p.badge}>
+            {p.rows.length === 0 ? <Empty msg="Nothing this week" /> : (
+              <Table headers={p.headers}>
+                {p.rows.map(r => (
+                  <TR key={r.key} pickKey={r.key}>
+                    {r.cells.map((c, i) => <TD key={i}>{c}</TD>)}
+                  </TR>
+                ))}
+              </Table>
+            )}
+          </Panel>
+        ))}
+      </div>
     </PickCtx.Provider>
   )
 }

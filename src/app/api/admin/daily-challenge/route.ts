@@ -1,7 +1,8 @@
 // Daily Challenge questions (Kyle 2026-11-12): one contest across boys and girls trivia, one question per
 // date (?sandbox=1 for the sandbox's own). kind 'choice' (4 options, one or two right: correct = [index] or [index, index] — Kyle 2026-12-07) or
 // 'rank' (put 4 in order: correct = the indexes in order). Past dates are the archive: never changed or
-// removed; a question that has been played can't be changed.
+// removed; a question that has been played keeps its answer — only its wording (question, options, details, notes) can
+// be fixed (Kyle 2026-12-08: "i need to fix a spelling error"), so nobody's result changes.
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -48,7 +49,11 @@ export async function PUT(req: NextRequest) {
   const { data: cur } = await db.from('daily_challenges').select('*').eq('sandbox', sandbox).eq('challenge_date', b.challenge_date).maybeSingle()
   if (cur && !sandbox) {
     const { count } = await db.from('daily_challenge_plays').select('id', { count: 'exact', head: true }).eq('challenge_id', cur.id)
-    if (count) return bad(`${count} people have already played this one; it can't be changed`)
+    if (count) {
+      const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+      if (cur.kind !== kind || !same(cur.correct, b.correct) || cur.time_limit_sec !== limit || cur.topic !== topic)
+        return bad(`${count} people have already played this one: only its wording can be fixed (the answer, type, topic and time stay)`)
+    }
   }
   const { data, error } = await db.from('daily_challenges').upsert({
     sandbox, challenge_date: b.challenge_date, topic, kind, question, options, correct: b.correct, time_limit_sec: limit,

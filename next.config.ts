@@ -20,6 +20,7 @@ const nextConfig: NextConfig = {
   // the Import review tab's practice files (src/app/api/admin/bracket-intake/sample) are read from disk at run time
   outputFileTracingIncludes: {
     '/api/admin/bracket-intake/sample': ['./data/bracket_intake/**'],
+    '/api/seven-things/header': ['./public/fonts/StardosStencil-Bold.ttf'],
   },
   experimental: {
     serverActions: {

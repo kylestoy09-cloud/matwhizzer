@@ -439,11 +439,11 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
                 <tr key={m.id} onClick={() => router.push(`/meets/${m.id}`)}
                   className={`border-t border-emerald-100 cursor-pointer hover:bg-emerald-100/60 transition-colors ${i % 2 === 0 ? 'bg-white' : 'bg-emerald-50/50'}`}>
                   <td className="px-3 py-1 whitespace-nowrap">
-                    <Link href={`/meets/${m.id}`} className={`${tie ? 'font-medium' : 'font-bold'} text-slate-900 hover:underline`} onClick={e => e.stopPropagation()}>
+                    <Link prefetch={false} href={`/meets/${m.id}`} className={`${tie ? 'font-medium' : 'font-bold'} text-slate-900 hover:underline`} onClick={e => e.stopPropagation()}>
                       {rankTag(w?.id, bySection)}<SchoolTagView id={w?.id} name={w?.display_name ?? 'TBD'} badge={badgeOfSchool(w)} className="" />
                     </Link>
                     <span className="text-slate-500 mx-1.5 text-xs">{tie ? 'tied' : 'over'}</span>
-                    <Link href={`/meets/${m.id}`} className="font-medium text-slate-600 hover:underline" onClick={e => e.stopPropagation()}>
+                    <Link prefetch={false} href={`/meets/${m.id}`} className="font-medium text-slate-600 hover:underline" onClick={e => e.stopPropagation()}>
                       {rankTag(l?.id, bySection)}<SchoolTagView id={l?.id} name={l?.display_name ?? 'TBD'} badge={badgeOfSchool(l)} className="" />
                     </Link>
                   </td>
@@ -456,11 +456,11 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
               <tr key={m.id} onClick={() => router.push(`/meets/${m.id}`)}
                 className={`border-t border-slate-100 cursor-pointer hover:bg-slate-100 transition-colors ${stripe(i)}`}>
                 <td className="px-3 py-1 whitespace-nowrap">
-                  <Link href={`/meets/${m.id}`} className="font-medium text-slate-800 hover:underline" onClick={e => e.stopPropagation()}>
+                  <Link prefetch={false} href={`/meets/${m.id}`} className="font-medium text-slate-800 hover:underline" onClick={e => e.stopPropagation()}>
                     {rankTag(m.team1?.id, bySection)}<SchoolTagView id={m.team1?.id} name={t1} badge={badgeOfSchool(m.team1)} className="" />
                   </Link>
                   <span className="text-slate-400 mx-1.5 text-xs">vs</span>
-                  <Link href={`/meets/${m.id}`} className="font-medium text-slate-800 hover:underline" onClick={e => e.stopPropagation()}>
+                  <Link prefetch={false} href={`/meets/${m.id}`} className="font-medium text-slate-800 hover:underline" onClick={e => e.stopPropagation()}>
                     {rankTag(m.team2?.id, bySection)}<SchoolTagView id={m.team2?.id} name={t2} badge={badgeOfSchool(m.team2)} className="" />
                   </Link>
                 </td>
@@ -590,7 +590,7 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
               ...(open ? [
                 ...meets.map(m => (
                   <tr key={`${e.id}-${m.id}`} onClick={() => router.push(`/meets/${m.id}`)} className="cursor-pointer bg-slate-50 hover:bg-slate-100">
-                    <td className="py-0.5 pl-8 pr-3 text-[12px] whitespace-nowrap"><Link href={`/meets/${m.id}`} onClick={ev => ev.stopPropagation()} className="hover:underline">{(() => {
+                    <td className="py-0.5 pl-8 pr-3 text-[12px] whitespace-nowrap"><Link prefetch={false} href={`/meets/${m.id}`} onClick={ev => ev.stopPropagation()} className="hover:underline">{(() => {
                       const scored = m.team1_score != null && m.team2_score != null
                       if (!resultsOn || !scored) return <>{m.team1?.display_name} <span className="text-slate-400">vs</span> {m.team2?.display_name}</>
                       const f = m.team1_score! >= m.team2_score!, tie = m.team1_score === m.team2_score
@@ -602,7 +602,7 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
                 )),
                 ...left.map(p => (
                   <tr key={`${e.id}-${p.id}`} onClick={() => router.push(`/meets/${p.id}`)} className="cursor-pointer bg-slate-50 hover:bg-slate-100">
-                    <td className="py-0.5 pl-8 pr-3 text-[12px] whitespace-nowrap"><Link href={`/meets/${p.id}`} onClick={ev => ev.stopPropagation()} className="hover:underline">{nm.get(p.a) ?? 'TBD'} <span className="text-slate-400">vs</span> {nm.get(p.b) ?? 'TBD'}</Link></td>
+                    <td className="py-0.5 pl-8 pr-3 text-[12px] whitespace-nowrap"><Link prefetch={false} href={`/meets/${p.id}`} onClick={ev => ev.stopPropagation()} className="hover:underline">{nm.get(p.a) ?? 'TBD'} <span className="text-slate-400">vs</span> {nm.get(p.b) ?? 'TBD'}</Link></td>
                     <td className="px-3 py-0.5 text-right text-[11px] text-slate-400">match card</td>
                     <td className="px-3 py-0.5 text-right text-xs text-slate-300">→</td>
                   </tr>

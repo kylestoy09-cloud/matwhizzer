@@ -4,6 +4,7 @@ import { useState, useRef } from 'react'
 import Link from 'next/link'
 import { AdminBackButton } from '@/app/admin/AdminBackButton'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
+import { NewWrestler } from './NewWrestler'
 
 type WrestlerResult = { id: string; display_name: string; gender: string }
 
@@ -13,6 +14,7 @@ export default function WrestlersDirectoryPage() {
   const [query,    setQuery]    = useState('')
   const [results,  setResults]  = useState<WrestlerResult[]>([])
   const [loading,  setLoading]  = useState(false)
+  const [adding,   setAdding]   = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   function handleChange(val: string) {
@@ -44,12 +46,17 @@ export default function WrestlersDirectoryPage() {
       </p>
 
       <div className="mb-4">
+        {adding
+          ? <NewWrestler key={gender} gender={gender} side={side} onClose={() => setAdding(false)} />
+          : <button onClick={() => setAdding(true)} className="border border-slate-900 bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-slate-700">+ New wrestler</button>}
+      </div>
+
+      <div className="mb-4">
         <input
           value={query}
           onChange={e => handleChange(e.target.value)}
           placeholder="Search by name…"
           className="w-full border border-slate-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-slate-400"
-          autoFocus
         />
       </div>
 

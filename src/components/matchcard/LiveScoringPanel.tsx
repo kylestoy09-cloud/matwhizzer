@@ -159,7 +159,7 @@ function QuickEntry({ sideA, sideB, onComplete, onBack }: {
   onComplete: (winner: 'a' | 'b', resultType: string, extra?: BoutExtra) => void
   onBack: () => void
 }) {
-  type QStep = 'pick' | 'away_score' | 'home_score' | 'confirm_score' | 'pick_winner' | 'time' | 'tf_score'
+  type QStep = 'pick' | 'away_score' | 'home_score' | 'confirm_score' | 'pick_winner' | 'time' | 'tf_score' | 'tf_loser'
   const [step, setStep] = useState<QStep>('pick')
   const [rt, setRt] = useState<'DEC' | 'MD' | 'TF' | 'FALL' | null>(null)
   const [awayScore, setAwayScore] = useState<number | null>(null)
@@ -169,6 +169,7 @@ function QuickEntry({ sideA, sideB, onComplete, onBack }: {
   const [timeSec, setTimeSec] = useState(0)
   const [timeStep, setTimeStep] = useState<1 | 10>(1)
   const [num, setNum] = useState('')
+  const [tfWin, setTfWin] = useState<number | null>(null)   // a tech fall's winner points, then the loser's (Kyle 2026-12-08)
 
   const awayName = (sideA?.name ?? sideA?.school ?? 'Away').split(/\s+/).pop() ?? 'Away'
   const homeName = (sideB?.name ?? sideB?.school ?? 'Home').split(/\s+/).pop() ?? 'Home'
@@ -185,7 +186,9 @@ function QuickEntry({ sideA, sideB, onComplete, onBack }: {
     } else if (step === 'home_score') {
       setHomeScore(n); setNum(''); setStep('confirm_score')
     } else if (step === 'tf_score') {
-      { const n = parseInt(num) || 0; onComplete(winner!, 'TF', { winnerScore: n || null, loserScore: null, fallTimeSeconds: timeMin * 60 + timeSec || null }) }
+      setTfWin(n); setNum(''); setStep('tf_loser')
+    } else if (step === 'tf_loser') {
+      onComplete(winner!, 'TF', { winnerScore: tfWin || null, loserScore: n, fallTimeSeconds: timeMin * 60 + timeSec || null })
     }
   }
 
@@ -212,6 +215,7 @@ function QuickEntry({ sideA, sideB, onComplete, onBack }: {
     else if (step === 'pick_winner')    { setStep('pick') }
     else if (step === 'time')           { setStep('pick_winner') }
     else if (step === 'tf_score')       { setNum(''); setStep('time') }
+    else if (step === 'tf_loser')       { setNum(String(tfWin ?? '')); setStep('tf_score') }
   }
 
   const scoreWinner: 'a' | 'b' = (awayScore ?? 0) >= (homeScore ?? 0) ? 'a' : 'b'
@@ -361,11 +365,12 @@ function QuickEntry({ sideA, sideB, onComplete, onBack }: {
         </div>
       )}
 
-      {step === 'tf_score' && (
+      {(step === 'tf_score' || step === 'tf_loser') && (
         <div className="space-y-2">
           <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 text-center">
-            {winner === 'a' ? awayName : homeName} Score
+            {(step === 'tf_score') === (winner === 'a') ? awayName : homeName} Score
           </p>
+          {step === 'tf_loser' && <p className="text-[9px] text-zinc-500 text-center">{winner === 'a' ? awayName : homeName}: {tfWin ?? 0}</p>}
           <div className="bg-black px-4 py-3 text-center">
             <DigitalDisplay value={numDisp} fontSize="2.4rem" color="#fbbf24" />
           </div>

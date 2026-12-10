@@ -10,6 +10,7 @@ import { SchoolDataReviewWorkspace }  from './tools/SchoolDataReviewWorkspace'
 import { RosterImportWorkspace }      from './tools/RosterImportWorkspace'
 import { ScheduleIntakeWorkspace }    from './tools/ScheduleIntakeWorkspace'
 import { DualDayWorkspace }           from './tools/DualDayWorkspace'
+import { SevenThingsWorkspace }       from './tools/SevenThingsWorkspace'
 import { TournamentDayWorkspace }     from './tools/TournamentDayWorkspace'
 import { DistrictFollowupWorkspace }  from './tools/DistrictFollowupWorkspace'
 
@@ -27,6 +28,7 @@ function Empty() {
 // the schedule's day tasks get their task (its date) — src/lib/scheduleTasks.ts
 const TOOL_COMPONENTS: Record<string, React.ComponentType<{ task?: Task | null }>> = {
   dual_day:           DualDayWorkspace,
+  seven_things:       SevenThingsWorkspace,
   tournament_seed:    ({ task }) => <TournamentDayWorkspace task={task} mode="seed" />,
   tournament_results: ({ task }) => <TournamentDayWorkspace task={task} mode="results" />,
   roster_rollover:    RosterRolloverWorkspace,

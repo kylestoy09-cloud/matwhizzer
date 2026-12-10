@@ -1,6 +1,8 @@
 import { DailyReport } from '@/components/insight/DailyReport'
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const { tab } = await searchParams
-  return <DailyReport side="boys" tab={tab} />
+// Insight → Daily Report: the 7 Things (?date= the day an edition was published; the newest by default) and the Weekly
+// Report (?view=weekly&tab=upcoming|week&week= any day of the week)
+export default async function Page({ searchParams }: { searchParams: Promise<{ date?: string; view?: string; tab?: string; week?: string }> }) {
+  const { date, view, tab, week } = await searchParams
+  return <DailyReport side="boys" date={date} view={view} tab={tab} week={week} />
 }

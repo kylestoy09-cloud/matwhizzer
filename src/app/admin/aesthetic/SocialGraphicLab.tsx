@@ -8,35 +8,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
 import { LOOK_FONTS, fontStack } from '@/lib/siteLook'
+import { SOCIAL_SIZE, SOCIAL_TEMPLATES, panel, rankBox, templatesFor } from '@/lib/socialTemplates'
 
-const RED = '#d4192a'
-const SIZE = 1080
-// the open space inside the template's red frame (Graphic Template.png): left of x 975, below the Jersey logo's height
-// for the rows, and above the notch at the bottom right where the MAT WHIZZER logo sits
-// the title block is centred in the space right of the Jersey logo; the list starts further in so the names sit nearer
-// the middle (Kyle 2026-12-06)
-const BOX = { left: 200, right: 950, titleLeft: 255, titleRight: 955, titleTop: 128, rowsTop: 326, rowsBottom: 905 }
-// each template: its open space and its colors (Kyle 2026-12-06: a second template). Template 2 is a light salmon field
-// with blue corners top right and bottom left and the logo bar along the bottom: navy text and number squares read on
-// it, and the list sits clear of the bottom-left corner
-type Box = typeof BOX
-type Colors = { kicker: string; heading: string; date: string; name: string; sub: string; square: string; num: string; rule: string; line: string }
-const DARK: Colors = { kicker: RED, heading: '#ffffff', date: 'rgba(255,255,255,0.65)', name: '#ffffff', sub: 'rgba(255,255,255,0.65)', square: RED, num: '#ffffff', rule: RED, line: 'rgba(255,255,255,0.10)' }
-const NAVY = '#0b1f3f'
-const LIGHT: Colors = { kicker: '#ffffff', heading: NAVY, date: 'rgba(11,31,63,0.75)', name: NAVY, sub: 'rgba(11,31,63,0.75)', square: NAVY, num: '#ffffff', rule: NAVY, line: 'rgba(11,31,63,0.15)' }
-// the girls' templates (Kyle 2026-12-07: "girl themed graphic templates"): the same layouts on a crimson field with a navy
-// frame (1) and a pink field with crimson corners (2) — red squares would vanish there, so navy squares, white text
-const BOX2 = { left: 250, right: 1000, titleLeft: 80, titleRight: 800, titleTop: 48, rowsTop: 262, rowsBottom: 888 }
-// the Whiz Rank line light blue (Kyle 2026-12-07)
-const GIRLS: Colors = { kicker: '#8cc8f2', heading: '#ffffff', date: 'rgba(255,255,255,0.8)', name: '#ffffff', sub: 'rgba(255,255,255,0.8)', square: NAVY, num: '#ffffff', rule: NAVY, line: 'rgba(255,255,255,0.18)' }
-export const SOCIAL_TEMPLATES: { key: string; label: string; src: string; box: Box; colors: Colors; gender: 'M' | 'F' }[] = [
-  { key: 'template-1', label: 'Template 1', src: '/social/template-1.png', box: BOX, colors: DARK, gender: 'M' },
-  { key: 'template-2', label: 'Template 2', src: '/social/template-2.png', box: BOX2, colors: LIGHT, gender: 'M' },
-  { key: 'girls-template-1', label: 'Template 1', src: '/social/girls-template-1.png', box: BOX, colors: GIRLS, gender: 'F' },
-  { key: 'girls-template-2', label: 'Template 2', src: '/social/girls-template-2.png', box: BOX2, colors: GIRLS, gender: 'F' },
-]
-/** a side's templates — boys and girls never mixed */
-export const templatesFor = (g: 'M' | 'F') => SOCIAL_TEMPLATES.filter(t => t.gender === g)
+// the templates (and their open space and colors) are in src/lib/socialTemplates.ts (Kyle 2026-12-08: every template in
+// the social media folder is an option on every tab; the 7 Things ones only on the 7 Things tab)
+const SIZE = SOCIAL_SIZE
 
 type Line = { key: string; title: string; sub?: string | null }
 type Meta = { weeks: { id: number; week_number: number; week_date: string }[]; lists: { team: string[]; individual: Record<string, string[]>; weights: number[]; preseasonTeams: string[] }; preseason: { id: number; published: boolean } | null }
@@ -63,6 +39,24 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts, locked 
   // profile"): the school's header background (src/components/SchoolHeader.tsx), lifted by a 10% white tint, logo inset
   const [logos, setLogos] = useState<Map<string, { img: HTMLImageElement; bg: string }>>(new Map())
   const [err, setErr] = useState<string | null>(null)
+  // each template's Rankings layout: how far the header block and the list are moved from its set layout (Kyle 2026-12-08:
+  // "let me move to the correct spot for the header and rankings list") — saved per template for everyone
+  type Off = { dx: number; dy: number }
+  type Layout = { title: Off; rows: Off; scale?: number }   // scale: the list's size, 1 = as set
+  const ZERO: Layout = { title: { dx: 0, dy: 0 }, rows: { dx: 0, dy: 0 }, scale: 1 }
+  const [layouts, setLayouts] = useState<Record<string, Layout>>({})
+  const [editing, setEditing] = useState<Layout | null>(null)
+  // where the header's words and the list's rows were last drawn — tight boxes for dragging (Kyle 2026-12-08: "it needs
+  // to be tight on the words in the header")
+  type Box = { x: number; y: number; w: number; h: number }
+  const titleRect = useRef<Box | null>(null), rowsRect = useRef<Box | null>(null)
+  const dragL = useRef<{ what: 'title' | 'rows'; px: number; py: number; o: Off } | null>(null)
+  useEffect(() => {
+    fetch('/api/admin/social-placements').then(r => r.json()).then(j => {
+      if (j.error) return
+      setLayouts(Object.fromEntries(Object.entries(j.placements as Record<string, { placement: { rank?: Layout } }>).filter(([, v]) => v.placement?.rank).map(([k, v]) => [k, v.placement.rank!])))
+    }).catch(() => {})
+  }, [])
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -131,14 +125,30 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts, locked 
       x.textBaseline = 'alphabetic'
       // title block, right of the Jersey logo
       const fit = (text: string, font: (px: number) => string, px: number, max: number) => { let p = px; do { x.font = font(p); if (x.measureText(text).width <= max) break; p -= 2 } while (p > 18); return p }
-      const B = tpl.box, C = tpl.colors
+      const B0 = rankBox(tpl), C = tpl.colors
+      const L = editing ?? layouts[tpl.key] ?? ZERO
+      const B = { ...B0, titleLeft: B0.titleLeft + L.title.dx, titleRight: B0.titleRight + L.title.dx, titleTop: B0.titleTop + L.title.dy,
+        left: B0.left + L.rows.dx, right: B0.right + L.rows.dx, rowsTop: B0.rowsTop + L.rows.dy, rowsBottom: B0.rowsTop + L.rows.dy + (B0.rowsBottom - B0.rowsTop) * (L.scale ?? 1) }
+      const K = L.scale ?? 1   // the list's size (Kyle 2026-12-08: "make the list a little bigger")
+      // a photo template (brick, mat): the title and rows on a panel so they read
       const tw = B.titleRight - B.titleLeft, mid = (B.titleLeft + B.titleRight) / 2
+      // the header's words measured first, so its box (and a photo template's panel) hugs them
+      const kp = fit(kicker.toUpperCase(), p => `800 ${p}px ${F.kicker}`, 36, tw), kw = x.measureText(kicker.toUpperCase()).width   // bigger (Kyle 2026-12-06)
+      const hp = fit(heading.toUpperCase(), p => `700 ${p}px ${F.heading}`, 64, tw), hw = x.measureText(heading.toUpperCase()).width
+      x.font = `500 32px ${F.date}`; const dw = dateText ? x.measureText(dateText).width : 0
+      const hW = Math.max(kw, hw, dw, 300), hTop = B.titleTop + 34 - kp * 0.8
+      titleRect.current = { x: mid - hW / 2, y: hTop, w: hW, h: B.titleTop + 180 - hTop }
+      rowsRect.current = { x: B.left, y: B.rowsTop, w: B.right - B.left, h: B.rowsBottom - B.rowsTop }
+      // a photo template (brick): the header and the list each on their own panel, so they move apart
+      if (C.panel && tpl.rankPanel !== false) {
+        const T = titleRect.current, R = rowsRect.current
+        panel(x, C.panel, T.x - 20, T.y - 16, T.w + 40, T.h + 28)
+        panel(x, C.panel, R.x - 20, R.y - 12, R.w + 40, R.h + 24)
+      }
       x.textAlign = 'center'
-      x.fillStyle = C.kicker
-      fit(kicker.toUpperCase(), p => `800 ${p}px ${F.kicker}`, 36, tw)   // bigger (Kyle 2026-12-06)
+      x.fillStyle = C.kicker; x.font = `800 ${kp}px ${F.kicker}`
       x.fillText(kicker.toUpperCase(), mid, B.titleTop + 34)
-      x.fillStyle = C.heading
-      fit(heading.toUpperCase(), p => `700 ${p}px ${F.heading}`, 64, tw)
+      x.fillStyle = C.heading; x.font = `700 ${hp}px ${F.heading}`
       x.fillText(heading.toUpperCase(), mid, B.titleTop + 108)
       if (dateText) { x.fillStyle = C.date; x.font = `500 32px ${F.date}`; x.fillText(dateText, mid, B.titleTop + 156) }
       x.textAlign = 'left'
@@ -147,7 +157,7 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts, locked 
       // the top 7
       const rowH = (B.rowsBottom - B.rowsTop) / 7
       lines.forEach((l, i) => {
-        const y = B.rowsTop + i * rowH, sq = Math.min(64, rowH - 16), cy = y + rowH / 2
+        const y = B.rowsTop + i * rowH, sq = Math.min(64 * K, rowH - 16), cy = y + rowH / 2
         x.fillStyle = C.square; x.fillRect(B.left, cy - sq / 2, sq, sq)
         x.fillStyle = C.num; x.font = `700 ${Math.round(sq * 0.55)}px ${title}`; x.textAlign = 'center'
         x.fillText(String(i + 1), B.left + sq / 2, cy + sq * 0.2); x.textAlign = 'left'
@@ -163,18 +173,51 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts, locked 
         }
         const max = B.right - tx
         x.fillStyle = C.name
-        const p = fit(l.title, q => `700 ${q}px ${F.name}`, 38, max)
+        const p = fit(l.title, q => `700 ${q}px ${F.name}`, Math.round(38 * K), max)
         if (l.sub) {
-          x.fillText(l.title, tx, cy - 2)
-          x.fillStyle = C.sub; fit(l.sub, q => `400 ${q}px ${F.sub}`, 24, max); x.fillText(l.sub, tx, cy + 28)
+          x.fillText(l.title, tx, cy - 2 * K)
+          x.fillStyle = C.sub; fit(l.sub, q => `400 ${q}px ${F.sub}`, Math.round(24 * K), max); x.fillText(l.sub, tx, cy + 28 * K)
         } else x.fillText(l.title, tx, cy + p * 0.35)
         // a faint line between rows
         if (i < 6) { x.fillStyle = C.line; x.fillRect(B.left, y + rowH - 1, B.right - B.left, 1) }
       })
       if (!lines.length) { x.fillStyle = C.name; x.font = `500 30px ${bodyFont}`; x.fillText('No one ranked on this list yet.', B.left, B.rowsTop + 60) }
+      // while adjusting: outline the two blocks that can be dragged
+      if (editing) {
+        x.save(); x.setLineDash([10, 8]); x.lineWidth = 3; x.strokeStyle = '#facc15'
+        for (const R of [titleRect.current, rowsRect.current]) if (R) x.strokeRect(R.x - 6, R.y - 6, R.w + 12, R.h + 12)
+        x.restore()
+      }
     })()
     return () => { stop = true }
-  }, [lines, logos, tplKey, heading, kicker, dateText, bodyFont, titleFont, fonts])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lines, logos, tplKey, heading, kicker, dateText, bodyFont, titleFont, fonts, layouts, editing])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // dragging the header block or the list while adjusting (the canvas is shown smaller than 1080: points scaled back up)
+  const at = (e: React.PointerEvent<HTMLCanvasElement>) => { const r = e.currentTarget.getBoundingClientRect(); return { px: (e.clientX - r.left) * (SIZE / r.width), py: (e.clientY - r.top) * (SIZE / r.height) } }
+  const curTpl = () => templatesFor(gender).find(t => t.key === tplKey) ?? templatesFor(gender)[0]
+  const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!editing) return
+    const { px, py } = at(e), L = editing
+    const hit = (R: Box | null) => !!R && px >= R.x - 6 && px <= R.x + R.w + 6 && py >= R.y - 6 && py <= R.y + R.h + 6
+    const inTitle = hit(titleRect.current), inRows = hit(rowsRect.current)
+    if (!inTitle && !inRows) return
+    const what = inTitle ? 'title' : 'rows'
+    dragL.current = { what, px, py, o: L[what] }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = dragL.current; if (!d || !editing) return
+    const { px, py } = at(e)
+    setEditing(E => (E ? { ...E, [d.what]: { dx: Math.round(d.o.dx + px - d.px), dy: Math.round(d.o.dy + py - d.py) } } : E))
+  }
+  const onUp = () => { dragL.current = null }
+  const saveLayout = async () => {
+    if (!editing) return
+    const key = curTpl().key
+    const r = await fetch('/api/admin/social-placements', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ template: key, rank: editing }) }).then(x => x.json()).catch(e => ({ error: String(e) }))
+    if (r.error) { setErr(r.error); return }
+    setLayouts(m => ({ ...m, [key]: editing })); setEditing(null)
+  }
 
   function download() {
     const c = canvas.current
@@ -200,7 +243,7 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts, locked 
         <select value={list} onChange={e => setList(e.target.value)} className={sel}>{options.map(o => <option key={o}>{o}</option>)}</select>
         {kind === 'individual' && <select value={wt} onChange={e => setWt(Number(e.target.value))} className={sel}>{(meta?.lists.weights ?? [0]).map(w => <option key={w} value={w}>{w ? `${w} lbs` : 'Pound for Pound'}</option>)}</select>}
         <select value={tplKey} onChange={e => setTemplate(e.target.value)} className={sel}>{templatesFor(gender).map(t => <option key={t.key} value={t.key}>{t.label}</option>)}</select>
-        <button onClick={download} disabled={!lines} className="ml-auto bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">Download PNG</button>
+        <button onClick={download} disabled={!lines || !!editing} title={editing ? "Save or cancel the layout first" : undefined} className="ml-auto bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">Download PNG</button>
       </div>
       {!locked && setFonts && <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
         {PARTS.map(([k, l]) => (
@@ -213,7 +256,19 @@ export function SocialGraphicLab({ bodyFont, titleFont, fonts, setFonts, locked 
         ))}
       </div>}
       {err && <p className="text-xs text-red-600">{err}</p>}
-      <canvas ref={canvas} width={SIZE} height={SIZE} className="block w-full max-w-[640px] border border-slate-200" />
+      {locked && (
+        <div className={`flex flex-wrap items-center gap-2 text-sm ${editing ? 'border border-amber-300 bg-amber-50 px-3 py-2' : ''}`}>
+          {editing ? <>
+            <span className="font-semibold text-amber-900">Drag the header and the list to where they belong on this template</span>
+            <label className="flex items-center gap-1 text-xs text-slate-700">List size <input type="range" min={0.6} max={2} step={0.05} value={editing.scale ?? 1} onChange={e => setEditing({ ...editing, scale: Number(e.target.value) })} /> {Math.round((editing.scale ?? 1) * 100)}%</label>
+            <button onClick={() => setEditing({ ...ZERO })} className="text-xs text-slate-600 underline">back to the start</button>
+            <button onClick={() => setEditing(null)} className="ml-auto border border-slate-300 bg-white px-3 py-1 text-xs font-semibold">Cancel</button>
+            <button onClick={saveLayout} className="border border-blue-700 bg-blue-600 px-3 py-1 text-xs font-semibold text-white">Save layout</button>
+          </> : <button onClick={() => setEditing(layouts[curTpl().key] ?? { ...ZERO })} className="border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">Adjust layout</button>}
+        </div>
+      )}
+      <canvas ref={canvas} width={SIZE} height={SIZE} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+        className={`block w-full max-w-[640px] touch-none border border-slate-200 ${editing ? 'cursor-move' : ''}`} />
       <p className="text-xs text-slate-500">1080 × 1080 (Instagram / Facebook square). The newest published rankings; the top 7.</p>
     </div>
   )

@@ -100,7 +100,7 @@ export function SearchResults({ gender }: { gender: 'M' | 'F' }) {
               <tbody>
                 {rows.slice(page * PAGE, page * PAGE + PAGE).map(h => (
                   <tr key={h.id} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className={td}><Link href={`/wrestler/${h.id}`} className="font-medium text-slate-900 hover:underline">{h.name}</Link></td>
+                    <td className={td}><Link prefetch={false} href={`/wrestler/${h.id}`} className="font-medium text-slate-900 hover:underline">{h.name}</Link></td>
                     <td className={td}>{h.school_id ? <Link href={`/${side}/schools/${h.school_id}`} className="text-slate-700 hover:underline">{h.school}</Link> : <span className="text-slate-400">TBD</span>}</td>
                     <td className={td}>
                       {h.active ? <span className="font-semibold text-emerald-700">Active</span>

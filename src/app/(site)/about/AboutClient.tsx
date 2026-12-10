@@ -262,7 +262,7 @@ function Collapsible({
 export function AboutClient({ calendarRows: allRows, dbError, rowCount, embedded = false, side, docs, matwhizzerHtml = null }: { calendarRows: CalendarRow[]; dbError?: string | null; rowCount?: number; embedded?: boolean; side?: 'boys' | 'girls'; docs?: DocTab[]; matwhizzerHtml?: string | null }) {
   const calendarRows = side ? allRows.filter(r => r.gender == null || r.gender === (side === 'girls' ? 'F' : 'M')) : allRows
   const docTabs = docs ?? DOC_TABS
-  const [activeTopTab, setActiveTopTab] = useState<'matwhizzer' | 'njsiaa'>('njsiaa')
+  const [activeTopTab, setActiveTopTab] = useState<'matwhizzer' | 'njsiaa'>('matwhizzer')   // opens on Mat Whizzer (Kyle 2026-12-09)
   const [activeDoc, setActiveDoc]       = useState(0)  // 0 = dates, 1-3 = doc tabs
   const [summaryOpen, setSummaryOpen]   = useState([false, false, false])
   const [qaOpen,      setQaOpen]        = useState([true,  true,  true])

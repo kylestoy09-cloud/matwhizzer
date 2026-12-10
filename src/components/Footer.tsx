@@ -1,6 +1,7 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
+import { SevenListFooter } from '@/components/site/SevenThingsList'
 
 // our social accounts (Kyle 2026-12-06, each checked against the live profile): the footer's top row on every page
 const SOCIAL = [
@@ -30,6 +31,8 @@ export function Footer() {
       <span>&copy; 2026 Mat Whizzer LLC. All rights reserved.</span>
       <span>See something? Say something!</span>
       <a href="/feedback" className="hover:text-slate-200 transition-colors underline underline-offset-2">Feedback</a>
+      {/* on the 7 Things List: one click off, on every page (Kyle 2026-12-09) */}
+      <SevenListFooter />
     </footer>
   )
 }

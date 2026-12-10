@@ -72,7 +72,7 @@ function MatchCard({ slot }: { slot: PublicBracketSlot | null }) {
           : !name    ? 'text-slate-300 italic'
           : 'text-slate-700'
         }`}>
-          {name && wid ? <Link href={`/wrestler/${wid}`} className="hover:underline">{name}</Link> : name ?? 'TBD'}
+          {name && wid ? <Link prefetch={false} href={`/wrestler/${wid}`} className="hover:underline">{name}</Link> : name ?? 'TBD'}
         </span>
         {isWinner && <span className="text-[8px] font-bold text-emerald-600 shrink-0 ml-auto">W</span>}
       </div>

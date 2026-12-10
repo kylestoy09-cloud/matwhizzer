@@ -149,7 +149,7 @@ export function CollegeSection({ years, tab = false }: { years: CollegeYear[]; t
                         <tr key={i} className={`border-t border-slate-100 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
                           <td className={`px-3 py-1 whitespace-nowrap ${isConsRound(b.round) ? 'text-slate-500' : 'text-slate-700 font-medium'}`}>{b.round ? COLLEGE_ROUND_LABEL[b.round] ?? '' : ''}</td>
                           <td className={`px-3 py-1 font-bold ${b.won ? 'text-emerald-700' : 'text-red-600'}`}>{b.won ? 'W' : 'L'}</td>
-                          <td className="px-3 py-1 whitespace-nowrap text-slate-800">{b.opponent_id ? <Link href={`/wrestler/${b.opponent_id}`} className="hover:underline">{b.opponent}</Link> : b.opponent}</td>
+                          <td className="px-3 py-1 whitespace-nowrap text-slate-800">{b.opponent_id ? <Link prefetch={false} href={`/wrestler/${b.opponent_id}`} className="hover:underline">{b.opponent}</Link> : b.opponent}</td>
                           <td className="px-3 py-1 whitespace-nowrap text-slate-500">{b.opponent_college}</td>
                           <td className="px-3 py-1 whitespace-nowrap tabular-nums text-slate-700">{b.result ?? ''}{b.type === 'fall' && b.fall_secs != null && !(b.result ?? '').includes(':') ? ` ${fallTime(b.fall_secs)}` : ''}</td>
                         </tr>

@@ -7,6 +7,11 @@ import { isAdminSide } from '@/lib/admin-side'
 import { getSiteLook } from '@/lib/siteLookServer'
 import { LOOK_FONTS, fontStack, fontsCss } from '@/lib/siteLook'
 import { SocialGraphicLab } from '@/app/admin/aesthetic/SocialGraphicLab'
+import { SocialTabs } from './SocialTabs'
+import { ChallengeGraphic } from './ChallengeGraphic'
+import { SevenThingsGraphic } from './SevenThingsGraphic'
+import { AboutGraphic } from './AboutGraphic'
+import { createSupabaseAdmin } from '@/lib/supabase/service'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,14 +23,20 @@ export default async function Page({ params }: { params: Promise<{ side: string 
   if (!user) redirect('/admin/login')
   const look = await getSiteLook()
   const body = fontStack(look.font) ?? 'sans-serif'
+  const g = side === 'girls' ? 'F' as const : 'M' as const
+  const { data: about } = await createSupabaseAdmin().from('site_content').select('body_md').eq('key', 'about_matwhizzer').maybeSingle()
   return (
     <div className="max-w-4xl space-y-3 p-6">
       <link rel="stylesheet" href={fontsCss(Object.keys(LOOK_FONTS))!} precedence="default" />
       <div>
         <h1 className="text-xl font-bold text-slate-900">Social Media</h1>
-        <p className="text-sm text-slate-500">Ranking graphics: pick a list and a template, then Download PNG. The look is set in the Aesthetic Tool.</p>
+        <p className="text-sm text-slate-500">Pick a template, fill it, then Download PNG. Rankings: a list&apos;s top 7. Daily Challenge: a day&apos;s question. 7 Things: one item of an edition.</p>
       </div>
-      <SocialGraphicLab bodyFont={body} titleFont={fontStack(look.titleFont)} fonts={look.social} locked gender0={side === 'girls' ? 'F' as const : 'M' as const} />
+      <SocialTabs
+        rankings={<SocialGraphicLab bodyFont={body} titleFont={fontStack(look.titleFont)} fonts={look.social} locked gender0={g} />}
+        challenge={<ChallengeGraphic gender0={g} bodyFont={body} titleFont={fontStack(look.titleFont)} />}
+        seven={<SevenThingsGraphic gender0={g} bodyFont={body} titleFont={fontStack(look.titleFont)} />}
+        about={<AboutGraphic gender0={g} about={(about?.body_md as string | undefined) ?? ''} bodyFont={body} titleFont={fontStack(look.titleFont)} />} />
     </div>
   )
 }

@@ -4,6 +4,7 @@
 // season picker, summary, tabs), tabs, buttons and tables (Kyle, 2026-11-06). Sample content only.
 // The schedule keeps its own page (calendars work differently).
 
+import { HomeBanner } from '@/components/site/HomeBannerBar'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { SitePageHeader } from '@/components/site/SitePageHeader'
 import { SiteTabs } from '@/components/site/SiteTabs'
@@ -17,7 +18,6 @@ import { ScheduleClient } from '@/app/(site)/schedule/ScheduleClient'
 import { HomeTop } from '@/components/site/HomeTop'
 import { TeamH2H } from '@/components/site/TeamH2H'
 import type { PublicEdition } from '@/lib/sevenThingsShared'
-import { SAMPLE_FROM_YESTERDAY } from '@/components/site/rankings/sevenThingsSample'
 import type { DemoView } from '@/components/challenge/demoStates'
 import { InsightRankings } from '@/components/site/rankings/InsightRankings'
 import { PollCard } from '@/components/site/PollCard'
@@ -44,7 +44,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'conference' | 'group' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
+type Page = 'dual-result' | 'match-card' | 'conference' | 'group' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -229,6 +229,10 @@ const JAMBOREES: Record<string, (string | number)[][]> = {
 // Previews of live pages with new parts switched on (Kyle 2026-11-13; all live 2026-11-14): the real school profile (Trophy Case) and
 // wrestler profile (2026 Offseason table, match order), rendered on the server, and the Insight Off-Season board
 export type MockPreviews = {
+  // the newest 7 Things edition that is out, per side (as the live home page reads it)
+  sevenThings?: { M: PublicEdition | null; F: PublicEdition | null }
+  matchCard?: { M: ReactNode; F: ReactNode }
+  dualResult?: { M: ReactNode; F: ReactNode }
   offseason: { M: OffseasonBoardData | null; F: OffseasonBoardData | null }
   school: { M: ReactNode; F: ReactNode }
   wrestler: { M: ReactNode; F: ReactNode }
@@ -262,7 +266,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   // ?page=wrestler (etc.) opens the mock on that page (Kyle 2026-11-29: couldn't find the career board)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('page')
-    if (q && previews && ['tournament', 'conference', 'group'].includes(q)) setPage(q as Page)
+    if (q && previews && ['tournament', 'conference', 'group', 'wrestler', 'school'].includes(q)) setPage(q as Page)
     if (new URLSearchParams(window.location.search).get('gender') === 'girls') setGirls(true)
   }, [previews])
   const [girls, setGirls] = useState(false)
@@ -271,7 +275,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   // else on the bar went live and came off ("clear the top of the aesthetic tool")
   // H2H Teams (Kyle 2026-12-07) — live the same day; the mock's H2H page keeps the tabs as the site has them
   const [h2hTab, setH2hTab] = useState<'wrestlers' | 'teams'>('wrestlers')
-  const sevenEd: PublicEdition | null = previews && !girls ? SAMPLE_FROM_YESTERDAY : null
+  // the 7 Things card as live: this side's newest edition that is out (the mock had the Preseason card since 12-08)
+  const sevenEd: PublicEdition | null = previews?.sevenThings?.[girls ? 'F' : 'M'] ?? null
   const [menu, setMenu] = useState<string | null>(null)
   const [standView, setStandView] = useState('group')
   const [lbSide, setLbSide] = useState('individual')
@@ -282,7 +287,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   const [districtNum, setDistrictNum] = useState(5)
   const [teamGroup, setTeamGroup] = useState('')
   const [insightTab, setInsightTab] = useState('Daily Report')
-  const [reportTab, setReportTab] = useState('7 Things')
+  const reportTab = '7 Things'
   // the home cards as they are live (the sample views — signed out, playing, winner … — came off with the bar, 2026-12-07)
   const fanView: DemoView = 'live'
   const [homeView, setHomeView] = useState<'desktop' | 'mobile'>('desktop')   // the home page mock: phone width too
@@ -418,10 +423,9 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       </>}
     </>,
     about: <>
-      {/* Insight (was About): five tabs; Daily Report has 7 Things / Report */}
+      {/* Insight (was About): five tabs; Daily Report is the 7 Things (2026-12-08: its two tabs came off, as on the live site) */}
       {header(`${P} Insight`, 'about', <>
         <SiteTabs items={INSIGHT_TABS.map(k => ({ key: k, label: k, onClick: () => setInsightTab(k) }))} active={insightTab} />
-        {insightTab === 'Daily Report' && <SiteTabs level={2} items={['7 Things', 'Report'].map(k => ({ key: k, label: k, onClick: () => setReportTab(k) }))} active={reportTab} />}
       </>, true)}
       {insightTab === 'World Stage' && previews?.world
         ? (girls ? <section className="border border-slate-200 bg-slate-50 px-6 py-12 text-center"><p className="text-sm text-slate-600">Women&apos;s freestyle isn&apos;t set up yet.</p></section> : previews.world.list)
@@ -446,6 +450,10 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     college: previews?.college && !girls ? <div className="-my-10">{previews.college.page}</div> : null,
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
+    // the rankings hover on a match card (Kyle 2026-12-10, mock first): this side's next scheduled dual
+    // the finished dual's flatter header (Kyle 2026-12-10, mock first)
+    'dual-result': previews?.dualResult ? ((girls ? previews.dualResult.F : previews.dualResult.M) ?? <p className="text-sm text-slate-500">No wrestled dual yet.</p>) : null,
+    'match-card': previews?.matchCard ? ((girls ? previews.matchCard.F : previews.matchCard.M) ?? <p className="text-sm text-slate-500">No scheduled dual ahead.</p>) : null,
     tournament: previews?.tournament ? (girls ? previews.tournament.F : previews.tournament.M) : null,
     conference: previews?.conference ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.conference.F : previews.conference.M}</div> : null,
     group: previews?.group ? <div className="-mx-4 sm:-mx-8 -mt-8">{girls ? previews.group.F : previews.group.M}</div> : null,
@@ -519,13 +527,15 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         {/* the score ticker in the header, as on the live site (Kyle 2026-12-06) */}
         {previews && <ScoreTicker key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} showRanks mine />}
       </header>
-      {/* the "Not live yet:" bar: only what still waits on Kyle (2026-12-07: the 7 Things From Yesterday card, boys sample) */}
-      {previews && !girls && (
-        <div className="bg-slate-50 border-b border-slate-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
-          <span className="font-semibold text-red-700">Not live yet:</span>
-          <button onClick={() => setPage('home')} className={`border px-2 py-0.5 ${page === 'home' ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-700'}`}>7 Things: From Yesterday (sample, Dec 7 results)</button>
-        </div>
-      )}
+      {/* the "Not live yet:" bar: a link to each mock waiting on Kyle (Kyle 2026-12-09: "the aesthetic tool is also supposed
+          to have a link under the score card showing me how to visit the updated change"); off the bar once it's live.
+          */}
+      <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
+        <span className="font-semibold text-amber-900">Not live yet:</span>
+        <a href={`/admin/${girls ? 'girls' : 'boys'}/content/article-hub`} target="_blank" rel="noreferrer" className="underline">7 Things Hub · Email button (preview, Send me a test)</a>
+      </div>
+      {/* Home Page Banner (Kyle 2026-12-09, mock first): this side's live banners take turns, one per visit */}
+      {previews && page === 'home' && <HomeBanner />}
       <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>
     </div>
   )

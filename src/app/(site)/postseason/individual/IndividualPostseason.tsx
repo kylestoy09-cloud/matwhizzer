@@ -1,3 +1,4 @@
+import { addGrades } from '@/lib/gradeNames'
 // Individual Post Season for one side (2026-11-07, Kyle): the standard header (title, season picker,
 // summary), then the tournament buttons (State, Regions, Districts), each shown once its bracket is
 // set (the tournament exists for the season with entries), then State Champions, On the Podium and
@@ -60,7 +61,8 @@ export async function IndividualPostseason({ gender, seasonParam }: { gender: 'M
   })
   const topTeamScores = ((teamScoreRes.data ?? []) as TeamScoreRow[]).map(withLogo)
   const history = !!(await historySeasonInfo(gender, season))   // a Playoff History year: names without today's grade
-  const stateChampions = ((championsRes.data ?? []) as Champion[]).map(withLogo).map(c => history ? { ...c, wrestler_name: withoutGrade(c.wrestler_name) } : c)
+  // then each name with its grade that season, from the class year ("Name, Sr"; Kyle 2026-12-09)
+  const stateChampions = await addGrades(((championsRes.data ?? []) as Champion[]).map(withLogo).map(c => history ? { ...c, wrestler_name: withoutGrade(c.wrestler_name) } : c), season)
 
   // On the Podium: schools by wrestlers placing 1st–8th at States, each with its placers
   const bySchool = new Map<number, PodiumSchool>()

@@ -2,11 +2,14 @@
 
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { useState, useEffect } from 'react'
+import { RankHover } from '@/components/site/RankHover'
+import { rankLabel, type TagRank } from '@/lib/sevenThingsShared'
 import { useRouter } from 'next/navigation'
 import { useIsAdmin } from '@/components/useIsAdmin'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
 import { useLive, LiveBouts, LiveScorer } from './LiveDual'
 import { HeaderNav } from '@/components/HeaderNav'
+import { WrestlerSearch } from './WrestlerSearch'
 import { LiveScoringPanel } from './LiveScoringPanel'
 import { MeetEditPanel } from '@/components/admin/MeetEditPanel'
 import { logoFlipStyle } from '@/lib/logo-direction'
@@ -93,6 +96,8 @@ type WrestlerOption = {
   id: string
   first_name: string
   last_name: string
+  weight?: number | null   // roster weight (the whole roster is offered, closest weight first)
+  new?: boolean            // a Track roster kid with no profile yet (id "r:<line>"): picking makes the profile
 }
 
 type DirectMatch = {
@@ -114,7 +119,7 @@ type MatchDetail = {
 }
 
 type OpponentRecord = {
-  opponent: { id: string; first_name: string; last_name: string; school_name: string | null }
+  opponent: { id: string; first_name: string; last_name: string; school_name: string | null; grade?: string | null }
   aWins: number
   aLosses: number
   bWins: number
@@ -314,10 +319,13 @@ function WhizzerPrediction({
 function SchoolLogoHeader({ logoUrl, direction, position, schoolName, bgColor }: {
   logoUrl: string | null; direction: string | null; position: 'away' | 'home'; schoolName: string; bgColor?: string | null
 }) {
+  // the logo as the school page's header shows it (Kyle 2026-12-09: Collingswood's blue was a different shade here): the
+  // banner color under the header's light white tint (bg-white/10), as on the profile and the home page's My Schools card
   const bg = bgColor ?? '#1e293b'
+  const circle = { background: `linear-gradient(rgba(255,255,255,0.1), rgba(255,255,255,0.1)), ${bg}` }
   if (logoUrl) {
     return (
-      <div className="w-16 h-16 rounded-full flex items-center justify-center shrink-0 overflow-hidden" style={{ backgroundColor: bg }}>
+      <div className="w-16 h-16 rounded-full flex items-center justify-center shrink-0 overflow-hidden" style={circle}>
         <img
           src={logoUrl}
           alt=""
@@ -328,7 +336,7 @@ function SchoolLogoHeader({ logoUrl, direction, position, schoolName, bgColor }:
     )
   }
   return (
-    <div className="w-16 h-16 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: bg }}>
+    <div className="w-16 h-16 rounded-full flex items-center justify-center shrink-0" style={circle}>
       <span className="text-sm font-bold text-white">{initials(schoolName)}</span>
     </div>
   )
@@ -413,7 +421,7 @@ function MatchHeader({ meet, phase, isPremier, premierLabel, homeColor, boutPred
           <div className="flex flex-col items-center gap-2 flex-1 min-w-0">
             <SchoolLogoHeader logoUrl={meet.logo_a} direction={meet.logo_dir_a} position="away" schoolName={meet.school_a} bgColor={meet.color_a} />
             <div className="text-center min-w-0">
-              <p className="font-bold text-slate-900 text-base leading-tight">{meet.school_a}</p>
+              <p className="font-bold text-slate-900 text-base leading-tight" data-rank-ref={meet.school_a_id != null ? `school:${meet.school_a_id}` : undefined}>{meet.school_a}</p>
               <p className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5">Away</p>
             </div>
           </div>
@@ -435,7 +443,7 @@ function MatchHeader({ meet, phase, isPremier, premierLabel, homeColor, boutPred
           <div className="flex flex-col items-center gap-2 flex-1 min-w-0">
             <SchoolLogoHeader logoUrl={meet.logo_b} direction={meet.logo_dir_b} position="home" schoolName={meet.school_b} bgColor={meet.color_b} />
             <div className="text-center min-w-0">
-              <p className="font-bold text-slate-900 text-base leading-tight">{meet.school_b}</p>
+              <p className="font-bold text-slate-900 text-base leading-tight" data-rank-ref={meet.school_b_id != null ? `school:${meet.school_b_id}` : undefined}>{meet.school_b}</p>
               <p className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5">Home</p>
             </div>
           </div>
@@ -493,6 +501,14 @@ function H2HPanel({ match, nameA, nameB, meetId, gender, onPrediction }: {
       .catch(e => setErr(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false))
   }, [match.wrestler_a_id, match.wrestler_b_id, meetId, gender])
+  // every ranking each holds (Kyle 2026-12-10: "when you drop down for head to head under whizzer prediction, add their
+  // rankings - all of them"): the public rankings read (/api/rankings/hover, cached)
+  const [ranks, setRanks] = useState<{ a: TagRank[]; b: TagRank[] }>({ a: [], b: [] })
+  useEffect(() => {
+    if (!match.wrestler_a_id || !match.wrestler_b_id) return
+    const one = (id: string) => fetch(`/api/rankings/hover?g=${gender}&ref=wrestler:${id}`).then(r => r.json()).then(j => (j.ranks ?? []) as TagRank[]).catch(() => [] as TagRank[])
+    Promise.all([one(match.wrestler_a_id), one(match.wrestler_b_id)]).then(([a, b]) => setRanks({ a, b }))
+  }, [match.wrestler_a_id, match.wrestler_b_id, gender])
 
   if (!match.wrestler_a_id || !match.wrestler_b_id)
     return <p className="text-xs text-slate-500 py-3 text-center italic">Hard to say — no data available.</p>
@@ -520,6 +536,10 @@ function H2HPanel({ match, nameA, nameB, meetId, gender, onPrediction }: {
   const blue0   = '#eff6ff'  // lightest row
   const blue1   = '#dbeafe'  // alternate row
   const blue2   = '#bfdbfe'  // column header tint
+  // previous matchups' results, more pronounced (Kyle 2026-12-10): solid W / L badges, the result in bold
+  const wBadge: React.CSSProperties = { fontSize: 12, fontWeight: 800, color: '#fff', background: '#15803d', padding: '2px 8px', lineHeight: 1.3 }
+  const lBadge: React.CSSProperties = { fontSize: 12, fontWeight: 800, color: '#fff', background: '#be123c', padding: '2px 8px', lineHeight: 1.3 }
+  const resultTxt: React.CSSProperties = { fontSize: 13, fontWeight: 800, color: '#14532d' }
 
   return (
     <div style={{ border: `2px solid ${navyBdr}`, overflow: 'hidden', background: blue0 }}>
@@ -530,24 +550,33 @@ function H2HPanel({ match, nameA, nameB, meetId, gender, onPrediction }: {
           Whizzer Prediction
         </span>
       </div>
-      <div style={{ background: blue1, padding: '8px 12px', textAlign: 'center', borderBottom: `1px solid ${navyBdr}` }}>
-        {data.prediction ? (
-          data.prediction.favoredWrestler === 'even' ? (
-            <p style={{ fontSize: 12, fontWeight: 700, color: navy }}>Too close to call</p>
-          ) : (
-            <>
-              <p style={{ fontSize: 13, fontWeight: 800, color: navy }}>
-                {data.prediction.favoredWrestler === 'a' ? wA.last_name : wB.last_name}
-                <span style={{ fontSize: 10, fontWeight: 600, color: '#3b82f6', marginLeft: 6 }}>
-                  {data.prediction.outcomeLabel}
-                </span>
-              </p>
-            </>
+      {/* both wrestlers in their columns (A left, B right, as the bout row has them), every ranking under each name; the one
+          we predict to win highlighted with the finish (Kyle 2026-12-10) */}
+      {(() => {
+        const fav = data.prediction?.favoredWrestler
+        const col = (side: 'a' | 'b') => {
+          const w = side === 'a' ? wA : wB, rs = side === 'a' ? ranks.a : ranks.b, win = fav === side
+          return (
+            <div style={{ padding: '8px 10px', textAlign: side === 'a' ? 'left' : 'right', background: win ? '#fef3c7' : 'transparent', borderLeft: side === 'b' ? `1px solid ${navyBdr}` : undefined, boxShadow: win ? 'inset 0 0 0 2px #f59e0b' : undefined }}>
+              <p style={{ fontSize: 13, fontWeight: win ? 800 : 600, color: navy }}>{w.first_name} {w.last_name}</p>
+              {win && data.prediction?.outcomeLabel && (
+                <p style={{ marginTop: 3 }}><span style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', background: '#f59e0b', color: '#fff', padding: '2px 6px' }}>Wins · {data.prediction.outcomeLabel}</span></p>
+              )}
+              {rs.length > 0
+                ? <div style={{ marginTop: 4 }}>{rs.map((r, k) => <p key={k} style={{ fontSize: 10, color: '#334155', lineHeight: 1.35 }}>{rankLabel(r)}</p>)}</div>
+                : <p style={{ fontSize: 10, color: '#94a3b8', marginTop: 4 }}>Not ranked</p>}
+            </div>
           )
-        ) : (
-          <p style={{ fontSize: 11, color: '#64748b' }}>No prediction available</p>
-        )}
-      </div>
+        }
+        return (
+          <div style={{ background: blue1, borderBottom: `1px solid ${navyBdr}` }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>{col('a')}{col('b')}</div>
+            {(!data.prediction || fav === 'even') && (
+              <p style={{ fontSize: 12, fontWeight: 700, color: data.prediction ? navy : '#64748b', textAlign: 'center', padding: '4px 0 6px', borderTop: `1px solid ${blue2}` }}>{data.prediction ? 'Too close to call' : 'No prediction available'}</p>
+            )}
+          </div>
+        )
+      })()}
 
       {/* ── Previous Matchups banner ── */}
       <div style={{ background: navy, padding: '5px 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, borderBottom: `1px solid ${navyBdr}` }}>
@@ -578,18 +607,18 @@ function H2HPanel({ match, nameA, nameB, meetId, gender, onPrediction }: {
             const typeLabel = m.eventType === 'dual' ? 'Dual' : m.eventType === 'tournament' ? 'Tournament' : 'Postseason'
             return (
               <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', fontSize: 11, background: i % 2 === 0 ? blue0 : blue1, borderTop: i > 0 ? `1px solid ${blue2}` : 'none' }}>
-                <div style={{ padding: '6px 10px' }}>
-                  {m.winner === 'a' && <span style={{ fontWeight: 700, color: '#15803d' }}>W {m.resultType && <span style={{ fontSize: 10, background: '#dcfce7', padding: '1px 5px' }}>{m.resultType}{m.detail ? ` ${m.detail}` : ''}</span>}</span>}
-                  {m.winner === 'b' && <span style={{ fontWeight: 700, color: '#be123c' }}>L</span>}
+                <div style={{ padding: '8px 10px', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {m.winner === 'a' && <><span style={wBadge}>W</span>{m.resultType && <span style={resultTxt}>{m.resultType}{m.detail ? ` ${m.detail}` : ''}</span>}</>}
+                  {m.winner === 'b' && <span style={lBadge}>L</span>}
                 </div>
                 <div style={{ padding: '6px 10px', textAlign: 'center', minWidth: 110 }}>
                   <p style={{ fontSize: 10, color: '#475569' }}>{fmtShortDate(m.date)}</p>
                   <p style={{ fontSize: 10, fontWeight: 600, color: navy }}>{typeLabel}</p>
                   {m.event && <p style={{ fontSize: 9, color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 130 }}>{m.event}</p>}
                 </div>
-                <div style={{ padding: '6px 10px', textAlign: 'right' }}>
-                  {m.winner === 'b' && <span style={{ fontWeight: 700, color: '#15803d' }}>{m.resultType && <span style={{ fontSize: 10, background: '#dcfce7', padding: '1px 5px' }}>{m.resultType}{m.detail ? ` ${m.detail}` : ''}</span>} W</span>}
-                  {m.winner === 'a' && <span style={{ fontWeight: 700, color: '#be123c' }}>L</span>}
+                <div style={{ padding: '8px 10px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+                  {m.winner === 'b' && <>{m.resultType && <span style={resultTxt}>{m.resultType}{m.detail ? ` ${m.detail}` : ''}</span>}<span style={wBadge}>W</span></>}
+                  {m.winner === 'a' && <span style={lBadge}>L</span>}
                 </div>
               </div>
             )
@@ -625,7 +654,7 @@ function H2HPanel({ match, nameA, nameB, meetId, gender, onPrediction }: {
                   {aLast && <p style={{ fontSize: 10, color: aLast.won ? '#15803d' : '#be123c', marginTop: 2 }}>{aLast.won ? 'W' : 'L'}{aLast.resultType ? ` · ${aLast.resultType}` : ''} · {fmtShortDate(aLast.date)}</p>}
                 </div>
                 <div style={{ padding: '6px 10px', minWidth: 110, textAlign: 'center' }}>
-                  <p style={{ fontWeight: 700, color: navy }}>{opp.opponent.first_name} {opp.opponent.last_name}</p>
+                  <p style={{ fontWeight: 700, color: navy }}>{opp.opponent.first_name} {opp.opponent.last_name}{opp.opponent.grade ? `, ${opp.opponent.grade}` : ''}</p>
                   {opp.opponent.school_name && <p style={{ fontSize: 10, color: '#475569', marginTop: 2 }}>{opp.opponent.school_name}</p>}
                 </div>
                 <div style={{ padding: '6px 10px', textAlign: 'right' }}>
@@ -852,6 +881,19 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
   }, [viewer, phase, pickA, pickB, openA, openB])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Effective wrestler IDs (for H2H re-query)
+  // a scorer's pick (type-to-find, Kyle 2026-12-08): a profile, forfeit / not listed, or a Track roster kid with no
+  // profile yet ("r:<line>"), which gets its profile first
+  const pickFor = async (side: 'a' | 'b', picked: string) => {
+    let val = picked
+    if (val.startsWith('r:')) {
+      const r = await fetch('/api/admin/wrestlers-at-weight', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, line: val }) }).then(x => x.json()).catch(() => ({}))
+      if (!r.id) { window.alert(r.error ?? 'Could not add that wrestler'); return }
+      ;(side === 'a' ? setWrestlersA : setWrestlersB)(ws => ws.map(w => (w.id === picked ? { ...w, id: r.id, new: false } : w)))
+      val = r.id
+    }
+    const listed = (side === 'a' ? match.wrestler_a_id : match.wrestler_b_id) ?? '__default__'
+    ;(side === 'a' ? setOverrideA : setOverrideB)(val === listed ? null : val)
+  }
   const effectiveAId = viewer && pickA ? (pickA.startsWith('np:') || pickA === 'ff' ? null : pickA) : overrideA === null ? match.wrestler_a_id
     : (overrideA === 'forfeit' || overrideA === 'not_listed') ? null
     : overrideA
@@ -905,7 +947,7 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
       >
         {/* Away wrestler (A) */}
         <td className={`px-3 py-2 text-xs text-center ${highlightA ? 'ring-inset ring-1 ring-blue-400 bg-blue-50/40' : ''}`}>
-          <span className={`${highlightA ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>
+          <span className={`${highlightA ? 'font-bold text-slate-900' : 'text-slate-700'}`} data-rank-ref={(!viewer || !pickA) && match.wrestler_a_id ? `wrestler:${match.wrestler_a_id}` : undefined}>
             {pickedName(pickA, rosterA, match.wrestler_a_name) ?? <span className="text-slate-300">TBD</span>}
           </span>
           {highlightA && resultLabel && (
@@ -918,7 +960,7 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
 
         {/* Home wrestler (B) */}
         <td className={`px-3 py-2 text-xs text-center ${highlightB ? 'ring-inset ring-1 ring-blue-400 bg-blue-50/40' : ''}`}>
-          <span className={`${highlightB ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>
+          <span className={`${highlightB ? 'font-bold text-slate-900' : 'text-slate-700'}`} data-rank-ref={(!viewer || !pickB) && match.wrestler_b_id ? `wrestler:${match.wrestler_b_id}` : undefined}>
             {pickedName(pickB, rosterB, match.wrestler_b_name) ?? <span className="text-slate-300">TBD</span>}
           </span>
           {highlightB && resultLabel && (
@@ -958,25 +1000,14 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
                 {/* Side A */}
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 9, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 4 }}>{schoolA}</div>
-                  <select
-                    value={overrideA !== null ? overrideA : (match.wrestler_a_id ?? '__default__')}
-                    onChange={e => {
-                      const val = e.target.value
-                      setOverrideA(val === (match.wrestler_a_id ?? '__default__') ? null : val)
-                    }}
-                    onClick={e => e.stopPropagation()}
-                    style={{ width: '100%', fontSize: 11, border: '1px solid #e2e8f0', borderRadius: 4, padding: '3px 6px', background: 'white', color: '#1e293b' }}
-                  >
-                    <option value={match.wrestler_a_id ?? '__default__'}>
-                      {match.wrestler_a_name ?? 'No wrestler assigned'}
-                    </option>
-                    {wrestlersA.filter(w => w.id !== match.wrestler_a_id).map(w => (
-                      <option key={w.id} value={w.id}>{w.last_name}, {w.first_name}</option>
-                    ))}
-                    <option disabled value="">──────</option>
-                    <option value="forfeit">No Entry (Forfeit)</option>
-                    <option value="not_listed">Wrestler Not Listed</option>
-                  </select>
+                  <WrestlerSearch align={'left'}
+                    current={overrideA === null ? (match.wrestler_a_name ?? 'No wrestler assigned') : overrideA === 'forfeit' ? 'No Entry (Forfeit)' : overrideA === 'not_listed' ? 'Wrestler Not Listed' : (effectiveAName ?? 'wrestler')}
+                    options={[
+                      ...(overrideA !== null ? [{ value: match.wrestler_a_id ?? '__default__', label: match.wrestler_a_name ?? 'No wrestler assigned', hint: 'listed' }] : []),
+                      ...wrestlersA.filter(w => w.id !== match.wrestler_a_id && w.id !== overrideA).map(w => ({ value: w.id, label: `${w.first_name} ${w.last_name}`, hint: `${w.weight ?? ''}${w.new ? ' · new' : ''}`.trim() || undefined })),
+                    ]}
+                    extras={[{ value: 'forfeit', label: 'No Entry (Forfeit)' }, { value: 'not_listed', label: 'Wrestler Not Listed' }]}
+                    onPick={v => pickFor('a', v)} />
                 </div>
 
                 {/* Weight class center */}
@@ -987,25 +1018,14 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
                 {/* Side B */}
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 9, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 4, textAlign: 'right' }}>{schoolB}</div>
-                  <select
-                    value={overrideB !== null ? overrideB : (match.wrestler_b_id ?? '__default__')}
-                    onChange={e => {
-                      const val = e.target.value
-                      setOverrideB(val === (match.wrestler_b_id ?? '__default__') ? null : val)
-                    }}
-                    onClick={e => e.stopPropagation()}
-                    style={{ width: '100%', fontSize: 11, border: '1px solid #e2e8f0', borderRadius: 4, padding: '3px 6px', background: 'white', color: '#1e293b' }}
-                  >
-                    <option value={match.wrestler_b_id ?? '__default__'}>
-                      {match.wrestler_b_name ?? 'No wrestler assigned'}
-                    </option>
-                    {wrestlersB.filter(w => w.id !== match.wrestler_b_id).map(w => (
-                      <option key={w.id} value={w.id}>{w.last_name}, {w.first_name}</option>
-                    ))}
-                    <option disabled value="">──────</option>
-                    <option value="forfeit">No Entry (Forfeit)</option>
-                    <option value="not_listed">Wrestler Not Listed</option>
-                  </select>
+                  <WrestlerSearch align={'right'}
+                    current={overrideB === null ? (match.wrestler_b_name ?? 'No wrestler assigned') : overrideB === 'forfeit' ? 'No Entry (Forfeit)' : overrideB === 'not_listed' ? 'Wrestler Not Listed' : (effectiveBName ?? 'wrestler')}
+                    options={[
+                      ...(overrideB !== null ? [{ value: match.wrestler_b_id ?? '__default__', label: match.wrestler_b_name ?? 'No wrestler assigned', hint: 'listed' }] : []),
+                      ...wrestlersB.filter(w => w.id !== match.wrestler_b_id && w.id !== overrideB).map(w => ({ value: w.id, label: `${w.first_name} ${w.last_name}`, hint: `${w.weight ?? ''}${w.new ? ' · new' : ''}`.trim() || undefined })),
+                    ]}
+                    extras={[{ value: 'forfeit', label: 'No Entry (Forfeit)' }, { value: 'not_listed', label: 'Wrestler Not Listed' }]}
+                    onPick={v => pickFor('b', v)} />
                 </div>
               </div>}
 
@@ -1552,7 +1572,8 @@ export function MatchCardTestClient({ headerLayout = 'proposed' }: { headerLayou
 // header (date, tri / quad banner whose dropdown goes to the other duals' cards, Whizzer Prediction, the winner poll) and the
 // bouts with head-to-head. No fan scoring and no lineup changes (admins only, Part 2). Upcoming until the result is in;
 // then the same address shows the result.
-export function PublicMatchCard({ detail, pairHref = '/meets/{id}' }: { detail: MeetDetail; pairHref?: string }) {
+// rankHover (Kyle 2026-12-10, mock first): the rankings hover over the school and wrestler names
+export function PublicMatchCard({ detail, pairHref = '/meets/{id}', rankHover = false }: { detail: MeetDetail; pairHref?: string; rankHover?: boolean }) {
   const router = useRouter()
   const [boutPredictions, setBoutPredictions] = useState<BoutPredMap>({})
   const onPred = (matchId: string, winner: 'a' | 'b' | 'even', label: string) => setBoutPredictions(prev => ({ ...prev, [matchId]: { winner, label } }))
@@ -1574,6 +1595,7 @@ export function PublicMatchCard({ detail, pairHref = '/meets/{id}' }: { detail: 
   const on = live && live.live ? live : null
   useEffect(() => { if (on?.status === 'final' && on.dual_meet_id && !isAdmin) router.replace(`/meets/${on.dual_meet_id}`) }, [on?.status, on?.dual_meet_id, isAdmin, router])
   return (
+    <RankHover gender={detail.meet.gender === 'F' ? 'F' : 'M'} on={rankHover}>
     <div className="max-w-3xl mx-auto space-y-4">
       <MatchHeader meet={detail.meet} phase={on ? (on.status === 'final' ? 'final' : 'live') : 'future'} isPremier={!!detail.meet.premier_label} premierLabel={detail.meet.premier_label ?? ''} homeColor={homeColor}
         boutPredictions={boutPredictions} group={detail.group} onPickPair={id => router.push(pairHref.replace('{id}', id))} />
@@ -1582,6 +1604,7 @@ export function PublicMatchCard({ detail, pairHref = '/meets/{id}' }: { detail: 
       {on ? <LiveBouts s={on} awayName={detail.meet.school_a} homeName={detail.meet.school_b} />
         : <BoutCard key={detail.meet.id} detail={detail} phase="future" meetId={detail.meet.id} onBoutPrediction={onPred} viewer />}
     </div>
+    </RankHover>
   )
 }
 

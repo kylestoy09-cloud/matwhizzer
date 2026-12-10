@@ -1,4 +1,5 @@
 import { TournamentHistoryView, HistoryTabs } from '@/components/site/TournamentHistory'
+import { addGrades } from '@/lib/gradeNames'
 import Link from 'next/link'
 import { IconHint } from '@/components/site/IconHint'
 import { getSeasonIdsWithTournamentType } from '@/lib/seasons-server'
@@ -134,7 +135,7 @@ function StatCard<T extends { wrestler_id: string; wrestler_name: string; school
             <span className="text-xs text-slate-400 w-4 shrink-0 text-right">{i + 1}</span>
             <SchoolLogoBadge logoUrl={r.logo_url} bgColor={r.bg_color} />
             <div className="flex-1 min-w-0">
-              <Link
+              <Link prefetch={false}
                 href={`/girls/wrestler/${r.wrestler_id}`}
                 className="text-sm font-medium text-slate-800 hover:underline truncate block"
               >
@@ -203,6 +204,8 @@ export default async function GirlsDistrictSummaryPage({
       supabase.rpc('state_placements', { p_gender: 'F', p_season: season }),
       getSchoolLogos(),
     ])
+  // every wrestler's name carries their grade that season ("Name, Sr"; Kyle 2026-12-09)
+  for (const r of [placementsRes, matTimeRes, fastPinRes, fastTfRes] as { data: unknown }[]) if (Array.isArray(r.data)) r.data = await addGrades(r.data as Record<string, unknown>[], season)
 
   const placements = (placementsRes.data ?? []) as PlacementRow[]
   const matTime    = ((matTimeRes.data   ?? []) as MatTimeRow[]).map(r => ({ ...r, logo_url: r.school_id != null ? (logos.byId.get(r.school_id) ?? null) : null, bg_color: r.school_id != null ? (logos.bgById.get(r.school_id) ?? null) : null }))
@@ -294,7 +297,7 @@ export default async function GirlsDistrictSummaryPage({
                       return (
                         <td key={place} className="px-3 py-1">
                           <div className="flex items-center gap-1.5">
-                            <Link
+                            <Link prefetch={false}
                               href={`/girls/wrestler/${p.wrestler_id}`}
                               className={`font-medium hover:underline leading-tight ${
                                 place === 1 ? 'text-slate-900' : 'text-slate-700'

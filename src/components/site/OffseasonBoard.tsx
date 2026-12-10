@@ -59,7 +59,7 @@ export function OffseasonBoard({ data, side }: { data: OffseasonBoardData | null
                   <tr className={`${i % 2 ? 'bg-slate-50' : 'bg-white'} cursor-pointer hover:bg-blue-50`} onClick={() => setOpen(open === e.wrestler_id ? null : e.wrestler_id)}>
                     <td className={`${td} text-slate-400`}>{i + 1}</td>
                     {tab === OVERALL && <td className={`${td} text-center font-bold text-teal-800 tabular-nums`}>{e.weight ?? '—'}</td>}
-                    <td className={`${td} font-semibold`}><Link href={`/${side}/wrestler/${e.wrestler_id}`} onClick={ev => ev.stopPropagation()} className="hover:text-blue-600">{e.name}</Link></td>
+                    <td className={`${td} font-semibold`}><Link prefetch={false} href={`/${side}/wrestler/${e.wrestler_id}`} onClick={ev => ev.stopPropagation()} className="hover:text-blue-600">{e.name}</Link></td>
                     <td className={td}>{e.school}</td>
                     <td className={td}>{e.class_year}</td>
                     <td className={`${td} text-slate-600`}>{e.best_result ?? '—'}</td>
@@ -99,7 +99,7 @@ function ResultRows({ entry, side, span }: { entry: OffseasonEntry; side: 'boys'
         {entry.notable.map((n, j) => (
           <div key={`n${j}`}>
             <span className={n.kind === 'win' ? 'text-emerald-700 font-semibold' : 'text-amber-700'}>{n.kind === 'win' ? 'Beat' : 'Lost close to'}</span>{' '}
-            {n.opponent_wrestler_id ? <Link href={`/${side}/wrestler/${n.opponent_wrestler_id}`} className="hover:text-blue-600 underline decoration-slate-300">{n.opponent}</Link> : n.opponent}{n.opponent_from ? <span className="text-slate-400"> ({n.opponent_from})</span> : null} · {n.result} · {n.event} {n.weight}{n.event_date ? ` · ${day(n.event_date)}` : ''}
+            {n.opponent_wrestler_id ? <Link prefetch={false} href={`/${side}/wrestler/${n.opponent_wrestler_id}`} className="hover:text-blue-600 underline decoration-slate-300">{n.opponent}</Link> : n.opponent}{n.opponent_from ? <span className="text-slate-400"> ({n.opponent_from})</span> : null} · {n.result} · {n.event} {n.weight}{n.event_date ? ` · ${day(n.event_date)}` : ''}
           </div>
         ))}
       </td>
@@ -149,7 +149,7 @@ export function OffseasonProfileTable({ entry, season, matches = {} }: { entry: 
                         <div key={k} className="text-xs text-slate-600">
                           <span className={`inline-block w-4 font-bold ${!m.counted ? 'text-slate-400' : m.won ? 'text-emerald-700' : 'text-red-700'}`}>{!m.counted ? '–' : m.won ? 'W' : 'L'}</span>
                           {m.round ? <span className="text-slate-400">{m.round} · </span> : null}
-                          {m.opponent_wrestler_id ? <Link href={`/wrestler/${m.opponent_wrestler_id}`} className="hover:underline">{m.opponent}</Link> : m.opponent}
+                          {m.opponent_wrestler_id ? <Link prefetch={false} href={`/wrestler/${m.opponent_wrestler_id}`} className="hover:underline">{m.opponent}</Link> : m.opponent}
                           {m.result ? <span className="text-slate-500"> · {m.result}</span> : null}
                           {hit ? <span className={`ml-1 font-semibold ${hit.kind === 'win' ? 'text-emerald-700' : 'text-amber-700'}`}>{hit.kind === 'win' ? '★ notable win' : '★ close loss'}</span> : null}
                         </div>)

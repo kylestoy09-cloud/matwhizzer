@@ -5,11 +5,12 @@
 //     heartbeat                              still here
 //     lineup { weight, side: 'a'|'b', wrestler_id | null }   null = open weight (a forfeit)
 //     bout { weight, winner: 'a'|'b'|null, result_type, winner_score?, loser_score?, fall_time_seconds? }
+//     start { weight }                       the weight the dual starts at (the order wraps round from it)
 //     finalize                               the official dual (dual_meets + bouts, live_scored)
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { claim, finalize, heartbeat, liveState, setBout, setLineup } from '@/lib/liveDual'
+import { claim, finalize, heartbeat, liveState, setBout, setLineup, setStart } from '@/lib/liveDual'
 import { logAdmin } from '@/lib/adminLog'
 
 export const dynamic = 'force-dynamic'
@@ -34,6 +35,7 @@ export async function POST(req: NextRequest) {
   else if (b.action === 'heartbeat') out = await heartbeat(card, me.id, db)
   else if (b.action === 'lineup') out = await setLineup(card, me.id, Number(b.weight), b.side === 'b' ? 'b' : 'a', b.wrestler_id ? String(b.wrestler_id) : null, db)
   else if (b.action === 'bout') out = await setBout(card, me.id, Number(b.weight), { winner: b.winner === 'a' || b.winner === 'b' ? b.winner : null, result_type: b.result_type, winner_score: b.winner_score ?? null, loser_score: b.loser_score ?? null, fall_time_seconds: b.fall_time_seconds ?? null }, db)
+  else if (b.action === 'start') out = await setStart(card, me.id, Number(b.weight), db)
   else if (b.action === 'finalize') out = await finalize(card, me, db)
   else return NextResponse.json({ error: 'unknown action' }, { status: 400 })
   if (out.error) return NextResponse.json(out, { status: out.error === 'held' ? 409 : 400 })

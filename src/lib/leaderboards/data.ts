@@ -49,6 +49,8 @@ function withSchoolFilters(q: Q, p: Params): Q {
   return q
 }
 
+import { addGrades } from '@/lib/gradeNames'
+
 async function run<T>(q: Q, n: number): Promise<{ rows: T[]; more: boolean; error: string | null }> {
   const { data, error } = await q.range(0, n)
   const rows = (data ?? []) as T[]
@@ -60,6 +62,8 @@ async function run<T>(q: Q, n: number): Promise<{ rows: T[]; more: boolean; erro
 async function named<T extends { school: School | null }>(res: { rows: T[]; more: boolean; error: string | null }, gender: Gender, season: number) {
   const names = await getSchoolSeasonNames(supabase as never, season, gender)
   for (const r of res.rows) if (r.school && names.has(r.school.id)) r.school = { ...r.school, display_name: names.get(r.school.id)! }
+  // wrestlers carry their grade that season ("Name, Sr"; Kyle 2026-12-09)
+  if (res.rows.some(r => 'wrestler_id' in (r as object))) res.rows = await addGrades(res.rows as never[], season, undefined, supabase as never) as T[]
   return res
 }
 

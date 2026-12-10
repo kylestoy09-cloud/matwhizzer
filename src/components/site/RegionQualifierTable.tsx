@@ -41,7 +41,7 @@ export function RegionQualifierTable({ rows, lastSeason, base }: { rows: RegionQ
             {shown.map((q, i) => (
               <tr key={q.wrestler_id} className={`border-t border-slate-100 ${i % 2 ? 'bg-slate-50' : 'bg-white'}`}>
                 <td className="px-3 py-1 text-right tabular-nums text-slate-500">{q.weight ?? '—'}</td>
-                <td className="px-3 py-1 font-medium"><Link href={`${base}/wrestler/${q.wrestler_id}`} className="text-slate-800 hover:underline">{q.name}</Link></td>
+                <td className="px-3 py-1 font-medium"><Link prefetch={false} href={`${base}/wrestler/${q.wrestler_id}`} className="text-slate-800 hover:underline">{q.name}</Link></td>
                 <td className="px-3 py-1">
                   <Link href={`${base}/schools/${q.school.id}`} className="inline-flex items-center gap-1.5 text-slate-600 hover:underline">
                     <SchoolLogoBadge logoUrl={q.school.logo_url} bgColor={q.school.header_background} placeholder />{q.school.display_name}

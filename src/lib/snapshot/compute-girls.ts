@@ -5,6 +5,9 @@
 // gender column: always filter them to 'F', and so is ranking_published.
 // in_season_tournaments is shared.
 
+import { publishedTeamRanks } from './publishedTeamRanks'
+import { snapshotTotals } from './totals'
+import { rateDuals } from './ratedDuals'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type {
   SnapshotPayload, SectionData, SectionScope,
@@ -127,7 +130,7 @@ export async function computeSnapshotGirls(
     db.from('in_season_tournaments_girls').select('id, name, start_date, end_date').lte('start_date', date).eq('season', season)   // in-season tournaments key the season by label
       // single-day events often have no end_date (31 of 41 girls, 10 of 74 boys in 2025-26)
       .or(`end_date.gte.${date},and(end_date.is.null,start_date.eq.${date})`),
-    db.from('ranking_published').select('scope, scope_id, results, published_at').eq('ranking_type', 'team').eq('gender', 'F').lte('published_at', `${date}T23:59:59.999Z`).order('published_at', { ascending: false }).limit(20),   // as of the report date
+    publishedTeamRanks(db as never, 'F', seasonId, date).then(data => ({ data, error: null })),   // the Whiz Rank team lists as of the report date
   ])
 
   const hammerMap = new Map<string, number>()
@@ -533,10 +536,13 @@ export async function computeSnapshotGirls(
       top_rated_matches:    filterRated(allRatedSorted).slice(0, 10),
       top_rated_upsets:     filterRated(allUpsetsByLoser).slice(0, 10),
       // an unrated winner (pre-match rating 0) gets its own list (Kyle 2026-11-11)
-      top_upsets_by_gap:    filterRated(allUpsetsByGap.filter(r => r.winner_hammer !== 0)).slice(0, 10),
+      // every upset, unrated winners (rating 0) included (Kyle 2026-12-08: "i want both lists to exist, i just want 0's to
+      // be able to show up on the WRR gap list"); the unrated list below stays as it was
+      top_upsets_by_gap:    filterRated(allUpsetsByGap).slice(0, 10),
       top_upsets_by_gap_unrated: filterRated(allUpsetsByGap.filter(r => r.winner_hammer === 0)).slice(0, 10),
       top25_teams:          only ? only.top25() : getTop25Teams(scope),
       team_upsets:          isState ? teamUpsets : teamUpsets.filter(u => secSchIds.has(u.winner_school_id) || secSchIds.has(u.loser_school_id)),
+      rated_duals:          rateDuals(secTeamMeets, latestRanking),   // Kyle 2026-12-08
       final_bout_wins:      finalBoutWins(secTeamMeets),
       fastest_pin:          fastestFromBouts(secBouts, PIN_TYPE),
       fastest_tech:         fastestFromBouts(secBouts, TECH_TYPE),
@@ -581,7 +587,7 @@ export async function computeSnapshotGirls(
   for (const type of STREAK_KEYS) { const rows = streaksData[type]; if (rows.length > 0) maybeHigh(`longest_${type}_streak`, rows[0].streak_len, { wrestler: rows[0].wrestler_name, school: rows[0].school_name }) }
 
   return {
-    payload: { date, season, state: buildSection('state'), north_i: buildSection('north_i'), north_ii: buildSection('north_ii'), central: buildSection('central'), south: buildSection('south'), tournaments: tournamentsData, ...(extra?.length ? { extra: Object.fromEntries(extra.map(e => [e.key, buildExtra(e)])) } : {}) },
+    payload: { date, season, state: buildSection('state'), north_i: buildSection('north_i'), north_ii: buildSection('north_ii'), central: buildSection('central'), south: buildSection('south'), tournaments: tournamentsData, totals: await snapshotTotals(db as never, 'F', seasonId, date), ...(extra?.length ? { extra: Object.fromEntries(extra.map(e => [e.key, buildExtra(e)])) } : {}) },
     seasonHighUpdates,
     updatedStreaks: changedStreaks,   // saved state: only the wrestlers who wrestled today
     todayTeamHighs,

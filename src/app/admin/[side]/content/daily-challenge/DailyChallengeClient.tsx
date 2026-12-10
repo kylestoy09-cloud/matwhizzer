@@ -203,7 +203,8 @@ function DayRow({ date, today, q, sandbox, editing, onEdit, onDone }: { date: st
   if (editing) return (
     <div className="px-4 py-3 bg-slate-50 space-y-2">
       <p className="text-xs font-semibold text-slate-700">{dayLabel(date)}{isToday ? ' · today' : ''}</p>
-      <div className="flex gap-2 flex-wrap text-sm items-center">
+      {locked && <p className="text-xs text-amber-800 bg-amber-50 px-2 py-1">{q!.plays} people have played this one — fix the wording only; the answer, type, topic and time stay as they were.</p>}
+      <div className={`flex gap-2 flex-wrap text-sm items-center ${locked ? 'pointer-events-none opacity-50' : ''}`}>
         <select value={f.topic} onChange={e => setF({ ...f, topic: e.target.value as Q['topic'] })} className={input}><option value="boys">Boys</option><option value="girls">Girls</option><option value="general">General</option></select>
         <select value={f.kind} onChange={e => setF({ ...f, kind: e.target.value as Q['kind'], correct: [] })} className={input}><option value="choice">Multiple choice</option><option value="rank">Ranking (order all four)</option></select>
         <label className="text-xs text-slate-500 flex items-center gap-1">Seconds <input value={f.time} onChange={e => setF({ ...f, time: e.target.value.replace(/\D/g, '') })} className={`${input} w-16`} /></label>
@@ -213,8 +214,8 @@ function DayRow({ date, today, q, sandbox, editing, onEdit, onDone }: { date: st
       {f.options.map((o, i) => (
         <div key={i} className="flex items-center gap-2">
           {f.kind === 'choice'
-            ? <input type="checkbox" checked={f.correct.includes(i)} onChange={() => setF({ ...f, correct: f.correct.includes(i) ? f.correct.filter(x => x !== i) : [...f.correct, i].slice(-2) })} title="Right answer (up to two)" />
-            : <button onClick={() => toggleRank(i)} className={`w-7 h-7 text-xs border ${rankOf(i) >= 0 ? 'bg-black text-white border-black' : 'border-slate-300'}`}>{rankOf(i) >= 0 ? rankOf(i) + 1 : '–'}</button>}
+            ? <input type="checkbox" disabled={locked} checked={f.correct.includes(i)} onChange={() => setF({ ...f, correct: f.correct.includes(i) ? f.correct.filter(x => x !== i) : [...f.correct, i].slice(-2) })} title="Right answer (up to two)" />
+            : <button disabled={locked} onClick={() => toggleRank(i)} className={`w-7 h-7 text-xs border ${rankOf(i) >= 0 ? 'bg-black text-white border-black' : 'border-slate-300'}`}>{rankOf(i) >= 0 ? rankOf(i) + 1 : '–'}</button>}
           <input value={o} onChange={e => setOpt(i, e.target.value)} placeholder={`Option ${i + 1}`} className={`${input} flex-1`} />
           <input value={f.details[i]} onChange={e => setF({ ...f, details: f.details.map((d, j) => (j === i ? e.target.value : d)) })} placeholder="Shown with the answer (e.g. 34 state titles)" className={`${input} w-64`} />
         </div>
@@ -233,7 +234,7 @@ function DayRow({ date, today, q, sandbox, editing, onEdit, onDone }: { date: st
       {q ? <div className="flex-1"><QuestionLine q={q} /></div> : (
         <div className="flex-1 px-4 py-2 text-sm flex gap-3"><span className="text-xs text-slate-400 w-36 shrink-0 pt-0.5">{dayLabel(date)}{isToday ? ' · today' : ''}</span><span className="text-slate-300">No question yet</span></div>
       )}
-      {!locked && <button onClick={onEdit} className="text-xs underline text-slate-500 hover:text-black shrink-0 px-4 py-2">{q ? 'Edit' : 'Add'}</button>}
+      <button onClick={onEdit} className="text-xs underline text-slate-500 hover:text-black shrink-0 px-4 py-2">{locked ? 'Fix wording' : q ? 'Edit' : 'Add'}</button>
     </div>
   )
 }

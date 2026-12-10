@@ -22,7 +22,7 @@ function Records({ title, rows: all, unit, withSeason, njOnly }: { title: string
           <tbody>{rows.map((r, i) => (
             <tr key={`${r.wrestlerId}-${r.season ?? ''}`} className={`border-t border-slate-100 ${i % 2 ? 'bg-slate-50' : 'bg-white'}`}>
               <td className={`${td} text-slate-400 tabular-nums`}>{i + 1}</td>
-              <td className={td}><Link href={`/wrestler/${r.wrestlerId}`} className="font-medium text-slate-800 hover:underline">{r.name}</Link></td>
+              <td className={td}><Link prefetch={false} href={`/wrestler/${r.wrestlerId}`} className="font-medium text-slate-800 hover:underline">{r.name}</Link></td>
               <td className={`${td} text-slate-600`}>{r.school ?? ''}</td>
               <td className={`${td} text-right tabular-nums font-semibold`}>{r.count}</td>
               <td className={`${td} text-slate-500`}>{r.detail}</td>
@@ -69,7 +69,7 @@ export function TournamentHistoryClient({ history }: { history: SeriesHistory })
                   <td className={`${td} font-semibold tabular-nums`}>{w}</td>
                   {Array.from({ length: depth }, (_, k) => {
                     const p = podium.find(x => x.weight === w && x.place === k + 1)
-                    return <td key={k} className={td}>{p ? <><span className="flex items-center gap-1 whitespace-nowrap">{p.nj && !njOnly && <NjIcon />}{p.wrestlerId ? <Link href={`/wrestler/${p.wrestlerId}`} className={`hover:underline ${k === 0 ? 'font-semibold' : ''}`}>{p.name}</Link> : p.name}</span><span className="block text-[11px] text-slate-400">{p.school ?? ''}</span></> : ''}</td>
+                    return <td key={k} className={td}>{p ? <><span className="flex items-center gap-1 whitespace-nowrap">{p.nj && !njOnly && <NjIcon />}{p.wrestlerId ? <Link prefetch={false} href={`/wrestler/${p.wrestlerId}`} className={`hover:underline ${k === 0 ? 'font-semibold' : ''}`}>{p.name}</Link> : p.name}</span><span className="block text-[11px] text-slate-400">{p.school ?? ''}</span></> : ''}</td>
                   })}
                 </tr>
               ))}</tbody>

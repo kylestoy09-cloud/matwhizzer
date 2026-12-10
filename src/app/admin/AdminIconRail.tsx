@@ -82,6 +82,7 @@ function buildUniversal(side: AdminSide, onChatClick?: () => void, onMicrocheckC
       { label: 'Page Layout',    href: '/admin/page-layout' },
       { label: 'Aesthetic Tool', href: '/admin/aesthetic' },
       { label: 'Home Page Test', href: '/admin/homepage-test' },
+      { label: 'Home Page Banner', href: '/admin/home-banners' },
     ]},
     { heading: 'Microcheck', items: [
       { label: 'Task Order',   href: '/admin/microcheck/priorities' },

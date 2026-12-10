@@ -4,7 +4,7 @@ import { useState, useCallback } from 'react'
 import { adminHref, sideOfGender } from '@/lib/admin-side'
 import { useRouter } from 'next/navigation'
 import { useSeasons } from '@/components/SeasonsProvider'
-import { liveSeasonId } from '@/lib/seasons'
+import { importSeasonId } from '@/lib/seasons'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 
 function Spinner() {
@@ -22,7 +22,7 @@ export function ImportHubClient() {
   const router = useRouter()
   const { gender } = useAdminGender()
   const { seasons, label } = useSeasons()
-  const defaultSeason = liveSeasonId(seasons, gender) ?? 0
+  const defaultSeason = importSeasonId(seasons, gender)
   const [seasonId, setSeasonId] = useState<number>(defaultSeason)
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)

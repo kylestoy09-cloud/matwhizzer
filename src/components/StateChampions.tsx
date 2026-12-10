@@ -48,7 +48,7 @@ export function StateChampions({
                     <div className="flex items-center gap-1.5">
                       <SchoolLogoBadge logoUrl={r.logo_url} bgColor={r.bg_color} />
                       <div>
-                        <Link
+                        <Link prefetch={false}
                           href={`/wrestler/${r.wrestler_id}`}
                           className="font-medium text-slate-800 hover:underline"
                         >
