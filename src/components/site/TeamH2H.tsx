@@ -10,6 +10,7 @@ import { TeamMatchupCard, type MeetDetail } from '@/components/matchcard/MatchCa
 import type { DualResult, TeamCommon } from '@/lib/teamCommon'
 import type { SeasonLineup, LineupSlot, AllStarPool } from '@/lib/historicLineup'
 import { NjIcon } from '@/components/site/NjIcon'
+import { logoFlipStyle } from '@/lib/logo-direction'
 
 const seasonLbl = (s: number) => (s === 0 ? 'All Star' : `${s - 1}-${String(s).slice(2)}`)   // 0 = the All Star lineup
 const RESULTS: [string, number][] = [['Dec', 3], ['MD', 4], ['TF', 5], ['Fall', 6]]
@@ -20,7 +21,7 @@ const RESULTS: [string, number][] = [['Dec', 3], ['MD', 4], ['TF', 5], ['Fall', 
  *  and how; the team score follows (Dec 3, MD 4, TF 5, Fall 6; an open weight is a forfeit, 6). Nothing is saved. */
 // All Star (Kyle 2026-12-10): a side whose season is 0 picks its wrestler at each weight from everyone the school ever
 // entered there (pa / pb), starting from the best finishes
-function Faceoff({ away, home, la: la0, lb: lb0, pa, pb }: { away: School; home: School; la: SeasonLineup; lb: SeasonLineup; pa?: AllStarPool; pb?: AllStarPool }) {
+function Faceoff({ away, home, la: la0, lb: lb0, pa, pb, resultHead = false }: { away: School; home: School; la: SeasonLineup; lb: SeasonLineup; pa?: AllStarPool; pb?: AllStarPool; resultHead?: boolean }) {
   const [la, setLa] = useState(la0), [lb, setLb] = useState(lb0)
   useEffect(() => { setLa(la0) }, [la0])
   useEffect(() => { setLb(lb0) }, [lb0])
@@ -74,11 +75,12 @@ function Faceoff({ away, home, la: la0, lb: lb0, pa, pb }: { away: School; home:
   }
   return (
     <div className="mx-auto max-w-3xl border border-slate-200 bg-white">
+      {resultHead ? <ResultHead away={away} home={home} la={la.season} lb={lb.season} a={pts('a')} b={pts('b')} /> :
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 bg-slate-900 px-4 py-3 text-white">
         <div className="flex items-center gap-3">{logo(away)}<div><p className="font-bold leading-tight">{away.display_name}</p><p className="text-xs text-slate-300">{seasonLbl(la.season)}</p></div></div>
         <p className="text-center text-4xl font-black tabular-nums">{pts('a')}<span className="mx-2 text-slate-500">–</span>{pts('b')}</p>
         <div className="flex items-center justify-end gap-3 text-right"><div><p className="font-bold leading-tight">{home.display_name}</p><p className="text-xs text-slate-300">{seasonLbl(lb.season)}</p></div>{logo(home)}</div>
-      </div>
+      </div>}
       <table className="w-full text-sm">
         <tbody>{rows.map((r, i) => (
           <tr key={i} className="border-b border-slate-100">
@@ -94,6 +96,38 @@ function Faceoff({ away, home, la: la0, lb: lb0, pa, pb }: { away: School; home:
         ))}</tbody>
       </table>
       <p className="px-3 py-2 text-xs text-slate-500">Tap the wrestler you think wins each weight, then how. Past seasons are the lineups each team entered in that postseason, with that postseason&apos;s record and finish; this season is projected from the roster. An All Star lineup starts with the school's best finishes at each weight (each wrestler once); change anyone with the menu under the name. Nothing is saved.</p>
+    </div>
+  )
+}
+
+/** the faceoff's header as the match result card's (Kyle 2026-12-10, mock first: "the header should have the same header as
+ *  the match result card"): a dark bar with the two seasons; logos (facing each other) with names and seasons under; on a
+ *  phone the big scores in a two-cell row under them, on a computer beside them */
+function ResultHead({ away, home, la, lb, a, b }: { away: School; home: School; la: number; lb: number; a: number; b: number }) {
+  const side = (s: School, season: number, pos: 'away' | 'home') => (
+    <div className="flex min-w-0 flex-col items-center text-center">
+      <div className="mb-1 flex h-14 w-14 shrink-0 items-center justify-center rounded-full sm:h-20 sm:w-20" style={{ backgroundColor: s.logo_url ? s.primary_color ?? '#1e293b' : '#e2e8f0' }}>
+        {s.logo_url ? <img src={s.logo_url} alt="" aria-hidden style={logoFlipStyle(s.logo_direction ?? null, pos)} className="h-10 w-10 object-contain sm:h-14 sm:w-14" /> : <NjIcon className="h-10 w-7 sm:h-14 sm:w-9" />}
+      </div>
+      <span className="block text-sm font-bold leading-tight text-slate-900">{s.display_name}</span>
+      <span className="mt-0.5 block text-[11px] font-semibold text-slate-500">{seasonLbl(season)}</span>
+    </div>
+  )
+  const big = (n: number, won: boolean, cls = '') => <p className={`text-5xl font-black leading-none tabular-nums sm:text-7xl ${won ? 'text-slate-900' : 'text-slate-400'} ${cls}`}>{n}</p>
+  return (
+    <div className="border-b border-black bg-slate-100">
+      <p className="bg-slate-900 px-4 py-1.5 text-center text-xs font-semibold uppercase tracking-wide text-white">{seasonLbl(la)} vs {seasonLbl(lb)}</p>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-4 py-5 sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto] sm:gap-4 sm:px-6 sm:py-4">
+        {big(a, a > b, 'hidden sm:block')}
+        {side(away, la, 'away')}
+        <span className="text-lg font-light text-slate-400">vs</span>
+        {side(home, lb, 'home')}
+        {big(b, b > a, 'hidden sm:block')}
+      </div>
+      <div className="grid grid-cols-2 border-t border-black sm:hidden">
+        <div className="border-r border-black bg-white py-2 text-center">{big(a, a > b)}</div>
+        <div className="bg-white py-2 text-center">{big(b, b > a)}</div>
+      </div>
     </div>
   )
 }
@@ -159,7 +193,7 @@ function CommonOpponents({ seasons, away, home }: { seasons: TeamCommon[]; away:
   )
 }
 
-type School = { id: number; display_name: string; logo_url: string | null }
+type School = { id: number; display_name: string; logo_url: string | null; primary_color?: string | null; logo_direction?: 'left' | 'right' | null }
 
 function SchoolPick({ label, value, onChange }: { label: string; value: School | null; onChange: (s: School | null) => void }) {
   const [q, setQ] = useState('')
@@ -171,7 +205,7 @@ function SchoolPick({ label, value, onChange }: { label: string; value: School |
     const t = q.trim()
     if (t.length < 2 || t === value?.display_name) { setHits([]); return }
     const timer = setTimeout(async () => {
-      const { data } = await createSupabaseBrowser().from('schools').select('id, display_name, logo_url').or(schoolIlikeOr(t)).eq('is_nj', true).order('display_name').limit(8)
+      const { data } = await createSupabaseBrowser().from('schools').select('id, display_name, logo_url, primary_color, logo_direction').or(schoolIlikeOr(t)).eq('is_nj', true).order('display_name').limit(8)
       setHits((data ?? []) as School[]); setOpen(true)
     }, 250)
     return () => clearTimeout(timer)
@@ -206,7 +240,7 @@ function SchoolPick({ label, value, onChange }: { label: string; value: School |
 
 // bySeason (Kyle 2026-12-10, mock first): a season for each team; two teams this season → the match card as before,
 // otherwise the Faceoff above
-export function TeamH2H({ gender, bySeason = false }: { gender: 'M' | 'F'; bySeason?: boolean }) {
+export function TeamH2H({ gender, bySeason = false, resultHead = false }: { gender: 'M' | 'F'; bySeason?: boolean; resultHead?: boolean }) {
   const [away, setAway] = useState<School | null>(null)
   const [home, setHome] = useState<School | null>(null)
   const [sa, setSa] = useState<number | null>(null)
@@ -255,7 +289,7 @@ export function TeamH2H({ gender, bySeason = false }: { gender: 'M' | 'F'; bySea
         Each team&apos;s lineup is projected from its roster. Change any weight to try your own lineup — the Whizzer Prediction updates as you go. Nothing is saved.
       </p>
       {err && <p className="text-center text-sm text-red-600">{err}</p>}
-      {past ? (lines?.key === lkey ? <Faceoff away={away!} home={home!} la={lines.a} lb={lines.b} pa={lines.pa} pb={lines.pb} /> : !err && <p className="py-8 text-center text-sm text-slate-500">Pulling the lineups…</p>)
+      {past ? (lines?.key === lkey ? <Faceoff away={away!} home={home!} la={lines.a} lb={lines.b} pa={lines.pa} pb={lines.pb} resultHead={resultHead} /> : !err && <p className="py-8 text-center text-sm text-slate-500">Pulling the lineups…</p>)
         : !key ? <p className="py-8 text-center text-sm text-slate-400">Pick two teams to see the dual.</p>
         : card?.key !== key ? (!err && <p className="py-8 text-center text-sm text-slate-500">Building the dual…</p>)
         : <><TeamMatchupCard key={key} detail={card.detail} /><CommonOpponents seasons={card.common} away={away!.display_name} home={home!.display_name} /></>}

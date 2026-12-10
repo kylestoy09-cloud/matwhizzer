@@ -417,7 +417,16 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       <Section title="State Placewinners"><Table cols={['Wt', 'Champion', 'Runner-up', '3rd', '4th']} rows={[[106, 'Blewett', 'Burke', 'Ruane', 'Daly'], [113, 'Esposito', 'Szamreta', 'Sipper', 'Reyes']]} /></Section>
     </>,
     // H2H as live, with Wrestlers → Current | All Time and Teams by season (Kyle 2026-12-10, mock first)
-    h2h: previews ? <div className="-mx-4 -my-8 sm:-mx-8"><H2HPage key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} preview={{ allTime: true, teamSeasons: true }} /></div> : <>
+    // H2H as live; the team faceoff's match-result-card header waiting on Kyle (2026-12-10), shown in a phone frame first
+    h2h: previews ? <div className="-mx-4 -my-8 sm:-mx-8">
+      <div className="py-6">
+        <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a phone (the change: Teams → pick two schools and a past season)</p>
+        <div className="mx-auto w-[406px] rounded-[2.5rem] border-8 border-slate-900 bg-slate-900 shadow-xl">
+          <iframe key={girls ? 'F' : 'M'} src={`/mock-frame/h2h?g=${girls ? 'F' : 'M'}`} title="Head to Head on a phone" className="block h-[844px] w-[390px] rounded-[2rem] bg-white" />
+        </div>
+        <p className="mb-2 mt-8 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a computer</p>
+      </div>
+      <H2HPage key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} preview={{ allTime: true, teamSeasons: true, teamHeader: true }} /></div> : <>
       {header(`${P} Head to Head`, 'h2h', previews ? <SiteTabs items={[{ key: 'wrestlers', label: 'Wrestlers', onClick: () => setH2hTab('wrestlers') }, { key: 'teams', label: 'Teams', onClick: () => setH2hTab('teams') }]} active={h2hTab} /> : undefined, true)}
       {previews && h2hTab === 'teams' ? <TeamH2H key={girls ? 'F' : 'M'} gender={girls ? 'F' : 'M'} /> : <>
         <div className="grid gap-3 sm:grid-cols-2">{['Wrestler 1', 'Wrestler 2'].map(p => <input key={p} placeholder={p} className="border border-slate-300 px-3 py-2 text-sm" />)}</div>
@@ -534,6 +543,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           */}
       <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
         <span className="font-semibold text-amber-900">Not live yet:</span>
+        <button onClick={() => setPage('h2h')} className="underline">H2H Teams · result-card header (phone)</button>
         <a href={`/admin/${girls ? 'girls' : 'boys'}/content/article-hub`} target="_blank" rel="noreferrer" className="underline">7 Things Hub · Email button (preview, Send me a test)</a>
       </div>
       {/* Home Page Banner (Kyle 2026-12-09, mock first): this side's live banners take turns, one per visit */}

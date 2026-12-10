@@ -146,9 +146,10 @@ function compareOpponent(opp: OpponentRecord): 'a' | 'b' | 'tie' {
 
 // allTime (Kyle 2026-12-10, live the same day): — Wrestlers gets two sub tabs, Current (as it is)
 // and All Time (any two wrestlers on file, whole resume against whole resume); teamSeasons — Teams picks a season per team
-export default function H2HPage({ gender = 'M', preview: pv }: { gender?: 'M' | 'F'; preview?: { allTime?: boolean; teamSeasons?: boolean } }) {
-  // live 2026-12-10 (Kyle: "ship the … h2h updates"): All Time and Teams by season are on unless a caller turns them off
-  const preview = { allTime: pv?.allTime !== false, teamSeasons: pv?.teamSeasons !== false }
+export default function H2HPage({ gender = 'M', preview: pv }: { gender?: 'M' | 'F'; preview?: { allTime?: boolean; teamSeasons?: boolean; teamHeader?: boolean } }) {
+  // live 2026-12-10 (Kyle: "ship the … h2h updates"): All Time and Teams by season are on unless a caller turns them off;
+  // teamHeader (mock first, 2026-12-10): the team faceoff with the match result card's header
+  const preview = { allTime: pv?.allTime !== false, teamSeasons: pv?.teamSeasons !== false, teamHeader: !!pv?.teamHeader }
   const [sub, setSub] = useState<'current' | 'alltime'>('current')
   // Wrestlers | Teams (Kyle 2026-12-07: "let people pick teams and play with lineups and get predictions"; shipped from the
   // Aesthetic Tool the same day)
@@ -350,7 +351,7 @@ export default function H2HPage({ gender = 'M', preview: pv }: { gender?: 'M' | 
       <StdHeader title={`${gender === 'F' ? 'Girls' : 'Boys'} Head to Head`} summaryKey="h2h"
         tabs={<SiteTabs items={[{ key: 'wrestlers', label: 'Wrestlers', onClick: () => setTab('wrestlers') }, { key: 'teams', label: 'Teams', onClick: () => setTab('teams') }]} active={tab} />} />
 
-      {tab === 'teams' ? <div className="mt-6"><TeamH2H key={gender} gender={gender} bySeason={!!preview?.teamSeasons} /></div> : <>
+      {tab === 'teams' ? <div className="mt-6"><TeamH2H key={gender} gender={gender} bySeason={!!preview?.teamSeasons} resultHead={preview.teamHeader} /></div> : <>
 
       {preview?.allTime && (
         <div className="mb-6 mt-4 flex justify-center">
