@@ -149,7 +149,7 @@ function compareOpponent(opp: OpponentRecord): 'a' | 'b' | 'tie' {
 export default function H2HPage({ gender = 'M', preview: pv }: { gender?: 'M' | 'F'; preview?: { allTime?: boolean; teamSeasons?: boolean; teamHeader?: boolean } }) {
   // live 2026-12-10 (Kyle: "ship the … h2h updates"): All Time and Teams by season are on unless a caller turns them off;
   // teamHeader (mock first, 2026-12-10): the team faceoff with the match result card's header
-  const preview = { allTime: pv?.allTime !== false, teamSeasons: pv?.teamSeasons !== false, teamHeader: !!pv?.teamHeader }
+  const preview = { allTime: pv?.allTime !== false, teamSeasons: pv?.teamSeasons !== false, teamHeader: pv?.teamHeader !== false }   // teamHeader live 2026-12-10 (Kyle: "h2h header … can ship")
   const [sub, setSub] = useState<'current' | 'alltime'>('current')
   // Wrestlers | Teams (Kyle 2026-12-07: "let people pick teams and play with lineups and get predictions"; shipped from the
   // Aesthetic Tool the same day)

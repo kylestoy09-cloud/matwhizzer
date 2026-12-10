@@ -286,7 +286,7 @@ export function TeamH2H({ gender, bySeason = false, resultHead = false }: { gend
         <div className="min-w-0 flex-1"><SchoolPick label="Home" value={home} onChange={setHome} />{bySeason && <SeasonPick gender={gender} school={home} value={sb} onChange={setSb} />}</div>
       </div>
       <p className="mx-auto max-w-3xl text-xs text-slate-500">
-        Each team&apos;s lineup is projected from its roster. Change any weight to try your own lineup — the Whizzer Prediction updates as you go. Nothing is saved.
+        {past ? 'Pick who you think wins each weight, and how. The score adds up as you go. Nothing is saved.' : <>Each team&apos;s lineup is projected from its roster. Change any weight to try your own lineup — the Whizzer Prediction updates as you go. Nothing is saved.</>}
       </p>
       {err && <p className="text-center text-sm text-red-600">{err}</p>}
       {past ? (lines?.key === lkey ? <Faceoff away={away!} home={home!} la={lines.a} lb={lines.b} pa={lines.pa} pb={lines.pb} resultHead={resultHead} /> : !err && <p className="py-8 text-center text-sm text-slate-500">Pulling the lineups…</p>)

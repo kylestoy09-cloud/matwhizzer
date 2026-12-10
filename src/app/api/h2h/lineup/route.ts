@@ -12,12 +12,12 @@ import { projectLineups } from '@/lib/matchCardSchedule'
 const WEIGHTS = { M: [106, 113, 120, 126, 132, 138, 144, 150, 157, 165, 175, 190, 215, 285], F: [100, 107, 114, 120, 126, 132, 138, 145, 152, 165, 185, 235] }
 
 const past = (g: 'M' | 'F', school: number, season: number) =>
-  unstable_cache(() => historicLineup(createSupabaseAdmin(), g, school, season), ['h2h-lineup', g, String(school), String(season)], { revalidate: 86400, tags: ['h2h-lineup'] })()
+  unstable_cache(() => historicLineup(createSupabaseAdmin(), g, school, season), ['h2h-lineup-v2', g, String(school), String(season)], { revalidate: 86400, tags: ['h2h-lineup'] })()
 const seasons = (g: 'M' | 'F', school: number) =>
   unstable_cache(() => lineupSeasons(createSupabaseAdmin(), g, school), ['h2h-lineup-seasons', g, String(school)], { revalidate: 3600, tags: ['h2h-lineup'] })()
 
 const stars = (g: 'M' | 'F', school: number) =>
-  unstable_cache(() => allStarPool(createSupabaseAdmin(), g, school, WEIGHTS[g]), ['h2h-allstar-v2', g, String(school)], { revalidate: 86400, tags: ['h2h-lineup'] })()
+  unstable_cache(() => allStarPool(createSupabaseAdmin(), g, school, WEIGHTS[g]), ['h2h-allstar-v3', g, String(school)], { revalidate: 86400, tags: ['h2h-lineup'] })()
 
 // ?allstar=1: the school's All Star pool, everyone it ever entered at each weight, best finish first (Kyle 2026-12-10)
 export async function GET(req: NextRequest) {

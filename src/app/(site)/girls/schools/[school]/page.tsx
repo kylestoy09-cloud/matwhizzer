@@ -11,5 +11,5 @@ export default async function GirlsSchoolPage({
 }) {
   const { school } = await params
   const { tab } = await searchParams
-  return <SchoolProfileCore schoolParam={school} gender="girls" activeTab={tab ?? 'postseason'} preview={{ trophyCase: true, grads: true, upcoming: true, ranked: true }} />
+  return <SchoolProfileCore schoolParam={school} gender="girls" activeTab={tab ?? 'postseason'} preview={{ trophyCase: true, grads: true, upcoming: true, ranked: true, allTimeLineup: true }} />
 }
