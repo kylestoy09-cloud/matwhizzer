@@ -5,6 +5,7 @@
 //   Top 25: the newest published state team Whizzer ranking; until there is one, the same measure it starts from —
 //   each school's roster Whizzer Resume Ratings added up (src/lib/rolledRoster.ts), cached an hour.
 import { unstable_cache } from 'next/cache'
+import { teamRanks } from '@/lib/publicRankings'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { getWorkingSeason } from '@/lib/season-context'
 import { seasonRosters } from '@/lib/rolledRoster'
@@ -15,7 +16,9 @@ type Db = ReturnType<typeof createSupabaseAdmin>
 export const FILTERS = ['all', 'top25', 'North I', 'North II', 'Central', 'South'] as const
 export type ScoreFilter = (typeof FILTERS)[number]
 export type Tile = { id: string; href: string; away: { id: number | null; name: string; score: number | null }; home: { id: number | null; name: string; score: number | null }; status: string; section: string | null; final: boolean; live?: boolean }
-export type Scoreboard = { date: string; prev: string | null; next: string | null; filter: ScoreFilter; total: number; tiles: Tile[]; ranks?: Record<number, number> }   // ranks: Top 25 place by school (Kyle 2026-12-06)
+// ranks: the place in front of each school's name — All / Top 25: its State rank (Kyle 2026-12-06); a section: its
+// sectional rank (Kyle 2026-12-10). tags: a school from outside the picked section carries its own section after its name.
+export type Scoreboard = { date: string; prev: string | null; next: string | null; filter: ScoreFilter; total: number; tiles: Tile[]; ranks?: Record<number, number>; tags?: Record<number, string> }
 
 const easternNow = () => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]))
@@ -154,7 +157,22 @@ export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string
   const pinRank = (x: Tile) => { const r = [x.away.id, x.home.id].map(id => (id == null ? -1 : pin.indexOf(id))).filter(i => i >= 0); return r.length ? Math.min(...r) : Infinity }
   let ranks: Record<number, number> | undefined
   if (filter === 'top25') { const list = await top25(g); ranks = Object.fromEntries(list.map((id, i) => [id, i + 1])); const t = new Set(list); shown = tiles.filter(x => pinRank(x) < Infinity || (x.away.id != null && t.has(x.away.id)) || (x.home.id != null && t.has(x.home.id))) }
-  else if (filter !== 'all') shown = tiles.filter(x => pinRank(x) < Infinity || [x.away.id, x.home.id].some(id => id != null && info.get(id)?.section === filter))
+  let tags: Record<number, string> | undefined
+  if (filter !== 'all' && filter !== 'top25') {
+    shown = tiles.filter(x => pinRank(x) < Infinity || [x.away.id, x.home.id].some(id => id != null && info.get(id)?.section === filter))
+    // each school's own sectional rank, and its section after the name when it isn't the picked one (Kyle 2026-12-10: "when
+    // a school outside the section is facing someone in the section, keep their section rank, but … throw their section
+    // behind their name")
+    const tr = await teamRanks(g)
+    ranks = {}; tags = {}
+    for (const t of shown) for (const id of [t.away.id, t.home.id]) {
+      if (id == null) continue
+      const r = tr[id]?.section?.rank
+      if (r) ranks[id] = r
+      const sec = info.get(id)?.section
+      if (sec && sec !== filter) tags[id] = sec
+    }
+  }
   // finals first, then by start time
   const mins = (t: string) => { const m = /(\d{1,2})(?::(\d{2}))?\s*([ap])/i.exec(t); return m ? (Number(m[1]) % 12 + (m[3].toLowerCase() === 'p' ? 12 : 0)) * 60 + Number(m[2] ?? 0) : 9999 }
   if (filter === 'all') {
@@ -166,5 +184,5 @@ export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string
     const sum = (x: Tile) => (x.away.id != null ? st[x.away.id] ?? 0 : 0) + (x.home.id != null ? st[x.home.id] ?? 0 : 0)
     shown = [...tiles].sort((a, b) => pinRank(a) - pinRank(b) || best(a) - best(b) || sum(b) - sum(a) || a.home.name.localeCompare(b.home.name))
   } else shown.sort((a, b) => pinRank(a) - pinRank(b) || Number(!!b.live) - Number(!!a.live) || Number(b.final) - Number(a.final) || mins(a.status) - mins(b.status) || a.home.name.localeCompare(b.home.name))
-  return { date: day, prev, next, filter, total, tiles: shown, ...(ranks ? { ranks } : {}) }
+  return { date: day, prev, next, filter, total, tiles: shown, ...(ranks ? { ranks } : {}), ...(tags ? { tags } : {}) }
 }

@@ -13,7 +13,8 @@ const OPTIONS: { v: ScoreFilter; label: string }[] = [
 ]
 const dayLabel = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-// showRanks (Kyle 2026-12-06, mock first): with Top 25 (or All) picked, each ranked school's place in front of its name
+// showRanks (Kyle 2026-12-06): each ranked school's place in front of its name — State rank with All / Top 25, sectional rank
+// with a section, a school from another section followed by its section (Kyle 2026-12-10)
 // mine (Kyle 2026-12-06, mock first): the fan's schools — their school, followed schools, followed wrestlers' schools —
 // first and lit up (boys light blue, girls light rose) so they stand out
 // demoMine: the Aesthetic Tool's preview — these schools shown as if the fan follows them
@@ -117,11 +118,11 @@ export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, dem
             <Link key={m.id} href={m.href} prefetch={false} style={lit && pal ? { background: pal.fill, border: `2px solid ${pal.border}`, color: pal.text } : lit ? { color: '#0f172a' } : undefined}
               className={`shrink-0 flex flex-col justify-center px-3 py-1.5 transition-colors cursor-pointer min-w-[130px] ${lit ? (pal ? 'hover:brightness-95' : gender === 'F' ? 'bg-rose-200 border-r border-rose-300' : 'bg-sky-200 border-r border-sky-300') : 'border-r border-[#1a2540] hover:bg-[#111f36]'}`}>
               <div className="flex items-center justify-between gap-2">
-                <span className={`text-[11px] font-semibold truncate ${tone(awayWins)}`}>{showRanks && sb?.ranks && m.away.id != null && sb.ranks[m.away.id] ? <span className="mr-1 text-[10px] font-bold text-slate-400">{sb.ranks[m.away.id]}</span> : null}{m.away.name}</span>
+                <span className={`text-[11px] font-semibold truncate ${tone(awayWins)}`}>{showRanks && sb?.ranks && m.away.id != null && sb.ranks[m.away.id] ? <span className="mr-1 text-[10px] font-bold text-slate-400">{sb.ranks[m.away.id]}</span> : null}{m.away.name}{m.away.id != null && sb?.tags?.[m.away.id] ? <span className="ml-1 text-[9px] font-normal opacity-70">({sb.tags[m.away.id]})</span> : null}</span>
                 <span className={`text-[11px] font-black tabular-nums ${tone(awayWins)}`}>{m.away.score ?? ''}</span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className={`text-[11px] font-semibold truncate ${tone(homeWins)}`}>{showRanks && sb?.ranks && m.home.id != null && sb.ranks[m.home.id] ? <span className="mr-1 text-[10px] font-bold text-slate-400">{sb.ranks[m.home.id]}</span> : null}{m.home.name}</span>
+                <span className={`text-[11px] font-semibold truncate ${tone(homeWins)}`}>{showRanks && sb?.ranks && m.home.id != null && sb.ranks[m.home.id] ? <span className="mr-1 text-[10px] font-bold text-slate-400">{sb.ranks[m.home.id]}</span> : null}{m.home.name}{m.home.id != null && sb?.tags?.[m.home.id] ? <span className="ml-1 text-[9px] font-normal opacity-70">({sb.tags[m.home.id]})</span> : null}</span>
                 <span className={`text-[11px] font-black tabular-nums ${tone(homeWins)}`}>{m.home.score ?? ''}</span>
               </div>
               <span className={`text-[9px] mt-0.5 ${m.live ? 'font-bold' : ''} ${lit ? '' : m.live ? 'text-emerald-400' : 'text-slate-500'}`} style={lit ? { color: pal?.muted ?? '#475569' } : undefined}>{m.live ? '● ' : ''}{m.status}{m.section ? ` · ${m.section}` : ''}</span>

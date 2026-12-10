@@ -38,7 +38,7 @@ const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/
 
 /** the home page's bar: the live banners cycle while the page is open (Kyle 2026-12-10: "the home banner messages that
  *  should always be cycling"), every CYCLE_MS, starting each visit from the next one (same turn count on either home page) */
-const CYCLE_MS = 7000
+const CYCLE_MS = 10000   // Kyle 2026-12-10: "cycle every 10 seconds"
 export function HomeBanner() {
   const [list, setList] = useState<LiveBanner[]>([])
   const [at, setAt] = useState(0)
