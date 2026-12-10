@@ -13,7 +13,8 @@ type Kind = 'school' | 'wrestler'
 const COL: Record<Kind, 'followed_school_ids' | 'followed_wrestler_ids'> = { school: 'followed_school_ids', wrestler: 'followed_wrestler_ids' }
 
 // showCount: the follower count under the button (Kyle 2026-12-09; approved in the Aesthetic Tool and shipped the same day)
-export function FollowButton({ kind, id, color = '#ffffff', showCount = true }: { kind: Kind; id: number | string; color?: string; showCount?: boolean }) {
+// noLabel (Kyle 2026-12-10, school header mock): no "Your school" words; the fan's own school simply reads ✓ Following
+export function FollowButton({ kind, id, color = '#ffffff', showCount = true, noLabel = false }: { kind: Kind; id: number | string; color?: string; showCount?: boolean; noLabel?: boolean }) {
   const [count, setCount] = useState<number | null>(null)
   useEffect(() => {
     if (!showCount) return
@@ -71,8 +72,8 @@ export function FollowButton({ kind, id, color = '#ffffff', showCount = true }: 
   if (state === 'out') return withCount(<Link href="/signin" className={`${base} hover:opacity-80`} style={{ color, borderColor: color }} title="Sign in to follow">Follow</Link>)
   return (
     <span className="inline-flex items-center gap-2">
-      {primary && <span className="text-[11px] font-semibold" style={{ color, opacity: 0.8 }}>Your school</span>}
-      {withCount(<button onClick={toggle} disabled={busy} className={`${base} disabled:opacity-50`}
+      {primary && !noLabel && <span className="text-[11px] font-semibold" style={{ color, opacity: 0.8 }}>Your school</span>}
+      {primary && noLabel && !following ? withCount(<Link href="/settings" className={base} style={{ color, borderColor: color, background: `${color}26` }} title="Your school (change it in Settings)">✓ Following</Link>) : withCount(<button onClick={toggle} disabled={busy} className={`${base} disabled:opacity-50`}
         style={following ? { color, borderColor: color, background: `${color}26` } : { color, borderColor: color }}>
         {following ? '✓ Following' : 'Follow'}
       </button>)}

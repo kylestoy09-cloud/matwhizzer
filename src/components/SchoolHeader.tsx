@@ -49,6 +49,9 @@ export interface SchoolHeaderProps {
   enrollment?: number | null   // the NJSIAA classification's enrollment, under the address (Kyle 2026-12-04)
   otherGenderHasProgram?: boolean
   stateRank?: number | null   // the State team ranking (top 25), in front of the name (Kyle 2026-12-06)
+  // Follow anchored to the header's right edge, top (Kyle 2026-12-10, mock first: "move that button and anchor to the right
+  // hand side of the header"); off = by the name, as live
+  followRight?: boolean
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -85,6 +88,7 @@ export function SchoolHeader({
   enrollment = null,
   otherGenderHasProgram = true,
   stateRank = null,
+  followRight = false,
 }: SchoolHeaderProps) {
   // the banner's colors (src/lib/schoolBanner.ts — the home page's My Schools rows use the same)
   const { bg: bgColor, text: textColor } = schoolBanner(headerBackground, colorPrimary, colorSecondary, colorTertiary)
@@ -111,7 +115,7 @@ export function SchoolHeader({
               <img src={logoSrc} alt="" aria-hidden="true" className="w-full h-full object-contain" />
             ) : null}
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-3">
               <h1
                 className={`${stardos.className} text-2xl md:text-3xl uppercase tracking-tight leading-none`}
@@ -120,7 +124,7 @@ export function SchoolHeader({
                 {stateRank != null && <span className="mr-2 opacity-80">#{stateRank}</span>}{schoolName}
               </h1>
               {/* the new Follow button sits by the name, as on the wrestler profile (Kyle 2026-12-06) */}
-              <FollowButton kind="school" id={schoolId} color={textColor} />
+              {!followRight && <FollowButton kind="school" id={schoolId} color={textColor} />}
             </div>
             {mascotLine && (
               <p
@@ -150,6 +154,7 @@ export function SchoolHeader({
               <p className="text-xs mt-0.5" style={{ color: textColor, opacity: 0.75 }}>Enrollment: <span className="font-medium tabular-nums" style={{ opacity: 1 }}>{enrollment.toLocaleString()}</span></p>
             )}
           </div>
+          {followRight && <div className="shrink-0 self-start"><FollowButton kind="school" id={schoolId} color={textColor} noLabel /></div>}
         </div>
       </div>
 
