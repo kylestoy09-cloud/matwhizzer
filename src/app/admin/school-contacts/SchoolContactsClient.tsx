@@ -5,12 +5,18 @@
 // school contact page more of a spreadsheet - address should get 3 columns ... media contact column after each
 // coaches email ... same with whizzer account"). A co-op's member school shows the co-op's coach; its AD is its own.
 // Click a cell to edit it (Enter or Tab saves, Esc cancels). Yellow = found by AI, not checked yet; click its ✓ to
-// confirm it. Typed values count as staff-sourced.
+// confirm it. Typed values count as staff-sourced. ✉ next to an email opens a Gmail draft in the admin's own Gmail
+// (to, subject and body filled from the Coach or AD template); review and send it there (Kyle 2026-12-11).
 import { useEffect, useMemo, useState } from 'react'
 import type { ContactRow, Program, ProgramSlot, Source } from '@/lib/schoolContacts'
+import { DEFAULT_TEMPLATES, fillTemplate, gmailDraft, type Template, type TemplateKey } from '@/lib/outreach'
 
 const PROG_LABEL: Record<Program, string> = { M: 'Boys', F: 'Girls' }
-type Missing = '' | 'ad_email' | 'ad_phone' | 'coach_email' | 'any'
+type Missing = '' | 'ad_email' | 'ad_phone' | 'coach_email' | 'any' | 'not_emailed'
+type LogRow = { id: number; school_id: number; program: Program | null; role: 'ad' | 'coach'; email: string; drafted_at: string }
+/** ✉ on a filled email cell: opens the Gmail draft; once opened, the day it was last opened (× removes that mark) */
+type Mail = { open: () => void; last: LogRow | null; clear: (id: number) => void }
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' })
 const cell = 'border border-slate-200 px-2 py-0.5 align-middle text-[13px] whitespace-nowrap'
 const head = 'border border-slate-300 bg-slate-100 px-2 py-1 text-left text-xs font-semibold text-slate-700 whitespace-nowrap'
 
@@ -18,8 +24,8 @@ const head = 'border border-slate-300 bg-slate-100 px-2 py-1 text-left text-xs f
  *  the link will google - Collingswood Wrestling Coach Dechlan Moody email") */
 const google = (q: string) => `https://www.google.com/search?q=${encodeURIComponent(q.replace(/\s+/g, ' ').trim())}`
 
-function Cell({ value, source, onSave, onMark, w = 'min-w-[9rem]', search }: {
-  value: string | null; source?: Source; w?: string; search?: string
+function Cell({ value, source, onSave, onMark, w = 'min-w-[9rem]', search, mail }: {
+  value: string | null; source?: Source; w?: string; search?: string; mail?: Mail
   onSave: (v: string) => Promise<string | null>; onMark: (s: Source) => void
 }) {
   const [edit, setEdit] = useState(false)
@@ -50,7 +56,17 @@ function Cell({ value, source, onSave, onMark, w = 'min-w-[9rem]', search }: {
             <button onClick={e => { e.stopPropagation(); setDraft(''); setEdit(true) }} title="Paste a value instead"
               className="rounded border border-slate-200 px-1 text-[11px] leading-4 text-slate-500 hover:bg-slate-100">×</button>
           </>}
+          {value && mail && (
+            <button onClick={e => { e.stopPropagation(); mail.open() }} title="Open a Gmail draft to this address"
+              className="rounded border border-sky-300 bg-sky-50 px-1 text-[11px] leading-4 text-sky-700 hover:bg-sky-100">✉</button>
+          )}
           <span>{value ?? ''}</span>
+          {value && mail?.last && (
+            <span className="rounded bg-green-100 px-1 text-[10px] leading-4 text-green-800" title={`Draft opened ${new Date(mail.last.drafted_at).toLocaleString()}`}>
+              emailed {day(mail.last.drafted_at)}
+              <button onClick={e => { e.stopPropagation(); mail.clear(mail.last!.id) }} title="Not sent — remove this mark" className="ml-1 text-green-900">×</button>
+            </span>
+          )}
           {ai && <button onClick={e => { e.stopPropagation(); onMark('confirmed') }} title="Mark confirmed" className="ml-auto rounded border border-amber-300 px-1 text-[10px] leading-4 text-amber-800 hover:bg-amber-100">✓</button>}
           {value && source === 'confirmed' && <button onClick={e => { e.stopPropagation(); onMark('staff') }} title="Confirmed (click to undo)" className="ml-auto text-[11px] text-green-700">✓</button>}
         </span>
@@ -76,6 +92,43 @@ export function SchoolContactsClient() {
   const [q, setQ] = useState('')
   const [prog, setProg] = useState<'' | Program>('')
   const [missing, setMissing] = useState<Missing>('')
+  const [me, setMe] = useState<string | null>(null)
+  const [templates, setTemplates] = useState<Record<TemplateKey, Template>>(DEFAULT_TEMPLATES)
+  const [log, setLog] = useState<LogRow[]>([])
+  const [outreachReady, setOutreachReady] = useState(true)
+  const [showTemplates, setShowTemplates] = useState(false)
+  useEffect(() => {
+    fetch('/api/admin/school-contacts/outreach', { cache: 'no-store' }).then(r => r.json()).then(d => {
+      if (d.error) return
+      setMe(d.me); setTemplates(d.templates); setLog(d.log); setOutreachReady(!d.needsMigration)
+    }).catch(() => {})
+  }, [])
+  // newest draft per contact: school + role + program + address
+  const lastSent = useMemo(() => {
+    const m = new Map<string, LogRow>()
+    for (const l of log) { const k = `${l.school_id}:${l.role}:${l.program ?? ''}:${l.email}`; if (!m.has(k)) m.set(k, l) }
+    return m
+  }, [log])
+  const mailFor = (schoolId: number, role: 'ad' | 'coach', program: Program | null, email: string | null, name: string | null, school: string): Mail | undefined => {
+    if (!email) return undefined
+    return {
+      last: lastSent.get(`${schoolId}:${role}:${program ?? ''}:${email.toLowerCase()}`) ?? null,
+      open: () => {
+        const t = templates[role]
+        const f = { name, school, program }
+        // open first (a popup blocker allows it only straight from the click), then log it
+        window.open(gmailDraft({ from: me, to: email, subject: fillTemplate(t.subject, f), body: fillTemplate(t.body, f) }), '_blank', 'noopener')
+        if (!outreachReady) return
+        fetch('/api/admin/school-contacts/outreach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ school_id: schoolId, program, role, email }) })
+          .then(r => r.json()).then(d => { if (d.row) setLog(l => [d.row, ...l]) }).catch(() => {})
+      },
+      clear: id => {
+        fetch(`/api/admin/school-contacts/outreach?id=${id}`, { method: 'DELETE' }).then(r => { if (r.ok) setLog(l => l.filter(x => x.id !== id)) })
+      },
+    }
+  }
+  const emailed = (schoolId: number, role: 'ad' | 'coach', program: Program | null, email: string | null) =>
+    !!email && lastSent.has(`${schoolId}:${role}:${program ?? ''}:${email.toLowerCase()}`)
 
   const load = () => fetch('/api/admin/school-contacts', { cache: 'no-store' }).then(r => r.json()).then(d => {
     if (d.error) { setError(d.error); return }
@@ -107,11 +160,13 @@ export function SchoolContactsClient() {
       if (missing === 'ad_email') return !r.adEmail
       if (missing === 'ad_phone') return !r.adPhone
       if (missing === 'coach_email') return slots.some(p => !p.coachEmail)
+      if (missing === 'not_emailed') return (!!r.adEmail && !emailed(r.id, 'ad', null, r.adEmail))
+        || progs.some(p => { const sl = r.programs[p]; return !!sl && sl.kind !== 'member' && !!sl.coachEmail && !emailed(sl.coachSchoolId, 'coach', p, sl.coachEmail) })
       if (missing === 'any') return !r.adEmail || !r.adPhone || !r.adName || !r.street || !r.town || !r.zip || slots.some(p => !p.coach || !p.coachEmail)
       return true
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, q, prog, missing])
+  }, [rows, q, prog, missing, lastSent])
 
   const stats = useMemo(() => {
     const rs = rows ?? []
@@ -155,7 +210,7 @@ export function SchoolContactsClient() {
         {s.kind === 'coop' && !s.partners.length && <span className="ml-1 text-[11px] text-amber-600" title="The other schools in this co-op aren't recorded">⚠</span>}
       </td>,
       <Cell key={`${p}-coach`} search={`${team} Head Coach`} value={s.coach} source={src(`coach_name_${p}`)} onSave={v => saveField(s.coachSchoolId, `coach_name_${p}`, v)} onMark={m => mark(s.coachSchoolId, `coach_name_${p}`, m)} />,
-      <Cell key={`${p}-email`} w="min-w-[13rem]" search={`${team} Coach ${s.coach ?? ''} email`} value={s.coachEmail} source={src(`coach_email_${p}`)} onSave={v => saveField(s.coachSchoolId, `coach_email_${p}`, v)} onMark={m => mark(s.coachSchoolId, `coach_email_${p}`, m)} />,
+      <Cell key={`${p}-email`} w="min-w-[13rem]" mail={s.kind === 'member' ? undefined : mailFor(s.coachSchoolId, 'coach', p, s.coachEmail, s.coach, s.kind === 'own' ? r.name : s.coopName ?? r.name)} search={`${team} Coach ${s.coach ?? ''} email`} value={s.coachEmail} source={src(`coach_email_${p}`)} onSave={v => saveField(s.coachSchoolId, `coach_email_${p}`, v)} onMark={m => mark(s.coachSchoolId, `coach_email_${p}`, m)} />,
       <Check key={`${p}-media`} on={s.media} title={`${PROG_LABEL[p]} media contact`} onChange={v => saveField(r.id, `media_${p}`, v)} />,
       <Check key={`${p}-whizzer`} on={s.whizzer} title={`${PROG_LABEL[p]} Whizzer account`} onChange={v => saveField(r.id, `whizzer_${p}`, v)} />,
     ]
@@ -176,11 +231,19 @@ export function SchoolContactsClient() {
         </div>
       )}
 
+      {!outreachReady && (
+        <div className="mt-3 border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Run <code>docs/migrations/20261211_school_outreach.sql</code> in the Supabase SQL editor to save templates and keep track of who has been emailed. ✉ already opens drafts (with the starting templates).
+        </div>
+      )}
+      {showTemplates && <Templates templates={templates} sample={rows.find(r => r.programs.M?.coach && r.adName) ?? rows[0]} canSave={outreachReady}
+        onSaved={(k, t) => setTemplates(x => ({ ...x, [k]: t }))} />}
       <div className="mt-4 flex flex-wrap gap-2 text-sm">
         <span className="border border-slate-200 px-2 py-1"><b>{stats.schools}</b> schools</span>
         <span className="border border-slate-200 px-2 py-1">AD name {pct(stats.adName, stats.schools)}</span>
         <span className="border border-slate-200 px-2 py-1">AD email {pct(stats.adEmail, stats.schools)}</span>
         <span className="border border-slate-200 px-2 py-1">AD phone {pct(stats.adPhone, stats.schools)}</span>
+        <span className="border border-slate-200 px-2 py-1">Emailed: {new Set(log.map(l => `${l.school_id}:${l.role}:${l.program ?? ''}`)).size} contacts</span>
         {stats.prog.map(s => (
           <span key={s.p} className="border border-slate-200 px-2 py-1">{PROG_LABEL[s.p]}: {s.n} programs · coach email {pct(s.email, s.n)} · media {s.media} · Whizzer {s.whizzer}</span>
         ))}
@@ -200,8 +263,10 @@ export function SchoolContactsClient() {
           <option value="ad_email">Missing AD email</option>
           <option value="ad_phone">Missing AD phone</option>
           <option value="coach_email">Missing coach email</option>
+          <option value="not_emailed">Has an email, not emailed yet</option>
         </select>
         <span className="text-sm text-slate-500">{shown.length} shown</span>
+        <button onClick={() => setShowTemplates(v => !v)} className="border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50">Email templates</button>
         <button onClick={csv} className="ml-auto border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50">Download CSV</button>
       </div>
 
@@ -233,13 +298,55 @@ export function SchoolContactsClient() {
                 <Cell search={`${r.name} High School NJ address`} value={r.town} source={r.sources.town} onSave={v => saveField(r.id, 'town', v)} onMark={m => mark(r.id, 'town', m)} />
                 <Cell w="min-w-[4rem]" search={`${r.name} High School NJ zip code`} value={r.zip} source={r.sources.zip} onSave={v => saveField(r.id, 'zip', v)} onMark={m => mark(r.id, 'zip', m)} />
                 <Cell search={`${r.name} High School NJ Athletic Director`} value={r.adName} source={r.sources.ad_name} onSave={v => saveField(r.id, 'ad_name', v)} onMark={m => mark(r.id, 'ad_name', m)} />
-                <Cell w="min-w-[13rem]" search={`${r.name} High School Athletic Director ${r.adName ?? ''} email`} value={r.adEmail} source={r.sources.ad_email} onSave={v => saveField(r.id, 'ad_email', v)} onMark={m => mark(r.id, 'ad_email', m)} />
+                <Cell w="min-w-[13rem]" mail={mailFor(r.id, 'ad', null, r.adEmail, r.adName, r.name)} search={`${r.name} High School Athletic Director ${r.adName ?? ''} email`} value={r.adEmail} source={r.sources.ad_email} onSave={v => saveField(r.id, 'ad_email', v)} onMark={m => mark(r.id, 'ad_email', m)} />
                 <Cell w="min-w-[8rem]" search={`${r.name} High School Athletic Director ${r.adName ?? ''} phone`} value={r.adPhone} source={r.sources.ad_phone} onSave={v => saveField(r.id, 'ad_phone', v)} onMark={m => mark(r.id, 'ad_phone', m)} />
                 {progs.flatMap(p => progCells(r, p))}
               </tr>
             ))}
           </tbody>
         </table>
+      </div>
+    </div>
+  )
+}
+
+/** the two email templates (Kyle 2026-12-11), each with a live preview on a real school */
+function Templates({ templates, sample, canSave, onSaved }: {
+  templates: Record<TemplateKey, Template>; sample: ContactRow; canSave: boolean; onSaved: (k: TemplateKey, t: Template) => void
+}) {
+  const [key, setKey] = useState<TemplateKey>('coach')
+  const [draft, setDraft] = useState<Template>(templates.coach)
+  const [msg, setMsg] = useState<string | null>(null)
+  const pick = (k: TemplateKey) => { setKey(k); setDraft(templates[k]); setMsg(null) }
+  const f = key === 'coach' ? { name: sample.programs.M?.coach ?? null, school: sample.name, program: 'M' as const } : { name: sample.adName, school: sample.name, program: null }
+  const save = async () => {
+    const r = await fetch('/api/admin/school-contacts/outreach', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, ...draft }) })
+    const d = await r.json().catch(() => ({}))
+    if (!r.ok) { setMsg(d.error ?? 'Couldn’t save'); return }
+    onSaved(key, draft); setMsg('Saved')
+  }
+  return (
+    <div className="mt-4 border border-slate-300 p-4">
+      <div className="flex items-center gap-2">
+        {(['coach', 'ad'] as const).map(k => (
+          <button key={k} onClick={() => pick(k)} className={`border px-3 py-1 text-sm ${key === k ? 'border-black bg-black text-white' : 'border-slate-300'}`}>{k === 'coach' ? 'Coach email' : 'AD email'}</button>
+        ))}
+        <span className="text-xs text-slate-500">Fills in: {'{name}'} {'{first}'} {'{last}'} {'{school}'} {'{team}'} (e.g. Collingswood Girls Wrestling) {'{program}'}</span>
+      </div>
+      <div className="mt-3 grid gap-4 md:grid-cols-2">
+        <div>
+          <input value={draft.subject} onChange={e => setDraft({ ...draft, subject: e.target.value })} className="w-full border border-slate-300 px-2 py-1 text-sm" />
+          <textarea value={draft.body} onChange={e => setDraft({ ...draft, body: e.target.value })} rows={16} className="mt-2 w-full border border-slate-300 px-2 py-1 font-mono text-[13px]" />
+          <div className="mt-2 flex items-center gap-2">
+            <button onClick={save} disabled={!canSave} className="bg-black px-3 py-1 text-sm text-white disabled:opacity-40">Save template</button>
+            {msg && <span className="text-sm text-slate-600">{msg}</span>}
+          </div>
+        </div>
+        <div className="border border-slate-200 bg-slate-50 p-3 text-sm">
+          <div className="text-xs text-slate-500">Preview: {sample.name}</div>
+          <div className="mt-1 font-semibold">{fillTemplate(draft.subject, f)}</div>
+          <div className="mt-2 whitespace-pre-wrap">{fillTemplate(draft.body, f)}</div>
+        </div>
       </div>
     </div>
   )

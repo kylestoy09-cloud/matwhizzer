@@ -1,0 +1,65 @@
+// Outreach emails from School Contacts (Kyle 2026-12-11): click ✉ next to an email and a Gmail draft opens in the
+// admin's own Gmail with the address, subject and body filled from a template; review and send there. Templates live
+// in outreach_templates ('coach', 'ad'); until one is saved the defaults below are used.
+
+export type TemplateKey = 'coach' | 'ad'
+export type Template = { subject: string; body: string }
+
+// first drafts for Kyle to edit on the page (Email templates)
+export const DEFAULT_TEMPLATES: Record<TemplateKey, Template> = {
+  coach: {
+    subject: '{team} on Mat Whizzer: your free program account',
+    body: `Coach {last},
+
+I'm Kyle Stoy, founder of Mat Whizzer (matwhizzer.com), covering New Jersey high school wrestling: rankings, results, head-to-heads and program history.
+
+We're giving every NJ program control of its own page for free: your roster, results, all-time lineup and a Message from the Coach tab to keep your fans and families informed. Free scoring tools for your matches are on the way.
+
+Two quick asks:
+1. Reply to this email and I'll set up the {team} account, tied to your school email.
+2. Add this address to your media list so we get your results.
+
+Thanks, and good luck this season.
+
+Kyle Stoy
+Mat Whizzer`,
+  },
+  ad: {
+    subject: '{school} wrestling on Mat Whizzer: your free school account',
+    body: `{name},
+
+I'm Kyle Stoy, founder of Mat Whizzer (matwhizzer.com), covering New Jersey high school wrestling: rankings, results, head-to-heads and program history.
+
+We're giving every NJ school free control of its wrestling pages: rosters, results, all-time lineups and a Message from the Coach tab, with free scoring tools on the way.
+
+Two quick asks:
+1. Reply to this email and I'll set up the {school} account, tied to your school email. Your wrestling coaches can be added too.
+2. Add this address to your media contact list so we get your results.
+
+Thank you,
+
+Kyle Stoy
+Mat Whizzer`,
+  },
+}
+
+export type Fill = { name: string | null; school: string; program: 'M' | 'F' | null }
+
+const titles = /^(dr|mr|mrs|ms|coach)\.?\s+/i
+export function fillTemplate(t: string, f: Fill): string {
+  const name = (f.name ?? '').replace(/\s+/g, ' ').trim()
+  const parts = name.replace(titles, '').replace(/,?\s+(jr|sr|ii|iii)\.?$/i, '').split(' ').filter(Boolean)
+  const team = `${f.school} ${f.program === 'F' ? 'Girls ' : ''}Wrestling`
+  const vals: Record<string, string> = {
+    name: name || 'Hello', first: parts[0] ?? '', last: parts[parts.length - 1] ?? '', school: f.school, team,
+    program: f.program === 'F' ? 'girls wrestling' : f.program === 'M' ? 'boys wrestling' : 'wrestling',
+  }
+  return t.replace(/\{(name|first|last|school|team|program)\}/g, (_, k) => vals[k])
+}
+
+/** a Gmail compose window in the sender's own account, everything filled in */
+export function gmailDraft(o: { from: string | null; to: string; subject: string; body: string }): string {
+  // %20, not '+', for spaces: a '+' could show up in the draft as a plus sign
+  const q: [string, string][] = [['view', 'cm'], ['fs', '1'], ...(o.from ? [['authuser', o.from] as [string, string]] : []), ['to', o.to], ['su', o.subject], ['body', o.body]]
+  return `https://mail.google.com/mail/?${q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`
+}

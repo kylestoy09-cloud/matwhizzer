@@ -2,6 +2,21 @@
 
 ---
 
+## 2026-12-11 — Outreach emails: outreach_templates, school_outreach (new tables)
+
+**Tables affected:** new `outreach_templates`, new `school_outreach`. Migration: `docs/migrations/20261211_school_outreach.sql`. **PENDING** (Kyle runs it; verify: templates 0, outreach 0).
+
+**What changed:**
+- Kyle: "i click the email and a template with the coaches name and prefilled email and subject pop up and all i do is review and click send".
+- On School Contacts, ✉ next to an email opens a Gmail draft in the admin's own Gmail, with the to, subject and body filled from a template.
+- `outreach_templates` holds the Coach and AD templates (edited on the page). Until one is saved, the starting text in `src/lib/outreach.ts` is used.
+- `school_outreach` gets a row each time a draft is opened, so the page shows "emailed 12/11". The site can't see whether the email was actually sent; × removes the mark.
+- RLS on, no policies; service_role grants (and the id sequence).
+
+**Reversible?** Yes (drop both tables).
+
+---
+
 ## 2026-12-11 — School Contacts: AI pull of AD names, phones, emails (data) + address parts / Whizzer account (schema)
 
 **Schema:** `schools` (+ `addr_street`, `addr_town`, `addr_zip`), `school_program_partners` (+ `whizzer_account`). Migration: `docs/migrations/20261211_school_contacts_address_whizzer.sql`. **APPLIED 2026-12-11** (Kyle, SQL editor; verify: new_columns 4). Kyle: "address should get 3 columns, street address, town, zip" and a Whizzer account column per program. `schools.address` stays the full line every other reader uses; School Contacts rewrites it from the three parts on each edit. `schools.town` (the town the site shows) is not touched. Until the migration runs, the page splits the full line and the Whizzer column can't save.
