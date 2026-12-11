@@ -1,6 +1,6 @@
 'use client'
 // The coach area's frame (Kyle 2026-12-11: "the back end wil look like the admin back end - but limited to one gender
-// and one program"): a top bar with the school and program, and the pages — School, Roster, Schedule, Score, Results,
+// and one program"): a top bar with the school and program, and the pages — Users, School, Roster, Schedule, Score, Results,
 // Stats, Coaches Corner, Import, Downloads — down the left (across the top on a phone).
 // The ☰ at the top left (Kyle 2026-12-11: "a hamburger in the top left so that it drops down to go to setting or back to
 // the site").
@@ -9,6 +9,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 
 export const COACH_PAGES = [
+  { key: 'users', label: 'Users' },
   { key: 'school', label: 'School' },
   { key: 'roster', label: 'Roster' },
   { key: 'schedule', label: 'Schedule' },

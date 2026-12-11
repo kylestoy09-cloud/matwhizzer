@@ -2,6 +2,17 @@
 
 ---
 
+## 2026-12-11 — Coach area Users (head coach turns users on/off) + School Contacts To do list
+
+**Tables affected:** `school_access` (+ `active`, `added_by`), new `outreach_queue`. Migration: `docs/migrations/20261211_school_users_outreach_todo.sql`. **PENDING** (verify: 2, 0).
+
+**What changed:**
+- **Coach area → Users** (above School). Kyle: "give schools the ability to add other users to access that school - then give only the head coach the ability to turn those users on and off ... this is also where they can see parent requests and approve parents". Any coach account of the program can add a user by email (access `scorer`); one added by the head coach (`owner`) starts on, one added by anyone else starts off until the head coach turns it on. Only the head coach (or an admin) switches users on and off; an off user can't open the coach area. Parent requests moved here from Coaches Corner.
+- **School Contacts → To do.** Kyle: "create a list i can just scroll down of all the schools, contact name - email button ... each school with a boys and girls program should have 3 contacts, ad, boys coach, girls coach ... as my guys add more emails to the list, add them to the bottom ... once i click the button to create the email from the template, that contact gets marked as sent and goes into a completed tab". `outreach_queue` holds when each contact was first seen (the first batch together, in school order; later ones at the bottom). The button opens the Gmail draft and logs `school_outreach`, which moves it to Completed.
+- **Greetings are automatic** (`src/lib/outreach.ts`): coaches get "Hey Coach [last name]," and ADs "Hello [full name],"; the templates hold everything after the greeting.
+
+---
+
 ## 2026-12-11 — Coach team point deductions (team or wrestler)
 
 **Tables affected:** `dual_meet_deductions`, `dual_meet_deductions_girls` (+ `weight`, `wrestler_id`, `added_by`), new `live_deductions`. Migration: `docs/migrations/20261211_coach_deductions.sql`. **PENDING** (verify: 6, 0).

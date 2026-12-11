@@ -9,7 +9,8 @@
 // (to, subject and body filled from the Coach or AD template); review and send it there (Kyle 2026-12-11).
 import { useEffect, useMemo, useState } from 'react'
 import type { ContactRow, Program, ProgramSlot, Source } from '@/lib/schoolContacts'
-import { DEFAULT_TEMPLATES, fillTemplate, gmailDraft, type Template, type TemplateKey } from '@/lib/outreach'
+import { OutreachTodo } from './OutreachTodo'
+import { composeEmail, DEFAULT_TEMPLATES, GREETING, gmailDraft, stripGreeting, type Template, type TemplateKey } from '@/lib/outreach'
 
 const PROG_LABEL: Record<Program, string> = { M: 'Boys', F: 'Girls' }
 type Missing = '' | 'ad_email' | 'ad_phone' | 'coach_email' | 'any' | 'not_emailed'
@@ -96,13 +97,15 @@ export function SchoolContactsClient() {
   const [templates, setTemplates] = useState<Record<TemplateKey, Template>>(DEFAULT_TEMPLATES)
   const [log, setLog] = useState<LogRow[]>([])
   const [outreachReady, setOutreachReady] = useState(true)
+  // Contacts (the table) or To do (Kyle 2026-12-11: the scroll-down email list)
+  const [view, setView] = useState<'contacts' | 'todo'>('contacts')
   const [showTemplates, setShowTemplates] = useState(false)
   useEffect(() => {
     fetch('/api/admin/school-contacts/outreach', { cache: 'no-store' }).then(r => r.json()).then(d => {
       if (d.error) return
       setMe(d.me); setTemplates(d.templates); setLog(d.log); setOutreachReady(!d.needsMigration)
     }).catch(() => {})
-  }, [])
+  }, [view])   // back from To do: the emailed marks catch up
   // newest draft per contact: school + role + program + address
   const lastSent = useMemo(() => {
     const m = new Map<string, LogRow>()
@@ -117,7 +120,7 @@ export function SchoolContactsClient() {
         const t = templates[role]
         const f = { name, school, program }
         // open first (a popup blocker allows it only straight from the click), then log it
-        window.open(gmailDraft({ from: me, to: email, subject: fillTemplate(t.subject, f), body: fillTemplate(t.body, f) }), '_blank', 'noopener')
+        window.open(gmailDraft({ from: me, to: email, ...composeEmail(role, t, f) }), '_blank', 'noopener')
         if (!outreachReady) return
         fetch('/api/admin/school-contacts/outreach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ school_id: schoolId, program, role, email }) })
           .then(r => r.json()).then(d => { if (d.row) setLog(l => [d.row, ...l]) }).catch(() => {})
@@ -218,9 +221,28 @@ export function SchoolContactsClient() {
 
   const pct = (a: number, b: number) => `${a} of ${b}`
   const sticky = 'sticky left-0 z-10 bg-white'
+  // To do (Kyle 2026-12-11): the scroll-down email list, with To do / Completed
+  if (view === 'todo') return (
+    <div className="p-6">
+      <h1 className="text-2xl font-bold">School Contacts</h1>
+      <div className="mt-3 flex border-b border-slate-300 text-sm">
+        {([['contacts', 'Contacts'], ['todo', 'To do']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setView(k)} className={`-mb-px border-b-2 px-4 py-1.5 ${view === k ? 'border-black font-semibold' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
+        ))}
+      </div>
+      {showTemplates && <Templates templates={templates} sample={rows.find(r => r.programs.M?.coach && r.adName) ?? rows[0]} canSave={outreachReady}
+        onSaved={(k, t) => setTemplates(x => ({ ...x, [k]: t }))} />}
+      <OutreachTodo me={me} templates={templates} onTemplates={() => setShowTemplates(v => !v)} />
+    </div>
+  )
   return (
     <div className="p-6">
       <h1 className="text-2xl font-bold">School Contacts</h1>
+      <div className="mt-3 flex border-b border-slate-300 text-sm">
+        {([['contacts', 'Contacts'], ['todo', 'To do']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setView(k)} className={`-mb-px border-b-2 px-4 py-1.5 ${view === k ? 'border-black font-semibold' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
+        ))}
+      </div>
       <p className="mt-1 text-sm text-slate-600">
         Every school with an active program in {season}. Combined schools show the co-op&apos;s coach; every school&apos;s AD is its own.
         <span className="ml-2 inline-block bg-amber-50 px-1 border border-amber-200">yellow</span> = found by AI, not checked yet (✓ to confirm).
@@ -315,9 +337,10 @@ function Templates({ templates, sample, canSave, onSaved }: {
   templates: Record<TemplateKey, Template>; sample: ContactRow; canSave: boolean; onSaved: (k: TemplateKey, t: Template) => void
 }) {
   const [key, setKey] = useState<TemplateKey>('coach')
-  const [draft, setDraft] = useState<Template>(templates.coach)
+  const [draft, setDraft] = useState<Template>({ ...templates.coach, body: stripGreeting(templates.coach.body) })
   const [msg, setMsg] = useState<string | null>(null)
-  const pick = (k: TemplateKey) => { setKey(k); setDraft(templates[k]); setMsg(null) }
+  // the greeting is automatic (Kyle 2026-12-11), so the editor holds what comes after it
+  const pick = (k: TemplateKey) => { setKey(k); setDraft({ ...templates[k], body: stripGreeting(templates[k].body) }); setMsg(null) }
   const f = key === 'coach' ? { name: sample.programs.M?.coach ?? null, school: sample.name, program: 'M' as const } : { name: sample.adName, school: sample.name, program: null }
   const save = async () => {
     const r = await fetch('/api/admin/school-contacts/outreach', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, ...draft }) })
@@ -336,6 +359,7 @@ function Templates({ templates, sample, canSave, onSaved }: {
       <div className="mt-3 grid gap-4 md:grid-cols-2">
         <div>
           <input value={draft.subject} onChange={e => setDraft({ ...draft, subject: e.target.value })} className="w-full border border-slate-300 px-2 py-1 text-sm" />
+          <div className="mt-2 border border-dashed border-slate-300 bg-slate-50 px-2 py-1 font-mono text-[13px] text-slate-500" title="Added by itself to every email">{GREETING[key]} <span className="font-sans text-[11px]">(automatic)</span></div>
           <textarea value={draft.body} onChange={e => setDraft({ ...draft, body: e.target.value })} rows={16} className="mt-2 w-full border border-slate-300 px-2 py-1 font-mono text-[13px]" />
           <div className="mt-2 flex items-center gap-2">
             <button onClick={save} disabled={!canSave} className="bg-black px-3 py-1 text-sm text-white disabled:opacity-40">Save template</button>
@@ -344,8 +368,8 @@ function Templates({ templates, sample, canSave, onSaved }: {
         </div>
         <div className="border border-slate-200 bg-slate-50 p-3 text-sm">
           <div className="text-xs text-slate-500">Preview: {sample.name}</div>
-          <div className="mt-1 font-semibold">{fillTemplate(draft.subject, f)}</div>
-          <div className="mt-2 whitespace-pre-wrap">{fillTemplate(draft.body, f)}</div>
+          <div className="mt-1 font-semibold">{composeEmail(key, draft, f).subject}</div>
+          <div className="mt-2 whitespace-pre-wrap">{composeEmail(key, draft, f).body}</div>
         </div>
       </div>
     </div>

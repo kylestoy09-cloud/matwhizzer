@@ -9,9 +9,7 @@ export type Template = { subject: string; body: string }
 export const DEFAULT_TEMPLATES: Record<TemplateKey, Template> = {
   coach: {
     subject: '{team} on Mat Whizzer: your free program account',
-    body: `Hey Coach {last},
-
-I'm Kyle Stoy, founder of Mat Whizzer (matwhizzer.com), covering New Jersey high school wrestling: rankings, results, head-to-heads and program history.
+    body: `I'm Kyle Stoy, founder of Mat Whizzer (matwhizzer.com), covering New Jersey high school wrestling: rankings, results, head-to-heads and program history.
 
 We're giving every NJ program control of its own page for free: your roster, results, all-time lineup and a Message from the Coach tab to keep your fans and families informed. Free scoring tools for your matches are on the way.
 
@@ -26,9 +24,7 @@ Mat Whizzer`,
   },
   ad: {
     subject: '{school} wrestling on Mat Whizzer: your free school account',
-    body: `{name},
-
-I'm Kyle Stoy, founder of Mat Whizzer (matwhizzer.com), covering New Jersey high school wrestling: rankings, results, head-to-heads and program history.
+    body: `I'm Kyle Stoy, founder of Mat Whizzer (matwhizzer.com), covering New Jersey high school wrestling: rankings, results, head-to-heads and program history.
 
 We're giving every NJ school free control of its wrestling pages: rosters, results, all-time lineups and a Message from the Coach tab, with free scoring tools on the way.
 
@@ -62,4 +58,16 @@ export function gmailDraft(o: { from: string | null; to: string; subject: string
   // %20, not '+', for spaces: a '+' could show up in the draft as a plus sign
   const q: [string, string][] = [['view', 'cm'], ['fs', '1'], ...(o.from ? [['authuser', o.from] as [string, string]] : []), ['to', o.to], ['su', o.subject], ['body', o.body]]
   return `https://mail.google.com/mail/?${q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`
+}
+
+// the greeting goes on by itself (Kyle 2026-12-11: "coaches get 'Hey Coach [last name],' and the ads get 'Hello [full
+// name],'"); a template holds what comes after it. A template saved with its own greeting line has it taken off.
+export const GREETING: Record<TemplateKey, string> = { coach: 'Hey Coach {last},', ad: 'Hello {name},' }
+const GREETING_LINE = /^\s*(hey|hello|hi|dear|good (morning|afternoon))?[^\n]{0,40}(\{(name|first|last)\}|coach)[^\n]{0,20},\s*\n+/i
+export const stripGreeting = (body: string) => body.replace(GREETING_LINE, '')
+
+/** the email for one contact: the greeting (no name on file: "Hey Coach," / "Hello,") then the template */
+export function composeEmail(key: TemplateKey, t: Template, f: Fill): { subject: string; body: string } {
+  const greet = (f.name ?? '').trim() ? fillTemplate(GREETING[key], f) : key === 'coach' ? 'Hey Coach,' : 'Hello,'
+  return { subject: fillTemplate(t.subject, f), body: `${greet}\n\n${fillTemplate(stripGreeting(t.body), f)}` }
 }

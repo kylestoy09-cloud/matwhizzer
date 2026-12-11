@@ -12,7 +12,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { logAdmin } from '@/lib/adminLog'
 import { checkSuperAdmin } from '../_auth'
-import { sendAuthEmail } from '@/lib/authEmail'
+import { findOrInviteSchoolUser } from '@/lib/schoolAccountInvite'
 
 export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
@@ -69,24 +69,11 @@ export async function POST(req: NextRequest) {
   const { data: sch } = await db.from('schools').select('id, display_name').eq('id', schoolId).maybeSingle()
   if (!sch) return bad('No such school')
   // an account that already exists keeps its password: it's made a school account (no email); a new one is invited
-  let userId: string | null = null
-  for (let page = 1; !userId; page++) {
-    const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 })
-    if (error) return bad(error.message, 500)
-    userId = data.users.find(u => u.email?.toLowerCase() === email)?.id ?? null
-    if (data.users.length < 1000) break
-  }
-  let invited = false
-  if (!userId) {
-    const team = programs.map(p => p === 'F' ? 'girls' : 'boys').join(' and ')
-    const r = await sendAuthEmail({ type: 'invite', email, intro: `You've been set up with a Mat Whizzer coach account for ${sch.display_name} ${team} wrestling. Set your password to get started.` })
-    if (r.error || !r.userId) return bad(r.error ?? 'Could not create the account', 500)
-    userId = r.userId; invited = true
-  }
-  const { data: app } = await db.from('app_users').select('role').eq('id', userId).maybeSingle()
-  if (app?.role === 'admin') return bad('That email is an admin account')
-  let r = await db.from('app_users').upsert({ id: userId, role: 'school' }, { onConflict: 'id' })
-  if (r.error) return bad(r.error.message, 500)
+  const team = programs.map(p => p === 'F' ? 'girls' : 'boys').join(' and ')
+  const acct = await findOrInviteSchoolUser(db, email, `You've been set up with a Mat Whizzer coach account for ${sch.display_name} ${team} wrestling. Set your password to get started.`)
+  if ('error' in acct) return bad(acct.error, /admin account/.test(acct.error) ? 400 : 500)
+  const { userId, invited } = acct
+  let r
   r = await db.from('school_access').delete().eq('user_id', userId).eq('school_id', schoolId)
   if (r.error) return bad(r.error.message, 500)
   r = await db.from('school_access').insert(programs.map(p => ({ user_id: userId, school_id: schoolId, program: p, access: 'owner', granted_by: me.email ?? null })))

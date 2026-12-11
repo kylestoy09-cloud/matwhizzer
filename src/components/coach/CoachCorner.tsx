@@ -129,42 +129,10 @@ export function CoachCorner({ schoolId, program }: { schoolId: number; program: 
         )}
       </section>
 
+      {/* parent requests moved to Users (Kyle 2026-12-11) */}
       {isPrivate && (
-        <section className="space-y-4">
-          <div>
-            <h2 className="font-semibold">Asking for access ({requests.length})</h2>
-            {requests.length === 0 ? <p className="text-sm text-slate-400">Nobody waiting.</p> : (
-              <table className="mt-1 w-full border border-slate-200 bg-white text-sm">
-                <tbody className="divide-y divide-slate-100">
-                  {requests.map(p => (
-                    <tr key={p.id}>
-                      <td className="px-3 py-1">{p.name ?? '—'}</td><td className="px-3 py-1">{p.email ?? '—'}</td>
-                      <td className="px-3 py-1 text-slate-500">{p.requested_at ? when(p.requested_at) : ''}</td>
-                      <td className="px-3 py-1 text-right">
-                        <button onClick={async () => { if (await call('/api/coach/team', 'PUT', { user_id: p.id, approve: true })) load() }} className="mr-2 bg-green-700 px-3 py-0.5 text-white">Approve</button>
-                        <button onClick={async () => { if (await call('/api/coach/team', 'PUT', { user_id: p.id, approve: false })) load() }} className="border border-slate-300 px-3 py-0.5">Decline</button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-          <div>
-            <h2 className="font-semibold">Approved ({approved})</h2>
-            {approvedList.length === 0 ? <p className="text-sm text-slate-400">Nobody yet.</p> : (
-              <table className="mt-1 w-full border border-slate-200 bg-white text-sm">
-                <tbody className="divide-y divide-slate-100">
-                  {approvedList.map(p => (
-                    <tr key={p.id}>
-                      <td className="px-3 py-1">{p.name ?? '—'}</td><td className="px-3 py-1">{p.email ?? '—'}</td>
-                      <td className="px-3 py-1 text-right"><button onClick={async () => { if (confirm(`Remove ${p.email ?? 'them'}?`) && await call('/api/coach/team', 'PUT', { user_id: p.id, approve: false })) load() }} className="text-xs text-slate-400 hover:text-red-600">Remove</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+        <section className="border border-slate-200 bg-white p-4 text-sm">
+          <b>{requests.length}</b> asking for access · <b>{approved}</b> approved. Approve parents and fans on the <a href={`/coach/${schoolId}/${program === 'F' ? 'girls' : 'boys'}/users`} className="text-blue-700 underline">Users</a> page.
         </section>
       )}
     </div>
