@@ -18,8 +18,11 @@ export const INSIGHT_TABS = [
   { key: 'about', label: 'About' },
 ] as const
 
+// turned off (Kyle 2026-12-10: "turn off the collegiate and off season tabs on the insight page"): out of the tabs and the
+// header's Insight menu; their pages still open from a link (a profile's college line, the old /college address)
+const OFF = new Set<string>(['off-season', 'collegiate'])
 /** The side's tabs: World Stage is boys only for now (men's freestyle; no women's list yet) */
-export const insightTabs = (side: 'boys' | 'girls') => INSIGHT_TABS.filter(t => side === 'boys' || t.key !== 'world-stage')
+export const insightTabs = (side: 'boys' | 'girls') => INSIGHT_TABS.filter(t => !OFF.has(t.key) && (side === 'boys' || t.key !== 'world-stage'))
 
 export function InsightShell({ side, children }: { side: 'boys' | 'girls'; children: ReactNode }) {
   const pathname = usePathname()

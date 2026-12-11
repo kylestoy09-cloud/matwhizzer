@@ -60,7 +60,7 @@ const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?:
 // the live team bracket's group tabs (TeamBracketClient.tsx)
 // Off-Season (Kyle 2026-11-13): after Polls, before About
 // Collegiate (Kyle 2026-11-18): the college list, before About; World Stage (2026-11-30, mock): NJSIAA wrestlers on Team USA
-const INSIGHT_TABS = ['Daily Report', 'Rankings', 'Daily Challenge', 'Polls', 'Off-Season', 'Collegiate', 'World Stage', 'About']
+const INSIGHT_TABS = ['Daily Report', 'Rankings', 'Daily Challenge', 'Polls', 'World Stage', 'About']   // Off-Season, Collegiate off 2026-12-10, as live
 const TEAM_GROUPS = ['Group 1', 'Group 2', 'Group 3', 'Group 4', 'Group 5', 'Non-Public']
 const BOYS_WEIGHTS = [106, 113, 120, 126, 132, 138, 144, 150, 157, 165, 175, 190, 215, 285]
 const GIRLS_WEIGHTS = [100, 107, 114, 120, 126, 132, 138, 145, 152, 165, 185, 235]
