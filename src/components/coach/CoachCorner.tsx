@@ -24,6 +24,9 @@ export function CoachCorner({ schoolId, program }: { schoolId: number; program: 
   const [editing, setEditing] = useState<number | null>(null)
   const [pop, setPop] = useState({ title: '', body: '', audience: 'followers' as 'followers' | 'team' })
   const [msg, setMsg] = useState<string | null>(null)
+  // the posts in two tabs (Kyle 2026-12-11: "two tabs one fore public and one for private so they can see the public
+  // ones and private ones")
+  const [tab, setTab] = useState<'public' | 'team'>('public')
 
   const call = async (url: string, method: string, body?: unknown) => {
     const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify({ school: schoolId, program, ...body }) : undefined })
@@ -79,9 +82,17 @@ export function CoachCorner({ schoolId, program }: { schoolId: number; program: 
 
       <section>
         <h2 className="mb-2 font-semibold">Posts</h2>
-        {posts.length === 0 ? <p className="text-sm text-slate-400">Nothing posted yet.</p> : (
+        <div className="flex border-b border-slate-300 text-sm">
+          {([['public', 'Public'], ['team', 'Private']] as const).map(([k, l]) => (
+            <button key={k} onClick={() => { setTab(k); if (!editing && isPrivate) setDraft(d => ({ ...d, audience: k })) }}
+              className={`-mb-px border-b-2 px-4 py-1.5 ${tab === k ? 'border-slate-900 font-semibold text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+              {l} ({posts.filter(p => p.audience === k).length})</button>
+          ))}
+        </div>
+        <p className="mb-2 mt-1 text-xs text-slate-500">{tab === 'public' ? 'Everyone sees these.' : isPrivate ? `Only your approved fans and parents see these (${approved} approved).` : 'Your Coaches Corner is public right now, so nobody sees these. Switch it to Private above to show them to the fans and parents you approve.'}</p>
+        {posts.filter(p => p.audience === tab).length === 0 ? <p className="text-sm text-slate-400">{tab === 'public' ? 'No public posts yet.' : 'No private posts yet.'}</p> : (
           <div className="space-y-2">
-            {posts.map(p => (
+            {posts.filter(p => p.audience === tab).map(p => (
               <div key={p.id} className="border border-slate-200 bg-white p-3">
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
