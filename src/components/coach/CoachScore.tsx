@@ -5,6 +5,7 @@
 // match card sees it live as it's scored.
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import type { ScoreMode } from '@/components/matchcard/LiveScoringPanel'
 import { useLive, LiveBouts, LiveScorer } from '@/components/matchcard/LiveDual'
 
 type Card = { card: string; date: string; time: string | null; label: string; where: string; live: string | null; dual_meet_id: string | null }
@@ -50,8 +51,8 @@ export function CoachScoreList({ schoolId, program, side }: { schoolId: number; 
   )
 }
 
-export function CoachScorer({ schoolId, program, side, card, me, date, awayId, homeId, awayName, homeName }: {
-  schoolId: number; program: 'M' | 'F'; side: string; card: string; me: string | null; date: string | null
+export function CoachScorer({ schoolId, program, side, card, me, date, awayId, homeId, awayName, homeName, defaultMode }: {
+  schoolId: number; program: 'M' | 'F'; side: string; card: string; me: string | null; date: string | null; defaultMode: ScoreMode
   awayId: number | null; homeId: number | null; awayName: string; homeName: string
 }) {
   const coach = { school: schoolId, program }
@@ -65,7 +66,7 @@ export function CoachScorer({ schoolId, program, side, card, me, date, awayId, h
         {date && <span className="text-sm text-slate-500">{day(date)}</span>}
         <a href={`/meets/${card}`} target="_blank" rel="noreferrer" className="text-sm text-blue-700 underline">Public match card</a>
       </div>
-      <LiveScorer card={card} gender={program} s={s} reload={reload} me={me} awayId={awayId} homeId={homeId} awayName={awayName} homeName={homeName} coach={coach} />
+      <LiveScorer card={card} gender={program} s={s} reload={reload} me={me} awayId={awayId} homeId={homeId} awayName={awayName} homeName={homeName} coach={coach} defaultMode={defaultMode} />
       {on && <LiveBouts s={on} awayName={awayName} homeName={homeName} />}
     </div>
   )

@@ -11,7 +11,7 @@ type Position = 'neutral' | 'a_top' | 'b_top'
 type ScoringAction = {
   id: string
   period: Period
-  timeSnap: number
+  timeSnap: number | null   // seconds into the period; null = stats only (no times)
   wrestler: 'a' | 'b'
   points: number
   label: string
@@ -49,7 +49,8 @@ function periodDuration(p: Period): number {
   return 120
 }
 
-function fmtTime(secs: number): string {
+function fmtTime(secs: number | null): string {
+  if (secs == null) return ''
   const s = Math.max(0, secs)
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
@@ -128,7 +129,15 @@ function DigitalDisplay({
 // ─── Component ─────────────────────────────────────────────────────────────────
 
 // what a finished bout carries beyond its winner (live scoring saves it on the official bout)
-export type BoutExtra = { winnerScore?: number | null; loserScore?: number | null; fallTimeSeconds?: number | null }
+export type BoutExtra = {
+  winnerScore?: number | null; loserScore?: number | null; fallTimeSeconds?: number | null
+  // the scorer's log and how it was scored (Kyle 2026-12-11, scoring modes + stats): w a = away (sideA), b = home
+  actions?: { period: string | number; t: number | null; w: 'a' | 'b'; pts: number; label: string }[] | null; mode?: ScoreMode | null
+}
+/** how a bout is scored (Kyle 2026-12-11: "the running clock or using time estimates or just log the stats without
+ *  times or just log the final score"): clock = each score takes the clock's time; estimate = each score asks which
+ *  30 seconds; stats = no times; final = the final score only (no log) */
+export type ScoreMode = 'clock' | 'estimate' | 'stats' | 'final'
 type Side = { name: string | null; school: string; logo: string | null; school_id?: number | null; bg_color?: string | null; logo_direction?: string | null }
 
 // ─── Numpad ─────────────────────────────────────────────────────────────────────
@@ -391,14 +400,18 @@ export function LiveScoringPanel({
   sideA,
   sideB,
   onComplete,
+  mode,
 }: {
   matchId: string
   weightClass?: string
   sideA?: Side
   sideB?: Side
   onComplete?: (winner: 'a' | 'b', resultType: string, extra?: BoutExtra) => void
+  // set by live scoring (the scorer picks it above the card); unset = the fan panel as it always was
+  mode?: ScoreMode
 }) {
-  const [quickMode, setQuickMode] = useState(false)
+  const [quickToggle, setQuickMode] = useState(false)
+  const quickMode = mode ? mode === 'final' : quickToggle
   const [period, setPeriod]     = useState<Period>(1)
   const [timeLeft, setTimeLeft] = useState(120)
   const [running, setRunning]   = useState(false)
@@ -468,14 +481,21 @@ export function LiveScoringPanel({
     }
   }, [timeLeft, running, boutOver, period, flipFlow, p3Chooser, scoreA, scoreB])
 
+  // the log handed back with the result
+  const logOut = () => mode ? { mode, actions: actions.map(a => ({ period: a.period, t: a.timeSnap, w: a.wrestler, pts: a.points, label: a.label })) } : {}
   function handleFinalize() {
     if (!onComplete) return
-    if (rideOutWinner) { onComplete(rideOutWinner, 'DEC', { winnerScore: Math.max(scoreA, scoreB), loserScore: Math.min(scoreA, scoreB) }); return }
+    if (rideOutWinner) { onComplete(rideOutWinner, 'DEC', { winnerScore: Math.max(scoreA, scoreB), loserScore: Math.min(scoreA, scoreB), ...logOut() }); return }
     if (scoreA === scoreB) return
-    const isFall = actions.some(a => a.label.startsWith('Fall'))
-    const resultType = isFall ? 'FALL' : techFall ? 'TF' : lead >= 8 ? 'MD' : 'DEC'
-    const winner: 'a' | 'b' = scoreA > scoreB ? 'a' : 'b'
-    onComplete(winner, resultType, { winnerScore: Math.max(scoreA, scoreB), loserScore: Math.min(scoreA, scoreB) })
+    const fall = actions.find(a => a.label.startsWith('Fall'))
+    const resultType = fall ? 'FALL' : techFall ? 'TF' : lead >= 8 ? 'MD' : 'DEC'
+    const winner: 'a' | 'b' = fall ? fall.wrestler : scoreA > scoreB ? 'a' : 'b'
+    // a fall's time is the bout's running time: full periods before it plus the time into its own
+    const m = fall?.label.match(/(\d+):(\d\d)/)
+    const fallTime = m ? (typeof fall!.period === 'number' ? (fall!.period - 1) * 120 : 360) + Number(m[1]) * 60 + Number(m[2]) : null
+    onComplete(winner, resultType, fall
+      ? { fallTimeSeconds: fallTime, ...logOut() }
+      : { winnerScore: Math.max(scoreA, scoreB), loserScore: Math.min(scoreA, scoreB), ...logOut() })
   }
 
   // ── Controls ───────────────────────────────────────────────────────────────
@@ -560,13 +580,11 @@ export function LiveScoringPanel({
     }
     if (!availablePoints(wrestler, posRef.current).has(pts)) return
     if (pts === 4) {
-      if (wrestler === 'a') { setPendingActionA({ pts: 4, label: 'Back Points (4)' }); setPendingB(null) }
-      else                   { setPendingActionB({ pts: 4, label: 'Back Points (4)' }); setPendingA(null) }
+      queueAction(wrestler, 4, 'Back Points (4)')
     } else {
       const opts = getConfirmOpts(pts, wrestler, posRef.current)
       if (opts.length === 1) {
-        if (wrestler === 'a') { setPendingActionA({ pts, label: opts[0].action }); setPendingB(null) }
-        else                   { setPendingActionB({ pts, label: opts[0].action }); setPendingA(null) }
+        queueAction(wrestler, pts, opts[0].action)
       } else {
         if (wrestler === 'a') { setPendingA(pts); setPendingB(null) }
         else                   { setPendingB(pts); setPendingA(null) }
@@ -574,9 +592,21 @@ export function LiveScoringPanel({
     }
   }
 
+  // a score to record: time estimates ask "When?"; the running clock takes its time; stats only has none
+  function queueAction(wrestler: 'a' | 'b', pts: number, label: string) {
+    const m = mode
+    if (m === 'clock' || m === 'stats') {
+      setPendingA(null); setPendingB(null)
+      finishAction(wrestler, pts, label, m === 'clock' ? periodDuration(periodRef.current) - timeRef.current : null)
+      return
+    }
+    if (wrestler === 'a') { setPendingActionA({ pts, label }); setPendingB(null) }
+    else { setPendingActionB({ pts, label }); setPendingA(null) }
+  }
+
   function confirmAction(wrestler: 'a' | 'b', pts: number, action: string) {
-    if (wrestler === 'a') { setPendingActionA({ pts, label: action }); setPendingA(null) }
-    else { setPendingActionB({ pts, label: action }); setPendingB(null) }
+    queueAction(wrestler, pts, action)
+    if (wrestler === 'a') setPendingA(null); else setPendingB(null)
   }
 
   function confirmTimeBlock(wrestler: 'a' | 'b', elapsed: number) {
@@ -594,11 +624,11 @@ export function LiveScoringPanel({
   function confirmPin() {
     if (!pinState) return
     const { wrestler, min, sec } = pinState
-    finishAction(wrestler, 6, `Fall @ ${min}:${String(sec).padStart(2, '0')}`)
+    finishAction(wrestler, 6, `Fall @ ${min}:${String(sec).padStart(2, '0')}`, mode === 'stats' ? null : min * 60 + sec)
     setPinState(null)
   }
 
-  function finishAction(wrestler: 'a' | 'b', points: number, action: string, timeSnap = 0) {
+  function finishAction(wrestler: 'a' | 'b', points: number, action: string, timeSnap: number | null = 0) {
     const newA = scoreARef.current + (wrestler === 'a' ? points : 0)
     const newB = scoreBRef.current + (wrestler === 'b' ? points : 0)
     commit(wrestler, points, action, timeSnap)
@@ -615,7 +645,7 @@ export function LiveScoringPanel({
     }
   }
 
-  function commit(wrestler: 'a' | 'b', points: number, label: string, timeSnap = 0) {
+  function commit(wrestler: 'a' | 'b', points: number, label: string, timeSnap: number | null = 0) {
     setActions(prev => [...prev, {
       id: `${Date.now()}-${Math.random()}`,
       period: periodRef.current, timeSnap,
@@ -1230,8 +1260,8 @@ export function LiveScoringPanel({
         </div>
       )}
 
-      {/* ── Quick Score Entry toggle ── */}
-      <div style={{ paddingLeft: 12, paddingRight: 12, paddingBottom: 8, textAlign: 'center' }}>
+      {/* ── Quick Score Entry toggle (the fan panel; live scoring picks a mode above the card instead) ── */}
+      {!mode && <div style={{ paddingLeft: 12, paddingRight: 12, paddingBottom: 8, textAlign: 'center' }}>
         <button
           onClick={() => setQuickMode(q => !q)}
           style={{
@@ -1251,11 +1281,25 @@ export function LiveScoringPanel({
         >
           {quickMode ? '← Full Scoring' : 'Enter Score'}
         </button>
-      </div>
+      </div>}
+
+      {/* ── Running clock (mode 'clock'): each score takes its time; at 0:00 the period ends ── */}
+      {mode === 'clock' && !quickMode && (
+        <div className="mx-3 mb-1 flex items-center justify-center gap-2 bg-black px-3 py-2">
+          <button onClick={() => adjustTime(-1)} disabled={running} className="px-1.5 text-xs text-zinc-400 hover:text-amber-400 disabled:opacity-30">−1</button>
+          <button onClick={() => adjustTime(1)} disabled={running} className="px-1.5 text-xs text-zinc-400 hover:text-amber-400 disabled:opacity-30">+1</button>
+          <DigitalDisplay value={fmtTime(timeLeft)} fontSize="2rem" color={running ? '#34d399' : '#fbbf24'} />
+          {running
+            ? <button onClick={stopTimer} className="rounded bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Stop</button>
+            : <button onClick={startTimer} disabled={boutOver || !!flipFlow || !!pinState || timeLeft === 0} className="rounded bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Start</button>}
+          <button onClick={() => adjustTime(-10)} disabled={running} className="px-1.5 text-xs text-zinc-400 hover:text-amber-400 disabled:opacity-30">−10</button>
+          <button onClick={() => adjustTime(10)} disabled={running} className="px-1.5 text-xs text-zinc-400 hover:text-amber-400 disabled:opacity-30">+10</button>
+        </div>
+      )}
 
       <div className="p-3 space-y-3">
         {quickMode ? (
-          <QuickEntry sideA={sideA} sideB={sideB} onComplete={onComplete ?? (() => {})} onBack={() => setQuickMode(false)} />
+          <QuickEntry sideA={sideA} sideB={sideB} onComplete={(w, rt, x) => onComplete?.(w, rt, mode ? { ...x, mode: 'final', actions: null } : x)} onBack={() => mode ? undefined : setQuickMode(false)} />
         ) : (<>
 
         {/* ── Period selection ── */}

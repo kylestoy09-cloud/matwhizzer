@@ -4,7 +4,8 @@
 // (or "Take over" when someone else is scoring), then the lineup at each weight (the projected wrestler, any can be
 // changed or left open) and each bout scored with the scoring panel; Finalize writes the official dual.
 import { useCallback, useEffect, useState } from 'react'
-import { LiveScoringPanel, type BoutExtra } from './LiveScoringPanel'
+import { useRouter } from 'next/navigation'
+import { LiveScoringPanel, type BoutExtra, type ScoreMode } from './LiveScoringPanel'
 import { WrestlerSearch } from './WrestlerSearch'
 import type { LiveState } from '@/lib/liveDual'
 
@@ -65,13 +66,21 @@ export function LiveBouts({ s, awayName, homeName }: { s: Extract<ViewState, { l
   )
 }
 
+const MODES: [ScoreMode, string][] = [['clock', 'Running clock'], ['estimate', 'Time estimates'], ['stats', 'Stats only'], ['final', 'Final score only']]
+
 type Opt = { id: string; first_name: string; last_name: string; weight?: number | null; new?: boolean }
 
 /** admins: start / take over, and the scorer's controls */
-export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayName, homeName, coach }: {
+export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayName, homeName, coach, defaultMode = 'estimate' }: {
   card: string; gender: 'M' | 'F'; s: ViewState | null; reload: () => void; me: string | null
-  awayId: number | null; homeId: number | null; awayName: string; homeName: string; coach?: CoachScoring
+  awayId: number | null; homeId: number | null; awayName: string; homeName: string; coach?: CoachScoring; defaultMode?: ScoreMode
 }) {
+  const router = useRouter()
+  // how bouts are scored (Kyle 2026-12-11): running clock, time estimates, stats only, or the final score only
+  const [mode, setMode] = useState<ScoreMode>(defaultMode)
+  // stopping (Kyle 2026-12-11: "when you back out of the live score, ask to save scores or else they will be reset"):
+  // the question, and where to go after it (a link clicked while scoring)
+  const [stopAsk, setStopAsk] = useState<{ to: string | null } | null>(null)
   const liveApi = coach ? '/api/coach/live' : '/api/admin/live'
   const rosterApi = coach ? '/api/coach/wrestlers-at-weight' : '/api/admin/wrestlers-at-weight'
   const extra = coach ? { school: coach.school, program: coach.program, card } : {}
@@ -95,6 +104,29 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
   const mine = !!live && live.status === 'live' && !!me && live.scorer.email === me
   // the scorer is still here: every 30 s (a scorer not seen for 2 minutes can be taken over without asking)
   useEffect(() => { if (!mine) return; const t = setInterval(() => post({ action: 'heartbeat' }), 30000); return () => clearInterval(t) }, [mine, post])
+  // while scoring: a link on the page asks save or reset first; closing the tab or reloading gets the browser's own warning
+  useEffect(() => {
+    if (!mine) return
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement | null)?.closest?.('a')
+      if (!a || a.target === '_blank' || e.metaKey || e.ctrlKey || e.shiftKey || !a.href || a.href.startsWith('javascript')) return
+      const to = new URL(a.href, location.href)
+      if (to.origin !== location.origin || (to.pathname === location.pathname && to.hash)) return
+      e.preventDefault(); e.stopPropagation()
+      setStopAsk({ to: to.pathname + to.search })
+    }
+    const onLeave = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    document.addEventListener('click', onClick, true)
+    window.addEventListener('beforeunload', onLeave)
+    return () => { document.removeEventListener('click', onClick, true); window.removeEventListener('beforeunload', onLeave) }
+  }, [mine])
+  const stop = async (how: 'save' | 'reset') => {
+    const to = stopAsk?.to ?? null
+    const d = await post({ action: 'stop', how })
+    if (d?.error) return
+    setStopAsk(null); setOpen(null)
+    if (to) router.push(to)
+  }
   // each weight's choices: the school's wrestlers at that weight
   const loadOpts = (weight: number) => {
     for (const [side, sid] of [['a', awayId], ['b', homeId]] as const) {
@@ -134,7 +166,8 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
   const unscored = live!.bouts.filter(b => !b.winner && b.result_type !== 'DFF').length
   const run = runningScore(live!.bouts)
   const result = (weight: number, winner: 'a' | 'b' | null, result_type?: string, extra?: BoutExtra) =>
-    post({ action: 'bout', weight, winner, result_type, winner_score: extra?.winnerScore ?? null, loser_score: extra?.loserScore ?? null, fall_time_seconds: extra?.fallTimeSeconds ?? null }).then(() => setOpen(null))
+    post({ action: 'bout', weight, winner, result_type, winner_score: extra?.winnerScore ?? null, loser_score: extra?.loserScore ?? null, fall_time_seconds: extra?.fallTimeSeconds ?? null,
+      actions: extra?.actions ?? null, scoring_mode: extra?.mode ?? null }).then(() => setOpen(null))
   return (
     <div className="rounded-lg border border-green-600 bg-white text-xs">
       <div className="flex flex-wrap items-center gap-2 border-b border-green-200 bg-green-50 px-3 py-2">
@@ -146,8 +179,24 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
           </select>
         </label>
         <span className="text-slate-600">{unscored ? `${unscored} weight${unscored === 1 ? '' : 's'} to go` : 'every weight scored'}</span>
+        <button disabled={busy} onClick={() => setStopAsk({ to: null })} className="ml-auto border border-slate-400 bg-white px-3 py-1 font-semibold text-slate-700">Stop scoring</button>
         <button disabled={busy || unscored > 0} onClick={() => { if (window.confirm(`Finalize ${awayName} ${live!.away_score} – ${live!.home_score} ${homeName}? This saves the official result.`)) post({ action: 'finalize' }) }}
-          className="ml-auto bg-emerald-700 px-3 py-1 font-semibold text-white disabled:opacity-40">Finalize</button>
+          className="bg-emerald-700 px-3 py-1 font-semibold text-white disabled:opacity-40">Finalize</button>
+      </div>
+      {stopAsk && (
+        <div className="border-b border-amber-300 bg-amber-50 px-3 py-3 text-sm">
+          <p className="font-semibold text-amber-900">Save the scores before you go?</p>
+          <p className="mt-0.5 text-xs text-slate-600">Save keeps every weight scored so far ({live!.away_score}–{live!.home_score}); you or another scorer can pick it up later. Reset clears this dual back to not started.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button disabled={busy} onClick={() => stop('save')} className="bg-emerald-700 px-3 py-1 font-semibold text-white disabled:opacity-40">Save scores</button>
+            <button disabled={busy} onClick={() => { if (window.confirm('Reset this dual? Every weight scored so far is cleared.')) stop('reset') }} className="border border-red-500 bg-white px-3 py-1 font-semibold text-red-600 disabled:opacity-40">Reset scores</button>
+            <button disabled={busy} onClick={() => setStopAsk(null)} className="px-3 py-1 text-slate-600 underline">Keep scoring</button>
+          </div>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 px-3 py-1.5 text-[11px]">
+        <span className="text-slate-500">Score bouts with:</span>
+        {MODES.map(([m, l]) => <button key={m} onClick={() => setMode(m)} className={`px-2 py-0.5 ${mode === m ? 'bg-slate-900 font-semibold text-white' : 'border border-slate-300 text-slate-700'}`}>{l}</button>)}
       </div>
       {msg && <p className="px-3 py-1 text-red-700">{msg}</p>}
       <table className="w-full table-fixed">
@@ -182,7 +231,7 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
               </tr>,
               open === b.weight ? (
                 <tr key={`${b.weight}-panel`}><td colSpan={3} className="bg-zinc-900 p-2">
-                  <LiveScoringPanel key={`${card}-${b.weight}`} matchId={`${card}-${b.weight}`} weightClass={String(b.weight)}
+                  <LiveScoringPanel key={`${card}-${b.weight}`} matchId={`${card}-${b.weight}`} weightClass={String(b.weight)} mode={mode}
                     sideA={{ name: b.away_name, school: awayName, logo: null }} sideB={{ name: b.home_name, school: homeName, logo: null }}
                     onComplete={(w, rt, extra) => result(b.weight, w, rt === 'FALL' || rt === 'TF' || rt === 'MD' || rt === 'DEC' ? rt : 'DEC', extra)} />
                   <div className="mt-1 flex gap-2 text-[10px] text-zinc-300">

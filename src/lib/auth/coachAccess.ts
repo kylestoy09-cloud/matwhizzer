@@ -11,7 +11,10 @@ export const programOfSide = (s: string): Program | null => (s === 'boys' ? 'M' 
 export const sideOfProgram = (p: Program): CoachSide => (p === 'F' ? 'girls' : 'boys')
 
 export type Access = { school_id: number; program: Program; access: 'owner' | 'scorer' }
-export type Coach = { userId: string; email: string | null; isAdmin: boolean; access: Access[] }
+export type ScoreMode = 'clock' | 'estimate' | 'stats' | 'final'
+// scoringMode: how this account scores bouts unless it picks otherwise (Settings; kept on the account, user_metadata)
+export type Coach = { userId: string; email: string | null; isAdmin: boolean; access: Access[]; scoringMode: ScoreMode }
+const MODES: ScoreMode[] = ['clock', 'estimate', 'stats', 'final']
 
 /** the proxy's check: a school account or an admin */
 export async function isCoachOrAdmin(userId: string): Promise<boolean> {
@@ -25,10 +28,12 @@ export async function getCoach(): Promise<Coach | null> {
   if (!user) return null
   const db = createSupabaseAdmin()
   const { data: app } = await db.from('app_users').select('role').eq('id', user.id).maybeSingle()
-  if (app?.role === 'admin') return { userId: user.id, email: user.email ?? null, isAdmin: true, access: [] }
+  const m = user.user_metadata?.scoring_mode
+  const scoringMode: ScoreMode = MODES.includes(m) ? m : 'estimate'
+  if (app?.role === 'admin') return { userId: user.id, email: user.email ?? null, isAdmin: true, access: [], scoringMode }
   if (app?.role !== 'school') return null
   const { data: acc } = await db.from('school_access').select('school_id, program, access').eq('user_id', user.id)
-  return { userId: user.id, email: user.email ?? null, isAdmin: false, access: ((acc ?? []) as Access[]).filter(a => a.program === 'M' || a.program === 'F') }
+  return { userId: user.id, email: user.email ?? null, isAdmin: false, access: ((acc ?? []) as Access[]).filter(a => a.program === 'M' || a.program === 'F'), scoringMode }
 }
 
 /** the coach, if it may run this school's program (an admin may run any, to preview); null otherwise */

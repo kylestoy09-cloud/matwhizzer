@@ -2,6 +2,17 @@
 
 ---
 
+## 2026-12-11 — Scoring modes + bout stats
+
+**Tables affected:** `live_bouts` (+ `actions`, `scoring_mode`), `dual_meet_matches`, `dual_meet_matches_girls` (+ `bout_actions`, `scoring_mode`). Migration: `docs/migrations/20261211_bout_stats.sql`. **PENDING** (verify: 6).
+
+**What changed:**
+- **Four ways to score a bout.** Kyle: "give the scorer the option of using the running clock or using time estimates or just log the stats without times or just log the final score". Running clock (each score takes the clock's time), time estimates (each score asks which 30 seconds), stats only (no times), final score only (no log).
+- **The log is saved.** Each bout's takedowns, escapes, reversals, back points and penalties are kept on the live bout, then on the official bout at finalize (`by` = the wrestler's id, so home / away never gets confused). Final-score-only bouts have none.
+- **Stats page** in the coach area reads them. Until the migration runs, scoring still saves the result; only the log is dropped.
+
+---
+
 ## 2026-12-11 — Coach area Results: bout edits marked "edited later"
 
 **Tables affected:** `dual_meets`, `dual_meets_girls`, `dual_meet_matches`, `dual_meet_matches_girls` (+ `edited_at`, `edited_by`), new `result_edits`. Migration: `docs/migrations/20261211_result_edits.sql`. **APPLIED 2026-12-11** (verify returned 8, 0).

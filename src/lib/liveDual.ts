@@ -14,11 +14,31 @@ export const POINTS: Record<string, number> = { FALL: 6, FORFEIT: 6, INJ: 6, DQ:
 // the result as dual_meet_matches spells it
 const DB_TYPE: Record<string, string> = { FALL: 'Fall', FORFEIT: 'For', INJ: 'Def.', DQ: 'DQ', TF: 'TF', MD: 'MD', DEC: 'Dec', DFF: 'Double Forfeit' }
 
+// the scorer's log for a bout (Kyle 2026-12-11, scoring modes + stats; docs/migrations/20261211_bout_stats.sql):
+// w = 'a' (away) / 'b' (home) while live; at finalize each becomes `by` = the wrestler's id
+export type ScoreMode = 'clock' | 'estimate' | 'stats' | 'final'
+export const SCORE_MODES: ScoreMode[] = ['clock', 'estimate', 'stats', 'final']
+export type LiveAction = { period: string | number; t: number | null; w: 'a' | 'b'; pts: number; label: string }
+const PERIODS = new Set(['1', '2', '3', 'OT', 'TB1', 'TB2', 'UTB'])
+/** a log from the browser, cleaned: known periods, whole points 0–6, short labels, at most 200 */
+export function cleanActions(v: unknown): LiveAction[] | null {
+  if (!Array.isArray(v)) return null
+  return v.slice(0, 200).flatMap(a => {
+    const x = a as Record<string, unknown>
+    const period = String(x?.period ?? '')
+    const pts = Number(x?.pts), t = x?.t == null ? null : Math.round(Number(x.t))
+    if (!PERIODS.has(period) || !(x?.w === 'a' || x?.w === 'b') || !Number.isInteger(pts) || pts < 0 || pts > 6) return []
+    return [{ period: /^\d$/.test(period) ? Number(period) : period, t: t != null && Number.isFinite(t) && t >= 0 && t <= 600 ? t : null, w: x.w as 'a' | 'b', pts, label: String(x?.label ?? '').slice(0, 40) }]
+  })
+}
+const noStatCols = (msg: string) => /actions|scoring_mode|bout_actions/.test(msg)
+
 export type LiveBout = {
   weight: number; order_index: number
   away_wrestler_id: string | null; home_wrestler_id: string | null; away_open: boolean; home_open: boolean
   winner: 'a' | 'b' | null; result_type: string | null; winner_score: number | null; loser_score: number | null; fall_time_seconds: number | null
   away_points: number; home_points: number
+  actions?: LiveAction[] | null; scoring_mode?: ScoreMode | null
 }
 export type LiveState = {
   card_id: string; gender: 'M' | 'F'; status: 'live' | 'final'; away_score: number; home_score: number
@@ -141,19 +161,45 @@ export async function scoreOpenWeight(card: string, weight: number, db: Db = cre
 }
 
 /** a bout's result (winner null = clear it) */
-export async function setBout(card: string, userId: string, weight: number, r: { winner: 'a' | 'b' | null; result_type?: string; winner_score?: number | null; loser_score?: number | null; fall_time_seconds?: number | null }, db: Db = createSupabaseAdmin()) {
+export async function setBout(card: string, userId: string, weight: number, r: { winner: 'a' | 'b' | null; result_type?: string; winner_score?: number | null; loser_score?: number | null; fall_time_seconds?: number | null; actions?: unknown; scoring_mode?: unknown }, db: Db = createSupabaseAdmin()) {
   const bad = await mine(card, userId, db)
   if (bad) return { error: bad }
   const rt = (r.result_type ?? '').toUpperCase()
   if (r.winner && !(rt in POINTS)) return { error: `Unknown result "${r.result_type}"` }
   const pts = r.winner ? POINTS[rt] : 0
-  const e = (await db.from('live_bouts').update({
+  const row = {
     winner: r.winner, result_type: r.winner || rt === 'DFF' ? rt : null, winner_score: r.winner_score ?? null, loser_score: r.loser_score ?? null, fall_time_seconds: r.fall_time_seconds ?? null,
     away_points: r.winner === 'a' ? pts : 0, home_points: r.winner === 'b' ? pts : 0, updated_at: new Date().toISOString(),
-  }).eq('card_id', card).eq('weight', weight)).error
+  }
+  // the log goes with the result (cleared with it); a result with no log (final score only) has none
+  const mode = SCORE_MODES.includes(r.scoring_mode as ScoreMode) ? r.scoring_mode as ScoreMode : null
+  const stats = { actions: r.winner ? cleanActions(r.actions) : null, scoring_mode: r.winner ? mode : null }
+  let e = (await db.from('live_bouts').update({ ...row, ...stats }).eq('card_id', card).eq('weight', weight)).error
+  // before docs/migrations/20261211_bout_stats.sql: the result still saves, without the log
+  if (e && noStatCols(e.message)) e = (await db.from('live_bouts').update(row).eq('card_id', card).eq('weight', weight)).error
   if (e) return { error: e.message }
   await retotal(card, db)
   return { ok: true }
+}
+
+/** stop scoring (Kyle 2026-12-11: "when you back out of the live score, ask to save scores or else they will be reset"):
+ *  save → the scores stay and the dual is free for anyone to resume (no one holds it);
+ *  reset → this live dual and its weights are cleared (it was never final, so nothing official goes) and the card is
+ *  back to not started. The cleared rows are returned for the log. */
+export async function stopScoring(card: string, userId: string, how: 'save' | 'reset', db: Db = createSupabaseAdmin()) {
+  const bad = await mine(card, userId, db)
+  if (bad) return { error: bad }
+  if (how === 'save') {
+    const e = (await db.from('live_duals').update({ scorer_id: null, scorer_email: null, heartbeat_at: null, updated_at: new Date().toISOString() }).eq('card_id', card)).error
+    return e ? { error: e.message } : { ok: true }
+  }
+  const [{ data: dual }, { data: bouts }] = await Promise.all([
+    db.from('live_duals').select('*').eq('card_id', card).single(),
+    db.from('live_bouts').select('*').eq('card_id', card),
+  ])
+  if (dual?.status !== 'live' || dual?.dual_meet_id) return { error: 'This dual is final.' }
+  const e = (await db.from('live_duals').delete().eq('card_id', card).eq('status', 'live')).error   // its weights go with it (cascade)
+  return e ? { error: e.message } : { ok: true, cleared: { dual, bouts } }
 }
 
 /** final: the official dual (team1 = home) with its bouts, marked live_scored; the pairing links to it */
@@ -191,9 +237,13 @@ export async function finalize(card: string, user: { id: string; email: string |
       fall_time_seconds: b.fall_time_seconds, winner_score: b.winner_score, loser_score: b.loser_score,
       team1_points: b.home_points, team2_points: b.away_points,
       is_forfeit_win: b.result_type === 'FORFEIT', is_double_forfeit: b.result_type === 'DFF', validated: true,
+      // the scorer's log, by wrestler id (home / away can't get crossed later)
+      bout_actions: b.actions?.length ? b.actions.map(a => ({ period: a.period, t: a.t, by: a.w === 'b' ? homeW : awayW, pts: a.pts, label: a.label })) : null,
+      scoring_mode: b.scoring_mode ?? null,
     }
   })
-  const e = (await db.from(dmmT).insert(rows)).error
+  let e = (await db.from(dmmT).insert(rows)).error
+  if (e && noStatCols(e.message)) e = (await db.from(dmmT).insert(rows.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'bout_actions' && k !== 'scoring_mode'))))).error
   if (e) { await db.from(dmT).delete().eq('id', dualId); return { error: e.message } }
   const now = new Date().toISOString()
   await db.from('live_duals').update({ status: 'final', dual_meet_id: dualId, finalized_at: now, finalized_by: user.email, updated_at: now }).eq('card_id', card)

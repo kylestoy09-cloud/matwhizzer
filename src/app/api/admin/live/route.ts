@@ -7,10 +7,11 @@
 //     bout { weight, winner: 'a'|'b'|null, result_type, winner_score?, loser_score?, fall_time_seconds? }
 //     start { weight }                       the weight the dual starts at (the order wraps round from it)
 //     finalize                               the official dual (dual_meets + bouts, live_scored)
+//     stop { how: 'save' | 'reset' }         stop scoring: keep the scores and free the dual, or clear it
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { claim, finalize, heartbeat, liveState, setBout, setLineup, setStart } from '@/lib/liveDual'
+import { claim, finalize, heartbeat, liveState, setBout, setLineup, setStart, stopScoring } from '@/lib/liveDual'
 import { logAdmin } from '@/lib/adminLog'
 
 export const dynamic = 'force-dynamic'
@@ -34,11 +35,13 @@ export async function POST(req: NextRequest) {
   if (b.action === 'claim') out = await claim(card, g, me, b.takeover === true, db)
   else if (b.action === 'heartbeat') out = await heartbeat(card, me.id, db)
   else if (b.action === 'lineup') out = await setLineup(card, me.id, Number(b.weight), b.side === 'b' ? 'b' : 'a', b.wrestler_id ? String(b.wrestler_id) : null, db)
-  else if (b.action === 'bout') out = await setBout(card, me.id, Number(b.weight), { winner: b.winner === 'a' || b.winner === 'b' ? b.winner : null, result_type: b.result_type, winner_score: b.winner_score ?? null, loser_score: b.loser_score ?? null, fall_time_seconds: b.fall_time_seconds ?? null }, db)
+  else if (b.action === 'bout') out = await setBout(card, me.id, Number(b.weight), { winner: b.winner === 'a' || b.winner === 'b' ? b.winner : null, result_type: b.result_type, winner_score: b.winner_score ?? null, loser_score: b.loser_score ?? null, fall_time_seconds: b.fall_time_seconds ?? null, actions: b.actions, scoring_mode: b.scoring_mode }, db)
   else if (b.action === 'start') out = await setStart(card, me.id, Number(b.weight), db)
   else if (b.action === 'finalize') out = await finalize(card, me, db)
+  // stop scoring: save (keep the scores, free the dual) or reset (clear it back to not started)
+  else if (b.action === 'stop') out = await stopScoring(card, me.id, b.how === 'reset' ? 'reset' : 'save', db)
   else return NextResponse.json({ error: 'unknown action' }, { status: 400 })
   if (out.error) return NextResponse.json(out, { status: out.error === 'held' ? 409 : 400 })
-  if (b.action === 'claim' || b.action === 'finalize') await logAdmin(db, { admin_email: me.email, action: `live_dual_${b.action}`, entity_type: 'live_duals', entity_id: card, details: out })
+  if (b.action === 'claim' || b.action === 'finalize' || b.action === 'stop') await logAdmin(db, { admin_email: me.email, action: `live_dual_${b.action === 'stop' ? `stop_${b.how === 'reset' ? 'reset' : 'save'}` : b.action}`, entity_type: 'live_duals', entity_id: card, details: out })
   return NextResponse.json({ ...out, state: await liveState(card, db) })
 }

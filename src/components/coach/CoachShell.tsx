@@ -1,9 +1,12 @@
 'use client'
 // The coach area's frame (Kyle 2026-12-11: "the back end wil look like the admin back end - but limited to one gender
-// and one program"): a top bar with the school and program, and the six pages — School, Roster, Schedule, Score,
-// Results, Coaches Corner — down the left (across the top on a phone).
+// and one program"): a top bar with the school and program, and the pages — School, Roster, Schedule, Score, Results,
+// Stats, Coaches Corner, Downloads — down the left (across the top on a phone).
+// The ☰ at the top left (Kyle 2026-12-11: "a hamburger in the top left so that it drops down to go to setting or back to
+// the site").
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useEffect, useRef, useState } from 'react'
 
 export const COACH_PAGES = [
   { key: 'school', label: 'School' },
@@ -11,7 +14,9 @@ export const COACH_PAGES = [
   { key: 'schedule', label: 'Schedule' },
   { key: 'score', label: 'Score' },
   { key: 'results', label: 'Results' },
+  { key: 'stats', label: 'Stats' },
   { key: 'corner', label: 'Coaches Corner' },
+  { key: 'downloads', label: 'Downloads' },
 ] as const
 
 export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck = 0, children }: {
@@ -20,17 +25,35 @@ export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck
   const path = usePathname()
   const base = `/coach/${schoolId}/${side}`
   const publicPage = `/${side}/schools/${schoolId}`
+  const [menu, setMenu] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!menu) return
+    const close = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(false) }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [menu])
+  const item = 'block px-4 py-2 text-sm text-slate-800 hover:bg-slate-100'
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 flex h-12 items-center gap-3 bg-slate-900 px-4 text-white" style={color ? { borderBottom: `3px solid ${color}` } : undefined}>
+        <div ref={menuRef} className="relative">
+          <button onClick={() => setMenu(m => !m)} aria-label="Menu" aria-expanded={menu} className="-ml-1 px-1 text-2xl leading-none text-slate-200 hover:text-white">☰</button>
+          {menu && (
+            <div onClick={() => setMenu(false)} className="absolute left-0 top-9 w-56 border border-slate-200 bg-white py-1 shadow-lg">
+              <Link href={`${base}/settings`} className={item}>Settings</Link>
+              <Link href={`/${side}`} className={item}>Back to the site</Link>
+              <Link href={publicPage} className={item}>Our public page</Link>
+              <Link href="/coach" className={`${item} border-t border-slate-100`}>{preview ? 'Other school' : 'Switch school or program'}</Link>
+            </div>
+          )}
+        </div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {logo && <img src={logo} alt="" className="h-8 w-8 object-contain" />}
         <div className="min-w-0 flex-1 truncate">
           <b>{name}</b> <span className="text-slate-300">· {side === 'girls' ? 'Girls' : 'Boys'} Wrestling</span>
         </div>
         {preview && <span className="rounded bg-amber-400 px-2 py-0.5 text-xs font-semibold text-black">Admin preview</span>}
-        <Link href={publicPage} className="hidden text-xs text-slate-300 underline sm:inline">Public page</Link>
-        <Link href="/coach" className="text-xs text-slate-300 underline">{preview ? 'Other school' : 'Switch'}</Link>
       </header>
       <nav className="sticky top-12 z-20 flex overflow-x-auto bg-slate-800 text-sm sm:fixed sm:bottom-0 sm:left-0 sm:top-12 sm:w-44 sm:flex-col sm:overflow-visible">
         {COACH_PAGES.map(p => {
