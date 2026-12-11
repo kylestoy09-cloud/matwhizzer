@@ -1,7 +1,7 @@
 // Coaches Corner → send a pop-up (Kyle 2026-12-11: "the ability to send messages to followers of the school"): the
 // message center's pop-up, from the coach, to the school's followers or only its approved fans. GET ?school&program →
 // the coach's sent messages with how many closed them; POST { school, program, title, body, audience } sends one.
-// Not live yet: pop-ups reach admin accounts only until MESSAGES_LIVE (src/lib/userMessages.ts).
+// Pop-ups live 2026-12-11 (MESSAGES_LIVE, src/lib/userMessages.ts).
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { requireCoach, type Program } from '@/lib/auth/coachAccess'

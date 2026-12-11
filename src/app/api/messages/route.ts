@@ -2,7 +2,7 @@
 // so public pages stay cached; never cached itself.
 //   GET           → { signedIn, messages: [...] }  the messages for this account that it hasn't closed
 //   POST { id }   → closes one (it doesn't pop up again)
-// Not live yet: only admin accounts get messages until MESSAGES_LIVE.
+// Live 2026-12-11 (MESSAGES_LIVE).
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'

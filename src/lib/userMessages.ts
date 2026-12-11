@@ -2,9 +2,8 @@
 // that pop up automatically when they sign in". A message goes to everyone, one user level (admin / school / user) or
 // picked accounts; it pops up on the site for each of them until they close it (user_message_reads).
 //
-// NOT LIVE YET: until Kyle turns it on, only admin accounts get the pop-up (so a message can be tried on yourself).
-// Going live = MESSAGES_LIVE true.
-export const MESSAGES_LIVE = false
+// LIVE 2026-12-11 (Kyle: "push that live"): every signed-in account gets the messages meant for it.
+export const MESSAGES_LIVE = true
 
 // the admin's audiences; a coach sends to its school's 'followers' or approved 'team' (Coaches Corner)
 export type Audience = 'all' | 'admin' | 'school' | 'user' | 'picked'

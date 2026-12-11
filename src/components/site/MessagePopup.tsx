@@ -1,7 +1,7 @@
 'use client'
 // Message center pop-up (Kyle 2026-12-11): "send messages to users that pop up automatically when they sign in". A
 // signed-in account sees its unclosed messages one at a time; "Got it" closes one for good. Read in the browser (public
-// pages stay cached); signed out, it asks nothing. Not live yet: /api/messages gives messages to admin accounts only.
+// pages stay cached); signed out, it asks nothing. Live 2026-12-11.
 // preview: the admin composer's look-alike (nothing fetched or saved).
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
