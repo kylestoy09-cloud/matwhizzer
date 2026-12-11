@@ -17,8 +17,8 @@ export function Footer() {
   const bg = isGirls ? 'bg-rose-900' : 'bg-slate-900'
 
   return (
-    // the social links on top, then three centered lines (Kyle 2026-12-06): the copyright, then "See something? Say
-    // something!", then Feedback
+    // the social links on top, then centered lines (Kyle 2026-12-06): "See something? Say something!", then Feedback
+    // (the copyright line removed, Kyle 2026-12-10)
     <footer className={`${bg} text-slate-400 text-xs text-center py-4 flex flex-col items-center gap-1`}>
       <div className="mb-2 flex items-center gap-5">
         {SOCIAL.map(s => (
@@ -28,7 +28,6 @@ export function Footer() {
           </a>
         ))}
       </div>
-      <span>&copy; 2026 Mat Whizzer LLC. All rights reserved.</span>
       <span>See something? Say something!</span>
       <a href="/feedback" className="hover:text-slate-200 transition-colors underline underline-offset-2">Feedback</a>
       {/* on the 7 Things List: one click off, on every page (Kyle 2026-12-09) */}
