@@ -3,7 +3,7 @@
 -- User Profiles (Kyle 2026-12-11; School Partner Program, docs/plans/school_partner_program.md). Three user levels:
 -- admin, school, user (app_users.role 'admin' | 'school' | 'fan'; 'fan' shows as "User"). Plus a message center:
 -- "an internal message center to send messages to users that pop up automatically when they sign in."
---   1. app_users.role may be 'school'. Every admin gate checks role = 'admin' exactly, so a school account never
+--   1. user_role (the enum app_users.role uses) gets 'school'. Every admin gate checks role = 'admin' exactly, so a school account never
 --      gets into /admin or /api/admin.
 --   2. school_access: which school programs a school account controls ('M' boys, 'F' girls, 'Y' youth later), as
 --      'owner' (the school's own account) or 'scorer' (a parent the school adds to help score; later).
@@ -12,11 +12,11 @@
 -- Service role only (RLS on, no policies): the site reads and writes these through its own API.
 -- Run in the Supabase SQL editor.
 
-BEGIN;
+-- 1. the school level: app_users.role is the enum user_role ('admin', 'fan', ...); add 'school'. Outside the
+--    transaction below (a new enum value can't be used in the transaction that adds it). Re-running is safe.
+ALTER TYPE public.user_role ADD VALUE IF NOT EXISTS 'school';
 
--- 1. the school level (existing values: 'admin', 'fan')
-ALTER TABLE public.app_users DROP CONSTRAINT IF EXISTS app_users_role_check;
-ALTER TABLE public.app_users ADD CONSTRAINT app_users_role_check CHECK (role IS NULL OR role IN ('admin', 'school', 'fan'));
+BEGIN;
 
 -- 2. school accounts → their school programs
 CREATE TABLE IF NOT EXISTS public.school_access (
@@ -64,12 +64,12 @@ GRANT ALL ON public.user_message_reads TO service_role;
 
 COMMIT;
 
--- Verify: role_check 1, and 0, 0, 0
-SELECT (SELECT count(*) FROM pg_constraint WHERE conname = 'app_users_role_check') AS role_check,
+-- Verify: school_role 1, and 0, 0, 0
+SELECT (SELECT count(*) FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'user_role' AND e.enumlabel = 'school') AS school_role,
        (SELECT count(*) FROM school_access) AS school_access,
        (SELECT count(*) FROM user_messages) AS messages,
        (SELECT count(*) FROM user_message_reads) AS reads;
 
 -- ROLLBACK:
 -- DROP TABLE user_message_reads, user_messages, school_access;
--- ALTER TABLE app_users DROP CONSTRAINT app_users_role_check;
+-- (an enum value can't be dropped; 'school' unused is harmless)

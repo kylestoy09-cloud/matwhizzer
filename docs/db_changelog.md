@@ -2,9 +2,9 @@
 
 ---
 
-## 2026-12-11 — User levels + message center: app_users_role_check, school_access, user_messages, user_message_reads
+## 2026-12-11 — User levels + message center: user_role 'school', school_access, user_messages, user_message_reads
 
-**Tables affected:** `app_users` (role check: 'admin' | 'school' | 'fan' | null), new `school_access`, new `user_messages`, new `user_message_reads`. Migration: `docs/migrations/20261211_user_levels_messages.sql`. **PENDING** (Kyle runs it; verify: role_check 1, then 0, 0, 0).
+**Tables affected:** enum `user_role` (+ 'school', the type of `app_users.role`), new `school_access`, new `user_messages`, new `user_message_reads`. Migration: `docs/migrations/20261211_user_levels_messages.sql`. **PENDING** (Kyle runs it; verify: school_role 1, then 0, 0, 0). The first version added a CHECK on `role` and failed (role is the enum `user_role`); it rolled back whole.
 
 **What changed:**
 - Kyle: "we have admin, school and user … change that menu to user profiles", and "an internal message center to send messages to users that pop up automatically when they sign in".
