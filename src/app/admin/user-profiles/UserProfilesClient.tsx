@@ -1,6 +1,10 @@
 'use client'
+// User Profiles (was Admin Profiles; Kyle 2026-12-11): "we have admin, school and user". Tabs: Admins, Schools (school
+// accounts and the school programs each controls), Users (fans), Messages (the message center: pop-ups on sign-in).
 
 import { Fragment, useEffect, useState, useCallback } from 'react'
+import { MessageCenter } from './MessageCenter'
+import { SchoolPicker } from './SchoolPicker'
 
 type Profile = {
   id: string
@@ -9,11 +13,14 @@ type Profile = {
   email: string | null
   last_sign_in: string | null
   created_at: string
+  access?: { school_id: number; school: string; program: 'M' | 'F' | 'Y'; access: string }[]
 }
 
-type Tab = 'admins' | 'all'
+type Tab = 'admins' | 'schools' | 'all' | 'messages'
+const TAB_LABEL: Record<Tab, string> = { admins: 'Admins', schools: 'Schools', all: 'Users', messages: 'Messages' }
+const PROGRAM: Record<string, string> = { M: 'Boys', F: 'Girls', Y: 'Youth' }
 
-export function AdminProfilesClient() {
+export function UserProfilesClient() {
   const [tab, setTab] = useState<Tab>('admins')
   const [profiles, setProfiles] = useState<Profile[]>([])
   // All Users: the sign-up card, and the delete steps (✕ → are you sure? → are you sure, sure? → delete)
@@ -42,11 +49,15 @@ export function AdminProfilesClient() {
   const [addError, setAddError] = useState<string | null>(null)
   const [addSuccess, setAddSuccess] = useState(false)
 
+  // Users → "Make school account": the row being set up
+  const [schoolFor, setSchoolFor] = useState<string | null>(null)
+
   const load = useCallback(async (view: Tab) => {
+    if (view === 'messages') { setLoading(false); return }
     setLoading(true)
     setError(null)
     try {
-      const url = view === 'all' ? '/api/admin/admin-profiles?view=all' : '/api/admin/admin-profiles'
+      const url = view === 'admins' ? '/api/admin/admin-profiles' : `/api/admin/admin-profiles?view=${view}`
       const res = await fetch(url)
       const json = await res.json()
       if (!res.ok) throw new Error(json.error ?? 'Failed to load')
@@ -138,7 +149,7 @@ export function AdminProfilesClient() {
     <div className="space-y-5">
       {/* Tabs */}
       <div className="flex gap-1 border-b border-slate-200 dark:border-slate-700">
-        {(['admins', 'all'] as Tab[]).map(t => (
+        {(['admins', 'schools', 'all', 'messages'] as Tab[]).map(t => (
           <button
             key={t}
             onClick={() => switchTab(t)}
@@ -148,7 +159,7 @@ export function AdminProfilesClient() {
                 : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}
           >
-            {t === 'admins' ? 'Admins' : 'Users'}
+            {TAB_LABEL[t]}
           </button>
         ))}
       </div>
@@ -219,8 +230,13 @@ export function AdminProfilesClient() {
         </div>
       )}
 
+      {tab === 'messages' && <MessageCenter />}
+      {tab === 'schools' && (
+        <p className="text-sm text-slate-500">School accounts control their own school only and never get into the admin side. School sign-up isn&apos;t open yet; to set one up by hand, use <b>Make school account</b> on the Users tab.</p>
+      )}
+
       {/* Table */}
-      {loading ? (
+      {tab === 'messages' ? null : loading ? (
         <p className="text-slate-400 text-sm">Loading…</p>
       ) : error ? (
         <p className="text-red-400 text-sm">{error}</p>
@@ -233,6 +249,7 @@ export function AdminProfilesClient() {
               <tr className="border-b border-slate-200 dark:border-slate-700">
                 <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">Display Name</th>
                 <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">Email</th>
+                {tab === 'schools' && <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">School</th>}
                 <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">Last Sign-in</th>
                 <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">Created</th>
                 <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">Actions</th>
@@ -274,10 +291,27 @@ export function AdminProfilesClient() {
                   <td className="px-3 py-1 text-slate-700 dark:text-slate-300 font-mono text-xs">
                     {p.email ?? '—'}
                   </td>
+                  {tab === 'schools' && (
+                    <td className="px-3 py-1 text-slate-700">
+                      {(p.access ?? []).length ? Object.entries((p.access ?? []).reduce<Record<string, string[]>>((m, a) => { (m[a.school] ??= []).push(PROGRAM[a.program] ?? a.program); return m }, {}))
+                        .map(([school, progs]) => <div key={school}>{school} · {progs.join(', ')}</div>) : <span className="text-slate-400">No school</span>}
+                    </td>
+                  )}
                   <td className="px-3 py-1 text-slate-600 dark:text-slate-400">{fmt(p.last_sign_in)}</td>
                   <td className="px-3 py-1 text-slate-600 dark:text-slate-400">{fmt(p.created_at)}</td>
                   <td className="px-3 py-1">
                     <div className="flex items-center gap-2">
+                      {tab === 'all' && (
+                        <button onClick={() => setSchoolFor(schoolFor === p.id ? null : p.id)} className="whitespace-nowrap rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-50">Make school account</button>
+                      )}
+                      {tab === 'schools' && (
+                        <button onClick={async () => {
+                          if (!confirm(`Make ${p.email ?? 'this account'} a user again? Its school access is removed.`)) return
+                          const r = await fetch('/api/admin/admin-profiles/school-access', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: p.id }) })
+                          const j = await r.json().catch(() => ({}))
+                          if (!r.ok) alert(j.error ?? 'Couldn’t change it'); else await load(tab)
+                        }} className="whitespace-nowrap rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-50">Make user</button>
+                      )}
                       {tab === 'all' && p.role !== 'admin' && (
                         <button onClick={() => { setDelError(null); setDelStep(st => (st[p.id] ? (() => { const n = { ...st }; delete n[p.id]; return n })() : { ...st, [p.id]: 1 })) }} title="Delete this account" className={`px-1.5 text-sm font-bold ${delStep[p.id] ? 'text-red-600' : 'text-slate-400 hover:text-red-600'}`}>✕</button>
                       )}
@@ -298,6 +332,18 @@ export function AdminProfilesClient() {
                     </div>
                   </td>
                 </tr>
+                {tab === 'all' && schoolFor === p.id && (
+                  <tr className="bg-slate-50">
+                    <td colSpan={5} className="px-3 py-2">
+                      <SchoolPicker onCancel={() => setSchoolFor(null)} onPick={async (schoolId, programs) => {
+                        const r = await fetch('/api/admin/admin-profiles/school-access', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: p.id, school_id: schoolId, programs }) })
+                        const j = await r.json().catch(() => ({}))
+                        if (!r.ok) return j.error ?? 'Couldn’t set it up'
+                        setSchoolFor(null); await load(tab); return null
+                      }} />
+                    </td>
+                  </tr>
+                )}
                 {/* the delete confirmation on its own line under the row (Kyle 2026-12-07: a long email pushed it off the screen) */}
                 {tab === 'all' && delStep[p.id] && (
                   <tr className="bg-red-50 dark:bg-red-950/30">

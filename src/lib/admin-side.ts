@@ -17,7 +17,8 @@ export const UNIVERSAL_ADMIN_SEGMENTS = [
   'build-health',
   'help-desk',
   'about-page',   // Admin Settings · About Page (2026-12-07)
-  'admin-profiles',
+  'admin-profiles', // forwards to user-profiles (renamed 2026-12-11)
+  'user-profiles',  // Admin Settings · User Profiles: admin / school / user + messages (2026-12-11)
   'activity-log',
   'data-browser',
   'data-health',

@@ -2,6 +2,22 @@
 
 ---
 
+## 2026-12-11 — User levels + message center: app_users_role_check, school_access, user_messages, user_message_reads
+
+**Tables affected:** `app_users` (role check: 'admin' | 'school' | 'fan' | null), new `school_access`, new `user_messages`, new `user_message_reads`. Migration: `docs/migrations/20261211_user_levels_messages.sql`. **PENDING** (Kyle runs it; verify: role_check 1, then 0, 0, 0).
+
+**What changed:**
+- Kyle: "we have admin, school and user … change that menu to user profiles", and "an internal message center to send messages to users that pop up automatically when they sign in".
+- Admin Profiles is now **User Profiles** (`/admin/user-profiles`; the old address forwards). Tabs: Admins, Schools, Users, Messages.
+- **School level:** `app_users.role = 'school'`, plus `school_access` (which school programs the account controls: 'M' / 'F', 'Y' reserved; 'owner' or 'scorer'). Every admin gate checks `role = 'admin'` exactly, so a school account never gets into `/admin` or `/api/admin` (`check-admin-routes` passes). School sign-up isn't open; Kyle can set one by hand (Users → Make school account).
+- **Messages:** `user_messages` holds each message, with its audience: everyone, admins, schools, users, or picked accounts. `user_message_reads` records who closed each one.
+- The pop-up (`src/components/site/MessagePopup.tsx`, in the site layout) reads `/api/messages` from the browser, so public pages stay cached. **Not live:** only admin accounts get pop-ups until `MESSAGES_LIVE` (`src/lib/userMessages.ts`).
+- Service role only (RLS on, no policies).
+
+**Reversible?** Yes (rollback in the migration file).
+
+---
+
 ## 2026-12-11 — Outreach emails: outreach_templates, school_outreach (new tables)
 
 **Tables affected:** new `outreach_templates`, new `school_outreach`. Migration: `docs/migrations/20261211_school_outreach.sql`. **APPLIED 2026-12-11** (Kyle, SQL editor; verify: templates 0, outreach 0).

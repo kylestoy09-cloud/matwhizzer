@@ -74,7 +74,7 @@ function buildUniversal(side: AdminSide, onChatClick?: () => void, onMicrocheckC
     id: 'settings', label: 'Admin Settings', icon: icons.settings,
     groups: [{ items: [
       { label: 'Help Desk',      href: '/admin/help-desk' },
-      { label: 'Admin Profiles', href: '/admin/admin-profiles' },
+      { label: 'User Profiles',  href: '/admin/user-profiles' },
       { label: 'School Contacts', href: '/admin/school-contacts' },
       { label: 'About Page',     href: '/admin/about-page' },
       { label: 'Activity Log',   href: '/admin/activity-log' },

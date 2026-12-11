@@ -1,33 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { isAdminUser } from '@/lib/auth/isAdminUser'
 import { sendAuthEmail } from '@/lib/authEmail'
+import { checkSuperAdmin } from './_auth'
 
 export const dynamic = 'force-dynamic'
 
-const SUPER_ADMIN_EMAIL = 'kyle.stoy09@gmail.com'
-
-async function checkSuperAdmin() {
-  const supabase = await createSupabaseServer()
-  const { data: { user } } = await supabase.auth.getUser()
-  // owner only, and still an admin account
-  if (!user || user.email !== SUPER_ADMIN_EMAIL || !(await isAdminUser(user.id))) return null
-  return user
-}
-
-// GET /api/admin/admin-profiles?view=all — list admin users (default) or all users
+// GET /api/admin/admin-profiles?view=all|schools|everyone — admins (default), users, school accounts, or every account
+// (User Profiles, Kyle 2026-12-11: three levels — admin, school, user; 'fan' or no role is a user)
 export async function GET(req: NextRequest) {
   const user = await checkSuperAdmin()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const view = req.nextUrl.searchParams.get('view') // 'all' or null
+  const view = req.nextUrl.searchParams.get('view') // 'all' (users) | 'schools' | 'everyone' | null (admins)
   const db = createSupabaseAdmin()
 
   const query = db.from('app_users').select('id, role, display_name, created_at')
-  // two lists (Kyle 2026-12-07): admins, and users (everyone else — never an admin)
   const { data: appUsers, error: appErr } = view === 'all'
-    ? await query.or('role.is.null,role.neq.admin')   // a missing role is a user too (code review 2026-12-07)
+    ? await query.or('role.is.null,role.eq.fan')   // users: a missing role is a user too (code review 2026-12-07)
+    : view === 'schools' ? await query.eq('role', 'school')
+    : view === 'everyone' ? await query
     : await query.eq('role', 'admin')
 
   if (appErr) return NextResponse.json({ error: appErr.message }, { status: 500 })
@@ -54,12 +45,21 @@ export async function GET(req: NextRequest) {
     }
   })
 
+  // school accounts: the school programs each controls
+  if (view === 'schools' && profiles.length) {
+    const { data: acc } = await db.from('school_access').select('user_id, school_id, program, access').in('user_id', profiles.map(p => p.id))
+    const { data: sch } = await db.from('schools').select('id, display_name').in('id', [...new Set((acc ?? []).map(a => a.school_id))])
+    const nm = new Map((sch ?? []).map(s => [s.id as number, s.display_name as string]))
+    for (const p of profiles as (typeof profiles[number] & { access?: unknown[] })[])
+      p.access = (acc ?? []).filter(a => a.user_id === p.id).map(a => ({ school_id: a.school_id, school: nm.get(a.school_id) ?? `#${a.school_id}`, program: a.program, access: a.access }))
+  }
+
   // the All Users card (Kyle 2026-12-07): every account signed up, and how many in the last 7 days
   const weekAgo = Date.now() - 7 * 864e5
   // the Users card: the user accounts (not admins), all of them and the last 7 days' sign-ups
   // every account that isn't an admin, with or without a profile row
-  const { data: adminRows } = view === 'all' ? await db.from('app_users').select('id').eq('role', 'admin') : { data: [] }
-  const adminIds = new Set((adminRows ?? []).map(a => a.id as string))
+  const { data: adminRows } = view === 'all' ? await db.from('app_users').select('id').in('role', ['admin', 'school']) : { data: [] }
+  const adminIds = new Set((adminRows ?? []).map(a => a.id as string))   // admins and school accounts aren't users
   const users = authUsers.filter(u => !adminIds.has(u.id))
   const stats = view === 'all' ? { total: users.length, last7: users.filter(u => Date.parse(u.created_at) >= weekAgo).length } : null
 
@@ -102,7 +102,12 @@ export async function PATCH(req: NextRequest) {
   const db = createSupabaseAdmin()
   const updates: Record<string, unknown> = {}
   if (display_name !== undefined) updates.display_name = display_name || null
-  if (role !== undefined) updates.role = role
+  if (role !== undefined) {
+    // the three levels; a school account is set from the Schools tab (it needs its school)
+    if (!['admin', 'fan'].includes(role)) return NextResponse.json({ error: 'Role must be admin or user (schools are set on the Schools tab)' }, { status: 400 })
+    if (id === user.id && role !== 'admin') return NextResponse.json({ error: 'You can’t remove your own admin level' }, { status: 400 })
+    updates.role = role
+  }
   if (Object.keys(updates).length === 0) return NextResponse.json({ error: 'nothing to update' }, { status: 400 })
 
   const { error } = await db.from('app_users').update(updates).eq('id', id)
