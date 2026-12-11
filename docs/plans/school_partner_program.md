@@ -46,3 +46,8 @@ Boys coach emails 6 of 314 programs; girls 0 of 205; AD emails 3 of 318 schools;
   Google links on empty cells, ✉ opens a Gmail draft from Kyle's Gmail (coach / AD templates), emailed log.
 - 2026-12-11: User Profiles (was Admin Profiles): Admins / Schools / Users / Messages. School level = role 'school' +
   school_access; set by hand only (no sign-up yet). Message center pop-ups are admin-only until MESSAGES_LIVE.
+- 2026-12-11: Coach area at /coach (invite only; one school + one program; admins preview any school). Built: frame,
+  School page (logo upload, colors, names, links; NJSIAA fields locked), Coaches Corner (posts + pin, public/team,
+  approved fans, pop-ups to followers/team), invite a coach (User Profiles → Schools). Next: Roster, Schedule (with
+  dispute), Score (schedule → match card → live scorer for coaches), Results (edits marked "edited later"), then
+  trophy case / all-time lineup / history editing, and Coaches Corner on the public page (mock first).

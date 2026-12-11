@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { routeAdmin } from '@/lib/admin-routing'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
+import { isCoachOrAdmin } from '@/lib/auth/coachAccess'
 import { SEASON_HEADER } from '@/lib/seasons'
 
 // The gate in front of the admin panel: every /admin page and every /api/admin route.
@@ -21,6 +22,10 @@ export async function proxy(request: NextRequest) {
     if (pref === 'girls') return NextResponse.redirect(new URL('/girls', request.url))
     return NextResponse.next()
   }
+
+  // the coach area (2026-12-11): signed-in school accounts (and admins, to preview). Each page and /api/coach route
+  // also checks the account's own school and program (src/lib/auth/coachAccess.ts).
+  if (pathname.startsWith('/coach') || pathname.startsWith('/api/coach')) return coachGate(request, pathname.startsWith('/api/coach'))
 
   const isApi = pathname.startsWith('/api/admin')
   if (!isApi && !pathname.startsWith('/admin')) return publicPage(request)
@@ -47,6 +52,14 @@ export async function proxy(request: NextRequest) {
   }
 
   return isApi ? response : routeAdmin(request, response)
+}
+
+async function coachGate(request: NextRequest, isApi: boolean) {
+  const { response, supabase } = createSupabaseProxyClient(request)
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return isApi ? NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) : NextResponse.redirect(new URL('/signin', request.url))
+  if (!(await isCoachOrAdmin(user.id))) return isApi ? NextResponse.json({ error: 'Forbidden' }, { status: 403 }) : NextResponse.redirect(new URL('/', request.url))
+  return response
 }
 
 // Public pages (season-readiness review 2026-11-30, Kyle: "put the season in the url"): the season a page shows rides in
@@ -92,7 +105,7 @@ function createSupabaseProxyClient(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/', '/admin/:path*', '/api/admin/:path*',
+  matcher: ['/', '/admin/:path*', '/api/admin/:path*', '/coach/:path*', '/api/coach/:path*',
     // public pages: the season in the address (publicPage)
     '/boys/:path*', '/girls/:path*', '/standings', '/conferences/:path*', '/groups/:path*', '/sections/:path*', '/ghost-champions', '/postseason/:path*',
     // the Aesthetic Tool's phone frames: their season picker rides in the address too (2026-12-10)

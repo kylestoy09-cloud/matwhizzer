@@ -35,7 +35,10 @@ export default function ResetPasswordPage() {
       return
     }
 
-    router.push('/')   // already signed in by the link
+    // already signed in by the link; a school (coach) account goes to its coach area (2026-12-11)
+    const { data: { user } } = await supabase.auth.getUser()
+    const { data: app } = user ? await supabase.from('app_users').select('role').eq('id', user.id).maybeSingle() : { data: null }
+    router.push(app?.role === 'school' ? '/coach' : '/')
   }
 
   if (linkOk === false) {

@@ -1,0 +1,47 @@
+'use client'
+// The coach area's frame (Kyle 2026-12-11: "the back end wil look like the admin back end - but limited to one gender
+// and one program"): a top bar with the school and program, and the six pages — School, Roster, Schedule, Score,
+// Results, Coaches Corner — down the left (across the top on a phone).
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+
+export const COACH_PAGES = [
+  { key: 'school', label: 'School' },
+  { key: 'roster', label: 'Roster' },
+  { key: 'schedule', label: 'Schedule' },
+  { key: 'score', label: 'Score' },
+  { key: 'results', label: 'Results' },
+  { key: 'corner', label: 'Coaches Corner' },
+] as const
+
+export function CoachShell({ schoolId, side, name, logo, color, preview, children }: {
+  schoolId: number; side: 'boys' | 'girls'; name: string; logo: string | null; color: string | null; preview: boolean; children: React.ReactNode
+}) {
+  const path = usePathname()
+  const base = `/coach/${schoolId}/${side}`
+  const publicPage = `/${side}/schools/${schoolId}`
+  return (
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-30 flex h-12 items-center gap-3 bg-slate-900 px-4 text-white" style={color ? { borderBottom: `3px solid ${color}` } : undefined}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {logo && <img src={logo} alt="" className="h-8 w-8 object-contain" />}
+        <div className="min-w-0 flex-1 truncate">
+          <b>{name}</b> <span className="text-slate-300">· {side === 'girls' ? 'Girls' : 'Boys'} Wrestling</span>
+        </div>
+        {preview && <span className="rounded bg-amber-400 px-2 py-0.5 text-xs font-semibold text-black">Admin preview</span>}
+        <Link href={publicPage} className="hidden text-xs text-slate-300 underline sm:inline">Public page</Link>
+        <Link href="/coach" className="text-xs text-slate-300 underline">{preview ? 'Other school' : 'Switch'}</Link>
+      </header>
+      <nav className="sticky top-12 z-20 flex overflow-x-auto bg-slate-800 text-sm sm:fixed sm:bottom-0 sm:left-0 sm:top-12 sm:w-44 sm:flex-col sm:overflow-visible">
+        {COACH_PAGES.map(p => {
+          const on = path?.startsWith(`${base}/${p.key}`)
+          return (
+            <Link key={p.key} href={`${base}/${p.key}`}
+              className={`whitespace-nowrap px-4 py-2.5 ${on ? 'bg-slate-100 font-semibold text-slate-900' : 'text-slate-200 hover:bg-slate-700'}`}>{p.label}</Link>
+          )
+        })}
+      </nav>
+      <main className="p-4 sm:ml-44 sm:p-6">{children}</main>
+    </div>
+  )
+}

@@ -5,7 +5,7 @@
 // closed each one; a message can be turned off or deleted.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MessageCard } from '@/components/site/MessagePopup'
-import { AUDIENCE_LABEL, type Audience, type UserMessage } from '@/lib/userMessages'
+import { ANY_AUDIENCE_LABEL, AUDIENCE_LABEL, type Audience, type UserMessage } from '@/lib/userMessages'
 
 type Row = UserMessage & { seen: number }
 type Person = { id: string; email: string | null; display_name: string | null; role: string }
@@ -116,7 +116,7 @@ export function MessageCenter() {
               {list.map(m => (
                 <tr key={m.id}>
                   <td className="px-3 py-1"><b>{m.title}</b><div className="max-w-md truncate text-xs text-slate-500">{m.body}</div></td>
-                  <td className="px-3 py-1">{m.audience === 'picked' ? `${m.user_ids.length} picked` : AUDIENCE_LABEL[m.audience]}</td>
+                  <td className="px-3 py-1">{m.audience === 'picked' ? `${m.user_ids.length} picked` : ANY_AUDIENCE_LABEL[m.audience]}</td>
                   <td className="px-3 py-1 text-xs">{m.starts_on || m.ends_on ? `${m.starts_on ?? '…'} – ${m.ends_on ?? '…'}` : 'Any day'}</td>
                   <td className="px-3 py-1">{m.seen}</td>
                   <td className="px-3 py-1"><input type="checkbox" checked={m.active} onChange={async e => {

@@ -2,6 +2,29 @@
 
 ---
 
+## 2026-12-11 — Coach area: schools.instagram_handle, school-images bucket, coach_posts, school_team_members, user_messages school audiences
+
+**Tables affected:** `schools` (+ `instagram_handle`), storage bucket `school-images` (public, images up to 5 MB), new `coach_posts`, new `school_team_members`, `user_messages` (+ `school_id`, `program`; audience adds 'followers', 'team'). Migration: `docs/migrations/20261211_coach_portal.sql`. **PENDING** (Kyle runs it; verify: 1, 1, 0, 0, 1).
+
+**What changed:**
+- Kyle: coaches get an invite-only back end "limited to one gender and one program", with six pages: School, Roster, Schedule, Score, Results, Coaches Corner.
+- It lives at `/coach`, not `/admin`.
+  - `src/proxy.ts` lets only school accounts and admins in.
+  - Every `/api/coach` route checks the coach's own school and program (`requireCoach` in `src/lib/auth/coachAccess.ts`). The new build check `scripts/check-coach-routes.mjs` (added to prebuild) enforces it.
+  - Admins can open any school's coach area as a preview.
+- **School page:** edits the school's logo (uploaded to `school-images`), colors, mascot, nickname, short name, founded year, website, X, Facebook and Instagram. What NJSIAA sets (name, town, county, address, group, conference) is shown locked. One `schools` row serves both programs, so these edits show on the boys and girls pages.
+- **Coaches Corner:**
+  - `coach_posts` holds posts (public or team-only, pinnable).
+  - `school_team_members` holds the followers a coach approved.
+  - A coach can send a pop-up to the school's followers or its approved fans, through `user_messages` with `school_id` / `program`. Pop-ups stay admin-only until `MESSAGES_LIVE`.
+- **Invites:** User Profiles → Schools → "+ Invite a coach" emails a set-your-password link. After setting it, the coach lands on `/coach`.
+- The public school page doesn't show posts yet; that goes to the mock first.
+- Service role only (RLS on, no policies).
+
+**Reversible?** Yes (rollback in the migration file).
+
+---
+
 ## 2026-12-11 — User levels + message center: user_role 'school', school_access, user_messages, user_message_reads
 
 **Tables affected:** enum `user_role` (+ 'school', the type of `app_users.role`), new `school_access`, new `user_messages`, new `user_message_reads`. Migration: `docs/migrations/20261211_user_levels_messages.sql`. **APPLIED 2026-12-11** (Kyle, SQL editor; verify: school_role 1, then 0, 0, 0). The first version added a CHECK on `role` and failed (role is the enum `user_role`); it rolled back whole.

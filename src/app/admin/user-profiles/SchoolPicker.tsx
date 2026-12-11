@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ContactRow } from '@/lib/schoolContacts'
 
-export function SchoolPicker({ onPick, onCancel }: { onPick: (schoolId: number, programs: ('M' | 'F')[]) => Promise<string | null>; onCancel: () => void }) {
+export function SchoolPicker({ onPick, onCancel, action = 'Make school account' }: { onPick: (schoolId: number, programs: ('M' | 'F')[]) => Promise<string | null>; onCancel: () => void; action?: string }) {
   const [rows, setRows] = useState<ContactRow[]>([])
   const [q, setQ] = useState('')
   const [school, setSchool] = useState<ContactRow | null>(null)
@@ -36,7 +36,7 @@ export function SchoolPicker({ onPick, onCancel }: { onPick: (schoolId: number, 
             </label>
           ))}
           <button disabled={busy || !progs.length} onClick={async () => { setBusy(true); setErr(await onPick(school.id, progs)); setBusy(false) }}
-            className="bg-black px-3 py-1 text-xs font-semibold text-white disabled:opacity-40">{busy ? 'Saving…' : 'Make school account'}</button>
+            className="bg-black px-3 py-1 text-xs font-semibold text-white disabled:opacity-40">{busy ? 'Saving…' : action}</button>
           <button onClick={() => { setSchool(null); setErr(null) }} className="text-xs text-slate-500 underline">Other school</button>
           <button onClick={onCancel} className="text-xs text-slate-500 underline">Cancel</button>
           {err && <span className="text-xs text-red-600">{err}</span>}

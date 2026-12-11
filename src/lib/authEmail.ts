@@ -12,7 +12,7 @@ const FROM = 'Mat Whizzer <noreply@matwhizzer.com>'
 
 type Kind =
   | { type: 'recovery'; email: string }
-  | { type: 'invite'; email: string; data?: Record<string, unknown> }
+  | { type: 'invite'; email: string; data?: Record<string, unknown>; intro?: string }   // intro: a coach invite's own first line
   | { type: 'signup'; email: string; password: string; data?: Record<string, unknown> }
 
 const COPY: Record<Kind['type'], { subject: string; intro: string; button: string; foot: string }> = {
@@ -55,7 +55,7 @@ export async function sendAuthEmail(k: Kind): Promise<{ userId: string | null; e
     to: k.email,
     subject: c.subject,
     html: `
-      <p>${c.intro}</p>
+      <p>${k.type === 'invite' && k.intro ? k.intro : c.intro}</p>
       <p><a href="${url}" style="background:#1e293b;color:#fff;padding:10px 20px;border-radius:4px;text-decoration:none;display:inline-block;">${c.button}</a></p>
       <p style="color:#64748b;font-size:13px;">${c.foot}</p>
     `,

@@ -6,13 +6,16 @@
 // Going live = MESSAGES_LIVE true.
 export const MESSAGES_LIVE = false
 
+// the admin's audiences; a coach sends to its school's 'followers' or approved 'team' (Coaches Corner)
 export type Audience = 'all' | 'admin' | 'school' | 'user' | 'picked'
+export type CoachAudience = 'followers' | 'team'
 export const AUDIENCE_LABEL: Record<Audience, string> = {
   all: 'Everyone signed up', admin: 'Admins', school: 'Schools', user: 'Users', picked: 'Picked people',
 }
+export const ANY_AUDIENCE_LABEL: Record<Audience | CoachAudience, string> = { ...AUDIENCE_LABEL, followers: 'A school’s followers', team: 'A school’s approved fans' }
 export type UserMessage = {
   id: number; title: string; body: string; link_text: string | null; link_href: string | null
-  audience: Audience; user_ids: string[]; active: boolean; starts_on: string | null; ends_on: string | null
+  audience: Audience | CoachAudience; user_ids: string[]; school_id?: number | null; program?: string | null; active: boolean; starts_on: string | null; ends_on: string | null
   created_by: string | null; created_at: string
 }
 
@@ -22,13 +25,18 @@ export const levelOf = (role: string | null | undefined): 'admin' | 'school' | '
 
 export const easternDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
 
+/** who the account is to a school: the schools it follows, and the programs whose coach approved it ("school:program") */
+export type Ties = { follows: Set<number>; team: Set<string> }
+
 /** whether a message is for this account today */
-export function messageFor(m: UserMessage, userId: string, level: 'admin' | 'school' | 'user', today = easternDay()): boolean {
+export function messageFor(m: UserMessage, userId: string, level: 'admin' | 'school' | 'user', ties: Ties, today = easternDay()): boolean {
   if (!m.active) return false
   if (m.starts_on && today < m.starts_on) return false
   if (m.ends_on && today > m.ends_on) return false
   if (m.audience === 'all') return true
   if (m.audience === 'picked') return m.user_ids.includes(userId)
+  if (m.audience === 'followers') return m.school_id != null && ties.follows.has(m.school_id)
+  if (m.audience === 'team') return m.school_id != null && ties.team.has(`${m.school_id}:${m.program}`)
   return m.audience === level
 }
 

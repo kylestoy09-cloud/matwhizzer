@@ -51,6 +51,10 @@ export function UserProfilesClient() {
 
   // Users → "Make school account": the row being set up
   const [schoolFor, setSchoolFor] = useState<string | null>(null)
+  // Schools → "+ Invite a coach"
+  const [inviting, setInviting] = useState(false)
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteMsg, setInviteMsg] = useState<string | null>(null)
 
   const load = useCallback(async (view: Tab) => {
     if (view === 'messages') { setLoading(false); return }
@@ -232,7 +236,25 @@ export function UserProfilesClient() {
 
       {tab === 'messages' && <MessageCenter />}
       {tab === 'schools' && (
-        <p className="text-sm text-slate-500">School accounts control their own school only and never get into the admin side. School sign-up isn&apos;t open yet; to set one up by hand, use <b>Make school account</b> on the Users tab.</p>
+        <div className="space-y-2">
+          <p className="text-sm text-slate-500">Coach accounts run their own school and program from the coach area (/coach) and never get into the admin side. Invite only.</p>
+          {!inviting ? (
+            <button onClick={() => { setInviting(true); setInviteMsg(null) }} className="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded">+ Invite a coach</button>
+          ) : (
+            <div className="space-y-2 border border-slate-200 p-3">
+              <input type="email" value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} placeholder="Coach's email" className="w-72 border border-slate-300 px-2 py-1 text-sm" />
+              <SchoolPicker action="Send invite" onCancel={() => setInviting(false)} onPick={async (schoolId, programs) => {
+                const r = await fetch('/api/admin/admin-profiles/school-access', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: inviteEmail, school_id: schoolId, programs }) })
+                const j = await r.json().catch(() => ({}))
+                if (!r.ok) return j.error ?? 'Couldn’t invite'
+                setInviting(false); setInviteEmail('')
+                setInviteMsg(j.invited ? 'Invite sent: they set a password and land in their coach area.' : 'That email already had an account: it’s now a coach account (no email sent).')
+                await load(tab); return null
+              }} />
+            </div>
+          )}
+          {inviteMsg && <p className="text-sm text-green-700">{inviteMsg}</p>}
+        </div>
       )}
 
       {/* Table */}
@@ -295,6 +317,7 @@ export function UserProfilesClient() {
                     <td className="px-3 py-1 text-slate-700">
                       {(p.access ?? []).length ? Object.entries((p.access ?? []).reduce<Record<string, string[]>>((m, a) => { (m[a.school] ??= []).push(PROGRAM[a.program] ?? a.program); return m }, {}))
                         .map(([school, progs]) => <div key={school}>{school} · {progs.join(', ')}</div>) : <span className="text-slate-400">No school</span>}
+                      {(p.access ?? []).map(a => <a key={`${a.school_id}${a.program}`} href={`/coach/${a.school_id}/${a.program === 'F' ? 'girls' : 'boys'}`} className="mr-2 text-xs text-blue-700 underline">Open {PROGRAM[a.program]?.toLowerCase()} coach area</a>)}
                     </td>
                   )}
                   <td className="px-3 py-1 text-slate-600 dark:text-slate-400">{fmt(p.last_sign_in)}</td>
