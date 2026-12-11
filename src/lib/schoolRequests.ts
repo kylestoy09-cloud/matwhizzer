@@ -39,3 +39,16 @@ export async function alertRequest(db: Db, r: Pick<ChangeRequest, 'school_id' | 
     })
   } catch (e) { console.error('[school request alert]', e) }
 }
+
+/** an old-match-history upload (coach area → Import, 2026-12-11): an email to Kyle (best effort) */
+export async function alertUpload(db: Db, u: { school_id: number; program: 'M' | 'F'; files: string[]; seasons: string | null; note: string | null; created_by_email: string | null }) {
+  if (!process.env.RESEND_API_KEY) return
+  const { data: s } = await db.from('schools').select('display_name').eq('id', u.school_id).maybeSingle()
+  const subject = `History upload: ${s?.display_name ?? `School ${u.school_id}`} ${u.program === 'F' ? 'girls' : 'boys'} sent ${u.files.length} file${u.files.length === 1 ? '' : 's'}${u.seasons ? ` (${u.seasons})` : ''}`
+  try {
+    await new Resend(process.env.RESEND_API_KEY).emails.send({
+      from: 'Mat Whizzer <noreply@matwhizzer.com>', to: ALERT_TO, subject,
+      html: `<p><b>${esc(subject)}</b></p><ul>${u.files.map(f => `<li>${esc(f)}</li>`).join('')}</ul>${u.note ? `<p>“${esc(u.note)}”</p>` : ''}<p>From ${esc(u.created_by_email ?? 'a coach')}</p><p><a href="${SITE}/admin/school-requests">Open School Requests</a></p>`,
+    })
+  } catch (e) { console.error('[school upload alert]', e) }
+}

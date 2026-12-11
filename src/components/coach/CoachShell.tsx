@@ -1,7 +1,7 @@
 'use client'
 // The coach area's frame (Kyle 2026-12-11: "the back end wil look like the admin back end - but limited to one gender
 // and one program"): a top bar with the school and program, and the pages — School, Roster, Schedule, Score, Results,
-// Stats, Coaches Corner, Downloads — down the left (across the top on a phone).
+// Stats, Coaches Corner, Import, Downloads — down the left (across the top on a phone).
 // The ☰ at the top left (Kyle 2026-12-11: "a hamburger in the top left so that it drops down to go to setting or back to
 // the site").
 import Link from 'next/link'
@@ -16,6 +16,7 @@ export const COACH_PAGES = [
   { key: 'results', label: 'Results' },
   { key: 'stats', label: 'Stats' },
   { key: 'corner', label: 'Coaches Corner' },
+  { key: 'import', label: 'Import' },
   { key: 'downloads', label: 'Downloads' },
 ] as const
 
@@ -44,7 +45,8 @@ export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck
               <Link href={`${base}/settings`} className={item}>Settings</Link>
               <Link href={`/${side}`} className={item}>Back to the site</Link>
               <Link href={publicPage} className={item}>Our public page</Link>
-              <Link href="/coach" className={`${item} border-t border-slate-100`}>{preview ? 'Other school' : 'Switch school or program'}</Link>
+              {/* an admin previewing can pick another school; a coach has just this program (Kyle 2026-12-11) */}
+              {preview && <Link href="/coach" className={`${item} border-t border-slate-100`}>Other school</Link>}
             </div>
           )}
         </div>
