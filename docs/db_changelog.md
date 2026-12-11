@@ -2,6 +2,31 @@
 
 ---
 
+## 2026-12-11 — Coach area, Kyle's answers: each program's own page details, private Coaches Corner with access requests, school change requests
+
+**Tables affected:** new `school_program_profiles`, `school_program_partners` (+ `corner_private`), `school_team_members` (+ `status` pending/approved, + `requested_at`, `approved_at` nullable), new `school_change_requests`. Migration: `docs/migrations/20261211_coach_portal_2.sql`. **PENDING** (verify: 0, 1, 1, 0).
+
+**What changed:**
+- **Each program has its own page details.** Kyle: "give them access to only their gender's school page".
+  - A coach edits mascot, nickname, founded year, website, X, Facebook and Instagram for their own program only.
+  - These are stored in `school_program_profiles`.
+  - The public school page for that gender lays them over the school's values; a blank keeps the school's value (`src/lib/schoolProgramProfile.ts`).
+- **Logo, colors and header background change by request.** Kyle: "they can request to change and we will approve".
+  - The coach's request goes to `school_change_requests` (kind 'look').
+  - Admin Settings → School Requests approves it, which writes `schools`; the before values go to the admin log.
+- **History is confirmed or disputed.** The trophy case, all-time lineup and postseason history are each confirmed or disputed by the coach.
+  - A dispute needs a written reason, emails Kyle, and is listed in School Requests until it is resolved.
+- **Coaches Corner is public or private.**
+  - Public: no approvals needed.
+  - Private: parents and fans ask for access (`/api/corner/access`, status 'pending'); the coach sees their full email and approves or declines.
+  - Team pop-ups go only to approved fans.
+  - The public button for asking goes on the school page with Coaches Corner, mock first.
+- Service role only (RLS on, no policies).
+
+**Reversible?** Yes (rollback in the migration file).
+
+---
+
 ## 2026-12-11 — Coach area: schools.instagram_handle, school-images bucket, coach_posts, school_team_members, user_messages school audiences
 
 **Tables affected:** `schools` (+ `instagram_handle`), storage bucket `school-images` (public, images up to 5 MB), new `coach_posts`, new `school_team_members`, `user_messages` (+ `school_id`, `program`; audience adds 'followers', 'team'). Migration: `docs/migrations/20261211_coach_portal.sql`. **PENDING** (Kyle runs it; verify: 1, 1, 0, 0, 1).

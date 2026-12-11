@@ -76,6 +76,7 @@ function buildUniversal(side: AdminSide, onChatClick?: () => void, onMicrocheckC
       { label: 'Help Desk',      href: '/admin/help-desk' },
       { label: 'User Profiles',  href: '/admin/user-profiles' },
       { label: 'Coach Area (preview)', href: '/coach' },
+      { label: 'School Requests', href: '/admin/school-requests' },
       { label: 'School Contacts', href: '/admin/school-contacts' },
       { label: 'About Page',     href: '/admin/about-page' },
       { label: 'Activity Log',   href: '/admin/activity-log' },

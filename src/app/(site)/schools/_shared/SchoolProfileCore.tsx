@@ -18,6 +18,7 @@ import { SchoolTabs } from '../[school]/SchoolTabs'
 import { schoolNews } from '@/lib/sevenThingsNews'
 import { SchoolHeader } from '@/components/SchoolHeader'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { programOverrides } from '@/lib/schoolProgramProfile'
 import { seasonRosters } from '@/lib/rolledRoster'
 import { countedSchoolless } from '@/lib/schoolless'
 import { schoolAlignment } from '@/lib/schoolAlignment'
@@ -141,7 +142,8 @@ export async function SchoolProfileCore({
   if (!profileData) notFound()
   if (!(profileData as any).is_nj) notFound()
 
-  let profile = profileData as SchoolProfile
+  // this gender's own mascot, nickname, founded year and links, set by its coach (2026-12-11; blank = the school's)
+  let profile = { ...(profileData as SchoolProfile), ...(await programOverrides(schoolId, genderCode)) } as SchoolProfile
 
   const pc = profile.primary_color ?? '#1a1a2e'
 

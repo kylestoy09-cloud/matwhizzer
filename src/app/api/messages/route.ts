@@ -27,7 +27,7 @@ export async function GET() {
     db.from('user_messages').select('*').eq('active', true).order('created_at'),
     db.from('user_message_reads').select('message_id').eq('user_id', user.id),
     db.from('users').select('followed_school_ids, primary_school_id').eq('id', user.id).maybeSingle(),
-    db.from('school_team_members').select('school_id, program').eq('user_id', user.id),
+    db.from('school_team_members').select('school_id, program').eq('user_id', user.id).eq('status', 'approved'),
   ])
   // a coach's messages go to its school's followers, or only the fans it approved
   const follows = new Set<number>([...((u?.followed_school_ids ?? []) as number[]), ...(u?.primary_school_id ? [u.primary_school_id as number] : [])])
