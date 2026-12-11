@@ -1,16 +1,18 @@
 // School Contacts (Kyle 2026-12-11, Admin Settings, universal). GET → every school with an active program and its
 // contacts (src/lib/schoolContacts.ts). PATCH { school_id, field, value } saves one value:
-//   ad_name, ad_email, ad_phone, address, county   → schools (one value per school, the current season's)
+//   ad_name, ad_email, ad_phone, county            → schools (one value per school, the current season's)
+//   street, town, zip                              → schools.addr_street / addr_town / addr_zip, and schools.address
+//                                                     rewritten from the three ("street, town, NJ zip")
 //   coach_name_M|F, coach_email_M|F                → the program's coach for the season ({side}_coaches); a co-op
 //                                                     member's coach is the co-op's (the client sends that school)
-//   media_M|F (value true/false)                    → school_program_partners.media_contact
+//   media_M|F, whizzer_M|F (value true/false)      → school_program_partners.media_contact / whizzer_account
 // A typed value is marked 'staff' in school_contact_sources; PATCH { school_id, field, source } sets the mark alone
 // ('ai' | 'staff' | 'confirmed', null clears it). Every change is logged.
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { getNewestSeason } from '@/lib/season-context'
-import { loadSchoolContacts } from '@/lib/schoolContacts'
+import { joinAddress, loadSchoolContacts, splitAddress } from '@/lib/schoolContacts'
 import { logAdmin } from '@/lib/adminLog'
 
 export const dynamic = 'force-dynamic'
@@ -27,7 +29,8 @@ export async function GET() {
   }
 }
 
-const SCHOOL_FIELDS = ['ad_name', 'ad_email', 'ad_phone', 'address', 'county'] as const
+const SCHOOL_FIELDS = ['ad_name', 'ad_email', 'ad_phone', 'county'] as const
+const ADDR: Record<string, 'addr_street' | 'addr_town' | 'addr_zip'> = { street: 'addr_street', town: 'addr_town', zip: 'addr_zip' }
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function clean(field: string, v: unknown): string | null | { error: string } {
@@ -36,6 +39,10 @@ function clean(field: string, v: unknown): string | null | { error: string } {
   if (field.includes('email')) {
     const e = s.toLowerCase()
     return EMAIL.test(e) ? e : { error: 'That isn’t an email address' }
+  }
+  if (field === 'zip') {
+    const d = s.replace(/\D/g, '')
+    return /^\d{5}(\d{4})?$/.test(d) ? d.slice(0, 5) : { error: 'A zip is 5 digits' }
   }
   if (field === 'ad_phone') {
     const d = s.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')
@@ -70,12 +77,15 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ ok: true })
   }
 
-  const media = /^media_(M|F)$/.exec(field)
-  if (media) {
+  const flag = /^(media|whizzer)_(M|F)$/.exec(field)
+  if (flag) {
     const on = b.value === true
-    const { error } = await db.from('school_program_partners').upsert({ school_id: id, program: media[1], media_contact: on, media_on_at: on ? new Date().toISOString() : null, updated_by: by, updated_at: new Date().toISOString() }, { onConflict: 'school_id,program' })
+    const set = flag[1] === 'media'
+      ? { media_contact: on, media_on_at: on ? new Date().toISOString() : null }
+      : { whizzer_account: on }
+    const { error } = await db.from('school_program_partners').upsert({ school_id: id, program: flag[2], ...set, updated_by: by, updated_at: new Date().toISOString() }, { onConflict: 'school_id,program' })
     if (error) return bad(error.message, 500)
-    await logAdmin(db, { admin_email: by, action: 'school_media_contact', entity_type: 'school', entity_id: String(id), details: { program: media[1], on } })
+    await logAdmin(db, { admin_email: by, action: flag[1] === 'media' ? 'school_media_contact' : 'school_whizzer_account', entity_type: 'school', entity_id: String(id), details: { program: flag[2], on } })
     return NextResponse.json({ ok: true, value: on })
   }
 
@@ -83,7 +93,16 @@ export async function PATCH(req: NextRequest) {
   if (val && typeof val === 'object') return bad(val.error)
   let before: unknown = null
 
-  if ((SCHOOL_FIELDS as readonly string[]).includes(field)) {
+  if (ADDR[field]) {
+    // the three parts (the line split when they aren't filled yet), one changed, and the full line rewritten
+    const { data: s, error: rErr } = await db.from('schools').select('address, addr_street, addr_town, addr_zip').eq('id', id).maybeSingle()
+    if (rErr || !s) return bad(rErr?.message ?? 'No such school', 500)
+    const parts = s.addr_street || s.addr_town || s.addr_zip ? { street: s.addr_street, town: s.addr_town, zip: s.addr_zip } : (splitAddress(s.address) ?? { street: s.address, town: null, zip: null })
+    before = { ...parts, address: s.address }
+    const next = { ...parts, [field]: val }
+    const { error } = await db.from('schools').update({ addr_street: next.street, addr_town: next.town, addr_zip: next.zip, address: joinAddress(next.street, next.town, next.zip) }).eq('id', id)
+    if (error) return bad(error.message, 500)
+  } else if ((SCHOOL_FIELDS as readonly string[]).includes(field)) {
     const { data: s } = await db.from('schools').select(field).eq('id', id).maybeSingle()
     before = (s as Record<string, unknown> | null)?.[field] ?? null
     const { error } = await db.from('schools').update({ [field]: val }).eq('id', id)

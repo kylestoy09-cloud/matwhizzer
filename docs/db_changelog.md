@@ -2,9 +2,27 @@
 
 ---
 
+## 2026-12-11 — School Contacts: AI pull of AD names, phones, emails (data) + address parts / Whizzer account (schema)
+
+**Schema:** `schools` (+ `addr_street`, `addr_town`, `addr_zip`), `school_program_partners` (+ `whizzer_account`). Migration: `docs/migrations/20261211_school_contacts_address_whizzer.sql`. **PENDING** (Kyle runs it; verify: new_columns 4). Kyle: "address should get 3 columns, street address, town, zip" and a Whizzer account column per program. `schools.address` stays the full line every other reader uses; School Contacts rewrites it from the three parts on each edit. `schools.town` (the town the site shows) is not touched. Until the migration runs, the page splits the full line and the Whizzer column can't save.
+
+**Data:** Kyle: "go ahead and add the data you have for the stuff we are missing." Script: `scripts/fill_school_contacts_20261211.mts` (input `docs/migrations/backups/20261211_school_contacts_ai_pull.json`; backup `..._fill_before.json`). **APPLIED 2026-12-11.** Empty values only, each marked `ai` in `school_contact_sources` with its source URL:
+- AD phone: 326 schools (NJSIAA member directory).
+- AD name: 126 schools (NJSIAA). Names were cleaned of extra spaces and titles ("Interim", "-CMAA"); backup `..._cleanup_before.json`.
+- AD email: 85 schools (found on school websites, matched by last name).
+- Coach emails: 22 boys and 10 girls (school websites).
+- Address: 25 schools whose line was missing or broken (truncated zips, Edison's Philadelphia address) now use NJSIAA's.
+
+Existing AD names were not changed: 24 differ from NJSIAA, listed for Kyle's review.
+
+**Reversible?** Yes (the backups hold every replaced value; all filled values were empty).
+**Verified?** `integrity_check.mts` gave the same output before and after.
+
+---
+
 ## 2026-12-11 — School Contacts: schools.ad_phone, school_program_partners, school_contact_sources
 
-**Tables affected:** `schools` (+ `ad_phone`), `boys_school_season_details` / `girls_school_season_details` (+ `ad_phone`), new `school_program_partners`, new `school_contact_sources`. Migration: `docs/migrations/20261211_school_contacts.sql`. **PENDING** (Kyle runs it in the SQL editor; verify: ad_phone_columns 3, partners 0, sources 0).
+**Tables affected:** `schools` (+ `ad_phone`), `boys_school_season_details` / `girls_school_season_details` (+ `ad_phone`), new `school_program_partners`, new `school_contact_sources`. Migration: `docs/migrations/20261211_school_contacts.sql`. **APPLIED 2026-12-11** (Kyle, SQL editor; verify: ad_phone_columns 3, partners 0, sources 0).
 
 **What changed:**
 - Kyle: "a school contact tool in the admin settings - this is universal to boys, girls, youth". This is step 1 of the School Partner Program (`docs/plans/school_partner_program.md`).

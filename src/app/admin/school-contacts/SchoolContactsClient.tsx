@@ -1,31 +1,21 @@
 'use client'
 // School Contacts (Kyle 2026-12-11, Admin Settings, universal: boys, girls, youth later). Step 1 of the School Partner
-// Program (docs/plans/school_partner_program.md): every school with an active program, its AD (name, email, phone) and
-// each program's coach, so every AD and coach can be invited to register the school. A co-op's member school shows a
-// combined slot with the co-op's coach; its AD is its own. Click a value to edit it (Enter saves, Esc cancels). The
-// mark next to a value says where it came from: AI (found by AI, unchecked), Staff (sourced by the team), ✓ confirmed;
-// click the mark to confirm it. Media Contact on/off per program.
+// Program (docs/plans/school_partner_program.md): every school with an active program, its AD and each program's
+// coach, so every AD and coach can be invited to register the school. Laid out as a spreadsheet (Kyle: "make the
+// school contact page more of a spreadsheet - address should get 3 columns ... media contact column after each
+// coaches email ... same with whizzer account"). A co-op's member school shows the co-op's coach; its AD is its own.
+// Click a cell to edit it (Enter or Tab saves, Esc cancels). Yellow = found by AI, not checked yet; click its ✓ to
+// confirm it. Typed values count as staff-sourced.
 import { useEffect, useMemo, useState } from 'react'
 import type { ContactRow, Program, ProgramSlot, Source } from '@/lib/schoolContacts'
 
 const PROG_LABEL: Record<Program, string> = { M: 'Boys', F: 'Girls' }
 type Missing = '' | 'ad_email' | 'ad_phone' | 'coach_email' | 'any'
-const th = 'px-3 py-1 text-left text-xs font-semibold text-slate-600 whitespace-nowrap'
-const td = 'px-3 py-1 align-top text-sm'
+const cell = 'border border-slate-200 px-2 py-0.5 align-middle text-[13px] whitespace-nowrap'
+const head = 'border border-slate-300 bg-slate-100 px-2 py-1 text-left text-xs font-semibold text-slate-700 whitespace-nowrap'
 
-function Mark({ source, onClick }: { source?: Source; onClick: () => void }) {
-  if (!source) return null
-  const look = source === 'confirmed' ? 'bg-green-100 text-green-800 border-green-300'
-    : source === 'ai' ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-blue-50 text-blue-800 border-blue-200'
-  const text = source === 'confirmed' ? '✓' : source === 'ai' ? 'AI' : 'Staff'
-  return (
-    <button onClick={onClick} title={source === 'confirmed' ? 'Confirmed (click to unconfirm)' : 'Click to mark confirmed'}
-      className={`ml-1 shrink-0 rounded border px-1 text-[10px] leading-4 ${look}`}>{text}</button>
-  )
-}
-
-function Cell({ value, placeholder, source, onSave, onMark, wide }: {
-  value: string | null; placeholder: string; source?: Source; wide?: boolean
+function Cell({ value, source, onSave, onMark, w = 'min-w-[9rem]' }: {
+  value: string | null; source?: Source; w?: string
   onSave: (v: string) => Promise<string | null>; onMark: (s: Source) => void
 }) {
   const [edit, setEdit] = useState(false)
@@ -33,27 +23,37 @@ function Cell({ value, placeholder, source, onSave, onMark, wide }: {
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const save = async () => {
-    if (draft.trim() === (value ?? '')) { setEdit(false); return }
+    if (draft.trim() === (value ?? '')) { setEdit(false); setErr(null); return }
     setBusy(true)
     const e = await onSave(draft)
     setBusy(false)
     if (e) setErr(e); else { setErr(null); setEdit(false) }
   }
-  if (edit) return (
-    <div>
-      <input autoFocus value={draft} disabled={busy} onChange={e => setDraft(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { setDraft(value ?? ''); setErr(null); setEdit(false) } }}
-        onBlur={save} className={`border border-slate-300 px-1 py-0.5 text-sm ${wide ? 'w-64' : 'w-44'}`} />
-      {err && <div className="text-xs text-red-600">{err}</div>}
-    </div>
-  )
+  const ai = value && source === 'ai'
   return (
-    <div className="flex items-start">
-      <button onClick={() => { setDraft(value ?? ''); setEdit(true) }} className={`text-left ${value ? '' : 'text-slate-300 italic'} hover:underline`}>
-        {value || placeholder}
-      </button>
-      {value && <Mark source={source} onClick={() => onMark(source === 'confirmed' ? 'staff' : 'confirmed')} />}
-    </div>
+    <td className={`${cell} ${w} ${ai ? 'bg-amber-50' : ''} ${edit ? 'p-0' : 'cursor-text hover:bg-sky-50'}`}
+      onClick={() => { if (!edit) { setDraft(value ?? ''); setEdit(true) } }} title={err ?? (ai ? 'Found by AI — not checked yet' : source === 'confirmed' ? 'Confirmed' : undefined)}>
+      {edit ? (
+        <input autoFocus value={draft} disabled={busy} onChange={e => setDraft(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Tab') save(); if (e.key === 'Escape') { setDraft(value ?? ''); setErr(null); setEdit(false) } }}
+          onBlur={save} className={`w-full px-2 py-0.5 text-[13px] outline outline-2 ${err ? 'outline-red-500' : 'outline-sky-500'}`} />
+      ) : (
+        <span className="flex items-center gap-1">
+          <span>{value ?? ''}</span>
+          {ai && <button onClick={e => { e.stopPropagation(); onMark('confirmed') }} title="Mark confirmed" className="ml-auto rounded border border-amber-300 px-1 text-[10px] leading-4 text-amber-800 hover:bg-amber-100">✓</button>}
+          {value && source === 'confirmed' && <button onClick={e => { e.stopPropagation(); onMark('staff') }} title="Confirmed (click to undo)" className="ml-auto text-[11px] text-green-700">✓</button>}
+        </span>
+      )}
+      {err && edit && <div className="px-2 text-[11px] text-red-600">{err}</div>}
+    </td>
+  )
+}
+
+function Check({ on, onChange, title }: { on: boolean; onChange: (v: boolean) => void; title: string }) {
+  return (
+    <td className={`${cell} text-center ${on ? 'bg-green-50' : ''}`}>
+      <input type="checkbox" checked={on} title={title} onChange={e => onChange(e.target.checked)} />
+    </td>
   )
 }
 
@@ -75,8 +75,7 @@ export function SchoolContactsClient() {
   const patch = async (body: Record<string, unknown>): Promise<string | null> => {
     const r = await fetch('/api/admin/school-contacts', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     const d = await r.json().catch(() => ({}))
-    if (!r.ok) return d.error ?? 'Couldn’t save'
-    return null
+    return r.ok ? null : (d.error ?? 'Couldn’t save')
   }
   // save, then refresh the list (a co-op's coach shows on every member school's row)
   const saveField = async (schoolId: number, field: string, value: string | boolean) => {
@@ -86,37 +85,40 @@ export function SchoolContactsClient() {
   }
   const mark = async (schoolId: number, field: string, source: Source) => { if (!(await patch({ school_id: schoolId, field, source }))) await load() }
 
+  const progs: Program[] = prog ? [prog] : ['M', 'F']
   const shown = useMemo(() => {
     if (!rows) return []
     const t = q.trim().toLowerCase()
     return rows.filter(r => {
-      const progs = (prog ? [prog] : (['M', 'F'] as Program[])).map(p => r.programs[p]).filter(Boolean) as ProgramSlot[]
-      if (prog && !progs.length) return false
-      if (t && !`${r.name} ${r.county ?? ''} ${r.adName ?? ''} ${progs.map(p => `${p.coach ?? ''} ${p.coopName ?? ''}`).join(' ')}`.toLowerCase().includes(t)) return false
+      const slots = progs.map(p => r.programs[p]).filter(Boolean) as ProgramSlot[]
+      if (prog && !slots.length) return false
+      if (t && !`${r.name} ${r.county ?? ''} ${r.town ?? ''} ${r.adName ?? ''} ${slots.map(p => `${p.coach ?? ''} ${p.coopName ?? ''}`).join(' ')}`.toLowerCase().includes(t)) return false
       if (missing === 'ad_email') return !r.adEmail
       if (missing === 'ad_phone') return !r.adPhone
-      if (missing === 'coach_email') return progs.some(p => !p.coachEmail)
-      if (missing === 'any') return !r.adEmail || !r.adPhone || !r.adName || progs.some(p => !p.coach || !p.coachEmail)
+      if (missing === 'coach_email') return slots.some(p => !p.coachEmail)
+      if (missing === 'any') return !r.adEmail || !r.adPhone || !r.adName || !r.street || !r.town || !r.zip || slots.some(p => !p.coach || !p.coachEmail)
       return true
     })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, q, prog, missing])
 
   const stats = useMemo(() => {
     const rs = rows ?? []
     const slots = (p: Program) => rs.map(r => r.programs[p]).filter(Boolean) as ProgramSlot[]
-    // a co-op's coach counts once, for the co-op's school
-    const coaches = (p: Program) => slots(p).filter(s => s.kind !== 'member')
+    const coaches = (p: Program) => slots(p).filter(s => s.kind !== 'member')   // a co-op's coach counts once
     return {
       schools: rs.length,
       adName: rs.filter(r => r.adName).length, adEmail: rs.filter(r => r.adEmail).length, adPhone: rs.filter(r => r.adPhone).length,
-      prog: (['M', 'F'] as Program[]).map(p => ({ p, n: coaches(p).length, email: coaches(p).filter(s => s.coachEmail).length, media: slots(p).filter(s => s.media).length })),
+      prog: (['M', 'F'] as Program[]).map(p => ({ p, n: coaches(p).length, email: coaches(p).filter(s => s.coachEmail).length,
+        media: slots(p).filter(s => s.media).length, whizzer: slots(p).filter(s => s.whizzer).length })),
     }
   }, [rows])
 
   const csv = () => {
-    const head = ['School', 'County', 'Address', 'AD', 'AD email', 'AD phone', 'Boys program', 'Boys coach', 'Boys coach email', 'Boys media contact', 'Girls program', 'Girls coach', 'Girls coach email', 'Girls media contact']
-    const slot = (s?: ProgramSlot) => s ? [s.kind === 'own' ? 'Own' : s.kind === 'coop' ? `Co-op: ${s.coopName}` : `Member of ${s.coopName}`, s.coach ?? '', s.coachEmail ?? '', s.media ? 'Yes' : ''] : ['None', '', '', '']
-    const lines = [head, ...shown.map(r => [r.name, r.county ?? '', r.address ?? '', r.adName ?? '', r.adEmail ?? '', r.adPhone ?? '', ...slot(r.programs.M), ...slot(r.programs.F)])]
+    const head = ['School', 'County', 'Street', 'Town', 'Zip', 'AD', 'AD email', 'AD phone',
+      ...progs.flatMap(p => [`${PROG_LABEL[p]} co-op`, `${PROG_LABEL[p]} coach`, `${PROG_LABEL[p]} coach email`, `${PROG_LABEL[p]} media contact`, `${PROG_LABEL[p]} Whizzer account`])]
+    const slot = (s?: ProgramSlot) => s ? [s.kind === 'own' ? '' : `${s.kind === 'coop' ? 'Co-op' : 'Combined'}: ${s.coopName}`, s.coach ?? '', s.coachEmail ?? '', s.media ? 'Yes' : '', s.whizzer ? 'Yes' : ''] : ['No program', '', '', '', '']
+    const lines = [head, ...shown.map(r => [r.name, r.county ?? '', r.street ?? '', r.town ?? '', r.zip ?? '', r.adName ?? '', r.adEmail ?? '', r.adPhone ?? '', ...progs.flatMap(p => slot(r.programs[p]))])]
     const text = lines.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }))
@@ -127,41 +129,38 @@ export function SchoolContactsClient() {
   if (error) return <div className="p-6 text-red-600">{error}</div>
   if (!rows) return <div className="p-6 text-slate-500">Loading…</div>
 
-  const progCell = (r: ContactRow, p: Program) => {
+  const progCells = (r: ContactRow, p: Program) => {
     const s = r.programs[p]
-    if (!s) return <td key={p} className={`${td} text-slate-300`}>No program</td>
-    const coachSrc = (f: string) => (s.kind === 'member' ? rows.find(x => x.id === s.coachSchoolId)?.sources[f] : r.sources[f]) as Source | undefined
-    return (
-      <td key={p} className={td}>
-        {s.kind !== 'own' && (
-          <div className="mb-0.5 text-[11px] leading-4">
-            <span className="rounded bg-violet-100 px-1 text-violet-800">{s.kind === 'coop' ? 'Co-op' : 'Combined'}</span>{' '}
-            <span className="text-slate-600">{s.coopName}</span>
-            {s.partners.length > 0 && <div className="text-slate-400">with {s.partners.join(', ')}</div>}
-            {s.kind === 'coop' && !s.partners.length && <div className="text-amber-600">member schools not recorded</div>}
-          </div>
-        )}
-        <Cell value={s.coach} placeholder="+ coach" source={coachSrc(`coach_name_${p}`)}
-          onSave={v => saveField(s.coachSchoolId, `coach_name_${p}`, v)} onMark={m => mark(s.coachSchoolId, `coach_name_${p}`, m)} />
-        <Cell value={s.coachEmail} placeholder="+ coach email" source={coachSrc(`coach_email_${p}`)}
-          onSave={v => saveField(s.coachSchoolId, `coach_email_${p}`, v)} onMark={m => mark(s.coachSchoolId, `coach_email_${p}`, m)} />
-        <label className="mt-0.5 flex items-center gap-1 text-xs text-slate-600">
-          <input type="checkbox" checked={s.media} onChange={e => saveField(r.id, `media_${p}`, e.target.checked)} /> Media contact
-        </label>
-      </td>
-    )
+    if (!s) return [<td key={`${p}-none`} colSpan={5} className={`${cell} bg-slate-50 text-slate-400`}>No program</td>]
+    // a member school's coach is the co-op's (saved on the co-op's school)
+    const src = (f: string) => (s.kind === 'member' ? rows.find(x => x.id === s.coachSchoolId)?.sources[f] : r.sources[f]) as Source | undefined
+    const coopTitle = s.kind === 'own' ? undefined : `${s.coopName}${s.partners.length ? ` — with ${s.partners.join(', ')}` : ''}`
+    return [
+      <td key={`${p}-coop`} className={`${cell} min-w-[6rem]`} title={coopTitle}>
+        {s.kind === 'coop' && <span className="rounded bg-violet-100 px-1 text-[11px] text-violet-800">Co-op</span>}
+        {s.kind === 'member' && <span className="rounded bg-violet-100 px-1 text-[11px] text-violet-800">Combined</span>}
+        {s.kind !== 'own' && <span className="ml-1 text-[11px] text-slate-600">{s.coopName}</span>}
+        {s.kind === 'coop' && !s.partners.length && <span className="ml-1 text-[11px] text-amber-600" title="The other schools in this co-op aren't recorded">⚠</span>}
+      </td>,
+      <Cell key={`${p}-coach`} value={s.coach} source={src(`coach_name_${p}`)} onSave={v => saveField(s.coachSchoolId, `coach_name_${p}`, v)} onMark={m => mark(s.coachSchoolId, `coach_name_${p}`, m)} />,
+      <Cell key={`${p}-email`} w="min-w-[13rem]" value={s.coachEmail} source={src(`coach_email_${p}`)} onSave={v => saveField(s.coachSchoolId, `coach_email_${p}`, v)} onMark={m => mark(s.coachSchoolId, `coach_email_${p}`, m)} />,
+      <Check key={`${p}-media`} on={s.media} title={`${PROG_LABEL[p]} media contact`} onChange={v => saveField(r.id, `media_${p}`, v)} />,
+      <Check key={`${p}-whizzer`} on={s.whizzer} title={`${PROG_LABEL[p]} Whizzer account`} onChange={v => saveField(r.id, `whizzer_${p}`, v)} />,
+    ]
   }
 
   const pct = (a: number, b: number) => `${a} of ${b}`
+  const sticky = 'sticky left-0 z-10 bg-white'
   return (
     <div className="p-6">
       <h1 className="text-2xl font-bold">School Contacts</h1>
       <p className="mt-1 text-sm text-slate-600">
-        Every school with an active program in {season}. Boys, girls (youth later). Combined schools show the co-op&apos;s coach; every school&apos;s AD is its own.
+        Every school with an active program in {season}. Combined schools show the co-op&apos;s coach; every school&apos;s AD is its own.
+        <span className="ml-2 inline-block bg-amber-50 px-1 border border-amber-200">yellow</span> = found by AI, not checked yet (✓ to confirm).
       </p>
       {needsMigration && (
         <div className="mt-3 border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Run <code>docs/migrations/20261211_school_contacts.sql</code> in the Supabase SQL editor to turn on AD phone, Media Contact and source marks.
+          Run <code>docs/migrations/20261211_school_contacts_address_whizzer.sql</code> in the Supabase SQL editor to save addresses in three parts and turn on the Whizzer Account column.
         </div>
       )}
 
@@ -171,12 +170,12 @@ export function SchoolContactsClient() {
         <span className="border border-slate-200 px-2 py-1">AD email {pct(stats.adEmail, stats.schools)}</span>
         <span className="border border-slate-200 px-2 py-1">AD phone {pct(stats.adPhone, stats.schools)}</span>
         {stats.prog.map(s => (
-          <span key={s.p} className="border border-slate-200 px-2 py-1">{PROG_LABEL[s.p]}: {s.n} programs · coach email {pct(s.email, s.n)} · media {s.media}</span>
+          <span key={s.p} className="border border-slate-200 px-2 py-1">{PROG_LABEL[s.p]}: {s.n} programs · coach email {pct(s.email, s.n)} · media {s.media} · Whizzer {s.whizzer}</span>
         ))}
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search school, county, AD, coach" className="w-72 border border-slate-300 px-2 py-1 text-sm" />
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search school, town, county, AD, coach" className="w-72 border border-slate-300 px-2 py-1 text-sm" />
         <div className="flex border border-slate-300 text-sm">
           {([['', 'All'], ['M', 'Boys'], ['F', 'Girls']] as const).map(([v, l]) => (
             <button key={l} onClick={() => setProg(v)} className={`px-3 py-1 ${prog === v ? 'bg-black text-white' : ''}`}>{l}</button>
@@ -194,27 +193,37 @@ export function SchoolContactsClient() {
         <button onClick={csv} className="ml-auto border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50">Download CSV</button>
       </div>
 
-      <div className="mt-3 overflow-x-auto border border-slate-200">
-        <table className="min-w-full">
-          <thead className="sticky top-0 bg-slate-50">
+      <div className="mt-3 max-h-[75vh] overflow-auto border border-slate-300">
+        <table className="border-collapse">
+          <thead className="sticky top-0 z-20">
             <tr>
-              <th className={th}>School</th><th className={th}>County</th><th className={th}>Address</th>
-              <th className={th}>AD</th><th className={th}>AD email</th><th className={th}>AD phone</th>
-              {(!prog || prog === 'M') && <th className={th}>Boys</th>}
-              {(!prog || prog === 'F') && <th className={th}>Girls</th>}
+              <th className={`${head} ${sticky} bg-slate-100`} rowSpan={2}>School</th>
+              <th className={head} rowSpan={2}>County</th>
+              <th className={`${head} text-center`} colSpan={3}>Address</th>
+              <th className={`${head} text-center`} colSpan={3}>Athletic Director</th>
+              {progs.map(p => <th key={p} className={`${head} text-center`} colSpan={5}>{PROG_LABEL[p]}</th>)}
+            </tr>
+            <tr>
+              <th className={head}>Street</th><th className={head}>Town</th><th className={head}>Zip</th>
+              <th className={head}>Name</th><th className={head}>Email</th><th className={head}>Phone</th>
+              {progs.flatMap(p => [
+                <th key={`${p}c`} className={head}>Co-op</th>, <th key={`${p}n`} className={head}>Coach</th>, <th key={`${p}e`} className={head}>Coach email</th>,
+                <th key={`${p}m`} className={head}>Media contact</th>, <th key={`${p}w`} className={head}>Whizzer account</th>,
+              ])}
             </tr>
           </thead>
           <tbody>
             {shown.map(r => (
-              <tr key={r.id} className="border-t border-slate-100">
-                <td className={`${td} font-medium whitespace-nowrap`}>{r.name}</td>
-                <td className={td}><Cell value={r.county} placeholder="+ county" source={r.sources.county} onSave={v => saveField(r.id, 'county', v)} onMark={m => mark(r.id, 'county', m)} /></td>
-                <td className={td}><Cell wide value={r.address} placeholder="+ address" source={r.sources.address} onSave={v => saveField(r.id, 'address', v)} onMark={m => mark(r.id, 'address', m)} /></td>
-                <td className={td}><Cell value={r.adName} placeholder="+ AD" source={r.sources.ad_name} onSave={v => saveField(r.id, 'ad_name', v)} onMark={m => mark(r.id, 'ad_name', m)} /></td>
-                <td className={td}><Cell value={r.adEmail} placeholder="+ AD email" source={r.sources.ad_email} onSave={v => saveField(r.id, 'ad_email', v)} onMark={m => mark(r.id, 'ad_email', m)} /></td>
-                <td className={td}>{needsMigration ? <span className="text-slate-300">—</span> : <Cell value={r.adPhone} placeholder="+ AD phone" source={r.sources.ad_phone} onSave={v => saveField(r.id, 'ad_phone', v)} onMark={m => mark(r.id, 'ad_phone', m)} />}</td>
-                {(!prog || prog === 'M') && progCell(r, 'M')}
-                {(!prog || prog === 'F') && progCell(r, 'F')}
+              <tr key={r.id}>
+                <td className={`${cell} ${sticky} font-medium`}>{r.name}</td>
+                <Cell w="min-w-[7rem]" value={r.county} source={r.sources.county} onSave={v => saveField(r.id, 'county', v)} onMark={m => mark(r.id, 'county', m)} />
+                <Cell w="min-w-[13rem]" value={r.street} source={r.sources.street} onSave={v => saveField(r.id, 'street', v)} onMark={m => mark(r.id, 'street', m)} />
+                <Cell value={r.town} source={r.sources.town} onSave={v => saveField(r.id, 'town', v)} onMark={m => mark(r.id, 'town', m)} />
+                <Cell w="min-w-[4rem]" value={r.zip} source={r.sources.zip} onSave={v => saveField(r.id, 'zip', v)} onMark={m => mark(r.id, 'zip', m)} />
+                <Cell value={r.adName} source={r.sources.ad_name} onSave={v => saveField(r.id, 'ad_name', v)} onMark={m => mark(r.id, 'ad_name', m)} />
+                <Cell w="min-w-[13rem]" value={r.adEmail} source={r.sources.ad_email} onSave={v => saveField(r.id, 'ad_email', v)} onMark={m => mark(r.id, 'ad_email', m)} />
+                <Cell w="min-w-[8rem]" value={r.adPhone} source={r.sources.ad_phone} onSave={v => saveField(r.id, 'ad_phone', v)} onMark={m => mark(r.id, 'ad_phone', m)} />
+                {progs.flatMap(p => progCells(r, p))}
               </tr>
             ))}
           </tbody>

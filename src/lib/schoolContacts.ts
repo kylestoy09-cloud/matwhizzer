@@ -21,12 +21,16 @@ export type ProgramSlot = {
   coach: string | null
   coachEmail: string | null
   media: boolean
+  whizzer: boolean                // the program has a Mat Whizzer school account
 }
 export type ContactRow = {
   id: number
   name: string
   county: string | null
   address: string | null
+  street: string | null
+  town: string | null
+  zip: string | null
   adName: string | null
   adEmail: string | null
   adPhone: string | null
@@ -36,21 +40,32 @@ export type ContactRow = {
 
 const SIDE: Record<Program, 'boys' | 'girls'> = { M: 'boys', F: 'girls' }
 
+/** "30 Robert H. Harp Drive, Livingston, NJ 07039" → its parts (null when it doesn't read that way) */
+export function splitAddress(a: string | null | undefined): { street: string; town: string; zip: string } | null {
+  const m = /^\s*[:,]?\s*(.+?),\s*([^,]+?),?\s*(?:NJ|New Jersey)\.?\s*(\d{5})(?:-\d{4})?\.?\s*$/.exec(a ?? '')
+  return m ? { street: m[1].trim(), town: m[2].trim(), zip: m[3] } : null
+}
+export const joinAddress = (street: string | null, town: string | null, zip: string | null) =>
+  [street, town, [zip ? 'NJ' : null, zip].filter(Boolean).join(' ')].filter(Boolean).join(', ') || null
+
 export async function loadSchoolContacts(db: Db, seasonId: number): Promise<{ rows: ContactRow[]; needsMigration: boolean }> {
   let needsMigration = false
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let schoolsRes: { data: any[] | null; error: { message: string } | null } = await db.from('schools').select('id, display_name, county, address, ad_name, ad_email, ad_phone').eq('is_nj', true)
-  if (schoolsRes.error) {   // before docs/migrations/20261211_school_contacts.sql
+  let schoolsRes: { data: any[] | null; error: { message: string } | null } = await db.from('schools').select('id, display_name, county, address, addr_street, addr_town, addr_zip, ad_name, ad_email, ad_phone').eq('is_nj', true)
+  if (schoolsRes.error) {   // before docs/migrations/20261211_school_contacts_address_whizzer.sql
     needsMigration = true
-    schoolsRes = await db.from('schools').select('id, display_name, county, address, ad_name, ad_email').eq('is_nj', true)
+    schoolsRes = await db.from('schools').select('id, display_name, county, address, ad_name, ad_email, ad_phone').eq('is_nj', true)
   }
   if (schoolsRes.error) throw new Error(schoolsRes.error.message)
   const schools = new Map((schoolsRes.data ?? []).map(s => [s.id as number, s]))
 
-  const partnersRes = await db.from('school_program_partners').select('school_id, program, media_contact')
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let partnersRes: { data: any[] | null; error: { message: string } | null } = await db.from('school_program_partners').select('school_id, program, media_contact, whizzer_account')
+  if (partnersRes.error) partnersRes = await db.from('school_program_partners').select('school_id, program, media_contact')
   const sourcesRes = await db.from('school_contact_sources').select('school_id, field, source')
   if (partnersRes.error || sourcesRes.error) needsMigration = true
   const media = new Set((partnersRes.data ?? []).filter(p => p.media_contact).map(p => `${p.school_id}:${p.program}`))
+  const whizzer = new Set((partnersRes.data ?? []).filter(p => p.whizzer_account).map(p => `${p.school_id}:${p.program}`))
   const sources = new Map<number, Record<string, Source>>()
   for (const s of sourcesRes.data ?? []) {
     const m = sources.get(s.school_id) ?? {}
@@ -64,7 +79,10 @@ export async function loadSchoolContacts(db: Db, seasonId: number): Promise<{ ro
     if (!s) return null      // not an NJ school
     let r = rows.get(id)
     if (!r) {
-      r = { id, name: s.display_name, county: s.county ?? null, address: s.address ?? null, adName: s.ad_name ?? null,
+      // the three parts once filled; before that, the full line split
+      const parts = s.addr_street || s.addr_town || s.addr_zip ? { street: s.addr_street, town: s.addr_town, zip: s.addr_zip } : splitAddress(s.address)
+      r = { id, name: s.display_name, county: s.county ?? null, address: s.address ?? null,
+        street: parts?.street ?? (s.address && !parts ? s.address : null), town: parts?.town ?? null, zip: parts?.zip ?? null, adName: s.ad_name ?? null,
         adEmail: s.ad_email ?? null, adPhone: (s as { ad_phone?: string | null }).ad_phone ?? null, programs: {}, sources: sources.get(id) ?? {} }
       rows.set(id, r)
     }
@@ -96,7 +114,7 @@ export async function loadSchoolContacts(db: Db, seasonId: number): Promise<{ ro
       row.programs[p] = {
         kind: l.is_combined || mem.length ? 'coop' : 'own', coachSchoolId: id,
         coopName: l.is_combined || mem.length ? l.display_name : null, partners: mem.map(nameOf),
-        coach: c?.name ?? null, coachEmail: c?.email ?? null, media: media.has(`${id}:${p}`),
+        coach: c?.name ?? null, coachEmail: c?.email ?? null, media: media.has(`${id}:${p}`), whizzer: whizzer.has(`${id}:${p}`),
       }
       // each member school: the co-op's coach, its own AD
       for (const m of mem) {
@@ -105,7 +123,7 @@ export async function loadSchoolContacts(db: Db, seasonId: number): Promise<{ ro
         mr.programs[p] = {
           kind: 'member', coachSchoolId: id, coopName: l.display_name,
           partners: [nameOf(id), ...mem.filter(x => x !== m).map(nameOf)],
-          coach: c?.name ?? null, coachEmail: c?.email ?? null, media: media.has(`${m}:${p}`),
+          coach: c?.name ?? null, coachEmail: c?.email ?? null, media: media.has(`${m}:${p}`), whizzer: whizzer.has(`${m}:${p}`),
         }
       }
     }
