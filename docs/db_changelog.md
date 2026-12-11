@@ -4,7 +4,7 @@
 
 ## 2026-12-11 — Coach area Import: old match history uploads
 
-**Tables affected:** new `school_uploads`, new private storage bucket `school-uploads`. Migration: `docs/migrations/20261211_history_uploads.sql`. **PENDING** (verify: 1, 0).
+**Tables affected:** new `school_uploads`, new private storage bucket `school-uploads`. Migration: `docs/migrations/20261211_history_uploads.sql`. **APPLIED 2026-12-11** (verify returned 1, 0).
 
 **What changed:**
 - **Coaches upload old match history.** Kyle: "add an import menu where they can upload old match history if they want to give us access to more past year's data". Any file up to 50 MB (spreadsheets, PDFs, photos), with the years it covers and a note. The browser sends the file straight to storage (a signed upload link), so the 4.5 MB request limit doesn't apply.
@@ -14,7 +14,7 @@
 
 ## 2026-12-11 — Scoring modes + bout stats
 
-**Tables affected:** `live_bouts` (+ `actions`, `scoring_mode`), `dual_meet_matches`, `dual_meet_matches_girls` (+ `bout_actions`, `scoring_mode`). Migration: `docs/migrations/20261211_bout_stats.sql`. **PENDING** (verify: 6).
+**Tables affected:** `live_bouts` (+ `actions`, `scoring_mode`), `dual_meet_matches`, `dual_meet_matches_girls` (+ `bout_actions`, `scoring_mode`). Migration: `docs/migrations/20261211_bout_stats.sql`. **APPLIED 2026-12-11** (verify returned 6).
 
 **What changed:**
 - **Four ways to score a bout.** Kyle: "give the scorer the option of using the running clock or using time estimates or just log the stats without times or just log the final score". Running clock (each score takes the clock's time), time estimates (each score asks which 30 seconds), stats only (no times), final score only (no log).
