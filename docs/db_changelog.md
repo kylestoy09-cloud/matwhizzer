@@ -4,7 +4,7 @@
 
 ## 2026-12-11 — Coach area, Kyle's answers: each program's own page details, private Coaches Corner with access requests, school change requests
 
-**Tables affected:** new `school_program_profiles`, `school_program_partners` (+ `corner_private`), `school_team_members` (+ `status` pending/approved, + `requested_at`, `approved_at` nullable), new `school_change_requests`. Migration: `docs/migrations/20261211_coach_portal_2.sql`. **PENDING** (verify: 0, 1, 1, 0).
+**Tables affected:** new `school_program_profiles`, `school_program_partners` (+ `corner_private`), `school_team_members` (+ `status` pending/approved, + `requested_at`, `approved_at` nullable), new `school_change_requests`. Migration: `docs/migrations/20261211_coach_portal_2.sql`. **APPLIED** 2026-12-11 (verify returned 0, 1, 1, 0).
 
 **What changed:**
 - **Each program has its own page details.** Kyle: "give them access to only their gender's school page".
@@ -29,7 +29,7 @@
 
 ## 2026-12-11 — Coach area: schools.instagram_handle, school-images bucket, coach_posts, school_team_members, user_messages school audiences
 
-**Tables affected:** `schools` (+ `instagram_handle`), storage bucket `school-images` (public, images up to 5 MB), new `coach_posts`, new `school_team_members`, `user_messages` (+ `school_id`, `program`; audience adds 'followers', 'team'). Migration: `docs/migrations/20261211_coach_portal.sql`. **PENDING** (Kyle runs it; verify: 1, 1, 0, 0, 1).
+**Tables affected:** `schools` (+ `instagram_handle`), storage bucket `school-images` (public, images up to 5 MB), new `coach_posts`, new `school_team_members`, `user_messages` (+ `school_id`, `program`; audience adds 'followers', 'team'). Migration: `docs/migrations/20261211_coach_portal.sql`. **APPLIED** 2026-12-11 (verify returned 1, 1, 0, 0, 1).
 
 **What changed:**
 - Kyle: coaches get an invite-only back end "limited to one gender and one program", with six pages: School, Roster, Schedule, Score, Results, Coaches Corner.
