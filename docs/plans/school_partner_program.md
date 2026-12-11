@@ -40,3 +40,9 @@ under their own control. Reach 300+ schools / 500+ programs (boys + girls) as fa
 ## Data on hand, 2026-12-11
 Boys coach emails 6 of 314 programs; girls 0 of 205; AD emails 3 of 318 schools; addresses 319 and counties 330 of
 355 NJ schools. NJSIAA member pages list AD name + phone (no email); their contacts page is restricted to ADs.
+
+## Progress
+- 2026-12-11: School Contacts live (Admin Settings): spreadsheet, AI pull (AD name/phone 326 of 327, AD email 88),
+  Google links on empty cells, ✉ opens a Gmail draft from Kyle's Gmail (coach / AD templates), emailed log.
+- 2026-12-11: User Profiles (was Admin Profiles): Admins / Schools / Users / Messages. School level = role 'school' +
+  school_access; set by hand only (no sign-up yet). Message center pop-ups are admin-only until MESSAGES_LIVE.
