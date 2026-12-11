@@ -4,7 +4,7 @@
 
 ## 2026-12-11 — Coach area Results: bout edits marked "edited later"
 
-**Tables affected:** `dual_meets`, `dual_meets_girls`, `dual_meet_matches`, `dual_meet_matches_girls` (+ `edited_at`, `edited_by`), new `result_edits`. Migration: `docs/migrations/20261211_result_edits.sql`. **PENDING** (verify: 8, 0).
+**Tables affected:** `dual_meets`, `dual_meets_girls`, `dual_meet_matches`, `dual_meet_matches_girls` (+ `edited_at`, `edited_by`), new `result_edits`. Migration: `docs/migrations/20261211_result_edits.sql`. **APPLIED 2026-12-11** (verify returned 8, 0).
 
 **What changed:**
 - **Coaches edit any bout of their own duals this season.** Kyle: "a results list that shows all submitted scores and gives them the ability to alter any past results - any edits would be astericks - and marked that it was edited later". This covers duals scored live and imported ones.
@@ -26,7 +26,7 @@
 - `boys_schedule_events`, `girls_schedule_events`: + `added_by_school`, `added_by_email`, `added_at`.
 - `school_change_requests`: kind adds 'schedule'; + `event_side`, `event_id`.
 
-Migration: `docs/migrations/20261211_coach_schedule.sql`. **PENDING** (verify: 6, 1).
+Migration: `docs/migrations/20261211_coach_schedule.sql`. **APPLIED 2026-12-11** (verify returned 6, 1).
 
 **What changed:**
 - **Coaches add events, live at once.** Kyle: "add event's which automatically puts in on calendar. next time other school logs on - they can dispute it, otherwise it's live".
