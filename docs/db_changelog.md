@@ -2,6 +2,22 @@
 
 ---
 
+## 2026-12-11 — School Contacts: schools.ad_phone, school_program_partners, school_contact_sources
+
+**Tables affected:** `schools` (+ `ad_phone`), `boys_school_season_details` / `girls_school_season_details` (+ `ad_phone`), new `school_program_partners`, new `school_contact_sources`. Migration: `docs/migrations/20261211_school_contacts.sql`. **PENDING** (Kyle runs it in the SQL editor; verify: ad_phone_columns 3, partners 0, sources 0).
+
+**What changed:**
+- Kyle: "a school contact tool in the admin settings - this is universal to boys, girls, youth". This is step 1 of the School Partner Program (`docs/plans/school_partner_program.md`).
+- `ad_phone`: the AD's phone. Finalize Season copies it into the season-details tables with the AD name and email (`src/lib/lockSeasonDirectory.ts`).
+- `school_program_partners`: Media Contact on/off for each school program (`program` 'M' / 'F'; 'Y' youth is reserved).
+- `school_contact_sources`: where each contact value came from ('ai' / 'staff' / 'confirmed').
+- Written and read only by Admin Settings → School Contacts (`/api/admin/school-contacts`). RLS on, no policies; service_role grants.
+- Until the migration runs, the page works without AD phone, Media Contact and source marks, and shows a notice. **Finalize Season needs this migration first** (it now copies `ad_phone`).
+
+**Reversible?** Yes (rollback in the migration file).
+
+---
+
 ## 2026-12-10 — 7 Things author (boys_seven_things / girls_seven_things.author)
 
 **Tables affected:** `boys_seven_things`, `girls_seven_things` (+ `author text`, nullable). Migration: `docs/migrations/20261210_seven_things_author.sql`. **APPLIED 2026-12-10** (verify: author_columns 2). Kyle: an author line under the title, prefilled K. Stoy, changeable per edition; null = K. Stoy (every edition already out shows "- K. Stoy"). The Preseason Rankings card is always "- Whizzer Staff" (code, not stored). Until applied, the hub saves everything but the author (the API retries without it).

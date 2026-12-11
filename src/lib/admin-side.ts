@@ -25,6 +25,7 @@ export const UNIVERSAL_ADMIN_SEGMENTS = [
   'homepage-test',
   'home-banners', // Admin Settings · Home Page Banner, site-wide (2026-12-10)
   'aesthetic',
+  'school-contacts', // Admin Settings · School Contacts, universal (2026-12-11)
 ] as const
 
 export const sideOfGender = (g: AdminGenderCode): AdminSide => (g === 'F' ? 'girls' : 'boys')

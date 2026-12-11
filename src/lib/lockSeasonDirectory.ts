@@ -1,5 +1,5 @@
 // Lock a season's school directory when it ends (Kyle 2026-11-12). Address, website, Twitter, Facebook,
-// AD, AD email (schools) and section / group ({g}_school_profiles) have one value per school, which is
+// AD, AD email, AD phone (schools) and section / group ({g}_school_profiles) have one value per school, which is
 // the current season's; this copies them into the ending season's own rows ({g}_school_season_details)
 // so editing the next season doesn't change it. Rows the season already has are kept (never overwritten).
 // Coaches, conferences, districts, regions, inactive marks and streaming links are already per season.
@@ -22,11 +22,11 @@ export async function lockSeasonDirectory(db: Db, gender: 'M' | 'F', seasonId: n
   let locked = 0
   for (let i = 0; i < todo.length; i += 200) {
     const { data: schools, error } = await db.from('schools')
-      .select('id, address, website_url, twitter_handle, facebook_url, ad_name, ad_email').in('id', todo.slice(i, i + 200))
+      .select('id, address, website_url, twitter_handle, facebook_url, ad_name, ad_email, ad_phone').in('id', todo.slice(i, i + 200))
     if (error) return { locked, error: error.message }
     const rows = ((schools ?? []) as Record<string, unknown>[]).map(s => ({
       school_id: s.id, season_id: seasonId, address: s.address, website_url: s.website_url, twitter_handle: s.twitter_handle,
-      facebook_url: s.facebook_url, ad_name: s.ad_name, ad_email: s.ad_email,
+      facebook_url: s.facebook_url, ad_name: s.ad_name, ad_email: s.ad_email, ad_phone: s.ad_phone,
       section: prof.get(s.id as number)?.section ?? null, classification: prof.get(s.id as number)?.classification ?? null,
     }))
     if (!rows.length) continue

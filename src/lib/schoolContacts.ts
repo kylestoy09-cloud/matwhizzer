@@ -1,0 +1,114 @@
+// School Contacts (Kyle 2026-12-11, Admin Settings, universal: boys, girls, youth later). Step 1 of the School Partner
+// Program (docs/plans/school_partner_program.md): "list out every school with an active program - add a combined slot
+// for schools that are combined - list the coach as the coach for both schools, but i want to reach out to each school
+// ad as well". One row per NJ school with an active program on either side this season. A co-op's member school (its
+// program inactive this season, merged into the co-op's school) is listed with a combined slot that shows the co-op's
+// coach; its own AD stays its own.
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Db = SupabaseClient<any, any, any>
+export type Program = 'M' | 'F'          // 'Y' (youth) is reserved in school_program_partners for later
+export const PROGRAMS: Program[] = ['M', 'F']
+export type Source = 'ai' | 'staff' | 'confirmed'
+
+export type ProgramSlot = {
+  /** own: the school's own program; coop: the school carries a co-op; member: the school wrestles in another school's co-op */
+  kind: 'own' | 'coop' | 'member'
+  coachSchoolId: number           // whose coach this is (the co-op's school for a member)
+  coopName: string | null         // the co-op's name this season (coop and member)
+  partners: string[]              // the other schools in the co-op (from the inactive marks)
+  coach: string | null
+  coachEmail: string | null
+  media: boolean
+}
+export type ContactRow = {
+  id: number
+  name: string
+  county: string | null
+  address: string | null
+  adName: string | null
+  adEmail: string | null
+  adPhone: string | null
+  programs: Partial<Record<Program, ProgramSlot>>
+  sources: Record<string, Source>
+}
+
+const SIDE: Record<Program, 'boys' | 'girls'> = { M: 'boys', F: 'girls' }
+
+export async function loadSchoolContacts(db: Db, seasonId: number): Promise<{ rows: ContactRow[]; needsMigration: boolean }> {
+  let needsMigration = false
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let schoolsRes: { data: any[] | null; error: { message: string } | null } = await db.from('schools').select('id, display_name, county, address, ad_name, ad_email, ad_phone').eq('is_nj', true)
+  if (schoolsRes.error) {   // before docs/migrations/20261211_school_contacts.sql
+    needsMigration = true
+    schoolsRes = await db.from('schools').select('id, display_name, county, address, ad_name, ad_email').eq('is_nj', true)
+  }
+  if (schoolsRes.error) throw new Error(schoolsRes.error.message)
+  const schools = new Map((schoolsRes.data ?? []).map(s => [s.id as number, s]))
+
+  const partnersRes = await db.from('school_program_partners').select('school_id, program, media_contact')
+  const sourcesRes = await db.from('school_contact_sources').select('school_id, field, source')
+  if (partnersRes.error || sourcesRes.error) needsMigration = true
+  const media = new Set((partnersRes.data ?? []).filter(p => p.media_contact).map(p => `${p.school_id}:${p.program}`))
+  const sources = new Map<number, Record<string, Source>>()
+  for (const s of sourcesRes.data ?? []) {
+    const m = sources.get(s.school_id) ?? {}
+    m[s.field] = s.source as Source
+    sources.set(s.school_id, m)
+  }
+
+  const rows = new Map<number, ContactRow>()
+  const rowFor = (id: number): ContactRow | null => {
+    const s = schools.get(id)
+    if (!s) return null      // not an NJ school
+    let r = rows.get(id)
+    if (!r) {
+      r = { id, name: s.display_name, county: s.county ?? null, address: s.address ?? null, adName: s.ad_name ?? null,
+        adEmail: s.ad_email ?? null, adPhone: (s as { ad_phone?: string | null }).ad_phone ?? null, programs: {}, sources: sources.get(id) ?? {} }
+      rows.set(id, r)
+    }
+    return r
+  }
+
+  for (const p of PROGRAMS) {
+    const side = SIDE[p]
+    const [list, inactive, coaches] = await Promise.all([
+      db.from(`${side}_schools`).select('school_id, display_name, is_combined'),
+      db.from('inactive_school_seasons').select('school_id, merged_into_school_id').eq('season_id', seasonId).eq('gender', p),
+      db.from(`${side}_coaches`).select('school_id, name, email').eq('season_id', seasonId).eq('is_active', true),
+    ])
+    for (const r of [list, inactive, coaches]) if (r.error) throw new Error(r.error.message)
+    const off = new Map((inactive.data ?? []).map(r => [r.school_id as number, r.merged_into_school_id as number | null]))
+    const coach = new Map((coaches.data ?? []).map(c => [c.school_id as number, c]))
+    const progName = new Map((list.data ?? []).map(l => [l.school_id as number, l.display_name as string]))
+    const members = new Map<number, number[]>()
+    for (const [sid, into] of off) if (into != null) members.set(into, [...(members.get(into) ?? []), sid])
+    const nameOf = (id: number) => schools.get(id)?.display_name ?? progName.get(id) ?? `#${id}`
+
+    for (const l of list.data ?? []) {
+      const id = l.school_id as number
+      if (off.has(id)) continue      // inactive this season (members are added below, from their co-op)
+      const row = rowFor(id)
+      if (!row) continue
+      const mem = members.get(id) ?? []
+      const c = coach.get(id)
+      row.programs[p] = {
+        kind: l.is_combined || mem.length ? 'coop' : 'own', coachSchoolId: id,
+        coopName: l.is_combined || mem.length ? l.display_name : null, partners: mem.map(nameOf),
+        coach: c?.name ?? null, coachEmail: c?.email ?? null, media: media.has(`${id}:${p}`),
+      }
+      // each member school: the co-op's coach, its own AD
+      for (const m of mem) {
+        const mr = rowFor(m)
+        if (!mr) continue
+        mr.programs[p] = {
+          kind: 'member', coachSchoolId: id, coopName: l.display_name,
+          partners: [nameOf(id), ...mem.filter(x => x !== m).map(nameOf)],
+          coach: c?.name ?? null, coachEmail: c?.email ?? null, media: media.has(`${m}:${p}`),
+        }
+      }
+    }
+  }
+  return { rows: [...rows.values()].sort((a, b) => a.name.localeCompare(b.name)), needsMigration }
+}
