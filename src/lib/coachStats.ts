@@ -18,7 +18,23 @@ export type WrestlerStats = {
   falls: number; tf: number; md: number; dec: number; forfeits: number; other: number; lost_by_fall: number
   logged: number; td: number; td_against: number; esc: number; rev: number; back: number; back_pts: number
   pen: number; pts_for: number; pts_against: number
+  // first takedowns with a time (running clock or time estimates; Kyle 2026-12-11: AFTT / AFTTGU): bout seconds summed + how many
+  ftd_sum: number; ftd_n: number; ftdgu_sum: number; ftdgu_n: number
 }
+/** a log action's time into the bout: full regulation periods before it plus its time in its own (null: no time) */
+export const boutSecond = (a: { period: string | number; t: number | null }) => {
+  if (a.t == null) return null
+  const p = String(a.period)
+  return (p === '1' || p === '2' || p === '3' ? (Number(p) - 1) * 120 : 360) + a.t
+}
+/** the averages (Kyle 2026-12-11): AFTT first takedown time, AFTTGU first takedown given up, ABP back points a bout;
+ *  null = n/a (no bouts scored in that much depth) */
+export const averages = (w: WrestlerStats) => ({
+  aftt: w.ftd_n ? Math.round(w.ftd_sum / w.ftd_n) : null,
+  afttgu: w.ftdgu_n ? Math.round(w.ftdgu_sum / w.ftdgu_n) : null,
+  abp: w.logged ? Math.round((w.back_pts / w.logged) * 10) / 10 : null,
+})
+export const clock = (s: number | null) => (s == null ? 'n/a' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`)
 export type PeriodPts = { period: string; us: number; them: number }
 
 const PERIOD_ORDER = ['1', '2', '3', 'OT', 'TB1', 'TB2', 'UTB']
@@ -89,7 +105,7 @@ export async function seasonStats(program: Program, school: number) {
       result: won ? 'W' : lost ? 'L' : '—', how: String(b.result_type ?? ''), score, team_points: ourPts, opp_team_points: theirPts, edited: !!b.edited_at, logged: !!acts?.length,
     })
     if (!me || k === 'dff') continue
-    const s = stats.get(me) ?? { id: me, name: nm.get(me) ?? '', weights: [], bouts: 0, w: 0, l: 0, falls: 0, tf: 0, md: 0, dec: 0, forfeits: 0, other: 0, lost_by_fall: 0, logged: 0, td: 0, td_against: 0, esc: 0, rev: 0, back: 0, back_pts: 0, pen: 0, pts_for: 0, pts_against: 0 }
+    const s = stats.get(me) ?? { id: me, name: nm.get(me) ?? '', weights: [], bouts: 0, w: 0, l: 0, falls: 0, tf: 0, md: 0, dec: 0, forfeits: 0, other: 0, lost_by_fall: 0, logged: 0, td: 0, td_against: 0, esc: 0, rev: 0, back: 0, back_pts: 0, pen: 0, pts_for: 0, pts_against: 0, ftd_sum: 0, ftd_n: 0, ftdgu_sum: 0, ftdgu_n: 0 }
     stats.set(me, s)
     if (!s.weights.includes(Number(b.weight_class))) s.weights.push(Number(b.weight_class))
     s.bouts++
@@ -97,6 +113,11 @@ export async function seasonStats(program: Program, school: number) {
     if (lost) { s.l++; if (k === 'fall') s.lost_by_fall++ }
     if (!acts?.length) continue
     s.logged++
+    // the first takedown each way, when the bout was scored with times (the log is in the order it happened)
+    const firstMine = acts.find(a => a.label === 'Takedown' && a.by === me), firstTheirs = acts.find(a => a.label === 'Takedown' && a.by !== me)
+    const tMine = firstMine ? boutSecond(firstMine) : null, tTheirs = firstTheirs ? boutSecond(firstTheirs) : null
+    if (tMine != null) { s.ftd_sum += tMine; s.ftd_n++ }
+    if (tTheirs != null) { s.ftdgu_sum += tTheirs; s.ftdgu_n++ }
     for (const a of acts) {
       const ours = a.by === me
       const p = String(a.period)
