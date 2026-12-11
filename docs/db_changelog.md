@@ -2,6 +2,29 @@
 
 ---
 
+## 2026-12-11 — Coach area Schedule: coach-added events + schedule confirm / dispute
+
+**Tables affected:**
+- `boys_schedule_events`, `girls_schedule_events`: + `added_by_school`, `added_by_email`, `added_at`.
+- `school_change_requests`: kind adds 'schedule'; + `event_side`, `event_id`.
+
+Migration: `docs/migrations/20261211_coach_schedule.sql`. **PENDING** (verify: 6, 1).
+
+**What changed:**
+- **Coaches add events, live at once.** Kyle: "add event's which automatically puts in on calendar. next time other school logs on - they can dispute it, otherwise it's live".
+  - A coach adds a dual (an out-of-state opponent by name) or a tri / quad.
+  - It is pushed to the master schedule at once (status 'pushed'), marked with the school and coach.
+  - A coach can also join a tournament already on the schedule (teams += their school).
+- **The other school checks it.** Its coach sees the event in their coach area, with a count on the Schedule menu and a banner.
+  - They confirm it, or dispute it with what's wrong.
+  - A dispute emails Kyle and waits in Admin → School Requests, where he resolves it or takes the event off (status 'hidden', never deleted, never one that was wrestled).
+- **Coaches can take off their own events,** which hides them.
+- **Track rounds leave coach events alone.** `scheduleReplan` never sends a coach-added event back to review for not being on a Track schedule.
+
+**Reversible?** Yes (rollback in the migration file).
+
+---
+
 ## 2026-12-11 — Coach area, Kyle's answers: each program's own page details, private Coaches Corner with access requests, school change requests
 
 **Tables affected:** new `school_program_profiles`, `school_program_partners` (+ `corner_private`), `school_team_members` (+ `status` pending/approved, + `requested_at`, `approved_at` nullable), new `school_change_requests`. Migration: `docs/migrations/20261211_coach_portal_2.sql`. **APPLIED** 2026-12-11 (verify returned 0, 1, 1, 0).

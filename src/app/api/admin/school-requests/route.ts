@@ -1,6 +1,7 @@
 // Admin Settings → School Requests (Kyle 2026-12-11; src/lib/schoolRequests.ts): coaches' look changes to approve and
 // history disputes to resolve. GET → open requests and the latest closed ones; PATCH { id, status, admin_note } →
-// 'approved' (a look change goes live on the school: logo and colors everywhere it appears), 'declined' or 'resolved'.
+// 'approved' (a look change goes live on the school: logo and colors everywhere it appears), 'declined' or 'resolved'
+// (take_off: a disputed schedule event comes off the schedule too).
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -26,13 +27,23 @@ export async function GET() {
 export async function PATCH(req: NextRequest) {
   const user = await getAdminUser()
   if (!user) return bad('Unauthorized', 401)
-  const b = await req.json().catch(() => ({})) as { id?: number; status?: string; admin_note?: string }
+  const b = await req.json().catch(() => ({})) as { id?: number; status?: string; admin_note?: string; take_off?: boolean }
   if (!Number.isInteger(b.id) || !['approved', 'declined', 'resolved'].includes(String(b.status))) return bad('id and status are required')
   const db = createSupabaseAdmin()
   const { data: r } = await db.from('school_change_requests').select('*').eq('id', b.id!).maybeSingle()
   if (!r) return bad('No such request')
   if (r.status !== 'open') return bad('That request is already closed')
   let before: unknown = null
+  // a disputed schedule event Kyle agrees shouldn't be there: off the schedule (hidden, never deleted)
+  if (b.take_off) {
+    if (r.kind !== 'schedule' || !r.event_id || !r.event_side) return bad('Only a schedule dispute takes an event off')
+    const evT = `${r.event_side}_schedule_events`
+    const { data: m } = await db.from(`${r.event_side}_schedule_matchups`).select('id').eq('event_id', r.event_id).eq('status', 'wrestled').limit(1)
+    if (m?.length) return bad('That event was wrestled: it stays')
+    before = (await db.from(evT).select('status, reason').eq('id', r.event_id).maybeSingle()).data
+    const { error } = await db.from(evT).update({ status: 'hidden', reason: `Disputed by a coach; taken off by ${user.email}`, updated_at: new Date().toISOString() }).eq('id', r.event_id)
+    if (error) return bad(error.message, 500)
+  }
   if (b.status === 'approved') {
     if (r.kind !== 'look') return bad('Only a look change is approved; resolve a dispute')
     const upd: Record<string, string> = {}

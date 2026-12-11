@@ -16,6 +16,7 @@ export type Ev = {
   pushed_at: string | null; first_round: number; changed_round: number | null
   venue_status?: string; venue_set_by?: string | null; teams_set_by?: string | null; venue_note?: string | null
   title?: string | null; title_set_by?: string | null; kind_set_by?: string | null
+  added_by_school?: number | null   // a coach put it on the schedule (coach area, 2026-12-11)
   jamboree_id?: string | null   // girls
 }
 export type ListingRow = { id: string; school_id: number; date_start: string; date_end: string | null; raw_name: string; meet_time: string | null; level: string | null; stream: string | null; event_id: string | null; first_round: number; pinned_event_id?: string | null }
@@ -246,7 +247,8 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
   // "if we import all results for an evening and a match didn't happen, we can prune that one" — never one that happened)
   const wrestled = await wrestledPairs(db, side === 'girls' ? 'F' : 'M', season.id)
   const happened = (e: Ev) => e.kind === 'dual' && e.teams.length === 2 && wrestled.has(wrestledKey(e.date_start, e.teams[0], e.teams[1]))
-  const gone = (have.data as Ev[]).filter(e => !claimed.has(e.id) && !plannedKeys.has(e.key) && !evLink(e) && !happened(e))
+  // (a coach's own event stays too: they put it on the schedule, Track not listing it changes nothing; Kyle 2026-12-11)
+  const gone = (have.data as Ev[]).filter(e => !claimed.has(e.id) && !plannedKeys.has(e.key) && !evLink(e) && !happened(e) && !e.added_by_school)
   const gonePushed = gone.filter(e => e.status === 'pushed').map(e => e.id), goneOther = gone.filter(e => e.status !== 'pushed').map(e => e.id)
   for (let i = 0; i < gonePushed.length; i += 300) await db.from(evT).update({ status: 'review', reason: `No schedule lists it any more (round ${round})`, changed_round: round, updated_at: now }).in('id', gonePushed.slice(i, i + 300))
   // the lines of an event about to go are let go first (their event_id is set again below)

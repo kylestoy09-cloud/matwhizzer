@@ -14,8 +14,8 @@ export const COACH_PAGES = [
   { key: 'corner', label: 'Coaches Corner' },
 ] as const
 
-export function CoachShell({ schoolId, side, name, logo, color, preview, children }: {
-  schoolId: number; side: 'boys' | 'girls'; name: string; logo: string | null; color: string | null; preview: boolean; children: React.ReactNode
+export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck = 0, children }: {
+  schoolId: number; side: 'boys' | 'girls'; name: string; logo: string | null; color: string | null; preview: boolean; toCheck?: number; children: React.ReactNode
 }) {
   const path = usePathname()
   const base = `/coach/${schoolId}/${side}`
@@ -37,11 +37,20 @@ export function CoachShell({ schoolId, side, name, logo, color, preview, childre
           const on = path?.startsWith(`${base}/${p.key}`)
           return (
             <Link key={p.key} href={`${base}/${p.key}`}
-              className={`whitespace-nowrap px-4 py-2.5 ${on ? 'bg-slate-100 font-semibold text-slate-900' : 'text-slate-200 hover:bg-slate-700'}`}>{p.label}</Link>
+              className={`whitespace-nowrap px-4 py-2.5 ${on ? 'bg-slate-100 font-semibold text-slate-900' : 'text-slate-200 hover:bg-slate-700'}`}>{p.label}
+              {p.key === 'schedule' && toCheck > 0 && <span className="ml-2 rounded-full bg-amber-400 px-1.5 text-xs font-bold text-black">{toCheck}</span>}</Link>
           )
         })}
       </nav>
-      <main className="p-4 sm:ml-44 sm:p-6">{children}</main>
+      <main className="p-4 sm:ml-44 sm:p-6">
+        {/* another school put events on this schedule: check them (Kyle 2026-12-11: "next time other school logs on - they can dispute it") */}
+        {toCheck > 0 && !path?.startsWith(`${base}/schedule`) && (
+          <Link href={`${base}/schedule`} className="mb-4 block border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            {toCheck === 1 ? 'Another school added an event' : `Other schools added ${toCheck} events`} to your schedule. Check {toCheck === 1 ? 'it' : 'them'} →
+          </Link>
+        )}
+        {children}
+      </main>
     </div>
   )
 }
