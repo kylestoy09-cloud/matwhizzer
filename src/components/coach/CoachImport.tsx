@@ -51,7 +51,12 @@ export function CoachImport({ schoolId, program }: { schoolId: number; program: 
       <h1 className="text-xl font-bold">Import</h1>
       <section className="space-y-3 border border-slate-200 bg-white p-4 text-sm">
         <p>Have results from past seasons? Send them to us: score books, spreadsheets, PDFs, even photos. We&apos;ll look them over and add them to your program&apos;s history. Nothing changes on the site until we do.</p>
-        <input type="file" multiple onChange={e => setFiles(Array.from(e.target.files ?? []))} accept=".csv,.xls,.xlsx,.pdf,.txt,.doc,.docx,.jpg,.jpeg,.png,.heic,.zip" className="block text-sm" />
+        {/* a real button to click (Kyle 2026-12-11), over the browser's file picker */}
+        <label className="inline-flex cursor-pointer items-center gap-2 bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700">
+          <span aria-hidden>📁</span>{files.length ? 'Choose different files' : 'Choose files'}
+          <input type="file" multiple onChange={e => setFiles(Array.from(e.target.files ?? []))} accept=".csv,.xls,.xlsx,.pdf,.txt,.doc,.docx,.jpg,.jpeg,.png,.heic,.zip" className="sr-only" />
+        </label>
+        {!files.length && <span className="ml-3 text-xs text-slate-500">Spreadsheets, PDFs, Word files, photos or a zip, up to 50 MB each</span>}
         {files.length > 0 && <ul className="text-xs text-slate-600">{files.map(f => <li key={f.name}>{f.name} · {mb(f.size)}{f.size > 50 * 1024 * 1024 ? <b className="text-red-600"> too big (50 MB at most)</b> : null}</li>)}</ul>}
         <input value={seasons} onChange={e => setSeasons(e.target.value)} placeholder="Which seasons does it cover?" className={input} />
         <textarea value={note} onChange={e => setNote(e.target.value)} rows={3} placeholder="Anything we should know (optional)" className={input} />
