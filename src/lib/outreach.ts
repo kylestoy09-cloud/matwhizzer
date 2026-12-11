@@ -9,7 +9,7 @@ export type Template = { subject: string; body: string }
 export const DEFAULT_TEMPLATES: Record<TemplateKey, Template> = {
   coach: {
     subject: '{team} on Mat Whizzer: your free program account',
-    body: `Coach {last},
+    body: `Hey Coach {last},
 
 I'm Kyle Stoy, founder of Mat Whizzer (matwhizzer.com), covering New Jersey high school wrestling: rankings, results, head-to-heads and program history.
 

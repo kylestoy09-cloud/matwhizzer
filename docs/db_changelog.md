@@ -4,7 +4,7 @@
 
 ## 2026-12-11 — Outreach emails: outreach_templates, school_outreach (new tables)
 
-**Tables affected:** new `outreach_templates`, new `school_outreach`. Migration: `docs/migrations/20261211_school_outreach.sql`. **PENDING** (Kyle runs it; verify: templates 0, outreach 0).
+**Tables affected:** new `outreach_templates`, new `school_outreach`. Migration: `docs/migrations/20261211_school_outreach.sql`. **APPLIED 2026-12-11** (Kyle, SQL editor; verify: templates 0, outreach 0).
 
 **What changed:**
 - Kyle: "i click the email and a template with the coaches name and prefilled email and subject pop up and all i do is review and click send".
