@@ -30,6 +30,9 @@ export function CoachSchoolEditor({ schoolId, program, side }: { schoolId: numbe
   const [note, setNote] = useState('')
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  // streaming links (Kyle 2026-12-11): Hudl and NFHS Network for this season
+  const [streams, setStreams] = useState({ hudl: '', nfhs: '', season: '' })
+  const [streamsSaved, setStreamsSaved] = useState({ hudl: '', nfhs: '' })
 
   const load = useCallback(() => {
     fetch(`/api/coach/school?${q}`, { cache: 'no-store' }).then(r => r.json()).then(d => {
@@ -38,6 +41,8 @@ export function CoachSchoolEditor({ schoolId, program, side }: { schoolId: numbe
       // this program's own value, or the school's until it has one
       const mine = Object.fromEntries(FIELDS.map(([k]) => [k, d.program?.[k] ?? d.school[k] ?? '']))
       setSaved(mine); setDraft(mine)
+      const st = { hudl: d.streams?.hudl ?? '', nfhs: d.streams?.nfhs ?? '' }
+      setStreams({ ...st, season: d.streams?.season ?? '' }); setStreamsSaved(st)
       setLook({ logo_url: d.school.logo_url, color_primary: d.school.color_primary, color_secondary: d.school.color_secondary, color_tertiary: d.school.color_tertiary, header_background: d.school.header_background })
     })
     fetch(`/api/coach/requests?${q}`, { cache: 'no-store' }).then(r => r.json()).then(d => setRequests(d.requests ?? []))
@@ -59,6 +64,17 @@ export function CoachSchoolEditor({ schoolId, program, side }: { schoolId: numbe
     const d = await post('/api/coach/school', 'PATCH', { fields: Object.fromEntries(changed.map(k => [k, draft[k]])) })
     setBusy(false)
     if (d) { setSaved(draft); setMsg({ ok: true, text: `Saved to your ${team.toLowerCase()} page. It shows there within a few minutes.` }) }
+  }
+  const streamsChanged = streams.hudl !== streamsSaved.hudl || streams.nfhs !== streamsSaved.nfhs
+  const saveStreams = async () => {
+    setBusy(true); setMsg(null)
+    const d = await post('/api/coach/school', 'PUT', { hudl: streams.hudl, nfhs: streams.nfhs })
+    setBusy(false)
+    if (d) {
+      const st = { hudl: d.streams?.hudl ?? '', nfhs: d.streams?.nfhs ?? '' }
+      setStreams(x => ({ ...x, ...st })); setStreamsSaved(st)
+      setMsg({ ok: true, text: 'Streaming links saved. They show on your page within a few minutes.' })
+    }
   }
   const lookChanged = ['logo_url', 'color_primary', 'color_secondary', 'color_tertiary', 'header_background'].filter(k => (look[k] ?? '') !== (s[k] ?? ''))
   const openLook = requests.find(r => r.kind === 'look' && r.status === 'open')
@@ -96,6 +112,16 @@ export function CoachSchoolEditor({ schoolId, program, side }: { schoolId: numbe
           ))}
         </div>
         <button onClick={saveProgram} disabled={busy || !changed.length} className="bg-black px-5 py-2 text-sm font-semibold text-white disabled:opacity-40">{busy ? 'Saving…' : 'Save'}</button>
+      </section>
+
+      <section className="space-y-3 border border-slate-200 bg-white p-4">
+        <h2 className="font-semibold">Streaming links</h2>
+        <p className="text-xs text-slate-500">Where fans watch your {team.toLowerCase()} matches{streams.season ? ` this season (${streams.season})` : ''}. Leave one blank if you don&apos;t use it.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block"><span className={label}>Hudl</span><input value={streams.hudl} onChange={e => setStreams(x => ({ ...x, hudl: e.target.value }))} placeholder="https://fan.hudl.com/..." className={input} /></label>
+          <label className="block"><span className={label}>NFHS Network</span><input value={streams.nfhs} onChange={e => setStreams(x => ({ ...x, nfhs: e.target.value }))} placeholder="https://www.nfhsnetwork.com/..." className={input} /></label>
+        </div>
+        <button onClick={saveStreams} disabled={busy || !streamsChanged} className="bg-black px-5 py-2 text-sm font-semibold text-white disabled:opacity-40">{busy ? 'Saving…' : 'Save'}</button>
       </section>
 
       <section className="space-y-3 border border-slate-200 bg-white p-4">

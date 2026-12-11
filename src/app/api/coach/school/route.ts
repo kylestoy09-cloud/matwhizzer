@@ -5,11 +5,15 @@
 // (name, town, county, address, group, conference) is shown, never changed.
 //   GET ?school&program → { school: shared + locked values, program: this program's own values (null = not set) }
 //   PATCH { school, program, fields } → saves this program's values
+//   PUT { school, program, hudl, nfhs } → this program's streaming links for the season (Kyle 2026-12-11: "we need a spot
+//     to add the streaming links"; src/lib/streamingLinks.ts, the same links the public page and Admin use)
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { requireCoach, type Program } from '@/lib/auth/coachAccess'
 import { logAdmin } from '@/lib/adminLog'
 import { PROGRAM_FIELDS } from '@/lib/schoolProgramProfile'
+import { getWorkingSeason } from '@/lib/season-context'
+import { setStreamChoice, setStreamingLink, streamingLinkFor, type StreamChoice } from '@/lib/streamingLinks'
 
 export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
@@ -23,14 +27,17 @@ export async function GET(req: NextRequest) {
   const { data: s, error } = await db.from('schools').select(SHARED).eq('id', school).maybeSingle()
   if (error || !s) return bad(error?.message ?? 'No such school', 500)
   const side = program === 'F' ? 'girls' : 'boys'
-  const [{ data: prof }, own] = await Promise.all([
+  const season = await getWorkingSeason(program)
+  const [{ data: prof }, own, streams] = await Promise.all([
     db.from(`${side}_school_profiles`).select('section, classification').eq('school_id', school).maybeSingle(),
     db.from('school_program_profiles').select(PROGRAM_FIELDS.join(', ')).eq('school_id', school).eq('program', program).maybeSingle(),
+    streamingLinkFor(db, program, school, season.id),
   ])
   const row = s as unknown as Record<string, unknown>
   return NextResponse.json({
     school: { ...row, section: prof?.section ?? row.section, classification: prof?.classification ?? row.classification },
     program: own.data ?? null, needsMigration: !!own.error,
+    streams: { hudl: streams?.hudl ?? null, nfhs: streams?.nfhs ?? null, season: season.label },
   })
 }
 
@@ -65,4 +72,27 @@ export async function PATCH(req: NextRequest) {
   if (error) return bad(/relation|does not exist/.test(error.message) ? 'Run docs/migrations/20261211_coach_portal_2.sql first' : error.message, 500)
   await logAdmin(db, { admin_email: c.email, action: 'coach_program_profile', entity_type: 'school', entity_id: String(school), details: { program, before, after: upd, preview: c.isAdmin } })
   return NextResponse.json({ ok: true })
+}
+
+// the program's streaming links: Hudl and NFHS Network, for the working season; what the coach puts is what the site
+// shows (the home-account pick follows it)
+export async function PUT(req: NextRequest) {
+  const b = await req.json().catch(() => ({})) as { school?: number; program?: Program; hudl?: string; nfhs?: string }
+  const school = Number(b.school), program = b.program ?? null
+  const c = await requireCoach(school, program)
+  if (!c || !program) return bad('Unauthorized', 401)
+  const hudl = String(b.hudl ?? '').trim() || null, nfhs = String(b.nfhs ?? '').trim() || null
+  if (hudl && !/hudl\.com/i.test(hudl)) return bad('The Hudl link should be a hudl.com address')
+  if (nfhs && !/nfhsnetwork\.com/i.test(nfhs)) return bad('The NFHS Network link should be an nfhsnetwork.com address')
+  const db = createSupabaseAdmin()
+  const season = await getWorkingSeason(program)
+  const before = await streamingLinkFor(db, program, school, season.id)
+  for (const [p, url] of [['hudl', hudl], ['nfhs', nfhs]] as const) {
+    const r = await setStreamingLink(db, program, school, season.id, p, url)
+    if (r.error) return bad(r.error === 'Not a web address' ? `The ${p === 'hudl' ? 'Hudl' : 'NFHS Network'} link isn’t a web address` : r.error, r.error === 'Not a web address' ? 400 : 500)
+  }
+  const choice: StreamChoice | null = hudl && nfhs ? 'both' : hudl ? 'hudl' : nfhs ? 'nfhs' : null
+  if (choice) { const e = await setStreamChoice(db, program, school, season.id, choice, c.email ?? 'coach'); if (e) return bad(e, 500) }
+  await logAdmin(db, { admin_email: c.email, action: 'coach_streaming_links', entity_type: 'school', entity_id: String(school), details: { program, season: season.id, before, after: { hudl, nfhs } } })
+  return NextResponse.json({ ok: true, streams: await streamingLinkFor(db, program, school, season.id) })
 }
