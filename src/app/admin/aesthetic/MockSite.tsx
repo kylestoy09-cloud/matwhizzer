@@ -443,7 +443,11 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         : insightTab === 'Collegiate' && previews?.college
         ? (girls ? previews.college.girlsList : previews.college.list)
         : insightTab === 'Rankings'
-        ? <InsightRankings gender={girls ? 'F' : 'M'} />   // live 2026-12-06
+        ? <>{/* the preseason wrestler drop-down (Kyle 2026-12-10, mock first): a phone frame, then the computer view */}
+          <div className="py-4"><p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a phone (the change: open any ranked wrestler — Individuals, Classes, Off-Season)</p>
+            <div className="mx-auto w-[406px] rounded-[2.5rem] border-8 border-slate-900 bg-slate-900 shadow-xl"><iframe key={girls ? 'F' : 'M'} src={`/mock-frame/rankings?g=${girls ? 'F' : 'M'}`} title="Rankings on a phone" className="block h-[844px] w-[390px] rounded-[2rem] bg-white" /></div>
+            <p className="mb-2 mt-8 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a computer</p></div>
+          <InsightRankings gender={girls ? 'F' : 'M'} preview={{ card: true }} /></>   // live 2026-12-06; the drop-down mock 2026-12-10
         : insightTab === 'Polls'
         ? <div className="max-w-xl"><PollCard empty="No poll today." gender={girls ? 'F' : 'M'} /></div>   // not live yet (the Polls page)
         : insightTab === 'Off-Season' && previews
@@ -543,6 +547,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           */}
       <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
         <span className="font-semibold text-amber-900">Not live yet:</span>
+        <button onClick={() => { setPage('about'); setInsightTab('Rankings') }} className="underline">Preseason rankings · wrestler drop-down (phone)</button>
         <a href={`/admin/${girls ? 'girls' : 'boys'}/content/article-hub`} target="_blank" rel="noreferrer" className="underline">7 Things Hub · Email button (preview, Send me a test)</a>
       </div>
       {/* Home Page Banner (Kyle 2026-12-09, mock first): this side's live banners take turns, one per visit */}

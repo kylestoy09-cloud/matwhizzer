@@ -13,6 +13,7 @@
 import Link from 'next/link'
 import { useEffect, useState, type CSSProperties } from 'react'
 import type { Line, Week } from '@/lib/publicRankings'
+import type { CardFinish, PreseasonCard } from '@/lib/preseasonCard'
 
 export const RANK_RED = '#d4192a', RANK_NAVY = '#0c1729'
 type Meta = { weeks: Week[]; preseason: { id: number; date: string; published: boolean } | null
@@ -54,7 +55,8 @@ export function Tabs({ items, active, onPick, small }: { items: { key: string; l
 }
 
 /** numbered rows; a row with counts, a top 3 or a note opens */
-export function RankLines({ res, mobile, numberStyle, empty }: { res: ReturnType<typeof useLines>; mobile?: boolean; numberStyle?: CSSProperties; empty?: string }) {
+// card (the mock, Kyle 2026-12-10): every ranked wrestler opens to his preseason card (WrestlerCard)
+export function RankLines({ res, mobile, numberStyle, empty, card, gender }: { res: ReturnType<typeof useLines>; mobile?: boolean; numberStyle?: CSSProperties; empty?: string; card?: boolean; gender?: 'M' | 'F' }) {
   const [open, setOpen] = useState<string | null>(null)
   const pad = mobile ? 'px-4' : 'px-6'
   if (!res) return <p className={`${pad} py-6 text-sm text-slate-400`}>Loading…</p>
@@ -64,7 +66,8 @@ export function RankLines({ res, mobile, numberStyle, empty }: { res: ReturnType
   return (
     <ol className="divide-y divide-slate-100">
       {res.lines.map((l, i) => {
-        const isOpen = open === l.key, has = !!(l.post || l.top?.length || l.note)
+        const wid = card && gender && l.href?.startsWith('/wrestler/') ? l.key : null
+        const isOpen = open === l.key, has = !!(l.post || l.top?.length || l.note || wid)
         return (
           <li key={l.key} className={`flex ${mobile ? 'gap-3 px-4 py-3' : 'gap-4 px-6 py-3'}`}>
             <span style={{ background: RANK_RED, ...numberStyle }} className={`mt-0.5 flex ${mobile ? 'h-7 w-7 text-sm' : 'h-8 w-8 text-base'} shrink-0 items-center justify-center text-white`}>{i + 1}</span>
@@ -76,7 +79,8 @@ export function RankLines({ res, mobile, numberStyle, empty }: { res: ReturnType
                   <div className="mt-2 space-y-2 border-l-2 pl-3" style={{ borderColor: RANK_RED }}>
                     {l.post && <div className="grid grid-cols-4 gap-1 text-center">{([['District champs', l.post.district_champs], ['Region placers', l.post.region_placers], ['State qualifiers', l.post.state_qualifiers], ['State podium', l.post.state_podium]] as const).map(([lab, n]) => <div key={lab} className="bg-slate-50 py-1"><p className="text-lg font-black tabular-nums text-slate-900">{n}</p><p className="text-[10px] uppercase tracking-wide text-slate-500">{lab}</p></div>)}</div>}
                     {!!l.top?.length && <ol className="text-sm">{l.top.map((w, j) => <li key={j} className="flex gap-2"><span className="w-4 text-slate-400">{j + 1}.</span><span className="font-semibold text-slate-800">{w.name}</span><span className="text-slate-500">{w.school}{w.weight ? ` · ${w.weight}` : ''}</span></li>)}</ol>}
-                    {l.note && <p className="text-sm text-slate-700"><span className="font-semibold">{l.note.label}:</span> {l.note.text}</p>}
+                    {l.note && !wid && <p className="text-sm text-slate-700"><span className="font-semibold">{l.note.label}:</span> {l.note.text}</p>}
+                    {wid && <WrestlerCard gender={gender!} id={wid} />}
                   </div>
                 )}
                 <button onClick={() => setOpen(isOpen ? null : l.key)} className="mt-1 text-xs font-semibold" style={{ color: RANK_RED }}>{isOpen ? '▲ Less' : '▼ More'}</button>
@@ -86,6 +90,49 @@ export function RankLines({ res, mobile, numberStyle, empty }: { res: ReturnType
         )
       })}
     </ol>
+  )
+}
+
+/** a ranked wrestler's preseason card (Kyle 2026-12-10): upperclassmen — last season's record, last loss and where,
+ *  District / Region / State (place or the round he went out in), two best off-season finishes; freshmen — two best middle
+ *  school finishes and two best off-season finishes since. One fact to a line (phones). src/lib/preseasonCard.ts */
+function WrestlerCard({ gender, id }: { gender: 'M' | 'F'; id: string }) {
+  const [card, setCard] = useState<PreseasonCard | null | 'error' | undefined>(undefined)
+  useEffect(() => { get<{ card?: PreseasonCard | null; error?: string }>(`/api/rankings/preseason-card?g=${gender}&id=${id}`).then(d => setCard(d.error ? 'error' : d.card ?? null)).catch(() => setCard('error')) }, [gender, id])
+  if (card === undefined) return <p className="text-xs text-slate-400">Loading…</p>
+  if (card === 'error' || card === null) return <p className="text-xs text-slate-500">Couldn&apos;t load this wrestler&apos;s card.</p>
+  const head = (t: string) => <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{t}</p>
+  const finishes = (l: CardFinish[], none: string) => l.length ? l.map((f, i) => (
+    <div key={i} className="text-sm leading-snug">
+      <p className="font-semibold text-slate-800">{f.place} · {f.event}</p>
+      <p className="text-xs text-slate-500">{[f.division, f.when, f.weight].filter(Boolean).join(' · ')}</p>
+    </div>
+  )) : <p className="text-sm text-slate-400">{none}</p>
+  if (card.kind === 'fr') return (
+    <div className="space-y-2">
+      <div className="space-y-1">{head('Middle school · best 2')}{finishes(card.ms, 'None on file')}</div>
+      <div className="space-y-1">{head('Off-season since · best 2')}{finishes(card.offseason, 'None on file')}</div>
+    </div>
+  )
+  return (
+    <div className="space-y-2">
+      <div className="space-y-0.5">
+        {head(`Last season · ${card.season}`)}
+        <p className="text-sm text-slate-800">Record <b className="tabular-nums">{card.record ?? 'n/a'}</b></p>
+      </div>
+      <div className="space-y-0.5">
+        {head('Last loss')}
+        {card.lastLoss ? <>
+          <p className="text-sm text-slate-800">{card.lastLoss.result} to <b>{card.lastLoss.to}</b></p>
+          <p className="text-xs text-slate-500">{card.lastLoss.where}</p>
+        </> : <p className="text-sm text-slate-800">Unbeaten</p>}
+      </div>
+      <div className="space-y-0.5">
+        {head('Postseason')}
+        {card.post.map(p => <p key={p.level} className="text-sm text-slate-800"><span className="inline-block w-16 text-xs font-semibold text-slate-500">{p.level}</span>{p.text}</p>)}
+      </div>
+      <div className="space-y-1">{head('Off-season · best 2')}{finishes(card.offseason, 'None on file')}</div>
+    </div>
   )
 }
 
@@ -100,7 +147,7 @@ const GRADES: [string, string][] = [['Fr', 'Freshmen'], ['So', 'Sophomores'], ['
 const wl = (w: number, overall?: boolean) => (w === 0 ? (overall ? 'Overall' : 'P4P') : String(w))
 
 /** the preseason edition's 7 categories */
-export function PreseasonLists({ gender, mobile, numberStyle }: { gender: 'M' | 'F'; mobile?: boolean; numberStyle?: CSSProperties }) {
+export function PreseasonLists({ gender, mobile, numberStyle, card }: { gender: 'M' | 'F'; mobile?: boolean; numberStyle?: CSSProperties; card?: boolean }) {
   const meta = useRankMeta(gender)
   const [main, setMain] = useState<Main>(MAINS[gender][0].key)
   const [wt, setWt] = useState(0)
@@ -122,7 +169,7 @@ export function PreseasonLists({ gender, mobile, numberStyle }: { gender: 'M' | 
         {main === 'classes' && <Tabs small items={['State', ...(meta?.lists.individual.Section ?? [])].map(l => ({ key: l, label: l }))} active={scope} onPick={setScope} />}
         {main !== 'teams' && <Tabs small items={weights.map(w => ({ key: String(w), label: wl(w, group) }))} active={String(wt)} onPick={k => setWt(Number(k))} />}
       </div>
-      <RankLines key={url ?? ''} res={res} mobile={mobile} numberStyle={numberStyle} empty={meta?.preseason ? `Out ${new Date(`${meta.preseason.date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })} — the preseason edition publishes Monday at 8 AM.` : undefined} />
+      <RankLines key={url ?? ''} res={res} mobile={mobile} numberStyle={numberStyle} card={card} gender={gender} empty={meta?.preseason ? `Out ${new Date(`${meta.preseason.date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })} — the preseason edition publishes Monday at 8 AM.` : undefined} />
     </div>
   )
 }
