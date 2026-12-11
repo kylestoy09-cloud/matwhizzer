@@ -32,3 +32,14 @@ export async function eventsToCheck(schoolId: number, program: 'M' | 'F', season
   const seen = new Set((done ?? []).map(d => d.event_id))
   return evs.filter(e => !seen.has(e.id)).length
 }
+
+/** the two schools of a match card (a dual event, or one pairing of a tri / quad); null when it isn't one */
+export async function cardSchools(program: 'M' | 'F', card: string): Promise<number[] | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(card)) return null
+  const side = program === 'F' ? 'girls' : 'boys'
+  const db = createSupabaseAdmin()
+  const { data: m } = await db.from(`${side}_schedule_matchups`).select('school_a, school_b').eq('id', card).maybeSingle()
+  if (m) return [m.school_a, m.school_b]
+  const { data: e } = await db.from(`${side}_schedule_events`).select('kind, teams').eq('id', card).maybeSingle()
+  return e?.kind === 'dual' ? (e.teams as number[]) : null
+}

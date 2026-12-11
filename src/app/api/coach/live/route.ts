@@ -1,0 +1,48 @@
+// Coach area → Score (Kyle 2026-12-11: "give them their schedule, and they can select a match and that opens up the match
+// card and the scoring app we've developed"). The same live scoring as /api/admin/live (src/lib/liveDual.ts), for a
+// coach on a card their own school wrestles in. One scorer at a time: a coach can't take a dual over from someone still
+// scoring it (seen in the last 2 minutes); an admin previewing can. Finalize saves the official result.
+//   GET ?school&program&card → the live state
+//   POST { school, program, card, action, ... } → claim | heartbeat | lineup | bout | start | finalize (as the admin route)
+import { NextRequest, NextResponse } from 'next/server'
+import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { requireCoach, type Program } from '@/lib/auth/coachAccess'
+import { claim, finalize, heartbeat, liveState, setBout, setLineup, setStart } from '@/lib/liveDual'
+import { cardSchools } from '@/lib/coachSchedule'
+import { logAdmin } from '@/lib/adminLog'
+
+export const dynamic = 'force-dynamic'
+const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
+
+async function gate(school: number, program: Program | null, card: string) {
+  const c = await requireCoach(school, program)
+  if (!c || !program) return null
+  const teams = await cardSchools(program, card)
+  return teams?.includes(school) ? c : null
+}
+
+export async function GET(req: NextRequest) {
+  const p = req.nextUrl.searchParams
+  const school = Number(p.get('school')), program = p.get('program') as Program, card = p.get('card') ?? ''
+  if (!(await gate(school, program, card))) return bad('Unauthorized', 401)
+  return NextResponse.json((await liveState(card)) ?? { live: false })
+}
+
+export async function POST(req: NextRequest) {
+  const b = await req.json().catch(() => ({}))
+  const school = Number(b.school), program = (b.program ?? null) as Program | null, card = String(b.card ?? '')
+  const c = await gate(school, program, card)
+  if (!c || !program) return bad('Unauthorized', 401)
+  const db = createSupabaseAdmin(), me = { id: c.userId, email: c.email }
+  let out: Record<string, unknown>
+  if (b.action === 'claim') out = await claim(card, program, me, c.isAdmin && b.takeover === true, db)
+  else if (b.action === 'heartbeat') out = await heartbeat(card, me.id, db)
+  else if (b.action === 'lineup') out = await setLineup(card, me.id, Number(b.weight), b.side === 'b' ? 'b' : 'a', b.wrestler_id ? String(b.wrestler_id) : null, db)
+  else if (b.action === 'bout') out = await setBout(card, me.id, Number(b.weight), { winner: b.winner === 'a' || b.winner === 'b' ? b.winner : null, result_type: b.result_type, winner_score: b.winner_score ?? null, loser_score: b.loser_score ?? null, fall_time_seconds: b.fall_time_seconds ?? null }, db)
+  else if (b.action === 'start') out = await setStart(card, me.id, Number(b.weight), db)
+  else if (b.action === 'finalize') out = await finalize(card, me, db)
+  else return bad('unknown action')
+  if (out.error) return NextResponse.json(out, { status: out.error === 'held' ? 409 : 400 })
+  if (b.action === 'claim' || b.action === 'finalize') await logAdmin(db, { admin_email: me.email, action: `coach_live_dual_${b.action}`, entity_type: 'live_duals', entity_id: card, details: { ...out, school, program } })
+  return NextResponse.json({ ...out, state: await liveState(card, db) })
+}

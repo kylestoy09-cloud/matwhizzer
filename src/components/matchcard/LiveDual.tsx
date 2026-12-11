@@ -14,10 +14,14 @@ const fmt = (s: number | null) => (s == null ? '' : `${Math.floor(s / 60)}:${Str
 const detail = (b: { result_type: string | null; winner_score: number | null; loser_score: number | null; fall_time_seconds: number | null }) =>
   b.result_type === 'FALL' ? fmt(b.fall_time_seconds) : b.winner_score != null ? `${b.winner_score}-${b.loser_score ?? ''}` : ''
 
-/** the card's live state, polled every 5 s (admins get the scorer's details) */
-export function useLive(card: string, admin: boolean) {
+/** a coach scoring a card of their own school (coach area → Score, 2026-12-11): the coach routes, with school + program */
+export type CoachScoring = { school: number; program: 'M' | 'F' }
+
+/** the card's live state, polled every 5 s (admins and the coach get the scorer's details) */
+export function useLive(card: string, admin: boolean, coach?: CoachScoring) {
   const [s, setS] = useState<ViewState | null>(null)
-  const load = useCallback(() => fetch(admin ? `/api/admin/live?card=${card}` : `/api/live/${card}`, { cache: 'no-store' }).then(r => r.json()).then(d => setS(d.card_id ? { live: true, ...d } : { live: false })).catch(() => {}), [card, admin])
+  const url = coach ? `/api/coach/live?school=${coach.school}&program=${coach.program}&card=${card}` : admin ? `/api/admin/live?card=${card}` : `/api/live/${card}`
+  const load = useCallback(() => fetch(url, { cache: 'no-store' }).then(r => r.json()).then(d => setS(d.card_id ? { live: true, ...d } : { live: false })).catch(() => {}), [url])
   useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t) }, [load])
   return { s, reload: load, set: setS }
 }
@@ -64,10 +68,14 @@ export function LiveBouts({ s, awayName, homeName }: { s: Extract<ViewState, { l
 type Opt = { id: string; first_name: string; last_name: string; weight?: number | null; new?: boolean }
 
 /** admins: start / take over, and the scorer's controls */
-export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayName, homeName }: {
+export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayName, homeName, coach }: {
   card: string; gender: 'M' | 'F'; s: ViewState | null; reload: () => void; me: string | null
-  awayId: number | null; homeId: number | null; awayName: string; homeName: string
+  awayId: number | null; homeId: number | null; awayName: string; homeName: string; coach?: CoachScoring
 }) {
+  const liveApi = coach ? '/api/coach/live' : '/api/admin/live'
+  const rosterApi = coach ? '/api/coach/wrestlers-at-weight' : '/api/admin/wrestlers-at-weight'
+  const extra = coach ? { school: coach.school, program: coach.program, card } : {}
+  const extraQ = coach ? `&school=${coach.school}&program=${coach.program}&card=${card}` : ''
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState<number | null>(null)
@@ -75,13 +83,14 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
   const post = useCallback(async (body: Record<string, unknown>) => {
     setBusy(true); setMsg(null)
     try {
-      const r = await fetch('/api/admin/live', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ card, gender, ...body }) })
+      const r = await fetch(liveApi, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ card, gender, ...extra, ...body }) })
       const d = await r.json()
-      if (d.error === 'held') { setMsg(`${d.holder ?? 'Another admin'} is scoring this dual right now.`); return d }
+      if (d.error === 'held') { setMsg(`${d.holder ?? 'Someone else'} is scoring this dual right now.`); return d }
       if (d.error) setMsg(d.error)
       reload(); return d
     } finally { setBusy(false) }
-  }, [card, gender, reload])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card, gender, reload, liveApi])
   const live = s && s.live ? s : null
   const mine = !!live && live.status === 'live' && !!me && live.scorer.email === me
   // the scorer is still here: every 30 s (a scorer not seen for 2 minutes can be taken over without asking)
@@ -91,7 +100,7 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
     for (const [side, sid] of [['a', awayId], ['b', homeId]] as const) {
       const k = `${side}${weight}`
       if (!sid || opts[k]) continue
-      fetch(`/api/admin/wrestlers-at-weight?school_id=${sid}&weight_class=${weight}&gender=${gender}`).then(r => r.json()).then(d => setOpts(o => ({ ...o, [k]: d.wrestlers ?? [] }))).catch(() => {})
+      fetch(`${rosterApi}?school_id=${sid}&weight_class=${weight}&gender=${gender}${extraQ}`).then(r => r.json()).then(d => setOpts(o => ({ ...o, [k]: d.wrestlers ?? [] }))).catch(() => {})
     }
   }
   // a pick: a profile, open, or a Track roster kid with no profile yet ("r:<line>") — that one gets a profile first
@@ -99,7 +108,7 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
     let id: string | null = v === 'open' || !v ? null : v
     if (id?.startsWith('r:')) {
       setBusy(true)
-      const r = await fetch('/api/admin/wrestlers-at-weight', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, line: id }) }).then(x => x.json()).catch(e => ({ error: String(e) }))
+      const r = await fetch(rosterApi, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, line: id, ...extra }) }).then(x => x.json()).catch(e => ({ error: String(e) }))
       setBusy(false)
       if (!r.id) { setMsg(r.error ?? 'Could not add that wrestler'); return }
       id = r.id as string
@@ -108,14 +117,16 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
     post({ action: 'lineup', weight, side, wrestler_id: id })
   }
   if (!s) return null
-  if (live?.status === 'final') return <p className="text-xs text-emerald-700">Final — the official result is saved{live.dual_meet_id ? <> (<a className="underline" href={`/meets/${live.dual_meet_id}`}>open it</a>)</> : null}.</p>
+  if (live?.status === 'final') return <p className="text-xs text-emerald-700">Final — the official result is saved{live.dual_meet_id ? <> (<a className="underline" href={`/meets/${live.dual_meet_id}`} target={coach ? '_blank' : undefined} rel="noreferrer">open it</a>)</> : null}.</p>
   if (!mine) {
     const held = live?.scorer.holding
     return (
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs">
-        <span className="font-semibold text-amber-900">Admin · live scoring</span>
-        {held ? <span>{live!.scorer.email ?? 'Another admin'} is scoring{live!.scorer.seenAgo != null ? ` (seen ${Math.round(live!.scorer.seenAgo / 1000)}s ago)` : ''}.</span> : <span className="text-slate-600">{live ? 'Nobody is scoring right now.' : 'Not started.'}</span>}
-        <button disabled={busy} onClick={() => post({ action: 'claim', takeover: !!held })} className="ml-auto bg-slate-900 px-3 py-1 font-semibold text-white disabled:opacity-40">{held ? 'Take over' : live ? 'Resume scoring' : 'Score this dual'}</button>
+        <span className="font-semibold text-amber-900">{coach ? 'Live scoring' : 'Admin · live scoring'}</span>
+        {held ? <span>{live!.scorer.email ?? (coach ? 'Someone else' : 'Another admin')} is scoring{live!.scorer.seenAgo != null ? ` (seen ${Math.round(live!.scorer.seenAgo / 1000)}s ago)` : ''}.</span> : <span className="text-slate-600">{live ? 'Nobody is scoring right now.' : 'Not started.'}</span>}
+        {/* a coach waits for whoever is scoring (2 minutes unseen frees it); an admin can take over */}
+        {held && coach ? <span className="ml-auto text-slate-500">You can score once they stop (2 minutes).</span>
+          : <button disabled={busy} onClick={() => post({ action: 'claim', takeover: !!held })} className="ml-auto bg-slate-900 px-3 py-1 font-semibold text-white disabled:opacity-40">{held ? 'Take over' : live ? 'Resume scoring' : 'Score this dual'}</button>}
         {msg && <span className="w-full text-red-700">{msg}</span>}
       </div>
     )
