@@ -42,7 +42,7 @@ export function SchoolRequestsClient() {
   return (
     <div className="max-w-5xl p-6">
       <h1 className="text-2xl font-bold">School Requests</h1>
-      <p className="mt-1 text-sm text-slate-600">What coaches asked for: new logos and colors to approve, history they say is wrong, and schedule events another school added that they dispute. Each new one also emails you.</p>
+      <p className="mt-1 text-sm text-slate-600">What coaches asked for: new logos and colors to approve, history they say is wrong, schedule events another school added that they dispute, and tournaments to add. Each new one also emails you.</p>
       {needsMigration && <div className="mt-3 border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">Run <code>docs/migrations/20261211_coach_portal_2.sql</code> first.</div>}
       {err && <div className="mt-3 border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</div>}
       <h2 className="mt-6 font-semibold">Open ({open.length})</h2>
@@ -52,7 +52,7 @@ export function SchoolRequestsClient() {
           <div key={r.id} className="border border-slate-200 bg-white p-4">
             <div className="flex flex-wrap items-baseline gap-2">
               <b>{name(r)}</b>
-              <span className={`rounded px-1.5 text-xs ${r.action === 'dispute' ? 'bg-red-100 text-red-800' : 'bg-sky-100 text-sky-800'}`}>{r.kind === 'schedule' ? `Disputes a schedule event: ${r.proposed?.event ?? ''} (${r.proposed?.date ?? ''})` : r.action === 'dispute' ? `Disputes ${KIND_LABEL[r.kind].toLowerCase()}` : 'New logo / colors'}</span>
+              <span className={`rounded px-1.5 text-xs ${r.action === 'dispute' ? 'bg-red-100 text-red-800' : 'bg-sky-100 text-sky-800'}`}>{r.kind === 'schedule' && r.action === 'change' ? `Tournament to add: ${r.proposed?.tournament ?? ''}` : r.kind === 'schedule' ? `Disputes a schedule event: ${r.proposed?.event ?? ''} (${r.proposed?.date ?? ''})` : r.action === 'dispute' ? `Disputes ${KIND_LABEL[r.kind].toLowerCase()}` : 'New logo / colors'}</span>
               <span className="text-xs text-slate-500">{r.created_by_email} · {when(r.created_at)}</span>
             </div>
             {r.kind === 'look' && (
@@ -70,8 +70,9 @@ export function SchoolRequestsClient() {
                 <button onClick={() => close(r.id, 'declined')} className="border border-slate-300 px-3 py-1 text-sm">Decline</button>
               </>) : (
                 <>
-                  <button onClick={() => close(r.id, 'resolved')} className="bg-black px-3 py-1 text-sm font-semibold text-white">Resolved</button>
-                  {r.kind === 'schedule' && <button onClick={() => { if (confirm('Take this event off the schedule?')) close(r.id, 'resolved', true) }} className="border border-red-400 px-3 py-1 text-sm text-red-700">Take it off the schedule</button>}
+                  <button onClick={() => close(r.id, 'resolved')} className="bg-black px-3 py-1 text-sm font-semibold text-white">{r.kind === 'schedule' && r.action === 'change' ? 'Added' : 'Resolved'}</button>
+                  {r.kind === 'schedule' && r.action === 'change' && <button onClick={() => close(r.id, 'declined')} className="border border-slate-300 px-3 py-1 text-sm">Decline</button>}
+                  {r.kind === 'schedule' && r.action !== 'change' && <button onClick={() => { if (confirm('Take this event off the schedule?')) close(r.id, 'resolved', true) }} className="border border-red-400 px-3 py-1 text-sm text-red-700">Take it off the schedule</button>}
                 </>
               )}
             </div>
@@ -84,7 +85,7 @@ export function SchoolRequestsClient() {
           {done.map(r => (
             <tr key={r.id}>
               <td className="px-3 py-1">{name(r)}</td>
-              <td className="px-3 py-1">{r.kind === 'schedule' ? `${r.action === 'confirm' ? 'Confirmed' : 'Disputed'} ${r.proposed?.event ?? 'an event'}` : r.action === 'confirm' ? `Confirmed ${KIND_LABEL[r.kind].toLowerCase()}` : r.action === 'dispute' ? `Disputed ${KIND_LABEL[r.kind].toLowerCase()}` : 'Logo / colors'}</td>
+              <td className="px-3 py-1">{r.kind === 'schedule' && r.action === 'change' ? `Tournament to add: ${r.proposed?.tournament ?? ''}` : r.kind === 'schedule' ? `${r.action === 'confirm' ? 'Confirmed' : 'Disputed'} ${r.proposed?.event ?? 'an event'}` : r.action === 'confirm' ? `Confirmed ${KIND_LABEL[r.kind].toLowerCase()}` : r.action === 'dispute' ? `Disputed ${KIND_LABEL[r.kind].toLowerCase()}` : 'Logo / colors'}</td>
               <td className="px-3 py-1 text-slate-500">{r.action === 'confirm' ? '' : r.status}</td>
               <td className="px-3 py-1 text-slate-500">{when(r.resolved_at ?? r.created_at)}</td>
               <td className="px-3 py-1 text-slate-500">{r.admin_note}</td>

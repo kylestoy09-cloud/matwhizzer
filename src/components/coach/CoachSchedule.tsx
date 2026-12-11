@@ -31,6 +31,7 @@ export function CoachSchedule({ schoolId, program, side }: { schoolId: number; p
   const [opp, setOpp] = useState(''); const [where, setWhere] = useState('home')
   const [teams, setTeams] = useState(['', '', '']); const [host, setHost] = useState('me')
   const [tour, setTour] = useState('')
+  const [notListed, setNotListed] = useState(false); const [tourName, setTourName] = useState('')
   const [dispute, setDispute] = useState<string | null>(null); const [note, setNote] = useState('')
 
   const load = useCallback(() => fetch(`/api/coach/schedule?${q}`, { cache: 'no-store' }).then(r => r.json()).then(d => {
@@ -44,7 +45,7 @@ export function CoachSchedule({ schoolId, program, side }: { schoolId: number; p
     if (!r.ok) { setMsg({ ok: false, text: d.error ?? 'Something went wrong' }); return null }
     return d
   }
-  const done = (text: string) => { setMsg({ ok: true, text }); setMode(null); setDate(''); setTime(''); setOpp(''); setTeams(['', '', '']); setHost('me'); setTour(''); load(); router.refresh() }
+  const done = (text: string) => { setMsg({ ok: true, text }); setMode(null); setDate(''); setTime(''); setOpp(''); setTeams(['', '', '']); setHost('me'); setTour(''); setNotListed(false); setTourName(''); load(); router.refresh() }
   const idOf = (name: string) => schools.find(s => s.name.toLowerCase() === name.trim().toLowerCase())?.id ?? null
 
   const addDual = async () => {
@@ -130,12 +131,20 @@ export function CoachSchedule({ schoolId, program, side }: { schoolId: number; p
               <button disabled={!date || teams.filter(t => t.trim()).length < 2} onClick={addMulti} className="bg-blue-600 px-4 py-1.5 font-semibold text-white disabled:opacity-40">Put it on the schedule</button>
             </>)}
             {mode === 'tournament' && (<>
-              <select value={tour} onChange={e => setTour(e.target.value)} className={`${input} w-full`}>
-                <option value="">Pick the tournament</option>
-                {tours.map(t => <option key={t.id} value={t.id}>{day(t.date)} · {t.name}</option>)}
-              </select>
-              <p className="text-xs text-slate-500">Not listed? Tell Mat Whizzer the name and date and we&apos;ll add it.</p>
-              <button disabled={!tour} onClick={async () => { if (await call('POST', { action: 'join', event_id: tour })) done('You’re in it. It’s on your schedule now.') }} className="bg-blue-600 px-4 py-1.5 font-semibold text-white disabled:opacity-40">We&apos;re going</button>
+              {!notListed && (
+                <select value={tour} onChange={e => setTour(e.target.value)} className={`${input} w-full`}>
+                  <option value="">Pick the tournament</option>
+                  {tours.map(t => <option key={t.id} value={t.id}>{day(t.date)} · {t.name}</option>)}
+                </select>
+              )}
+              <label className="flex items-center gap-2"><input type="checkbox" checked={notListed} onChange={e => { setNotListed(e.target.checked); setTour('') }} />Not listed</label>
+              {notListed ? (<>
+                <input value={tourName} onChange={e => setTourName(e.target.value)} placeholder="Tournament name" className={`${input} w-full`} />
+                <p className="text-xs text-slate-500">We&apos;ll add it. Once it&apos;s in the list, pick it and press &ldquo;We&apos;re going&rdquo;.</p>
+                <button disabled={tourName.trim().length < 3} onClick={async () => { if (await call('POST', { action: 'ask_tournament', name: tourName })) done('Sent to Mat Whizzer. We’ll add it to the list.') }} className="bg-blue-600 px-4 py-1.5 font-semibold text-white disabled:opacity-40">Send to Mat Whizzer</button>
+              </>) : (
+                <button disabled={!tour} onClick={async () => { if (await call('POST', { action: 'join', event_id: tour })) done('You’re in it. It’s on your schedule now.') }} className="bg-blue-600 px-4 py-1.5 font-semibold text-white disabled:opacity-40">We&apos;re going</button>
+              )}
             </>)}
           </div>
         )}

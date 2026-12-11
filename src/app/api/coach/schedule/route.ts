@@ -8,6 +8,7 @@
 //   POST { action: 'add', kind: 'multi', date, time, host, teams[], others[] }        → a tri / quad
 //   POST { action: 'join', event_id }  → this school is in a tournament already on the schedule
 //   POST { action: 'confirm' | 'dispute', event_id, note }  → another school's event: right, or what's wrong
+//   POST { action: 'ask_tournament', name }  → a tournament not in the list: a request for Mat Whizzer to add it
 //   DELETE { event_id }                → an event this coach added comes off (hidden; never one that was wrestled)
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -80,6 +81,19 @@ export async function POST(req: NextRequest) {
     const { data, error } = await db.from('school_change_requests').insert(row).select('*').single()
     if (error) return bad(/event_id|schedule/.test(error.message) ? 'Run docs/migrations/20261211_coach_schedule.sql first' : error.message, 500)
     await log(b.action, { event: e.id })
+    if (!c.isAdmin) await alertRequest(db, data)
+    return NextResponse.json({ ok: true })
+  }
+
+  // Kyle 2026-12-11: "have a check mark for not list - they check it and write in the tournament name and we'll add it"
+  if (b.action === 'ask_tournament') {
+    const name = String(b.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
+    if (name.length < 3) return bad('Write in the tournament name')
+    const row = { school_id: school, program, kind: 'schedule', action: 'change', status: 'open', proposed: { tournament: name },
+      event_side: side, created_by_user: c.userId, created_by_email: c.email }
+    const { data, error } = await db.from('school_change_requests').insert(row).select('*').single()
+    if (error) return bad(error.message, 500)
+    await log('ask_tournament', { name })
     if (!c.isAdmin) await alertRequest(db, data)
     return NextResponse.json({ ok: true })
   }
