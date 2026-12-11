@@ -110,8 +110,8 @@ function WrestlerCard({ gender, id }: { gender: 'M' | 'F'; id: string }) {
   )) : <p className="text-sm text-slate-400">{none}</p>
   if (card.kind === 'fr') return (
     <div className="space-y-2">
-      <div className="space-y-1">{head('Middle school · best 2')}{finishes(card.ms, 'None on file')}</div>
-      <div className="space-y-1">{head('Off-season since · best 2')}{finishes(card.offseason, 'None on file')}</div>
+      <div className="space-y-1">{head('Middle School Highlights')}{finishes(card.ms, 'None on file')}</div>
+      <div className="space-y-1">{head(`${card.offYear} Off-Season`)}{finishes(card.offseason, 'None on file')}</div>
     </div>
   )
   return (
@@ -121,17 +121,17 @@ function WrestlerCard({ gender, id }: { gender: 'M' | 'F'; id: string }) {
         <p className="text-sm text-slate-800">Record <b className="tabular-nums">{card.record ?? 'n/a'}</b></p>
       </div>
       <div className="space-y-0.5">
-        {head('Last loss')}
-        {card.lastLoss ? <>
-          <p className="text-sm text-slate-800">{card.lastLoss.result} to <b>{card.lastLoss.to}</b></p>
-          <p className="text-xs text-slate-500">{card.lastLoss.where}</p>
-        </> : <p className="text-sm text-slate-800">Unbeaten</p>}
+        {head(`Last match · ${card.season} NJSIAA`)}
+        {card.lastMatch ? <>
+          <p className="text-sm text-slate-800">{card.lastMatch.where}</p>
+          <p className="text-xs text-slate-500">{card.lastMatch.won ? 'Won' : 'Lost'} {card.lastMatch.result} {card.lastMatch.won ? 'over' : 'to'} {card.lastMatch.vs}</p>
+        </> : <p className="text-sm text-slate-800">No NJSIAA postseason</p>}
       </div>
       <div className="space-y-0.5">
         {head('Postseason')}
         {card.post.map(p => <p key={p.level} className="text-sm text-slate-800"><span className="inline-block w-16 text-xs font-semibold text-slate-500">{p.level}</span>{p.text}</p>)}
       </div>
-      <div className="space-y-1">{head('Off-season · best 2')}{finishes(card.offseason, 'None on file')}</div>
+      <div className="space-y-1">{head(`${card.offYear} Off-Season`)}{finishes(card.offseason, 'None on file')}</div>
     </div>
   )
 }

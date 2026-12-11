@@ -8,7 +8,7 @@ import { preseasonCard } from '@/lib/preseasonCard'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const load = (g: 'M' | 'F', id: string) =>
-  unstable_cache(() => preseasonCard(createSupabaseAdmin(), g, id), ['preseason-card-v1', g, id], { revalidate: 86400, tags: ['public-rankings', 'preseason-card'] })()
+  unstable_cache(() => preseasonCard(createSupabaseAdmin(), g, id), ['preseason-card-v2', g, id], { revalidate: 86400, tags: ['public-rankings', 'preseason-card'] })()
 
 export async function GET(req: NextRequest) {
   const p = req.nextUrl.searchParams

@@ -15,13 +15,13 @@ import { championRating, placementScore } from '@/lib/offseasonScore'
 export type CardFinish = { place: string; event: string; division: string | null; when: string; weight: string | null }
 export type PostLine = { level: 'District' | 'Region' | 'State'; text: string }
 export type PreseasonCard =
-  | { kind: 'fr'; ms: CardFinish[]; offseason: CardFinish[] }
-  | { kind: 'hs'; season: string; record: string | null; lastLoss: { to: string; result: string; where: string } | null; post: PostLine[]; offseason: CardFinish[] }
+  | { kind: 'fr'; ms: CardFinish[]; offYear: number; offseason: CardFinish[] }
+  // lastMatch (Kyle 2026-12-10, was the last loss): the last bout of his NJSIAA postseason — W/L, who, tournament · round
+  | { kind: 'hs'; season: string; record: string | null; lastMatch: { won: boolean; vs: string; result: string; where: string } | null; post: PostLine[]; offYear: number; offseason: CardFinish[] }
 
 const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null)
 const ord = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`
 const label = (s: number) => `${s - 1}-${String(s).slice(2)}`
-const md = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '')
 
 /** a hub's finishes for the wrestler's linked prospects: pool 'mixed' = Middle School, else the side's Off-Season hub */
 async function hubFinishes(db: SupabaseClient, pool: 'boys' | 'girls' | 'mixed', hub: 'ms' | 'offseason', wrestlerId: string, prospectIds: number[], after?: string | null) {
@@ -64,8 +64,10 @@ export async function preseasonCard(db: SupabaseClient, g: 'M' | 'F', id: string
 
   if (gradeAbbr(w.graduation_year as number | null, season.id) === 'Fr') {
     const ms = await hubFinishes(db, 'mixed', 'ms', id, linked('X'))
-    const off = await hubFinishes(db, offPool, 'offseason', id, linked(g), ms.latest)   // since middle school
-    return { kind: 'fr', ms: top2(ms.list), offseason: top2(off.list) }
+    // the off-season after last season (Kyle 2026-12-10: "2026 Off-Season", the same as upperclassmen)
+    const offYear = season.id - 1
+    const off = await hubFinishes(db, offPool, 'offseason', id, linked(g), `${offYear - 1}-12-31`)
+    return { kind: 'fr', ms: top2(ms.list), offYear, offseason: top2(off.list) }
   }
 
   const last = season.id - 1
@@ -86,7 +88,7 @@ export async function preseasonCard(db: SupabaseClient, g: 'M' | 'F', id: string
   // the order bouts happen in: championship rounds, then the consolation rounds, then the placement bouts
   const step = (m: M) => { const r = m.round ?? ''; return /_Place$/.test(r) ? 300 : r === 'F' ? 250 : /^C(\d+)$/.test(r) ? 100 + Number(r.slice(1)) * 10 : ({ R1: 1, R2: 2, QF: 3, SF: 4 } as Record<string, number>)[r] ?? 0 }
   const post: PostLine[] = []
-  const postLosses: { m: M; lv: number; ent: string; event: string }[] = []
+  const postBouts: { m: M; won: boolean; lv: number; opp: string; event: string }[] = []
   let reached = true
   for (const [lv, name] of LEVELS) {
     const e = entries.find(x => medalLevelOf(x.t!.tournament_type) === lv)
@@ -99,40 +101,17 @@ export async function preseasonCard(db: SupabaseClient, g: 'M' | 'F', id: string
     const lastBout = mine.slice().sort((a, b) => step(a.m) - step(b.m)).pop()
     const where = cleanEventName(e.t!.name)
     post.push({ level: name, text: place ? `${ord(place)} place · ${where}` : lastBout && !lastBout.won ? `Out in ${roundLabel(lastBout.m.round ?? '')} · ${where}` : mine.length ? where : `Entered · ${where}` })
-    for (const b of mine) if (!b.won) postLosses.push({ m: b.m, lv: LEVELS.findIndex(x => x[0] === lv), ent: b.m.winner_entry_id!, event: where })
+    for (const b of mine) postBouts.push({ m: b.m, won: b.won, lv: LEVELS.findIndex(x => x[0] === lv), opp: (b.won ? b.m.loser_entry_id : b.m.winner_entry_id)!, event: where })
   }
 
-  // the last loss: a postseason loss if he had one (the latest level, the latest round), else the latest dual / tournament loss
-  let lastLoss: { to: string; result: string; where: string } | null = null
-  if (postLosses.length) {
-    const L = postLosses.sort((a, b) => a.lv - b.lv || step(a.m) - step(b.m)).pop()!
-    const { data: oe } = await db.from('tournament_entries').select('wrestler_id, school_id').eq('id', L.ent).maybeSingle()
-    lastLoss = { to: await who(db, oe?.wrestler_id as string | null, oe?.school_id as number | null), result: resultText(L.m.win_type, L.m.fall_time_seconds, L.m.winner_score, L.m.loser_score), where: `${L.event} · ${roundLabel(L.m.round ?? '')}` }
-  } else {
-    const girls = g === 'F'
-    const [{ data: dl }, { data: tl }] = await Promise.all([
-      db.from(girls ? 'dual_meet_matches_girls' : 'dual_meet_matches').select(`winner_id, wrestler_a_id, wrestler_b_id, school_a_id, school_b_id, result_type, winner_score, loser_score, fall_time_seconds, is_double_forfeit, meet:${girls ? 'dual_meets_girls' : 'dual_meets'}(season_id, meet_date, team1_school_id, team2_school_id)`).or(`wrestler_a_id.eq.${id},wrestler_b_id.eq.${id}`).not('winner_id', 'is', null).neq('winner_id', id),
-      db.from(girls ? 'tournament_bouts_girls' : 'tournament_bouts').select(`winner, round, wrestler1_id, wrestler2_id, wrestler1_school_id, wrestler2_school_id, result_type, winner_score, loser_score, fall_time_seconds, event:${girls ? 'in_season_tournaments_girls' : 'in_season_tournaments'}!in_season_tournament_id(name, start_date, season)`).or(`wrestler1_id.eq.${id},wrestler2_id.eq.${id}`),
-    ])
-    type C = { date: string; opp: string | null; oppSchool: number | null; result: string; where: string }
-    const cands: C[] = []
-    for (const m of (dl ?? []) as unknown as { wrestler_a_id: string | null; wrestler_b_id: string | null; school_a_id: number | null; school_b_id: number | null; result_type: string | null; winner_score: number | null; loser_score: number | null; fall_time_seconds: number | null; is_double_forfeit: boolean; meet: { season_id: number; meet_date: string | null; team1_school_id: number | null; team2_school_id: number | null } | null }[]) {
-      const meet = one(m.meet)
-      if (!meet || meet.season_id !== last || m.is_double_forfeit) continue
-      const meA = m.wrestler_a_id === id
-      cands.push({ date: meet.meet_date ?? '', opp: meA ? m.wrestler_b_id : m.wrestler_a_id, oppSchool: meA ? m.school_b_id : m.school_a_id, result: resultText(m.result_type, m.fall_time_seconds, m.winner_score, m.loser_score), where: `Dual · ${md(meet.meet_date)}` })
-    }
-    for (const b of (tl ?? []) as unknown as { winner: number | null; round: string | null; wrestler1_id: string | null; wrestler2_id: string | null; wrestler1_school_id: number | null; wrestler2_school_id: number | null; result_type: string | null; winner_score: number | null; loser_score: number | null; fall_time_seconds: number | null; event: { name: string; start_date: string | null; season: string | null } | null }[]) {
-      const ev = one(b.event)
-      const sid = ev?.season ? parseInt(ev.season.split('-')[0], 10) + 1 : NaN
-      const me1 = b.wrestler1_id === id
-      if (!ev || sid !== last || b.winner == null || (me1 ? b.winner === 1 : b.winner === 2)) continue
-      cands.push({ date: ev.start_date ?? '', opp: me1 ? b.wrestler2_id : b.wrestler1_id, oppSchool: me1 ? b.wrestler2_school_id : b.wrestler1_school_id, result: resultText(b.result_type, b.fall_time_seconds, b.winner_score, b.loser_score), where: `${cleanEventName(ev.name)}${b.round ? ` · ${roundLabel(b.round)}` : ''}` })
-    }
-    const L = cands.sort((a, b) => a.date.localeCompare(b.date)).pop()
-    if (L) lastLoss = { to: await who(db, L.opp, L.oppSchool), result: L.result, where: L.where }
+  // the last match of his NJSIAA postseason: the latest level, the latest round
+  let lastMatch: { won: boolean; vs: string; result: string; where: string } | null = null
+  if (postBouts.length) {
+    const L = postBouts.sort((a, b) => a.lv - b.lv || step(a.m) - step(b.m)).pop()!
+    const { data: oe } = await db.from('tournament_entries').select('wrestler_id, school_id').eq('id', L.opp).maybeSingle()
+    lastMatch = { won: L.won, vs: await who(db, oe?.wrestler_id as string | null, oe?.school_id as number | null), result: resultText(L.m.win_type, L.m.fall_time_seconds, L.m.winner_score, L.m.loser_score), where: `${L.event} · ${roundLabel(L.m.round ?? '')}` }
   }
-  return { kind: 'hs', season: lastLabel, record, lastLoss, post, offseason: top2(off.list) }
+  return { kind: 'hs', season: lastLabel, record, lastMatch, post, offYear: last, offseason: top2(off.list) }
 }
 
 /** "Name (School)" */
