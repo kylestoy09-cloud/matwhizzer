@@ -77,10 +77,11 @@ function Cell({ value, source, onSave, onMark, w = 'min-w-[9rem]', search, mail 
   )
 }
 
-function Check({ on, onChange, title }: { on: boolean; onChange: (v: boolean) => void; title: string }) {
+function Check({ on, onChange, title, via }: { on: boolean; onChange: (v: boolean) => void; title: string; via?: string | null }) {
   return (
-    <td className={`${cell} text-center ${on ? 'bg-green-50' : ''}`}>
+    <td className={`${cell} text-center ${on ? 'bg-green-50' : ''}`} title={title}>
       <input type="checkbox" checked={on} title={title} onChange={e => onChange(e.target.checked)} />
+      {via && <div className="text-[10px] leading-none text-slate-500">{via}</div>}
     </td>
   )
 }
@@ -179,14 +180,14 @@ export function SchoolContactsClient() {
       schools: rs.length,
       adName: rs.filter(r => r.adName).length, adEmail: rs.filter(r => r.adEmail).length, adPhone: rs.filter(r => r.adPhone).length,
       prog: (['M', 'F'] as Program[]).map(p => ({ p, n: coaches(p).length, email: coaches(p).filter(s => s.coachEmail).length,
-        media: slots(p).filter(s => s.media).length, whizzer: slots(p).filter(s => s.whizzer).length })),
+        media: slots(p).filter(s => s.media).length, whizzer: slots(p).filter(s => s.whizzer).length, partner: coaches(p).filter(s => s.partner).length })),
     }
   }, [rows])
 
   const csv = () => {
     const head = ['School', 'County', 'Street', 'Town', 'Zip', 'AD', 'AD email', 'AD phone',
-      ...progs.flatMap(p => [`${PROG_LABEL[p]} co-op`, `${PROG_LABEL[p]} coach`, `${PROG_LABEL[p]} coach email`, `${PROG_LABEL[p]} media contact`, `${PROG_LABEL[p]} Whizzer account`])]
-    const slot = (s?: ProgramSlot) => s ? [s.kind === 'own' ? '' : `${s.kind === 'coop' ? 'Co-op' : 'Combined'}: ${s.coopName}`, s.coach ?? '', s.coachEmail ?? '', s.media ? 'Yes' : '', s.whizzer ? 'Yes' : ''] : ['No program', '', '', '', '']
+      ...progs.flatMap(p => [`${PROG_LABEL[p]} co-op`, `${PROG_LABEL[p]} coach`, `${PROG_LABEL[p]} coach email`, `${PROG_LABEL[p]} media contact`, `${PROG_LABEL[p]} Whizzer account`, `${PROG_LABEL[p]} partner`])]
+    const slot = (s?: ProgramSlot) => s ? [s.kind === 'own' ? '' : `${s.kind === 'coop' ? 'Co-op' : 'Combined'}: ${s.coopName}`, s.coach ?? '', s.coachEmail ?? '', s.media ? 'Yes' : '', s.whizzer ? 'Yes' : '', s.partner ? (s.partnerVia === 'login' ? 'Yes (logged in)' : 'Yes (match data by email)') : ''] : ['No program', '', '', '', '', '']
     const lines = [head, ...shown.map(r => [r.name, r.county ?? '', r.street ?? '', r.town ?? '', r.zip ?? '', r.adName ?? '', r.adEmail ?? '', r.adPhone ?? '', ...progs.flatMap(p => slot(r.programs[p]))])]
     const text = lines.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')
     const a = document.createElement('a')
@@ -200,7 +201,7 @@ export function SchoolContactsClient() {
 
   const progCells = (r: ContactRow, p: Program) => {
     const s = r.programs[p]
-    if (!s) return [<td key={`${p}-none`} colSpan={5} className={`${cell} bg-slate-50 text-slate-400`}>No program</td>]
+    if (!s) return [<td key={`${p}-none`} colSpan={6} className={`${cell} bg-slate-50 text-slate-400`}>No program</td>]
     // a member school's coach is the co-op's (saved on the co-op's school)
     const src = (f: string) => (s.kind === 'member' ? rows.find(x => x.id === s.coachSchoolId)?.sources[f] : r.sources[f]) as Source | undefined
     const team = `${s.kind === 'own' ? r.name : s.coopName ?? r.name} ${p === 'F' ? 'Girls ' : ''}Wrestling`
@@ -216,6 +217,11 @@ export function SchoolContactsClient() {
       <Cell key={`${p}-email`} w="min-w-[13rem]" mail={s.kind === 'member' ? undefined : mailFor(s.coachSchoolId, 'coach', p, s.coachEmail, s.coach, s.kind === 'own' ? r.name : s.coopName ?? r.name)} search={`${team} Coach ${s.coach ?? ''} email`} value={s.coachEmail} source={src(`coach_email_${p}`)} onSave={v => saveField(s.coachSchoolId, `coach_email_${p}`, v)} onMark={m => mark(s.coachSchoolId, `coach_email_${p}`, m)} />,
       <Check key={`${p}-media`} on={s.media} title={`${PROG_LABEL[p]} media contact`} onChange={v => saveField(r.id, `media_${p}`, v)} />,
       <Check key={`${p}-whizzer`} on={s.whizzer} title={`${PROG_LABEL[p]} Whizzer account`} onChange={v => saveField(r.id, `whizzer_${p}`, v)} />,
+      // partner (Kyle 2026-12-11): marked when the coach logs in; checked here when match data comes by email.
+      // A co-op's is the co-op's school's (same check on each of its schools).
+      <Check key={`${p}-partner`} on={s.partner} via={s.partner ? (s.partnerVia === 'login' ? 'login' : 'email') : null}
+        title={s.partner ? `${PROG_LABEL[p]} partner since ${s.partnerSince ? new Date(s.partnerSince).toLocaleDateString() : '?'} (${s.partnerVia === 'login' ? 'logged in' : 'match data by email'})` : `${PROG_LABEL[p]} partner: check when match data comes by email`}
+        onChange={v => saveField(s.coachSchoolId, `partner_${p}`, v)} />,
     ]
   }
 
@@ -267,7 +273,7 @@ export function SchoolContactsClient() {
         <span className="border border-slate-200 px-2 py-1">AD phone {pct(stats.adPhone, stats.schools)}</span>
         <span className="border border-slate-200 px-2 py-1">Emailed: {new Set(log.map(l => `${l.school_id}:${l.role}:${l.program ?? ''}`)).size} contacts</span>
         {stats.prog.map(s => (
-          <span key={s.p} className="border border-slate-200 px-2 py-1">{PROG_LABEL[s.p]}: {s.n} programs · coach email {pct(s.email, s.n)} · media {s.media} · Whizzer {s.whizzer}</span>
+          <span key={s.p} className="border border-slate-200 px-2 py-1">{PROG_LABEL[s.p]}: {s.n} programs · coach email {pct(s.email, s.n)} · media {s.media} · Whizzer {s.whizzer} · partners {s.partner}</span>
         ))}
       </div>
 
@@ -300,14 +306,14 @@ export function SchoolContactsClient() {
               <th className={head} rowSpan={2}>County</th>
               <th className={`${head} text-center`} colSpan={3}>Address</th>
               <th className={`${head} text-center`} colSpan={3}>Athletic Director</th>
-              {progs.map(p => <th key={p} className={`${head} text-center`} colSpan={5}>{PROG_LABEL[p]}</th>)}
+              {progs.map(p => <th key={p} className={`${head} text-center`} colSpan={6}>{PROG_LABEL[p]}</th>)}
             </tr>
             <tr>
               <th className={head}>Street</th><th className={head}>Town</th><th className={head}>Zip</th>
               <th className={head}>Name</th><th className={head}>Email</th><th className={head}>Phone</th>
               {progs.flatMap(p => [
                 <th key={`${p}c`} className={head}>Co-op</th>, <th key={`${p}n`} className={head}>Coach</th>, <th key={`${p}e`} className={head}>Coach email</th>,
-                <th key={`${p}m`} className={head}>Media contact</th>, <th key={`${p}w`} className={head}>Whizzer account</th>,
+                <th key={`${p}m`} className={head}>Media contact</th>, <th key={`${p}w`} className={head}>Whizzer account</th>, <th key={`${p}p`} className={head}>Partner</th>,
               ])}
             </tr>
           </thead>

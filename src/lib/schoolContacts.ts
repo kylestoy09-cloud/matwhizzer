@@ -22,6 +22,9 @@ export type ProgramSlot = {
   coachEmail: string | null
   media: boolean
   whizzer: boolean                // the program has a Mat Whizzer school account
+  partner: boolean                // a partner program (logged in, or sent match data by email); a co-op's is the co-op's
+  partnerVia: 'login' | 'email' | null
+  partnerSince: string | null
 }
 export type ContactRow = {
   id: number
@@ -60,12 +63,15 @@ export async function loadSchoolContacts(db: Db, seasonId: number): Promise<{ ro
   const schools = new Map((schoolsRes.data ?? []).map(s => [s.id as number, s]))
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let partnersRes: { data: any[] | null; error: { message: string } | null } = await db.from('school_program_partners').select('school_id, program, media_contact, whizzer_account')
+  let partnersRes: { data: any[] | null; error: { message: string } | null } = await db.from('school_program_partners').select('school_id, program, media_contact, whizzer_account, partner, partner_via, partner_since')
+  if (partnersRes.error) partnersRes = await db.from('school_program_partners').select('school_id, program, media_contact, whizzer_account')
   if (partnersRes.error) partnersRes = await db.from('school_program_partners').select('school_id, program, media_contact')
   const sourcesRes = await db.from('school_contact_sources').select('school_id, field, source')
   if (partnersRes.error || sourcesRes.error) needsMigration = true
   const media = new Set((partnersRes.data ?? []).filter(p => p.media_contact).map(p => `${p.school_id}:${p.program}`))
   const whizzer = new Set((partnersRes.data ?? []).filter(p => p.whizzer_account).map(p => `${p.school_id}:${p.program}`))
+  const partner = new Map((partnersRes.data ?? []).filter(p => p.partner).map(p => [`${p.school_id}:${p.program}`, { via: p.partner_via ?? null, since: p.partner_since ?? null }]))
+  const partnerOf = (k: string) => { const x = partner.get(k); return { partner: !!x, partnerVia: x?.via ?? null, partnerSince: x?.since ?? null } }
   const sources = new Map<number, Record<string, Source>>()
   for (const s of sourcesRes.data ?? []) {
     const m = sources.get(s.school_id) ?? {}
@@ -114,7 +120,7 @@ export async function loadSchoolContacts(db: Db, seasonId: number): Promise<{ ro
       row.programs[p] = {
         kind: l.is_combined || mem.length ? 'coop' : 'own', coachSchoolId: id,
         coopName: l.is_combined || mem.length ? l.display_name : null, partners: mem.map(nameOf),
-        coach: c?.name ?? null, coachEmail: c?.email ?? null, media: media.has(`${id}:${p}`), whizzer: whizzer.has(`${id}:${p}`),
+        coach: c?.name ?? null, coachEmail: c?.email ?? null, media: media.has(`${id}:${p}`), whizzer: whizzer.has(`${id}:${p}`), ...partnerOf(`${id}:${p}`),
       }
       // each member school: the co-op's coach, its own AD
       for (const m of mem) {
@@ -123,7 +129,7 @@ export async function loadSchoolContacts(db: Db, seasonId: number): Promise<{ ro
         mr.programs[p] = {
           kind: 'member', coachSchoolId: id, coopName: l.display_name,
           partners: [nameOf(id), ...mem.filter(x => x !== m).map(nameOf)],
-          coach: c?.name ?? null, coachEmail: c?.email ?? null, media: media.has(`${m}:${p}`), whizzer: whizzer.has(`${m}:${p}`),
+          coach: c?.name ?? null, coachEmail: c?.email ?? null, media: media.has(`${m}:${p}`), whizzer: whizzer.has(`${m}:${p}`), ...partnerOf(`${id}:${p}`),
         }
       }
     }

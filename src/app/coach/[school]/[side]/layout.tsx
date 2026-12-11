@@ -4,6 +4,7 @@ import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { CoachShell } from '@/components/coach/CoachShell'
 import { eventsToCheck } from '@/lib/coachSchedule'
 import { getWorkingSeason } from '@/lib/season-context'
+import { markPartnerOnLogin } from '@/lib/partnerSchool'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,6 +16,8 @@ export default async function CoachProgramLayout({ children, params }: { childre
   if (!program || !Number.isInteger(id)) notFound()
   const c = await requireCoach(id, program)
   if (!c) { if (!(await getCoach())) redirect('/signin'); redirect('/coach') }
+  // a school that logs in is a partner (Kyle 2026-12-11); an admin previewing doesn't count
+  if (!c.isAdmin) await markPartnerOnLogin(createSupabaseAdmin(), id, program, c.email ?? null)
   const { data: s } = await createSupabaseAdmin().from('schools').select('display_name, logo_url, color_primary, primary_color').eq('id', id).maybeSingle()
   if (!s) notFound()
   const toCheck = await eventsToCheck(id, program, (await getWorkingSeason(program)).id)

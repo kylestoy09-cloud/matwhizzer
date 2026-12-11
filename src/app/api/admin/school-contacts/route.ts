@@ -6,6 +6,7 @@
 //   coach_name_M|F, coach_email_M|F                → the program's coach for the season ({side}_coaches); a co-op
 //                                                     member's coach is the co-op's (the client sends that school)
 //   media_M|F, whizzer_M|F (value true/false)      → school_program_partners.media_contact / whizzer_account
+//   partner_M|F (value true/false)                → school_program_partners.partner (via 'email': Kyle marks it; 2026-12-11)
 // A typed value is marked 'staff' in school_contact_sources; PATCH { school_id, field, source } sets the mark alone
 // ('ai' | 'staff' | 'confirmed', null clears it). Every change is logged.
 import { NextRequest, NextResponse } from 'next/server'
@@ -77,15 +78,16 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ ok: true })
   }
 
-  const flag = /^(media|whizzer)_(M|F)$/.exec(field)
+  const flag = /^(media|whizzer|partner)_(M|F)$/.exec(field)
   if (flag) {
     const on = b.value === true
     const set = flag[1] === 'media'
       ? { media_contact: on, media_on_at: on ? new Date().toISOString() : null }
+      : flag[1] === 'partner' ? { partner: on, partner_since: on ? new Date().toISOString() : null, partner_via: on ? 'email' : null }
       : { whizzer_account: on }
     const { error } = await db.from('school_program_partners').upsert({ school_id: id, program: flag[2], ...set, updated_by: by, updated_at: new Date().toISOString() }, { onConflict: 'school_id,program' })
     if (error) return bad(error.message, 500)
-    await logAdmin(db, { admin_email: by, action: flag[1] === 'media' ? 'school_media_contact' : 'school_whizzer_account', entity_type: 'school', entity_id: String(id), details: { program: flag[2], on } })
+    await logAdmin(db, { admin_email: by, action: flag[1] === 'media' ? 'school_media_contact' : flag[1] === 'partner' ? 'school_partner' : 'school_whizzer_account', entity_type: 'school', entity_id: String(id), details: { program: flag[2], on } })
     return NextResponse.json({ ok: true, value: on })
   }
 
