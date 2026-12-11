@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { LiveScoringPanel, type BoutExtra, type ScoreMode } from './LiveScoringPanel'
 import { WrestlerSearch } from './WrestlerSearch'
+import { DeductionPanel } from '@/components/coach/DeductionPanel'
 import type { LiveState } from '@/lib/liveDual'
 
 type ViewState = (Omit<LiveState, 'scorer'> & { live: true; scorer: { holding: boolean; email?: string | null; seenAgo?: number | null } }) | { live: false }
@@ -199,6 +200,13 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
         {MODES.map(([m, l]) => <button key={m} onClick={() => setMode(m)} className={`px-2 py-0.5 ${mode === m ? 'bg-slate-900 font-semibold text-white' : 'border border-slate-300 text-slate-700'}`}>{l}</button>)}
       </div>
       {msg && <p className="px-3 py-1 text-red-700">{msg}</p>}
+      {/* team point deductions (Kyle 2026-12-11): counted in the team score, saved with the dual at finalize */}
+      <div className="border-b border-slate-200 px-3 py-2">
+        <DeductionPanel busy={busy} names={{ a: awayName, b: homeName }} weights={[...live!.bouts].map(b => b.weight).sort((x, y) => x - y)} deductions={live!.deductions ?? []}
+          wrestlerAt={(side, w) => { const b = live!.bouts.find(x => x.weight === w); return { id: (side === 'a' ? b?.away_wrestler_id : b?.home_wrestler_id) ?? null, name: (side === 'a' ? b?.away_name : b?.home_name) ?? null } }}
+          onAdd={async d => { const r = await post({ action: 'deduct', ...d }); return !r?.error }}
+          onRemove={id => post({ action: 'undeduct', id })} />
+      </div>
       <table className="w-full table-fixed">
         <tbody className="divide-y divide-slate-100">
           {live!.bouts.map(b => {

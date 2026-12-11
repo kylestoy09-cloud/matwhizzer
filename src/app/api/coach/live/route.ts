@@ -7,7 +7,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { requireCoach, type Program } from '@/lib/auth/coachAccess'
-import { claim, finalize, heartbeat, liveState, setBout, setLineup, setStart, stopScoring } from '@/lib/liveDual'
+import { claim, finalize, heartbeat, liveState, setBout, setLineup, setStart, stopScoring, addLiveDeduction, removeLiveDeduction } from '@/lib/liveDual'
+import { cleanDeduction } from '@/lib/deductionTypes'
 import { cardSchools } from '@/lib/coachSchedule'
 import { logAdmin } from '@/lib/adminLog'
 
@@ -41,10 +42,13 @@ export async function POST(req: NextRequest) {
   else if (b.action === 'bout') out = await setBout(card, me.id, Number(b.weight), { winner: b.winner === 'a' || b.winner === 'b' ? b.winner : null, result_type: b.result_type, winner_score: b.winner_score ?? null, loser_score: b.loser_score ?? null, fall_time_seconds: b.fall_time_seconds ?? null, actions: b.actions, scoring_mode: b.scoring_mode }, db)
   else if (b.action === 'start') out = await setStart(card, me.id, Number(b.weight), db)
   else if (b.action === 'finalize') out = await finalize(card, me, db)
+  // team point deductions (Kyle 2026-12-11): for the team or a wrestler; side a = away, b = home
+  else if (b.action === 'deduct') { const d = cleanDeduction(b); out = 'error' in d ? d : await addLiveDeduction(card, me, d, db) }
+  else if (b.action === 'undeduct') out = await removeLiveDeduction(card, me.id, Number(b.id), db)
   // stop scoring: save (keep the scores, free the dual) or reset (clear it back to not started)
   else if (b.action === 'stop') out = await stopScoring(card, me.id, b.how === 'reset' ? 'reset' : 'save', db)
   else return bad('unknown action')
   if (out.error) return NextResponse.json(out, { status: out.error === 'held' ? 409 : 400 })
-  if (b.action === 'claim' || b.action === 'finalize' || b.action === 'stop') await logAdmin(db, { admin_email: me.email, action: `coach_live_dual_${b.action === 'stop' ? `stop_${b.how === 'reset' ? 'reset' : 'save'}` : b.action}`, entity_type: 'live_duals', entity_id: card, details: { ...out, school, program } })
+  if (b.action === 'claim' || b.action === 'finalize' || b.action === 'stop' || b.action === 'deduct' || b.action === 'undeduct') await logAdmin(db, { admin_email: me.email, action: `coach_live_dual_${b.action === 'stop' ? `stop_${b.how === 'reset' ? 'reset' : 'save'}` : b.action}`, entity_type: 'live_duals', entity_id: card, details: { ...out, school, program } })
   return NextResponse.json({ ...out, state: await liveState(card, db) })
 }

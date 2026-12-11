@@ -4,6 +4,8 @@
 // open one to see its bouts and change any of them. A changed bout and its dual carry an asterisk: "edited later".
 import { useCallback, useEffect, useState } from 'react'
 import { RESULT_TYPES } from '@/lib/resultTypes'
+import type { Deduction } from '@/lib/deductionTypes'
+import { DeductionPanel } from './DeductionPanel'
 
 type DualRow = { id: string; date: string; opponent: string; us: number | null; them: number | null; how: string; edited: boolean }
 type Bout = {
@@ -80,13 +82,23 @@ export function CoachResults({ schoolId, program }: { schoolId: number; program:
   const [season, setSeason] = useState('')
   const [duals, setDuals] = useState<DualRow[] | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
-  const [detail, setDetail] = useState<{ dual: Detail; bouts: Bout[] } | null>(null)
+  const [detail, setDetail] = useState<{ dual: Detail; bouts: Bout[]; deductions: Deduction[] } | null>(null)
+  const [dedErr, setDedErr] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const loadList = useCallback(() => fetch(`/api/coach/results?${q}`, { cache: 'no-store' }).then(r => r.json()).then(d => { setSeason(d.season ?? ''); setDuals(d.duals ?? []) }), [q])
   const loadDual = useCallback((id: string) => fetch(`/api/coach/results?${q}&dual=${id}`, { cache: 'no-store' }).then(r => r.json()).then(d => setDetail(d.dual ? d : null)), [q])
   useEffect(() => { loadList() }, [loadList])
   useEffect(() => { if (openId) loadDual(openId) }, [openId, loadDual])
 
+  // a deduction on a saved dual (Kyle 2026-12-11): side a = team1, b = team2; the team score drops and the dual gets *
+  const deduct = async (method: 'POST' | 'DELETE', body: object) => {
+    if (!detail) return false
+    setDedErr(null)
+    const r = await fetch('/api/coach/results', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ school: schoolId, program, dual: detail.dual.id, ...body }) })
+    const x = await r.json().catch(() => ({}))
+    if (!r.ok) { setDedErr(x.error ?? 'Couldn’t save'); return false }
+    loadDual(detail.dual.id); loadList(); return true
+  }
   const res = (b: Bout) => {
     if (b.result_type === 'Double Forfeit') return 'Double forfeit'
     const t = RT.get(typeOf(b.result_type))?.label ?? b.result_type
@@ -127,6 +139,18 @@ export function CoachResults({ schoolId, program }: { schoolId: number; program:
                       ])}
                     </tbody>
                   </table>
+                  <div className="mt-3 border-t border-slate-100 pt-2">
+                    <DeductionPanel names={{ a: detail.dual.team1_name, b: detail.dual.team2_name }} weights={detail.bouts.map(b => b.weight).sort((x, y) => x - y)} deductions={detail.deductions ?? []}
+                      wrestlerAt={(side, w) => {
+                        const b = detail.bouts.find(x => x.weight === w)
+                        const sid = side === 'a' ? detail.dual.team1_school_id : detail.dual.team2_school_id
+                        if (!b) return { id: null, name: null }
+                        return b.school_a_id === sid ? { id: b.wrestler_a_id, name: b.a_name } : { id: b.wrestler_b_id, name: b.b_name }
+                      }}
+                      onAdd={d => deduct('POST', d)} onRemove={id => { deduct('DELETE', { id }) }} />
+                    {dedErr && <p className="mt-1 text-sm text-red-700">{dedErr}</p>}
+                    <p className="mt-1 text-xs text-slate-500">A deduction lowers that team&apos;s score and marks the dual * edited later.</p>
+                  </div>
                 </>)}
               </div>
             )}

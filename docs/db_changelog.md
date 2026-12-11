@@ -2,6 +2,18 @@
 
 ---
 
+## 2026-12-11 — Coach team point deductions (team or wrestler)
+
+**Tables affected:** `dual_meet_deductions`, `dual_meet_deductions_girls` (+ `weight`, `wrestler_id`, `added_by`), new `live_deductions`. Migration: `docs/migrations/20261211_coach_deductions.sql`. **PENDING** (verify: 6, 0).
+
+**What changed:**
+- **Coaches add team point deductions.** Kyle: "we need to give coaches the ability to add team point deductions - they should be able to designate it for team or for a wrestler". A reason (unsportsmanlike conduct, coach misconduct, ...), the points, and either the team or a wrestler at a weight.
+- **While scoring live** they go in `live_deductions` and count in the running team score; finalize copies them onto the official dual's deductions. Reset clears them with the dual.
+- **On a past dual** (Results) they go straight onto the dual's deductions, the team score drops by the points, and the dual is marked edited later. Only deductions added here can be taken off here; imported ones stay.
+- The public dual page already lists a dual's deductions by their label (e.g. "Unsportsmanlike conduct · 157 John Smith"), so nothing about its look changes.
+
+---
+
 ## 2026-12-11 — Coach area Import: old match history uploads
 
 **Tables affected:** new `school_uploads`, new private storage bucket `school-uploads`. Migration: `docs/migrations/20261211_history_uploads.sql`. **APPLIED 2026-12-11** (verify returned 1, 0).

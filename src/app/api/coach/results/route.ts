@@ -6,6 +6,8 @@
 //   GET ?school&program&dual                → { dual, bouts }
 //   GET ?school&program&dual&school_id&weight → who can go at a weight for either team (src/lib/wrestlersAtWeight.ts)
 //   PATCH { school, program, dual, match, ...BoutEdit } → the bout changed, marked edited, the team score follows
+//   POST { school, program, dual, side: 'a' (team1) | 'b' (team2), points, reason, weight?, wrestler_id? } → a team point
+//     deduction (Kyle 2026-12-11), for the team or a wrestler; DELETE { school, program, dual, id } takes one added here off
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { requireCoach, type Program } from '@/lib/auth/coachAccess'
@@ -13,6 +15,8 @@ import { getWorkingSeason } from '@/lib/season-context'
 import { editBout } from '@/lib/resultEdit'
 import { wrestlersAtWeight } from '@/lib/wrestlersAtWeight'
 import { logAdmin } from '@/lib/adminLog'
+import { cleanDeduction } from '@/lib/deductionTypes'
+import { addDualDeduction, dualDeductions, removeDualDeduction } from '@/lib/dualDeductions'
 
 export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
@@ -48,7 +52,9 @@ export async function GET(req: NextRequest) {
     const nm = new Map((ws ?? []).map(w => [w.id, `${w.first_name ?? ''} ${w.last_name ?? ''}`.trim()]))
     const { data: sch } = await db.from(`${side}_schools`).select('school_id, display_name').in('school_id', [d.team1_school_id, d.team2_school_id])
     const sn = new Map((sch ?? []).map(s => [s.school_id as number, s.display_name as string]))
+    const deductions = await dualDeductions(program, d.id, db)
     return NextResponse.json({
+      deductions,
       dual: { ...d, team1_name: sn.get(d.team1_school_id) ?? 'TBD', team2_name: sn.get(d.team2_school_id) ?? 'TBD' },
       bouts: (bouts ?? []).map(b => ({
         id: b.id, weight: b.weight_class, school_a_id: b.school_a_id, school_b_id: b.school_b_id,
@@ -88,4 +94,28 @@ export async function PATCH(req: NextRequest) {
   if ('error' in r) return bad(r.error!)
   await logAdmin(createSupabaseAdmin(), { admin_email: c.email, action: 'coach_result_edit', entity_type: 'dual_meet', entity_id: d.id, details: { program, school, match: b.match, result_type: b.result_type } })
   return NextResponse.json(r)
+}
+
+export async function POST(req: NextRequest) {
+  const b = await req.json().catch(() => ({}))
+  const school = Number(b.school), program = (b.program ?? null) as Program | null
+  const c = await requireCoach(school, program)
+  if (!c || !program) return bad('Unauthorized', 401)
+  const d = await ownDual(program, school, String(b.dual ?? ''))
+  if (!d) return bad('Not one of your duals', 404)
+  const x = cleanDeduction(b)
+  if ('error' in x) return bad(x.error)
+  const r = await addDualDeduction(program, d.id, x, { email: c.email, schoolId: c.isAdmin ? null : school })
+  return 'error' in r ? bad(r.error!) : NextResponse.json(r)
+}
+
+export async function DELETE(req: NextRequest) {
+  const b = await req.json().catch(() => ({}))
+  const school = Number(b.school), program = (b.program ?? null) as Program | null
+  const c = await requireCoach(school, program)
+  if (!c || !program) return bad('Unauthorized', 401)
+  const d = await ownDual(program, school, String(b.dual ?? ''))
+  if (!d) return bad('Not one of your duals', 404)
+  const r = await removeDualDeduction(program, d.id, Number(b.id), { email: c.email, schoolId: c.isAdmin ? null : school })
+  return 'error' in r ? bad(r.error!) : NextResponse.json(r)
 }

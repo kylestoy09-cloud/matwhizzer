@@ -6,6 +6,7 @@
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { scheduledCard } from '@/lib/matchCardSchedule'
 import { recordDualPredictions } from '@/lib/dualPredictions'
+import { deductionLabel, type Deduction, type DeductionInput } from '@/lib/deductionTypes'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
 export const HOLD_MS = 2 * 60 * 1000   // a scorer seen this recently still holds the dual
@@ -44,6 +45,15 @@ export type LiveState = {
   card_id: string; gender: 'M' | 'F'; status: 'live' | 'final'; away_score: number; home_score: number
   scorer: { email: string | null; seenAgo: number | null; holding: boolean }; dual_meet_id: string | null
   bouts: (LiveBout & { away_name: string | null; home_name: string | null })[]
+  // team point deductions (Kyle 2026-12-11): side a = away, b = home; counted in the team score
+  deductions: Deduction[]
+}
+
+/** the live dual's deductions (none before docs/migrations/20261211_coach_deductions.sql) */
+async function liveDeductions(card: string, db: Db): Promise<(Deduction & { added_by: string | null })[]> {
+  const { data, error } = await db.from('live_deductions').select('*').eq('card_id', card).order('id')
+  if (error) return []
+  return (data ?? []).map(r => ({ id: r.id, side: r.side, points: Number(r.points), reason: r.reason, weight: r.weight, wrestler_id: r.wrestler_id, added_by: r.added_by, removable: true }))
 }
 
 const missing = (msg: string) => /live_duals|live_bouts|live_scored|dual_import_disagreements/.test(msg) ? 'Run docs/migrations/20261204_live_dual_scoring.sql first' : msg
@@ -55,11 +65,15 @@ export async function liveState(card: string, db: Db = createSupabaseAdmin()): P
   const { data: bouts } = await db.from('live_bouts').select('*').eq('card_id', card).order('order_index')
   const ids = [...new Set((bouts ?? []).flatMap(b => [b.away_wrestler_id, b.home_wrestler_id]).filter(Boolean))] as string[]
   const { data: ws } = ids.length ? await db.from('wrestlers').select('id, first_name, last_name').in('id', ids) : { data: [] }
-  const nm = new Map((ws ?? []).map(w => [w.id, `${w.first_name ?? ''} ${w.last_name ?? ''}`.trim()]))
+  const ded = await liveDeductions(card, db)
+  const missingNames = [...new Set(ded.map(x => x.wrestler_id).filter((x): x is string => !!x && !ids.includes(x)))]
+  const { data: ws2 } = missingNames.length ? await db.from('wrestlers').select('id, first_name, last_name').in('id', missingNames) : { data: [] }
+  const nm = new Map([...(ws ?? []), ...(ws2 ?? [])].map(w => [w.id, `${w.first_name ?? ''} ${w.last_name ?? ''}`.trim()]))
   const seen = d.heartbeat_at ? Date.now() - Date.parse(d.heartbeat_at) : null
   return {
     card_id: card, gender: d.gender, status: d.status, away_score: Number(d.away_score), home_score: Number(d.home_score), dual_meet_id: d.dual_meet_id,
     scorer: { email: d.scorer_email, seenAgo: seen, holding: d.status === 'live' && seen != null && seen < HOLD_MS },
+    deductions: ded.map(x => ({ ...x, wrestler_name: x.wrestler_id ? nm.get(x.wrestler_id) ?? null : null, label: deductionLabel(x.reason, x.weight, x.wrestler_id ? nm.get(x.wrestler_id) ?? null : null) })),
     bouts: (bouts ?? []).map(b => ({ ...b, away_points: Number(b.away_points), home_points: Number(b.home_points), away_name: b.away_wrestler_id ? nm.get(b.away_wrestler_id) ?? null : null, home_name: b.home_wrestler_id ? nm.get(b.home_wrestler_id) ?? null : null })),
   }
 }
@@ -97,7 +111,9 @@ async function mine(card: string, userId: string, db: Db) {
 
 async function retotal(card: string, db: Db) {
   const { data: bouts } = await db.from('live_bouts').select('away_points, home_points').eq('card_id', card)
-  const away = (bouts ?? []).reduce((n, b) => n + Number(b.away_points), 0), home = (bouts ?? []).reduce((n, b) => n + Number(b.home_points), 0)
+  const ded = await liveDeductions(card, db)
+  const off = (side: 'a' | 'b') => ded.filter(x => x.side === side).reduce((n, x) => n + x.points, 0)
+  const away = (bouts ?? []).reduce((n, b) => n + Number(b.away_points), 0) + off('a'), home = (bouts ?? []).reduce((n, b) => n + Number(b.home_points), 0) + off('b')
   await db.from('live_duals').update({ away_score: away, home_score: home, updated_at: new Date().toISOString() }).eq('card_id', card)
 }
 
@@ -182,6 +198,24 @@ export async function setBout(card: string, userId: string, weight: number, r: {
   return { ok: true }
 }
 
+/** a team point deduction while scoring (Kyle 2026-12-11: "for team or for a wrestler"); counted in the team score */
+export async function addLiveDeduction(card: string, user: { id: string; email: string | null }, d: DeductionInput, db: Db = createSupabaseAdmin()) {
+  const bad = await mine(card, user.id, db)
+  if (bad) return { error: bad }
+  const { error } = await db.from('live_deductions').insert({ card_id: card, side: d.side, points: d.points, reason: d.reason, weight: d.weight, wrestler_id: d.wrestler_id, added_by: user.email })
+  if (error) return { error: /live_deductions/.test(error.message) ? 'Run docs/migrations/20261211_coach_deductions.sql first' : error.message }
+  await retotal(card, db)
+  return { ok: true }
+}
+export async function removeLiveDeduction(card: string, userId: string, id: number, db: Db = createSupabaseAdmin()) {
+  const bad = await mine(card, userId, db)
+  if (bad) return { error: bad }
+  const { error } = await db.from('live_deductions').delete().eq('id', id).eq('card_id', card)
+  if (error) return { error: error.message }
+  await retotal(card, db)
+  return { ok: true }
+}
+
 /** stop scoring (Kyle 2026-12-11: "when you back out of the live score, ask to save scores or else they will be reset"):
  *  save → the scores stay and the dual is free for anyone to resume (no one holds it);
  *  reset → this live dual and its weights are cleared (it was never final, so nothing official goes) and the card is
@@ -245,6 +279,12 @@ export async function finalize(card: string, user: { id: string; email: string |
   let e = (await db.from(dmmT).insert(rows)).error
   if (e && noStatCols(e.message)) e = (await db.from(dmmT).insert(rows.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'bout_actions' && k !== 'scoring_mode'))))).error
   if (e) { await db.from(dmT).delete().eq('id', dualId); return { error: e.message } }
+  // the deductions go onto the official dual (team1 = home = side b), as the dual page lists them
+  if (s.deductions.length) {
+    const ddT = g === 'F' ? 'dual_meet_deductions_girls' : 'dual_meet_deductions'
+    const de = (await db.from(ddT).insert(s.deductions.map(x => ({ dual_meet_id: dualId, label: x.label ?? x.reason, team1_points: x.side === 'b' ? x.points : 0, team2_points: x.side === 'a' ? x.points : 0, weight: x.weight, wrestler_id: x.wrestler_id, added_by: (x as { added_by?: string | null }).added_by ?? user.email ?? 'scorer' })))).error
+    if (de) { await db.from(dmmT).delete().eq('dual_meet_id', dualId); await db.from(dmT).delete().eq('id', dualId); return { error: de.message } }
+  }
   const now = new Date().toISOString()
   await db.from('live_duals').update({ status: 'final', dual_meet_id: dualId, finalized_at: now, finalized_by: user.email, updated_at: now }).eq('card_id', card)
   // a tri / quad pairing links to its dual
