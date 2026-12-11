@@ -2,6 +2,16 @@
 
 ---
 
+## 2026-12-11 — Coach-area demo (/schoolaccess) + Create login requests
+
+**Tables affected:** new `account_requests`. Migration: `docs/migrations/20261211_account_requests.sql`. **PENDING** (verify: 1, 0).
+
+**What changed:**
+- **matwhizzer.com/schoolaccess**: the coach area as a demo for schools and youth programs (Kyle: "give them full functionality to play, but it just goes nowhere"). Collingswood boys, its all-time lineup plus Kyle Stoy (215 backup), Cory Ferguson 215, Sean Ferguson 285, Sam Robinson 157, Brandon Whittington 175; opponents wrestle their own all-time teams; always mid-season. Every request is answered in the browser (`src/lib/demo/demoServer.ts`); nothing reaches the database; a reload starts over. No table is read or written by the demo.
+- **Create login** (top of every demo page): name + email. One that matches School Contacts (a coach or AD email with that name) gets its account at once (the set-your-password email); one that doesn't is saved in `account_requests` and emailed to Kyle, to approve in Admin → School Requests.
+
+---
+
 ## 2026-12-11 — Coach area Users (head coach turns users on/off) + School Contacts To do list
 
 **Tables affected:** `school_access` (+ `active`, `added_by`), new `outreach_queue`. Migration: `docs/migrations/20261211_school_users_outreach_todo.sql`. **PENDING** (verify: 2, 0).

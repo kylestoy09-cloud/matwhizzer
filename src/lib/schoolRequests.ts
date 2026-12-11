@@ -20,9 +20,9 @@ export type ChangeRequest = {
   event_side?: 'boys' | 'girls' | null; event_id?: string | null   // kind 'schedule': the event another school's coach added
 }
 
-const ALERT_TO = 'kyle.stoy09@gmail.com'
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://matwhizzer.com'
-const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
+export const ALERT_TO = 'kyle.stoy09@gmail.com'
+export const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://matwhizzer.com'
+export const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 
 /** the alert: an email to Kyle with what the coach asked for (best effort; the request is saved either way) */
 export async function alertRequest(db: Db, r: Pick<ChangeRequest, 'school_id' | 'program' | 'kind' | 'action' | 'note' | 'created_by_email' | 'proposed'>) {

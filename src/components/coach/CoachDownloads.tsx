@@ -3,7 +3,7 @@
 // season with all of the information. let's export to csv or pdf"). Built in the browser from the coach APIs.
 import { useState } from 'react'
 import { downloadCsv, downloadPdf, type Table } from '@/lib/exportTables'
-import { averages, clock, type SeasonBout, type SeasonDual, type WrestlerStats } from '@/lib/coachStats'
+import { averages, clock, type SeasonBout, type SeasonDual, type WrestlerStats } from '@/lib/coachStatsCore'
 
 type What = 'roster' | 'schedule' | 'results' | 'stats' | 'season'
 const ITEMS: [What, string, string][] = [

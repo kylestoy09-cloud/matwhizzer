@@ -4,6 +4,7 @@
 // tournament; take off an event you added; confirm or dispute one another school put on your schedule.
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { PublicLink } from './CoachContext'
 
 type Ev = { id: string; kind: string; date: string; dateEnd: string | null; time: string | null; label: string; addedByUs: boolean; addedBy: string | null; check: { action: string; status: string } | null }
 type School = { id: number; name: string }
@@ -64,7 +65,7 @@ export function CoachSchedule({ schoolId, program, side }: { schoolId: number; p
     <div className="max-w-3xl space-y-6">
       <div className="flex items-baseline gap-3">
         <h1 className="text-xl font-bold">Schedule</h1><span className="text-sm text-slate-500">{season}</span>
-        <a href={`/${side}/schools/${schoolId}?tab=schedule`} target="_blank" rel="noreferrer" className="text-sm text-blue-700 underline">See your public schedule</a>
+        <PublicLink href={`/${side}/schools/${schoolId}?tab=schedule`} className="text-sm text-blue-700 underline">See your public schedule</PublicLink>
       </div>
       {msg && <div className={`border px-3 py-2 text-sm ${msg.ok ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-700'}`}>{msg.text}</div>}
 

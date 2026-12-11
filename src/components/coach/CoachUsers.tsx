@@ -4,6 +4,7 @@
 // approve parents as well"). Who can open this coach area, and the parents and fans asking for Coaches Corner access.
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useCoachNav } from './CoachContext'
 
 type U = { id: string; email: string | null; name: string | null; head: boolean; active: boolean; added_by: string | null; added_at: string | null }
 type Person = { id: string; name: string | null; email: string | null; requested_at: string | null; approved_at: string | null }
@@ -11,6 +12,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en
 
 export function CoachUsers({ schoolId, program, side }: { schoolId: number; program: 'M' | 'F'; side: string }) {
   const q = `school=${schoolId}&program=${program}`
+  const nav = useCoachNav(schoolId, side)
   const [users, setUsers] = useState<U[]>([])
   const [head, setHead] = useState(false)
   const [me, setMe] = useState<string | null>(null)
@@ -85,7 +87,7 @@ export function CoachUsers({ schoolId, program, side }: { schoolId: number; prog
           <h2 className="font-semibold">Parents and fans</h2>
           <p className="text-xs text-slate-500">{corner.private
             ? 'Your Coaches Corner is private: these people asked to see your team-only posts.'
-            : <>Your Coaches Corner is public, so nobody needs to ask. Make it private in <Link href={`/coach/${schoolId}/${side}/corner`} className="underline">Coaches Corner</Link> to approve who sees team-only posts.</>}</p>
+            : <>Your Coaches Corner is public, so nobody needs to ask. Make it private in <Link href={`${nav.base}/corner`} className="underline">Coaches Corner</Link> to approve who sees team-only posts.</>}</p>
         </div>
         <div>
           <h3 className="text-sm font-semibold">Asking for access ({corner.requests.length})</h3>

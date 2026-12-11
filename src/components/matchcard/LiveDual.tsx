@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation'
 import { LiveScoringPanel, type BoutExtra, type ScoreMode } from './LiveScoringPanel'
 import { WrestlerSearch } from './WrestlerSearch'
 import { DeductionPanel } from '@/components/coach/DeductionPanel'
+import { PublicLink } from '@/components/coach/CoachContext'
 import type { LiveState } from '@/lib/liveDual'
 
 type ViewState = (Omit<LiveState, 'scorer'> & { live: true; scorer: { holding: boolean; email?: string | null; seenAgo?: number | null } }) | { live: false }
@@ -150,7 +151,7 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
     post({ action: 'lineup', weight, side, wrestler_id: id })
   }
   if (!s) return null
-  if (live?.status === 'final') return <p className="text-xs text-emerald-700">Final — the official result is saved{live.dual_meet_id ? <> (<a className="underline" href={`/meets/${live.dual_meet_id}`} target={coach ? '_blank' : undefined} rel="noreferrer">open it</a>)</> : null}.</p>
+  if (live?.status === 'final') return <p className="text-xs text-emerald-700">Final — the official result is saved{live.dual_meet_id ? <> ({coach ? <PublicLink className="underline" href={`/meets/${live.dual_meet_id}`}>open it</PublicLink> : <a className="underline" href={`/meets/${live.dual_meet_id}`}>open it</a>})</> : null}.</p>
   if (!mine) {
     const held = live?.scorer.holding
     return (

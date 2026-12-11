@@ -5,6 +5,7 @@
 // on the public school page yet (that page change goes to the mock first).
 import { useCallback, useEffect, useState } from 'react'
 import type { CoachPost } from '@/lib/coachCorner'
+import { useCoachNav } from './CoachContext'
 
 const input = 'w-full border border-slate-300 bg-white px-2 py-1.5 text-sm'
 type Person = { id: string; name: string | null; email: string | null; requested_at: string | null; approved_at: string | null }
@@ -13,6 +14,7 @@ const when = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month:
 
 export function CoachCorner({ schoolId, program }: { schoolId: number; program: 'M' | 'F' }) {
   const q = `school=${schoolId}&program=${program}`
+  const nav = useCoachNav(schoolId, program === 'F' ? 'girls' : 'boys')
   const [posts, setPosts] = useState<CoachPost[]>([])
   const [requests, setRequests] = useState<Person[]>([])
   const [approvedList, setApproved] = useState<Person[]>([])
@@ -132,7 +134,7 @@ export function CoachCorner({ schoolId, program }: { schoolId: number; program: 
       {/* parent requests moved to Users (Kyle 2026-12-11) */}
       {isPrivate && (
         <section className="border border-slate-200 bg-white p-4 text-sm">
-          <b>{requests.length}</b> asking for access · <b>{approved}</b> approved. Approve parents and fans on the <a href={`/coach/${schoolId}/${program === 'F' ? 'girls' : 'boys'}/users`} className="text-blue-700 underline">Users</a> page.
+          <b>{requests.length}</b> asking for access · <b>{approved}</b> approved. Approve parents and fans on the <a href={`${nav.base}/users`} className="text-blue-700 underline">Users</a> page.
         </section>
       )}
     </div>

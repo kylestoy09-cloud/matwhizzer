@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
 import type { ScoreMode } from '@/lib/auth/coachAccess'
+import { useIsDemo } from './CoachContext'
 
 const MODES: [ScoreMode, string, string][] = [
   ['clock', 'Running clock', 'Run the match clock; every score takes the time on it.'],
@@ -15,6 +16,7 @@ const input = 'border border-slate-300 bg-white px-2 py-1 text-sm'
 
 export function CoachSettings({ schoolId, program, email, scoringMode }: { schoolId: number; program: 'M' | 'F'; email: string | null; scoringMode: ScoreMode }) {
   const router = useRouter()
+  const demo = useIsDemo()
   const [mode, setMode] = useState(scoringMode)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [pw, setPw] = useState(''); const [pw2, setPw2] = useState('')
@@ -27,11 +29,12 @@ export function CoachSettings({ schoolId, program, email, scoringMode }: { schoo
   }
   const changePw = async () => {
     setMsg(null)
+    if (demo) { setPw(''); setPw2(''); setMsg({ ok: true, text: 'Password changed. (Demo: nothing is saved.)' }); return }
     const { error } = await createSupabaseBrowser().auth.updateUser({ password: pw })
     if (error) { setMsg({ ok: false, text: error.message }); return }
     setPw(''); setPw2(''); setMsg({ ok: true, text: 'Password changed.' })
   }
-  const signOut = async () => { await createSupabaseBrowser().auth.signOut(); router.push('/'); router.refresh() }
+  const signOut = async () => { if (demo) { setMsg({ ok: true, text: 'Demo: you’d be signed out now.' }); return } await createSupabaseBrowser().auth.signOut(); router.push('/'); router.refresh() }
   return (
     <div className="max-w-xl space-y-6">
       <h1 className="text-xl font-bold">Settings</h1>

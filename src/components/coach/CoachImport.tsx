@@ -3,6 +3,7 @@
 // access to more past year's data"). Files go straight to storage on a signed link; Mat Whizzer reviews and adds them.
 import { useCallback, useEffect, useState } from 'react'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
+import { useIsDemo } from './CoachContext'
 
 type Upload = { id: number; file_name: string; size_bytes: number | null; seasons: string | null; note: string | null; status: 'new' | 'imported' | 'declined'; admin_note: string | null; created_at: string }
 const input = 'w-full border border-slate-300 bg-white px-2 py-1.5 text-sm'
@@ -10,6 +11,7 @@ const mb = (n: number | null) => (n == null ? '' : n < 1024 * 1024 ? `${Math.max
 const STATUS: Record<Upload['status'], string> = { new: 'Waiting for Mat Whizzer', imported: 'Added to Mat Whizzer', declined: 'Not added' }
 
 export function CoachImport({ schoolId, program }: { schoolId: number; program: 'M' | 'F' }) {
+  const demo = useIsDemo()
   const [files, setFiles] = useState<File[]>([])
   const [seasons, setSeasons] = useState(''); const [note, setNote] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -31,7 +33,8 @@ export function CoachImport({ schoolId, program }: { schoolId: number; program: 
       for (const [i, f] of files.entries()) {
         setBusy(`Uploading ${i + 1} of ${files.length}: ${f.name}`)
         const { path, token } = await post({ action: 'start', name: f.name, size: f.size })
-        const { error } = await sb.storage.from('school-uploads').uploadToSignedUrl(path, token, f, { contentType: f.type || 'application/octet-stream' })
+        // the demo sends nothing anywhere
+        const { error } = demo ? { error: null } : await sb.storage.from('school-uploads').uploadToSignedUrl(path, token, f, { contentType: f.type || 'application/octet-stream' })
         if (error) throw new Error(`${f.name}: ${error.message}`)
         done.push({ path, name: f.name, size: f.size })
       }

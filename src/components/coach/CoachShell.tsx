@@ -21,11 +21,13 @@ export const COACH_PAGES = [
   { key: 'downloads', label: 'Downloads' },
 ] as const
 
-export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck = 0, children }: {
+export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck = 0, children, base: baseIn, topBar }: {
   schoolId: number; side: 'boys' | 'girls'; name: string; logo: string | null; color: string | null; preview: boolean; toCheck?: number; children: React.ReactNode
+  // the demo (/schoolaccess): its own base path, and its bar over everything
+  base?: string; topBar?: React.ReactNode
 }) {
   const path = usePathname()
-  const base = `/coach/${schoolId}/${side}`
+  const base = baseIn ?? `/coach/${schoolId}/${side}`
   const publicPage = `/${side}/schools/${schoolId}`
   const [menu, setMenu] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -38,14 +40,15 @@ export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck
   const item = 'block px-4 py-2 text-sm text-slate-800 hover:bg-slate-100'
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-30 flex h-12 items-center gap-3 bg-slate-900 px-4 text-white" style={color ? { borderBottom: `3px solid ${color}` } : undefined}>
+      {topBar}
+      <header className={`sticky ${topBar ? 'top-12' : 'top-0'} z-30 flex h-12 items-center gap-3 bg-slate-900 px-4 text-white`} style={color ? { borderBottom: `3px solid ${color}` } : undefined}>
         <div ref={menuRef} className="relative">
           <button onClick={() => setMenu(m => !m)} aria-label="Menu" aria-expanded={menu} className="-ml-1 px-1 text-2xl leading-none text-slate-200 hover:text-white">☰</button>
           {menu && (
             <div onClick={() => setMenu(false)} className="absolute left-0 top-9 w-56 border border-slate-200 bg-white py-1 shadow-lg">
               <Link href={`${base}/settings`} className={item}>Settings</Link>
               <Link href={`/${side}`} className={item}>Back to the site</Link>
-              <Link href={publicPage} className={item}>Our public page</Link>
+              {baseIn ? <span className={`${item} cursor-not-allowed text-slate-400`}>Our public page <span className="text-[10px] uppercase">demo</span></span> : <Link href={publicPage} className={item}>Our public page</Link>}
               {/* an admin previewing can pick another school; a coach has just this program (Kyle 2026-12-11) */}
               {preview && <Link href="/coach" className={`${item} border-t border-slate-100`}>Other school</Link>}
             </div>
@@ -58,7 +61,7 @@ export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck
         </div>
         {preview && <span className="rounded bg-amber-400 px-2 py-0.5 text-xs font-semibold text-black">Admin preview</span>}
       </header>
-      <nav className="sticky top-12 z-20 flex overflow-x-auto bg-slate-800 text-sm sm:fixed sm:bottom-0 sm:left-0 sm:top-12 sm:w-44 sm:flex-col sm:overflow-visible">
+      <nav className={`sticky z-20 flex overflow-x-auto bg-slate-800 text-sm sm:fixed sm:bottom-0 sm:left-0 sm:w-44 sm:flex-col sm:overflow-visible ${topBar ? 'top-24 sm:top-24' : 'top-12 sm:top-12'}`}>
         {COACH_PAGES.map(p => {
           const on = path?.startsWith(`${base}/${p.key}`)
           return (

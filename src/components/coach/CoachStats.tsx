@@ -3,7 +3,7 @@
 // wrestler's numbers (records from every bout; takedowns, escapes ... from bouts scored with a log), team points by
 // period, and a wrestler's bouts on a click. Data: /api/coach/stats (src/lib/coachStats.ts).
 import { Fragment, useEffect, useState } from 'react'
-import { averages, clock, type PeriodPts, type SeasonBout, type SeasonDual, type WrestlerStats } from '@/lib/coachStats'
+import { averages, clock, type PeriodPts, type SeasonBout, type SeasonDual, type WrestlerStats } from '@/lib/coachStatsCore'
 
 type Data = { season: string; duals: SeasonDual[]; bouts: SeasonBout[]; wrestlers: WrestlerStats[]; periods: PeriodPts[] }
 const th = 'px-3 py-1 text-left font-semibold'

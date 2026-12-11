@@ -3,6 +3,7 @@
 // weight; change a weight, take someone off, add last season's returning wrestlers in one click, find a wrestler on file,
 // or add a kid who's new to us (Mat Whizzer makes the profile, so nobody gets two). /api/coach/roster has the rules.
 import { useCallback, useEffect, useState } from 'react'
+import { PublicLink } from './CoachContext'
 
 type Line = { id: string; name: string; weight: number | null; grade: string | null; profile: string | null; waiting: boolean }
 type Back = { id: string; name: string; grade: string | null }
@@ -55,7 +56,7 @@ export function CoachRoster({ schoolId, program, side }: { schoolId: number; pro
     <div className="max-w-3xl space-y-6">
       <div className="flex items-baseline gap-3">
         <h1 className="text-xl font-bold">Roster</h1><span className="text-sm text-slate-500">{season}</span>
-        <a href={`/${side}/schools/${schoolId}?tab=roster`} target="_blank" rel="noreferrer" className="text-sm text-blue-700 underline">See your public roster</a>
+        <PublicLink href={`/${side}/schools/${schoolId}?tab=roster`} className="text-sm text-blue-700 underline">See your public roster</PublicLink>
       </div>
       {msg && <div className={`border px-3 py-2 text-sm ${msg.ok ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-700'}`}>{msg.text}</div>}
 
@@ -68,7 +69,7 @@ export function CoachRoster({ schoolId, program, side }: { schoolId: number; pro
               {sorted.map(l => (
                 <tr key={l.id}>
                   <td className="px-3 py-1">{wSel(l.weight, async w => { if (await call('PATCH', { id: l.id, weight: w })) load() })}</td>
-                  <td className="px-3 py-1">{l.profile ? <a href={`/${side}/wrestler/${l.profile}`} target="_blank" rel="noreferrer" className="hover:underline">{l.name}</a> : l.name}
+                  <td className="px-3 py-1">{l.profile ? <PublicLink quiet href={`/${side}/wrestler/${l.profile}`} className="hover:underline">{l.name}</PublicLink> : l.name}
                     {l.waiting && <span className="ml-2 rounded bg-amber-100 px-1.5 text-xs text-amber-800">Mat Whizzer is checking</span>}</td>
                   <td className="px-3 py-1">{l.grade ?? '—'}</td>
                   <td className="px-3 py-1 text-right"><button onClick={async () => { if (confirm(`Take ${l.name} off your roster?`) && await call('DELETE', { id: l.id })) load() }} className="text-xs text-slate-400 hover:text-red-600">Take off</button></td>

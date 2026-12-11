@@ -27,3 +27,13 @@ export async function findOrInviteSchoolUser(db: Db, email: string, intro: strin
   if (error) return { error: error.message }
   return { userId, invited }
 }
+
+/** gives an account access to a school's programs (rows it already has are left alone) */
+export async function grantSchoolAccess(db: Db, userId: string, schoolId: number, programs: ('M' | 'F')[], access: 'owner' | 'scorer', by: string | null) {
+  const { data: have, error } = await db.from('school_access').select('program').eq('user_id', userId).eq('school_id', schoolId)
+  if (error) return { error: error.message }
+  const add = programs.filter(p => !(have ?? []).some(h => h.program === p))
+  if (!add.length) return { ok: true }
+  const r = await db.from('school_access').insert(add.map(p => ({ user_id: userId, school_id: schoolId, program: p, access, granted_by: by })))
+  return r.error ? { error: r.error.message } : { ok: true }
+}

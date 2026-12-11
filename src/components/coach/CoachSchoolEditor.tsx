@@ -7,6 +7,7 @@
 //     (Mat Whizzer gets an alert and resolves it).
 import { useCallback, useEffect, useState } from 'react'
 import { KIND_LABEL, type ChangeRequest, type RequestKind } from '@/lib/schoolRequests'
+import { PublicLink } from './CoachContext'
 
 type Row = Record<string, string | number | null>
 const input = 'w-full border border-slate-300 bg-white px-2 py-1.5 text-sm'
@@ -99,7 +100,7 @@ export function CoachSchoolEditor({ schoolId, program, side }: { schoolId: numbe
     <div className="max-w-3xl space-y-6">
       <div className="flex items-center gap-3">
         <h1 className="text-xl font-bold">School</h1>
-        <a href={`/${side}/schools/${schoolId}`} target="_blank" rel="noreferrer" className="text-sm text-blue-700 underline">See your public page</a>
+        <PublicLink href={`/${side}/schools/${schoolId}`} className="text-sm text-blue-700 underline">See your public page</PublicLink>
       </div>
       {msg && <div className={`border px-3 py-2 text-sm ${msg.ok ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-700'}`}>{msg.text}</div>}
 
@@ -158,7 +159,7 @@ export function CoachSchoolEditor({ schoolId, program, side }: { schoolId: numbe
               <div key={kind} className="py-3">
                 <div className="flex flex-wrap items-center gap-3">
                   <b className="w-44">{KIND_LABEL[kind]}</b>
-                  <a href={`/${side}/schools/${schoolId}?tab=${tab}`} target="_blank" rel="noreferrer" className="text-sm text-blue-700 underline">Look it over</a>
+                  <PublicLink href={`/${side}/schools/${schoolId}?tab=${tab}`} className="text-sm text-blue-700 underline">Look it over</PublicLink>
                   <span className="text-xs text-slate-500">
                     {!last ? 'Not checked yet' : last.action === 'confirm' ? `Confirmed ${day(last.created_at)}` : last.status === 'open' ? `You disputed it ${day(last.created_at)}; we're on it` : `Fixed ${day(last.resolved_at ?? last.created_at)}${last.admin_note ? `: ${last.admin_note}` : ''}`}
                   </span>
