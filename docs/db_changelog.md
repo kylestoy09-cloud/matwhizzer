@@ -2,6 +2,24 @@
 
 ---
 
+## 2026-12-11 — Coach area Results: bout edits marked "edited later"
+
+**Tables affected:** `dual_meets`, `dual_meets_girls`, `dual_meet_matches`, `dual_meet_matches_girls` (+ `edited_at`, `edited_by`), new `result_edits`. Migration: `docs/migrations/20261211_result_edits.sql`. **PENDING** (verify: 8, 0).
+
+**What changed:**
+- **Coaches edit any bout of their own duals this season.** Kyle: "a results list that shows all submitted scores and gives them the ability to alter any past results - any edits would be astericks - and marked that it was edited later". This covers duals scored live and imported ones.
+- **What an edit does** (`src/lib/resultEdit.ts`):
+  - It changes the wrestlers (only that team's), winner, result, score and time.
+  - It marks the bout and the dual `edited_at` / `edited_by`.
+  - It moves the team score by that bout's change only, so deductions stay.
+  - It saves the bout before and after to `result_edits`.
+- **Imports leave edits alone.** A later import skips a dual that's already saved, so it doesn't undo an edit.
+- **The public asterisk isn't shown yet.** The coach area shows it; the public dual page waits for this migration and Kyle's look approval.
+
+**Reversible?** Yes (rollback in the migration file; every edit's before is in `result_edits`).
+
+---
+
 ## 2026-12-11 — Coach area Schedule: coach-added events + schedule confirm / dispute
 
 **Tables affected:**
