@@ -283,7 +283,7 @@ export async function POST(req: NextRequest) {
     wValues.map(w =>
       w.schoolId === null
         ? Promise.resolve<SlimWrestlerMatch>({ wrestlerId: null, isNew: true })
-        : matchWrestler(w.name, w.schoolId, w.weightClass, GENDER)
+        : matchWrestler(w.name, w.schoolId, w.weightClass, GENDER, seasonId)
             .then(r => ({ wrestlerId: r.wrestlerId, isNew: r.isNew } as SlimWrestlerMatch))
     )
   )

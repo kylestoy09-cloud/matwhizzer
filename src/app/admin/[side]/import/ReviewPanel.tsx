@@ -33,6 +33,83 @@ function ConfidenceBadge({ confidence }: { confidence: string }) {
   )
 }
 
+type Sch = { id: number; display_name: string }
+
+/** one school search box (NJ schools) that hands back the school picked */
+function SchoolPick({ placeholder, onPick }: { placeholder: string; onPick: (s: Sch) => void }) {
+  const [q, setQ] = useState('')
+  const [res, setRes] = useState<Sch[]>([])
+  const run = (v: string) => {
+    setQ(v)
+    if (v.trim().length < 2) { setRes([]); return }
+    fetch(`/api/admin/search-schools?q=${encodeURIComponent(v)}`).then(r => r.json()).then(d => setRes(d.schools ?? [])).catch(() => {})
+  }
+  return (
+    <div className="relative">
+      <input value={q} onChange={e => run(e.target.value)} placeholder={placeholder} className="w-full text-xs border border-slate-300 px-2 py-1 focus:outline-none focus:ring-1 focus:ring-black" />
+      {res.length > 0 && (
+        <div className="absolute left-0 right-0 top-full z-10 max-h-48 overflow-y-auto border border-slate-300 bg-white shadow-sm">
+          {res.map(x => <button key={x.id} onClick={() => { onPick(x); setQ(''); setRes([]) }} className="block w-full text-left px-3 py-1.5 text-xs hover:bg-slate-50">{x.display_name}</button>)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * A program combined this season (Kyle 2026-12-12): the printed team is matched to two or more schools, one of them the
+ * lead. Saving makes the co-op for the season (the lead school carries it; the others are merged into it), matches the
+ * printed team to the lead school, and from then on its wrestlers are looked for on every member school's roster.
+ */
+function CoopForm({ rawName, start, gender, seasonId, onDone, onCancel }: {
+  rawName: string; start: Sch | null; gender: 'M' | 'F'; seasonId: number
+  onDone: (lead: { id: number; name: string }) => void; onCancel: () => void
+}) {
+  const [schools, setSchools] = useState<Sch[]>(start ? [start] : [])
+  const [lead, setLead] = useState<number | null>(start?.id ?? null)
+  const [name, setName] = useState(rawName)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const add = (x: Sch) => { setSchools(l => (l.some(y => y.id === x.id) ? l : [...l, x])); setLead(v => v ?? x.id) }
+  const drop = (id: number) => { const left = schools.filter(y => y.id !== id); setSchools(left); if (lead === id) setLead(left[0]?.id ?? null) }
+  const save = async () => {
+    if (lead == null || schools.length < 2) return
+    setBusy(true); setErr(null)
+    try {
+      const r = await fetch('/api/admin/import-coop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, seasonId, leadId: lead, partnerIds: schools.filter(x => x.id !== lead).map(x => x.id), name }) })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d.error ?? 'Couldn’t combine them')
+      onDone({ id: lead, name: name.trim() })
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+  }
+  return (
+    <div className="mt-2 border border-violet-300 bg-violet-50 p-2 space-y-1.5 text-xs">
+      <div className="flex items-center justify-between">
+        <span className="font-semibold text-violet-900">Combined program this season</span>
+        <button onClick={onCancel} className="text-slate-500 underline">cancel</button>
+      </div>
+      <p className="text-slate-600">Add each school in the program and pick the lead. Results go under the lead school; wrestlers are matched against every school&apos;s roster.</p>
+      {schools.map(x => (
+        <label key={x.id} className="flex items-center gap-2">
+          <input type="radio" name={`lead-${rawName}`} checked={lead === x.id} onChange={() => setLead(x.id)} />
+          <span className="flex-1">{x.display_name}{lead === x.id && <span className="ml-1 rounded bg-violet-200 px-1 text-[10px] text-violet-900">lead</span>}</span>
+          <button onClick={e => { e.preventDefault(); drop(x.id) }} className="text-slate-400 hover:text-red-600">✕</button>
+        </label>
+      ))}
+      <SchoolPick placeholder={schools.length ? 'Add another school…' : 'Add the first school…'} onPick={add} />
+      <label className="flex items-center gap-2">
+        <span className="shrink-0 text-slate-600">Name this season</span>
+        <input value={name} onChange={e => setName(e.target.value)} className="flex-1 border border-slate-300 px-2 py-1" />
+      </label>
+      <div className="flex items-center gap-2">
+        <button onClick={save} disabled={busy || lead == null || schools.length < 2 || !name.trim()} className="bg-violet-700 px-3 py-1 font-semibold text-white disabled:opacity-40">{busy ? 'Combining…' : 'Combine for this season'}</button>
+        {schools.length < 2 && <span className="text-slate-500">Needs two schools or more.</span>}
+      </div>
+      {err && <p className="text-red-600">{err}</p>}
+    </div>
+  )
+}
+
 function SchoolFlagCard({
   rawName,
   match,
@@ -43,6 +120,7 @@ function SchoolFlagCard({
   wrestlerResolutions,
   onWrestlerOverride,
   gender,
+  seasonId,
 }: {
   rawName:              string
   match:                SchoolMatch
@@ -53,7 +131,9 @@ function SchoolFlagCard({
   wrestlerResolutions:  Record<string, WrestlerMatch>
   onWrestlerOverride:   (key: string, o: WrestlerOverride | null) => void
   gender:               'M' | 'F'
+  seasonId?:            number
 }) {
+  const [coop,         setCoop]         = useState(false)
   const [query,        setQuery]        = useState('')
   const [results,      setResults]      = useState<{ id: number; display_name: string }[]>([])
   const [searching,    setSearching]    = useState(false)
@@ -265,6 +345,11 @@ function SchoolFlagCard({
         </div>
       )}
 
+      {seasonId != null && (coop
+        ? <CoopForm rawName={rawName} start={null} gender={gender} seasonId={seasonId} onCancel={() => setCoop(false)}
+            onDone={lead => { setCoop(false); onOverride(rawName, { schoolId: lead.id, displayName: lead.name }) }} />
+        : <button onClick={() => setCoop(true)} className="mb-2 text-xs px-2 py-0.5 border border-violet-300 text-violet-800 hover:border-violet-600 hover:bg-violet-50 transition-colors">Combined program this season…</button>)}
+
       <div className="space-y-1.5">
         {/* NJ search row */}
         <div className="flex gap-2">
@@ -403,6 +488,7 @@ type Props = {
   wrestlerResolutions: Record<string, WrestlerMatch>
   onWrestlerOverride:  (key: string, o: WrestlerOverride | null) => void
   gender:              'M' | 'F'
+  seasonId?:           number   // the import's season: turns on "Combined program this season"
 }
 
 export function ReviewPanel({
@@ -413,7 +499,9 @@ export function ReviewPanel({
   wrestlerResolutions,
   onWrestlerOverride,
   gender,
+  seasonId,
 }: Props) {
+  const [coopFor, setCoopFor] = useState<string | null>(null)
   const boutCountBySchool = new Map<string, number>()
   // Garbled school raw name → set of wrestler raw names associated with it
   const wrestlersBySchool = new Map<string, Set<string>>()
@@ -437,6 +525,8 @@ export function ReviewPanel({
   const schoolItems: { rawName: string; match: SchoolMatch; boutCount: number }[] = []
   const seen = new Set<string>()
 
+  // teams that matched a school on their own: listed below the decisions so one can still be combined
+  const matched: { rawName: string; schoolId: number; displayName: string }[] = []
   const collect = (rawName: string | null | undefined) => {
     if (!rawName || seen.has(rawName)) return
     seen.add(rawName)
@@ -444,7 +534,7 @@ export function ReviewPanel({
     if (res.confidence === 'low' || res.confidence === 'none') {
       const match = schoolResolutions[rawName]
       if (match) schoolItems.push({ rawName, match, boutCount: boutCountBySchool.get(rawName) ?? 0 })
-    }
+    } else if (res.schoolId != null && !res.isOutOfState) matched.push({ rawName, schoolId: res.schoolId, displayName: res.displayName ?? rawName })
   }
 
   for (const meet of meets) {
@@ -458,7 +548,29 @@ export function ReviewPanel({
 
   schoolItems.sort((a, b) => b.boutCount - a.boutCount)
 
-  if (schoolItems.length === 0) return null
+  // matched teams (Kyle 2026-12-12): any of them can be a program combined this season
+  const combine = seasonId != null && matched.length > 0 && (
+    <div className={schoolItems.length ? 'mt-4' : ''}>
+      <h2 className="font-semibold text-slate-700 mb-1">Combined programs</h2>
+      <p className="text-xs text-slate-400 mb-2">A team that is combined with another school this season: pick it, add the other school and choose the lead. Its wrestlers are then matched against both rosters (match wrestlers again afterward).</p>
+      <div className="flex flex-wrap gap-1.5">
+        {matched.map(m => (
+          <button key={m.rawName} onClick={() => setCoopFor(c => (c === m.rawName ? null : m.rawName))}
+            className={`text-xs px-2 py-0.5 border transition-colors ${coopFor === m.rawName ? 'border-violet-600 bg-violet-50 text-violet-900' : 'border-slate-300 hover:border-violet-400'}`}>
+            {m.displayName}{m.displayName !== m.rawName && <span className="text-slate-400"> ({m.rawName})</span>}
+          </button>
+        ))}
+      </div>
+      {matched.filter(m => m.rawName === coopFor).map(m => (
+        <div key={m.rawName} className="max-w-xl">
+          <CoopForm rawName={m.rawName} start={{ id: m.schoolId, display_name: m.displayName }} gender={gender} seasonId={seasonId!} onCancel={() => setCoopFor(null)}
+            onDone={lead => { setCoopFor(null); onSchoolOverride(m.rawName, { schoolId: lead.id, displayName: lead.name }) }} />
+        </div>
+      ))}
+    </div>
+  )
+
+  if (schoolItems.length === 0) return combine || null
 
   return (
     <div>
@@ -484,9 +596,11 @@ export function ReviewPanel({
             wrestlerResolutions={wrestlerResolutions}
             onWrestlerOverride={onWrestlerOverride}
             gender={gender}
+            seasonId={seasonId}
           />
         ))}
       </div>
+      {combine}
     </div>
   )
 }

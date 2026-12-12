@@ -349,7 +349,7 @@ export function ImportClient({ onImported }: { onImported?: () => void } = {}) {
       const resp = await fetch('/api/admin/match-wrestlers', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ wrestlers: [...wrestlerMap.values()], gender }),
+        body:    JSON.stringify({ wrestlers: [...wrestlerMap.values()], gender, seasonId }),
       })
       if (!resp.ok) throw new Error(`Wrestler matching failed: ${resp.status}`)
       const json = await resp.json()
@@ -753,6 +753,7 @@ export function ImportClient({ onImported }: { onImported?: () => void } = {}) {
             wrestlerResolutions={wrestlerResolutions}
             onWrestlerOverride={handleWrestlerOverride}
             gender={gender}
+            seasonId={seasonId}
           />
 
           {error && (
@@ -937,6 +938,7 @@ export function ImportClient({ onImported }: { onImported?: () => void } = {}) {
             wrestlerResolutions={wrestlerResolutions}
             onWrestlerOverride={handleWrestlerOverride}
             gender={gender}
+            seasonId={seasonId}
           />
 
           {/* Step 4: Wrestler review panel */}

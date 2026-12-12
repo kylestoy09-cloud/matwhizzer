@@ -86,6 +86,30 @@ function onRecordSomewhere(): Set<string> {
   return onRecordCache
 }
 
+// Combined programs (Kyle 2026-12-12: "match wrestlers to wrestlers on both schools' rosters"): a co-op's lead school
+// → the schools merged into it that season and side (inactive_school_seasons.merged_into_school_id, src/lib/coops.ts).
+// A wrestler printed under the lead school is looked for on every one of those rosters. Re-read at most every 30
+// seconds, so a co-op made during an import counts on the next match.
+const coopPartners = new Map<string, number[]>()   // `${seasonId}:${gender}:${leadSchoolId}` → partner school ids
+let coopSeason: number | null = null               // the newest season, when the caller names none
+let coopsAt = 0
+async function ensureCoops(): Promise<void> {
+  if (Date.now() - coopsAt < 30_000) return
+  const supabase = getClient()
+  const [rows, seasons] = await Promise.all([
+    supabase.from('inactive_school_seasons').select('school_id, season_id, gender, merged_into_school_id').not('merged_into_school_id', 'is', null).limit(20000),
+    supabase.from('seasons').select('id').order('id', { ascending: false }).limit(1),
+  ])
+  if (rows.error) return   // keep what we had
+  coopPartners.clear()
+  for (const r of rows.data ?? []) {
+    const k = `${r.season_id}:${r.gender}:${r.merged_into_school_id}`
+    coopPartners.set(k, [...(coopPartners.get(k) ?? []), r.school_id as number])
+  }
+  coopSeason = (seasons.data?.[0]?.id as number | undefined) ?? coopSeason
+  coopsAt = Date.now()
+}
+
 // Wrestlers who could still be in school (see the top): the only ones the fuzzy and same-last-name steps offer
 const activeIds = new Set<string>()
 
@@ -344,8 +368,12 @@ export async function matchWrestler(
   schoolId: number,
   weightClass: number,
   gender: 'M' | 'F',
+  seasonId?: number | null,
 ): Promise<WrestlerMatch> {
   await ensureCache()
+  await ensureCoops()
+  // the school's own roster, then its co-op partners' this season (a combined program wrestles under the lead school)
+  const schools = [schoolId, ...(coopPartners.get(`${seasonId ?? coopSeason}:${gender}:${schoolId}`) ?? []).filter(p => p !== schoolId)]
 
   const raw       = name.trim()
   const rawNorm   = normalizeInitials(raw)
@@ -355,7 +383,7 @@ export async function matchWrestler(
   // ── 0. Alias index — confirmed matches from previous imports ─────────────────
   // Gender check: skip alias if the matched wrestler is the wrong gender.
   // Prevents a boy's saved alias from matching a girl import (or vice versa).
-  const alias = aliasIndex.get(`${raw}|${schoolId}`)
+  const alias = schools.map(sc => aliasIndex.get(`${raw}|${sc}`)).find(a => a && (wrestlerGenderMap.get(a.wrestlerId) ?? 'M') === gender)
   if (alias && (wrestlerGenderMap.get(alias.wrestlerId) ?? 'M') === gender) {
     return {
       rawName:     raw,
@@ -369,7 +397,9 @@ export async function matchWrestler(
     }
   }
 
-  const atSchool = [...(schoolIndex.get(schoolId)?.values() ?? [])].filter(r => r.gender === gender)
+  const byId = new Map<string, WrestlerRecord>()
+  for (const sc of schools) for (const rec of schoolIndex.get(sc)?.values() ?? []) if (rec.gender === gender && !byId.has(rec.wrestlerId)) byId.set(rec.wrestlerId, rec)
+  const atSchool = [...byId.values()]
   // letters only: "Aaliyah Gordon Burke" is the same name as "Aaliyah | Gordon Burke" or
   // "Perla Huerta-Vasquez" — imports split names differently (2026-09-10 duplicates)
   // a nickname in parentheses is not part of the name: "Terrance (James) Fearon" is Terrance Fearon
@@ -414,12 +444,12 @@ export async function matchWrestler(
   const best = schoolScored[0]
 
   if (best && best.score >= 0.85) {
-    const rec = schoolIndex.get(schoolId)!.get(best.wrestlerId)!
+    const rec = byId.get(best.wrestlerId)!
     return match(raw, schoolId, weightClass, rec, 'high', schoolScored)
   }
 
   if (best && best.score >= 0.6) {
-    const rec = schoolIndex.get(schoolId)!.get(best.wrestlerId)!
+    const rec = byId.get(best.wrestlerId)!
     return match(raw, schoolId, weightClass, rec, 'low', schoolScored)
   }
 
@@ -460,7 +490,7 @@ export async function matchWrestler(
       .sort((a, b) => b.score - a.score)
 
     if (sameLastName.length > 0) {
-      const rec = schoolIndex.get(schoolId)!.get(sameLastName[0].wrestlerId)!
+      const rec = byId.get(sameLastName[0].wrestlerId)!
       return match(raw, schoolId, weightClass, rec, 'low', sameLastName.slice(0, 3))
     }
   }

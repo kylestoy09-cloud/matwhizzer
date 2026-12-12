@@ -335,7 +335,7 @@ export function ImportClientGirls() {
       const resp = await fetch('/api/admin/match-wrestlers', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ wrestlers: [...wrestlerMap.values()], gender: GENDER }),
+        body:    JSON.stringify({ wrestlers: [...wrestlerMap.values()], gender: GENDER, seasonId }),
       })
       if (!resp.ok) throw new Error(`Wrestler matching failed: ${resp.status}`)
       const json = await resp.json()
@@ -720,6 +720,7 @@ export function ImportClientGirls() {
             wrestlerResolutions={wrestlerResolutions}
             onWrestlerOverride={handleWrestlerOverride}
             gender={GENDER}
+            seasonId={seasonId}
           />
 
           {error && (
@@ -899,6 +900,7 @@ export function ImportClientGirls() {
             wrestlerResolutions={wrestlerResolutions}
             onWrestlerOverride={handleWrestlerOverride}
             gender={GENDER}
+            seasonId={seasonId}
           />
 
           <WrestlerReviewPanel
