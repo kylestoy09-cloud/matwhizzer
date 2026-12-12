@@ -18,6 +18,13 @@ const AGES: [string, number][] = [['6U', 60], ['8U', 60], ['10U', 60], ['12U', 9
 const GRADES: [string, number][] = [['K-2', 60], ['3-4', 60], ['5-6', 90], ['7-8', 90]]
 const make = (list: [string, number][]): Division[] => list.map(([name, period], i) => ({ id: i + 1, name, who: 'Mixed', split: false, weights: 'grouped', format: 'pools', poolSize: 4, period }))
 const STEPS = ['Create', 'Teams & rosters', 'Weigh-ins', 'Groups & seeding', 'Run the mats', 'Table scoring', 'Parents', 'Results']
+// sample dates: a Saturday about five weeks out, rosters due three days before
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+function sampleDates() {
+  const d = new Date(); d.setDate(d.getDate() + 35); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7))
+  const due = new Date(d); due.setDate(due.getDate() - 3)
+  return { day: iso(d), due: iso(due) }
+}
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 const label = 'block text-[11px] font-bold uppercase tracking-wide text-slate-500'
@@ -28,10 +35,11 @@ const sel = 'border border-slate-300 bg-white px-1.5 py-0.5 text-sm'
 
 export function TournamentLab() {
   const [name, setName] = useState('Collingswood Youth Classic')
-  const [date, setDate] = useState('2027-01-16')
+  const [sample] = useState(sampleDates)
+  const [date, setDate] = useState(sample.day)
   const [gym, setGym] = useState('Collingswood High School')
   const [mats, setMats] = useState(4)
-  const [deadline, setDeadline] = useState('2027-01-13')
+  const [deadline, setDeadline] = useState(sample.due)
   const [entry, setEntry] = useState<'invite' | 'open'>('invite')
   const [rest, setRest] = useState(10)
   const [teamScores, setTeamScores] = useState(false)
