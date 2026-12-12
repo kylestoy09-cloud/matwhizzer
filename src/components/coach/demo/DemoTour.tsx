@@ -12,6 +12,15 @@ const STEPS: { button: string; title: string; text: string }[] = [
   { button: 'Final score only', title: 'Final score only', text: 'Who won, how, and the score. The fastest way to get a result up.' },
 ]
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
+/** how far down the bars stuck to the top reach (demo bar, school bar, and on a phone the page tabs) */
+const barsBottom = () => {
+  let b = 0
+  for (const el of document.querySelectorAll('header, nav, .sticky')) {
+    const r = el.getBoundingClientRect(), pos = getComputedStyle(el).position
+    if ((pos === 'sticky' || pos === 'fixed') && r.top < 200 && r.width > r.height) b = Math.max(b, r.bottom)
+  }
+  return b
+}
 const buttonByText = (t: string) => [...document.querySelectorAll('button')].find(b => b.textContent?.trim() === t) as HTMLButtonElement | undefined
 
 export function DemoTour() {
@@ -22,7 +31,7 @@ export function DemoTour() {
 
   const point = useCallback(async (el: HTMLElement, id: number) => {
     // the scorer near the top (under the bars), so what changes below shows
-    const top = el.getBoundingClientRect().top + window.scrollY - 120
+    const top = el.getBoundingClientRect().top + window.scrollY - barsBottom() - 24
     if (Math.abs(window.scrollY - top) > 40) { window.scrollTo({ top, behavior: 'smooth' }); await wait(500) }
     if (run.current !== id) return false
     const r = el.getBoundingClientRect()
@@ -63,6 +72,20 @@ export function DemoTour() {
     const cur = run
     return () => { clearInterval(t); cur.current++ }
   }, [tour])
+
+  // a coach clicking a way of scoring: the box explains that one (Kyle 2026-12-11)
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (!e.isTrusted) return   // the walk-through's own clicks
+      const t = (e.target as HTMLElement | null)?.closest?.('button')?.textContent?.trim()
+      const st = STEPS.find(x => x.button === t)
+      if (!st) return
+      run.current++; setCursor(null)
+      setCard({ title: st.title, text: st.text, last: true })
+    }
+    document.addEventListener('click', onClick)
+    return () => document.removeEventListener('click', onClick)
+  }, [])
 
   const stop = () => { run.current++; setCursor(null); setCard(null) }
   return (
