@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { useCoachNav } from './CoachContext'
 
 type U = { id: string; email: string | null; name: string | null; head: boolean; active: boolean; added_by: string | null; added_at: string | null }
-type Person = { id: string; name: string | null; email: string | null; requested_at: string | null; approved_at: string | null; can_score?: boolean; wants_score?: boolean }
+type Person = { id: string; name: string | null; email: string | null; requested_at: string | null; approved_at: string | null; can_score?: boolean; wants_score?: boolean; ask_keep?: boolean }
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '')
 
 // a table on a computer, small stacked cards on a phone (Kyle 2026-12-11)
@@ -95,6 +95,24 @@ export function CoachUsers({ schoolId, program, side }: { schoolId: number; prog
             : <>Your Coaches Corner is public, so nobody needs to ask. Make it private in <Link href={`${nav.base}/corner`} className="underline">Coaches Corner</Link> to approve who sees team-only posts.</>}
             {' '}<b className="font-semibold text-slate-700">Live scoring:</b> turn <b className="font-semibold text-slate-700">Scoring</b> on for an approved parent and they can score your matches live from their phone and submit the results.</p>
         </div>
+        {/* parents Mat Whizzer let score before the program had a head coach (Kyle 2026-12-11): keep or remove */}
+        {head && corner.approved.some(p => p.ask_keep) && (
+          <div className="border border-amber-300 bg-amber-50 p-3">
+            <h3 className="text-sm font-semibold text-amber-900">Do you still want these parents scoring?</h3>
+            <p className="text-xs text-slate-600">Before you joined, Mat Whizzer let them score your matches live. Keep them, or remove their scoring (they still see your team posts).</p>
+            <div className="mt-2 divide-y divide-amber-200">
+              {corner.approved.filter(p => p.ask_keep).map(p => (
+                <div key={p.id} className="flex flex-wrap items-center gap-2 py-1.5 text-sm">
+                  <span className="font-semibold">{p.name ?? '—'}</span><span className="text-xs text-slate-500 [overflow-wrap:anywhere]">{p.email ?? ''}</span>
+                  <span className="ml-auto flex gap-2">
+                    <button disabled={busy} onClick={async () => { if (await call('/api/coach/team', 'PUT', { user_id: p.id, keep: true })) load() }} className="bg-green-700 px-3 py-0.5 text-white disabled:opacity-40">Keep</button>
+                    <button disabled={busy} onClick={async () => { if (await call('/api/coach/team', 'PUT', { user_id: p.id, keep: false })) load() }} className="border border-slate-300 bg-white px-3 py-0.5 disabled:opacity-40">Remove</button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         <div>
           <h3 className="text-sm font-semibold">Asking for access ({corner.requests.length})</h3>
           {corner.requests.length === 0 ? <p className="text-sm text-slate-400">Nobody waiting.</p> : (

@@ -21,15 +21,17 @@ export async function GET(req: NextRequest) {
   const [{ data: setting, error: sErr }, { data: rows, error }] = await Promise.all([
     db.from('school_program_partners').select('corner_private').eq('school_id', school).eq('program', program).maybeSingle(),
     // can_score / score_requested_at: parent scoring (docs/migrations/20261211_parent_scoring.sql); before it, none
-    db.from('school_team_members').select('user_id, status, requested_at, approved_at, can_score, score_requested_at').eq('school_id', school).eq('program', program)
-      .then(async r => r.error ? { ...(await db.from('school_team_members').select('user_id, status, requested_at, approved_at').eq('school_id', school).eq('program', program)), scoringMissing: true } : r),
+    // every column there is (parent scoring added some, docs/migrations/20261211_parent_scoring*.sql)
+    db.from('school_team_members').select('*').eq('school_id', school).eq('program', program),
   ])
   const ids = (rows ?? []).map(r => r.user_id as string)
   const { data: names } = ids.length ? await db.from('users').select('id, username').in('id', ids) : { data: [] }
   const name = new Map((names ?? []).map(n => [n.id as string, n.username as string | null]))
   const email = new Map<string, string | null>()
   await Promise.all(ids.map(async id => { const { data } = await db.auth.admin.getUserById(id); email.set(id, data?.user?.email ?? null) }))
-  const person = (r: { user_id: string; requested_at: string | null; approved_at: string | null; can_score?: boolean | null; score_requested_at?: string | null }) => ({ id: r.user_id, name: name.get(r.user_id) ?? null, email: email.get(r.user_id) ?? null, requested_at: r.requested_at, approved_at: r.approved_at, can_score: !!r.can_score, wants_score: !!r.score_requested_at })
+  const person = (r: { user_id: string; requested_at: string | null; approved_at: string | null; can_score?: boolean | null; score_requested_at?: string | null; score_by_admin?: boolean | null; coach_kept_at?: string | null }) => ({ id: r.user_id, name: name.get(r.user_id) ?? null, email: email.get(r.user_id) ?? null, requested_at: r.requested_at, approved_at: r.approved_at, can_score: !!r.can_score, wants_score: !!r.score_requested_at,
+    // Mat Whizzer turned scoring on before the program had a head coach, and the coach hasn't said keep / remove yet
+    ask_keep: !!r.can_score && !!r.score_by_admin && !r.coach_kept_at })
   return NextResponse.json({
     private: !!setting?.corner_private,
     followers: (await schoolFollowers(db, school)).length,
@@ -40,7 +42,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-  const b = await req.json().catch(() => ({})) as { school?: number; program?: Program; private?: boolean; user_id?: string; approve?: boolean; can_score?: boolean }
+  const b = await req.json().catch(() => ({})) as { school?: number; program?: Program; private?: boolean; user_id?: string; approve?: boolean; can_score?: boolean; keep?: boolean }
   const school = Number(b.school), program = b.program ?? null
   const c = await requireCoach(school, program)
   if (!c || !program) return bad('Unauthorized', 401)
@@ -53,9 +55,21 @@ export async function PUT(req: NextRequest) {
   }
   if (!b.user_id) return bad('user_id is required')
   // parent scoring on / off (Kyle 2026-12-11): the head coach or a Mat Whizzer admin, an approved parent only
+  // keep / remove a parent Mat Whizzer let score before the program had a head coach (Kyle 2026-12-11)
+  if (typeof b.keep === 'boolean') {
+    if (!isHeadCoach(c, school, program)) return bad('Only the head coach decides', 403)
+    const { error } = await db.from('school_team_members').update({ coach_kept_at: new Date().toISOString(), ...(b.keep ? {} : { can_score: false }) }).eq('school_id', school).eq('program', program).eq('user_id', b.user_id)
+    if (error) return bad(error.message, 500)
+    await logAdmin(db, { admin_email: c.email, action: b.keep ? 'coach_parent_scoring_kept' : 'coach_parent_scoring_removed', entity_type: 'school', entity_id: String(school), details: { program, user_id: b.user_id } })
+    return NextResponse.json({ ok: true })
+  }
   if (typeof b.can_score === 'boolean') {
     if (!isHeadCoach(c, school, program)) return bad('Only the head coach turns scoring on and off', 403)
-    const { data, error } = await db.from('school_team_members').update({ can_score: b.can_score }).eq('school_id', school).eq('program', program).eq('user_id', b.user_id).eq('status', 'approved').select('user_id')
+    // the coach's own say: no longer one Mat Whizzer gave (nothing to ask about)
+    const own = { score_by_admin: false, score_granted_by: c.email, coach_kept_at: new Date().toISOString() }
+    let res = await db.from('school_team_members').update({ can_score: b.can_score, ...own }).eq('school_id', school).eq('program', program).eq('user_id', b.user_id).eq('status', 'approved').select('user_id')
+    if (res.error && /score_by_admin|score_granted_by|coach_kept_at/.test(res.error.message)) res = await db.from('school_team_members').update({ can_score: b.can_score }).eq('school_id', school).eq('program', program).eq('user_id', b.user_id).eq('status', 'approved').select('user_id')
+    const { data, error } = res
     if (error) return bad(/can_score/.test(error.message) ? 'Parent scoring turns on shortly' : error.message, 500)
     if (!data?.length) return bad('Approve them first')
     await logAdmin(db, { admin_email: c.email, action: b.can_score ? 'coach_parent_scoring_on' : 'coach_parent_scoring_off', entity_type: 'school', entity_id: String(school), details: { program, user_id: b.user_id } })

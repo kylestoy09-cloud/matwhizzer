@@ -2,9 +2,17 @@
 
 ---
 
+## 2026-12-11 — Parent scoring before a school has a coach account
+
+**Tables affected:** `school_team_members` (+ `score_granted_by`, `score_by_admin`, `coach_kept_at`). Migration: `docs/migrations/20261211_parent_scoring_no_coach.sql`. **PENDING**.
+
+**What changed:** Kyle: "if a school has no admin profile - i am going to allow parents to score this if the school signs up, part of the process will be asking them if they still want parent a with access to scoring". **Admin → School Requests → Parent scoring**: requests to score for a program with no head coach account come to Mat Whizzer, who turns them on (or off); every parent scorer at such a program is listed. When the program's head coach first opens the coach area, a box on every page asks about each parent Mat Whizzer switched on: **Keep** or **Remove** (scoring off). A coach's own Users switch stays as it was.
+
+---
+
 ## 2026-12-11 — Parent duals are verified; Live Scoring tab
 
-**Tables affected:** `live_duals` (+ `by_parent`, `hidden`, `submitted_at`, `submitted_by`, `submitted_by_id`, `reviewed_at`, `reviewed_by`), `boys_schedule_events` / `girls_schedule_events` (+ `parent_user_id`, `parent_email`). Migration: `docs/migrations/20261211_parent_dual_review.sql`. **PENDING**.
+**Tables affected:** `live_duals` (+ `by_parent`, `hidden`, `submitted_at`, `submitted_by`, `submitted_by_id`, `reviewed_at`, `reviewed_by`), `boys_schedule_events` / `girls_schedule_events` (+ `parent_user_id`, `parent_email`). Migration: `docs/migrations/20261211_parent_dual_review.sql`. **APPLIED** 2026-12-11 (verify: 11, 0).
 
 **What changed:** Kyle: "if parents have access, a new tab in the header appears - 'Live Scoring' make it first - upon clicking, it only gives access if the school has a dual set up. if no dual is set up, they still can score it, but it won't be live and whizzer has to approve it before it goes live. we will verify all parent input duals. we will not verify school user input info."
 - The site header's first tab is **Live Scoring** for an account that scores for a team (`/score`).

@@ -61,7 +61,7 @@ function ProgramSwitch({ side, sides, demo, path, base }: { side: 'boys' | 'girl
   )
 }
 
-export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck = 0, children, base: baseIn, topBar, mediaAsk, sides = [side] }: {
+export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck = 0, children, base: baseIn, topBar, mediaAsk, sides = [side], parentAsk = 0 }: {
   schoolId: number; side: 'boys' | 'girls'; name: string; logo: string | null; color: string | null; preview: boolean; toCheck?: number; children: React.ReactNode
   // the demo (/schoolaccess): its own base path, and its bar over everything
   base?: string; topBar?: React.ReactNode
@@ -69,6 +69,8 @@ export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck
   mediaAsk?: boolean
   // the programs at this school this login runs (Kyle 2026-12-11): two = the Boys / Girls switch in the header
   sides?: ('boys' | 'girls')[]
+  // parents Mat Whizzer let score before the program had a head coach, waiting for the coach's keep / remove (2026-12-11)
+  parentAsk?: number
 }) {
   const path = usePathname()
   const base = baseIn ?? `/coach/${schoolId}/${side}`
@@ -116,6 +118,12 @@ export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck
         })}
       </nav>
       <main className="p-4 sm:ml-44 sm:p-6">
+        {/* parents Mat Whizzer let score before you joined (Kyle 2026-12-11): keep them or not, on Users */}
+        {parentAsk > 0 && !path?.startsWith(`${base}/users`) && (
+          <div className="mb-4 border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <b>Parent scorers:</b> before you joined, Mat Whizzer let {parentAsk === 1 ? 'a parent' : `${parentAsk} parents`} score your matches live. Do you still want {parentAsk === 1 ? 'them' : 'each of them'} to? <Link href={`${base}/users`} className="font-semibold underline">Decide on Users →</Link>
+          </div>
+        )}
         {mediaAsk && (
           <div className="mb-4 border border-sky-300 bg-sky-50 px-4 py-3 text-sm text-sky-950">
             <b className="text-base">Is Mat Whizzer a Media Contact?</b>
