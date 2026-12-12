@@ -9,7 +9,7 @@ import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { RATING_SHORT } from '@/lib/rating'
 
 type Period = { week_id: number; label: string; saved: string[] }
-type Row = { school_id: number; school: string; section: string | null; group: string | null; team_wrr: number; rated: number; top: { wrestler_id: string; name: string; wrr: number; weight: string | null; slot: number }[]; prev_rank: number | null; wrr_rank: number }
+type Row = { school_id: number; school: string; section: string | null; group: string | null; team_wrr: number; rated: number; top: { wrestler_id: string; name: string; wrr: number; weight: string | null; slot: number }[]; dual: { w: number; l: number; t: number; pct: number; margin: number }; dual_rank: number; prev_rank: number | null; wrr_rank: number }
 // the week at a glance (Kyle 2026-12-07, as the Whiz Rank boards, for duals; src/lib/teamWeekReport.ts)
 type TeamWeek = { grade: string | null; record: { wins: number; losses: number; ties: number }; duals: { date: string; dual_meet_id: string; opponent: string; won: boolean | null; score: string; opp_spot: number | null; state_spot: number | null; oos: boolean }[]; triangles: number[] }
 type Predict = { pred: Record<string, number> | null; weeks: number; accuracy: { week: number; miss: number }[] }
@@ -115,12 +115,12 @@ export function TeamRankWorkbench() {
           <table className="min-w-full">
             <thead className="border-b border-slate-200 bg-slate-50"><tr>
               <th className={th}></th><th className={th}>Rank</th><th className={th} title="Predicted spot, from how past weeks moved after results like this week's">Pred</th><th className={th}>Before</th><th className={th}>School</th><th className={th}>Section</th><th className={th}>Group</th>
-              <th className={th}>Team {RATING_SHORT}</th><th className={th} title="The week's grade from its duals (since the last ranking)">Wk</th><th className={th}>{RATING_SHORT} #</th><th className={th}>Rated</th><th className={th}></th>
+              <th className={th} title="Dual test (Kyle 2026-12-11): this lineup against every other ranked team's, each bout projected — record, average margin, and its place on that">Dual test</th><th className={th}>Dual #</th><th className={th}>Team {RATING_SHORT}</th><th className={th} title="The week's grade from its duals (since the last ranking)">Wk</th><th className={th}>{RATING_SHORT} #</th><th className={th}>Rated</th><th className={th}></th>
             </tr></thead>
             <tbody>
               {shown.map((r, i) => (
                 <Fragment key={r.school_id}>
-                  {i === cut && <tr><td colSpan={12} className="border-t-2 border-slate-900 bg-slate-50 px-3 py-0.5 text-[11px] font-semibold uppercase text-slate-500">Not ranked</td></tr>}
+                  {i === cut && <tr><td colSpan={14} className="border-t-2 border-slate-900 bg-slate-50 px-3 py-0.5 text-[11px] font-semibold uppercase text-slate-500">Not ranked</td></tr>}
                   <tr className={`border-t border-slate-100 ${i < cut ? '' : 'text-slate-500'} ${i === top && cut > top ? 'border-t-2 border-t-slate-400' : ''}`}>
                     <td className={`${td} text-slate-400`}>
                       <button onClick={() => move(i, i - 1)} className="px-1 hover:text-slate-900" title="Up">▲</button>
@@ -135,17 +135,20 @@ export function TeamRankWorkbench() {
                     <td className={`${td} font-medium`}>{r.school}{(board?.report?.[r.school_id]?.triangles ?? []).map((t, _k, all) => <span key={t} title="three schools that beat each other in a circle this season" className="ml-1 inline-flex h-4 w-4 items-center justify-center text-[9px] font-bold text-amber-800" style={{ clipPath: 'polygon(50% 0, 100% 100%, 0 100%)', background: '#fcd34d', paddingTop: 4 }}>{all.length > 1 || t > 1 ? t : ''}</span>)}</td>
                     <td className={`${td} text-slate-600`}>{r.section ?? '—'}</td>
                     <td className={`${td} text-slate-600`}>{r.group ?? '—'}</td>
-                    <td className={`${td} tabular-nums font-semibold`}>
-                      {(() => { const above = shown.slice(0, i).some(x => r.team_wrr > x.team_wrr), below = shown.slice(i + 1).some(x => r.team_wrr < x.team_wrr); return above || below ? <span title={above ? 'Team WRR higher than a school ranked ahead' : 'Team WRR lower than a school ranked behind'} className={`mr-1 inline-block h-2.5 w-2.5 rounded-full ${above ? 'bg-emerald-500' : 'bg-red-500'}`} /> : null })()}
-                      {r.team_wrr.toFixed(2)}
+                    {/* the dual test (Kyle 2026-12-11): the dot = out of order on it against the schools around */}
+                    <td className={`${td} tabular-nums font-semibold whitespace-nowrap`} title={`Average margin ${r.dual.margin > 0 ? '+' : ''}${r.dual.margin} a dual`}>
+                      {(() => { const above = shown.slice(0, i).some(x => r.dual_rank < x.dual_rank), below = shown.slice(i + 1).some(x => r.dual_rank > x.dual_rank); return above || below ? <span title={above ? 'Better dual test than a school ranked ahead' : 'Worse dual test than a school ranked behind'} className={`mr-1 inline-block h-2.5 w-2.5 rounded-full ${above ? 'bg-emerald-500' : 'bg-red-500'}`} /> : null })()}
+                      {r.dual.w}-{r.dual.l}{r.dual.t ? `-${r.dual.t}` : ''} <span className="text-xs font-normal text-slate-500">{r.dual.margin > 0 ? '+' : ''}{r.dual.margin}</span>
                     </td>
+                    <td className={`${td} tabular-nums`}>{r.dual_rank}</td>
+                    <td className={`${td} tabular-nums`}>{r.team_wrr.toFixed(2)}</td>
                     <td className={td}>{(() => { const w = board?.report?.[r.school_id]; return w?.grade ? <span title={`${w.record.wins}-${w.record.losses}${w.record.ties ? `-${w.record.ties}` : ''} in duals this week`} className={`inline-block min-w-[1.6rem] rounded px-1 text-center text-xs font-bold text-white ${GRADE_COLOR[w.grade] ?? 'bg-slate-400'}`}>{w.grade}</span> : <span className="text-slate-300">—</span> })()}</td>
                     <td className={`${td} tabular-nums`}>{r.wrr_rank}</td>
                     <td className={`${td} tabular-nums ${r.rated < lineup ? 'text-amber-700' : ''}`}>{r.rated}/{lineup}</td>
                     <td className={td}><button onClick={() => setOpen(open === r.school_id ? null : r.school_id)} className="text-xs text-slate-500 underline">{open === r.school_id ? 'hide' : 'week & lineup ▾'}</button></td>
                   </tr>
                   {open === r.school_id && (
-                    <tr><td colSpan={12} className="bg-slate-50 px-4 py-2">
+                    <tr><td colSpan={14} className="bg-slate-50 px-4 py-2">
                       {(() => { const w = board?.report?.[r.school_id]; return w && (
                         <div className="mb-2 text-xs">
                           <p className="font-semibold text-slate-700">This week (since the last ranking): {w.record.wins}-{w.record.losses}{w.record.ties ? `-${w.record.ties}` : ''} in duals{w.grade ? ` · grade ${w.grade}` : ''}</p>

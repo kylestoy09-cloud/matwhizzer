@@ -14,12 +14,16 @@ import { schoolSections, WHIZ_SECTIONS, type Side } from '@/lib/whizRank'
 import { getWorkingSeason } from '@/lib/season-context'
 import type { createSupabaseAdmin } from '@/lib/supabase/service'
 import { WEIGHT_ORDER_BOYS, WEIGHT_ORDER_GIRLS } from '@/lib/hammerScore'
+import { project, finishKind, NO_FINISHES, withDefaults, type ProjectionParams } from '@/lib/projection'
+import { activeProjectionSettings } from '@/lib/projectionTrack'
 
 export const TEAM_TOP = 25
 // the State list ranks deeper (Kyle 2026-12-07: boys 100, girls 75), so every list can judge "ahead / behind" against
 // one State order once WRR order stops meaning much; the public lists still show the top 25
 export const teamDepth = (g: Side, list: string) => (list === 'State' ? (g === 'M' ? 100 : 75) : TEAM_TOP)
 export const TEAM_LINEUP = 14
+/** a full lineup: one per weight — boys 14, girls 12 (Kyle 2026-12-11: "dividing by 14 is wrong") */
+export const teamLineup = (g: Side) => (g === 'F' ? WEIGHT_ORDER_GIRLS : WEIGHT_ORDER_BOYS).length
 const seasonLabel = (id: number) => `${id - 1}-${String(id).slice(2)}`
 
 export function teamLists(g: Side): string[] {
@@ -30,8 +34,11 @@ export function teamLists(g: Side): string[] {
 export type TeamRow = {
   school_id: number; school: string; section: string | null; group: string | null
   team_wrr: number; rated: number; top: { wrestler_id: string; name: string; wrr: number; weight: string | null; slot: number }[]
-  rank: number | null; prev_rank: number | null; wrr_rank: number
+  // the dual test (Kyle 2026-12-11, "option 2"): this lineup against every other ranked team's, each bout projected
+  dual: DualTest
+  rank: number | null; prev_rank: number | null; wrr_rank: number; dual_rank: number
 }
+export type DualTest = { w: number; l: number; t: number; pct: number; margin: number }
 export type TeamPeriod = { week_id: number; label: string; saved: string[] }
 
 /** Each ranking week; `saved` = the lists saved for it */
@@ -83,7 +90,7 @@ async function allTeams(db: SupabaseClient, g: Side, seasonId: number) {
       if ((data ?? []).length < 1000) break
     }
   }
-  const out: Omit<TeamRow, 'rank' | 'prev_rank' | 'wrr_rank'>[] = []
+  const out: Omit<TeamRow, 'rank' | 'prev_rank' | 'wrr_rank' | 'dual' | 'dual_rank'>[] = []
   for (const s of schools ?? []) {
     const r = rosters.get(s.id as number)
     if (!r) continue
@@ -93,11 +100,53 @@ async function allTeams(db: SupabaseClient, g: Side, seasonId: number) {
     out.push({
       school_id: s.id as number, school: s.display_name as string, section: sections.get(s.id as number) ?? null,
       group: s.classification ? (np ? `Non-Public ${s.classification}` : `Group ${s.classification}`) : null,
-      team_wrr: Math.round(top.reduce((a, t) => a + t.wrr, 0) / TEAM_LINEUP * 100) / 100, rated: top.length, top,
+      team_wrr: Math.round(top.reduce((a, t) => a + t.wrr, 0) / teamLineup(g) * 100) / 100, rated: top.length, top,
     })
   }
-  return out
+  const dual = dualTests(g, out, (await activeProjectionSettings(db, g))?.params ?? withDefaults(null))
+  return out.map(t => ({ ...t, dual: dual.get(t.school_id)! }))
 }
+
+/** The dual test (Kyle 2026-12-11: team rankings "option 2" — a team of six good wrestlers should beat a team of two
+ *  stars and empty weights). Every ranked team's best lineup wrestles every other's: each weight's bout is projected from
+ *  the two ratings (src/lib/projection.ts, the active settings, WRR only) and scored like a dual — pin 6, tech 5,
+ *  major 4, decision / OT 3, a toss-up nothing; an empty weight is a 6-point forfeit (both empty: nothing). Each team's
+ *  record against the field, and its average margin. */
+const BOUT_PTS: Record<string, number> = { pin: 6, tech: 5, major: 4, dec: 3, ot: 3 }
+export function dualTests(g: Side, teams: { school_id: number; top: { wrr: number; slot: number }[] }[], params: ProjectionParams) {
+  const ladder = g === 'F' ? WEIGHT_ORDER_GIRLS : WEIGHT_ORDER_BOYS
+  const lineups = teams.map(t => ladder.map(w => t.top.find(x => x.slot === w)?.wrr ?? null))
+  // one bout's points from the first wrestler's side (+ his team's, − the other's); the same pair always projects the same
+  const memo = new Map<string, number>()
+  const bout = (a: number | null, b: number | null) => {
+    if (a == null && b == null) return 0
+    if (a == null) return -6
+    if (b == null) return 6
+    const k = `${a}|${b}`
+    let v = memo.get(k)
+    if (v == null) {
+      const p = project({ wrrA: a, wrrB: b, common: null, meetings: null, finA: NO_FINISHES, finB: NO_FINISHES }, params)
+      v = p.winner === 'even' || p.rank == null ? 0 : (p.winner === 'a' ? 1 : -1) * (BOUT_PTS[finishKind(p.rank)] ?? 3)
+      memo.set(k, v)
+    }
+    return v
+  }
+  const rec = teams.map(() => ({ w: 0, l: 0, t: 0, sum: 0 }))
+  for (let i = 0; i < teams.length; i++) for (let j = i + 1; j < teams.length; j++) {
+    let m = 0
+    for (let k = 0; k < ladder.length; k++) m += bout(lineups[i][k], lineups[j][k])
+    rec[i].sum += m; rec[j].sum -= m
+    if (m > 0) { rec[i].w++; rec[j].l++ } else if (m < 0) { rec[i].l++; rec[j].w++ } else { rec[i].t++; rec[j].t++ }
+  }
+  const n = Math.max(1, teams.length - 1)
+  return new Map(teams.map((t, i) => [t.school_id, {
+    w: rec[i].w, l: rec[i].l, t: rec[i].t,
+    pct: Math.round((rec[i].w + rec[i].t / 2) / n * 1000) / 1000, margin: Math.round(rec[i].sum / n * 10) / 10,
+  }]))
+}
+/** the order a list starts from: the dual test (record, then margin), then team WRR */
+const byDual = (a: { dual: DualTest; team_wrr: number }, b: { dual: DualTest; team_wrr: number }) =>
+  b.dual.pct - a.dual.pct || b.dual.margin - a.dual.margin || b.team_wrr - a.team_wrr
 
 /** The strongest lineup: one wrestler per weight, each at his weight or the next one up (an empty weight counts 0).
  *  Weights in order; at each weight the choice is the wrestler moving up from the weight below (the best one left
@@ -144,6 +193,7 @@ export async function teamBoard(db: SupabaseClient, g: Side, weekId: number, lis
   const season = await getWorkingSeason(g)
   const teams = (await allTeams(db, g, season.id)).filter(t => list === 'State' || t.section === list || t.group === list)
     .sort((a, b) => b.team_wrr - a.team_wrr)
+  const dualRank = new Map([...teams].sort(byDual).map((t, i) => [t.school_id, i + 1]))
   const prevId = await previousPeriod(db, g, season.id, weekId)
   const [saved, prev] = await Promise.all([savedOrder(db, g, season.id, weekId, list), prevId == null ? null : savedOrder(db, g, season.id, prevId, list)])
   const base = saved ?? prev
@@ -155,10 +205,10 @@ export async function teamBoard(db: SupabaseClient, g: Side, weekId: number, lis
     if (pa != null && pb != null) return pa - pb
     if (pa != null) return -1
     if (pb != null) return 1
-    return b.team_wrr - a.team_wrr
+    return byDual(a, b)
   })
   const depth = teamDepth(g, list)
-  const rows: TeamRow[] = ordered.map((t, i) => ({ ...t, rank: i < depth ? i + 1 : null, prev_rank: prevPos.get(t.school_id) ?? null, wrr_rank: wrrRank.get(t.school_id)! }))
+  const rows: TeamRow[] = ordered.map((t, i) => ({ ...t, rank: i < depth ? i + 1 : null, prev_rank: prevPos.get(t.school_id) ?? null, wrr_rank: wrrRank.get(t.school_id)!, dual_rank: dualRank.get(t.school_id)! }))
   return { list, depth, week_id: weekId, rows, source: saved ? 'saved' : prev ? 'previous week' : 'team WRR', saved: !!saved }
 }
 

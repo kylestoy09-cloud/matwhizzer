@@ -8,7 +8,7 @@ import { teamWeekReport } from '@/lib/teamWeekReport'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { teamBoard, teamLists, teamPeriods, saveTeamList, TEAM_TOP, TEAM_LINEUP } from '@/lib/teamRank'
+import { teamBoard, teamLists, teamPeriods, saveTeamList, TEAM_TOP, teamLineup } from '@/lib/teamRank'
 import { logAdmin } from '@/lib/adminLog'
 import { refreshTeamList } from '@/lib/rankingsRefresh'
 
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   const g = sp.get('gender') === 'F' ? 'F' : 'M'
   const db = createSupabaseAdmin()
   try {
-    if (sp.get('list') == null) return NextResponse.json({ ...await teamPeriods(db, g), lists: teamLists(g), top: TEAM_TOP, lineup: TEAM_LINEUP })
+    if (sp.get('list') == null) return NextResponse.json({ ...await teamPeriods(db, g), lists: teamLists(g), top: TEAM_TOP, lineup: teamLineup(g) })
     const b = await teamBoard(db, g, Number(sp.get('week')) || 0, sp.get('list')!)
     // the week at a glance: dual grades and triangles (src/lib/teamWeekReport.ts)
     // judged against the State list's order (a section or group list reads the State board for it)
