@@ -54,6 +54,10 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
   }
   const bad = draws?.filter(d => !Number.isInteger(Math.log2(d.lines.length))) ?? []
   const unmatched = codes.filter(c => pick[c.code] == null)
+  // codes to look into: not matched, or matched to a school that isn't one of the tournament's teams, with the
+  // bracket lines they came from (Kyle 2026-12-12: "tell me the weight and wrestler in question")
+  const offList = codes.filter(c => pick[c.code] == null || (c.options.length > 0 && !c.options.some(o => o.id === pick[c.code])))
+  const linesOf = (code: string) => (draws ?? []).flatMap(d => d.lines.flatMap(l => (l && l.code === code ? [{ weight: d.weight, name: l.name, seed: l.seed }] : [])))
   // a line cut off before its school code (TrackWrestling events on Flo cut long names): its school and full name
   // are needed here, or the wrestler would be saved with no school and no profile (code review 2026-12-03)
   const cut = (draws ?? []).flatMap(d => d.lines.flatMap((l, i) => (l && !l.code ? [{ key: `${d.weight}-${i}`, weight: d.weight, line: i, name: l.name, seed: l.seed }] : [])))
@@ -97,6 +101,22 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
                 </label>
               ))}
             </div>
+            {offList.length > 0 && (
+              <div className="border-t border-amber-200 bg-amber-50 px-3 py-2 text-xs">
+                <p className="font-semibold text-amber-900">{offList.length} code{offList.length === 1 ? '' : 's'} not on the tournament&apos;s team list: where each one is on the brackets</p>
+                <table className="mt-1">
+                  <tbody>
+                    {offList.map(c => (
+                      <tr key={c.code} className="align-top">
+                        <td className="py-0.5 pr-3 font-mono">{c.code}</td>
+                        <td className="py-0.5 pr-3 text-slate-600">{pick[c.code] == null ? 'no school matched' : `read as ${c.options.find(o => o.id === pick[c.code])?.name ?? (pick[c.code] === c.school_id ? c.name : null) ?? 'a school'} (not a team here)`}</td>
+                        <td className="py-0.5">{linesOf(c.code).map(l => `${l.weight}: ${l.name}${l.seed != null ? ` (seed ${l.seed})` : ''}`).join(' · ')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             {codes.some(c => !c.options.length) && <p className="px-3 pb-2 text-[11px] text-slate-500">The pick lists are the tournament&apos;s teams (Schools tab): add a missing school there, then drop the PDF again.</p>}
           </div>
           {cut.length > 0 && (
