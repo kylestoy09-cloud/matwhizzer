@@ -155,7 +155,11 @@ export async function replan(db: Db, side: Side, season: { id: number; label: st
     // its key belongs to an event Kyle tied lines to (claimed above): this is another event — a key of its own
     for (let n = 2; old && claimed.has(old.id); n++) { p.key = `${p.key.replace(/#p\d+$/, '')}#p${n}`; old = byKey.get(p.key) }
     // a dual whose date moved in a later round is the same dual (same two schools, within two weeks)
-    if (!old && p.kind === 'dual' && p.teams.length === 2) old = have.data.find((e: Ev) => !claimed.has(e.id) && e.kind === 'dual' && sameTeams(e.teams, p.teams) && !planned.some(q => q.key === e.key) && Math.abs(Date.parse(e.date_start) - Date.parse(p.dateStart)) <= 14 * 864e5)
+    // A dual a parent added (Kyle 2026-12-11): once approved it is the schedules' dual (same two schools, same day), so a
+    // school's schedule listing it later fills that event instead of adding a second; one still waiting for approval
+    // (or rejected) is never picked up here
+    if (!old && p.kind === 'dual' && p.teams.length === 2) old = have.data.find((e: Ev) => !claimed.has(e.id) && e.kind === 'dual' && sameTeams(e.teams, p.teams) && !planned.some(q => q.key === e.key)
+      && (e.parent_user_id ? e.status === 'pushed' && e.date_start === p.dateStart : Math.abs(Date.parse(e.date_start) - Date.parse(p.dateStart)) <= 14 * 864e5))
     // a tri / quad whose venue a later round names (its key carries the host) is the same group: same date, the most
     // shared teams, at least two (Kyle 2026-12-01: "future updates that include venue will update them")
     if (!old && (p.kind === 'tri' || p.kind === 'quad')) {

@@ -135,7 +135,7 @@ export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string
   // how many bouts are in; a scored dual awaiting its import shows Final from the live score
   {
     const ids = tiles.filter(t => !t.final).map(t => t.id)
-    const { data: lives } = ids.length ? await db.from('live_duals').select('card_id, status, away_school_id, home_school_id, away_score, home_score').in('card_id', ids) : { data: [] }
+    const { data: lives } = ids.length ? await db.from('live_duals').select('*').in('card_id', ids) : { data: [] }
     if (lives?.length) {
       const { data: bouts } = await db.from('live_bouts').select('card_id, winner').in('card_id', lives.map(l => l.card_id))
       const inN = new Map<string, number>()
@@ -144,10 +144,12 @@ export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string
       for (const b of bouts ?? []) totalN.set(b.card_id as string, (totalN.get(b.card_id as string) ?? 0) + 1)
       for (const l of lives) {
         const t = tiles.find(x => x.id === l.card_id)
-        if (!t) continue
+        if (!t || l.hidden) continue   // a dual a parent added isn't public until Mat Whizzer approves it
         const flip = l.away_school_id != null && l.away_school_id === t.home.id
         t.away.score = Number(flip ? l.home_score : l.away_score); t.home.score = Number(flip ? l.away_score : l.home_score)
         if (l.status === 'final') { t.final = true; t.status = 'Final' }
+        // a parent's submitted result, waiting for Mat Whizzer (Kyle 2026-12-11)
+        else if (l.submitted_at) t.status = 'Final score being checked'
         else { t.live = true; t.status = `Live · ${inN.get(l.card_id as string) ?? 0} of ${totalN.get(l.card_id as string) || (g === 'F' ? 12 : 14)}` }   // girls duals have 12 weights (review 2026-12-06)
       }
     }

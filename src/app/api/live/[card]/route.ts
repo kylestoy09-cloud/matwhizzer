@@ -14,7 +14,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ car
   const s = raw?.hidden ? null : raw
   // the scorer's email stays private: viewers only see that someone is scoring
   // (and who added a deduction)
-  const out = s ? { live: true, ...s, scorer: { holding: s.scorer.holding }, by_parent: undefined, hidden: undefined, submitted_at: undefined, deductions: s.deductions.map(({ id, side, points, label, weight }) => ({ id, side, points, label, weight })) } : { live: false }
+  const out = s ? { live: true, ...s, scorer: { holding: s.scorer.holding }, by_parent: undefined, hidden: undefined, submitted_at: undefined,
+    // a parent's submitted result, waiting for Mat Whizzer (Kyle 2026-12-11): "Final score being checked", not live
+    checking: !!s.submitted_at, deductions: s.deductions.map(({ id, side, points, label, weight }) => ({ id, side, points, label, weight })) } : { live: false }
   // a 3-second shared copy: every fan polling every 5 s costs the database one read per 3 s per dual
   return NextResponse.json(out, { headers: { 'Cache-Control': 'public, s-maxage=3, stale-while-revalidate=2' } })
 }

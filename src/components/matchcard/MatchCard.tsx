@@ -16,7 +16,7 @@ import { logoFlipStyle } from '@/lib/logo-direction'
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
-type Phase = 'future' | 'scoring_soon' | 'live' | 'final'
+type Phase = 'future' | 'scoring_soon' | 'live' | 'checking' | 'final'   // checking: a parent's submitted result, waiting for Mat Whizzer (2026-12-11)
 
 type RawMeet = {
   id: string
@@ -205,7 +205,7 @@ function WinnerPoll({ schoolA, schoolB, phase, meetId, gender }: {
   }, [meetId, g])
 
   // the test tool's phase override locks it too
-  const locked = !!poll?.locked || phase === 'live' || phase === 'final'
+  const locked = !!poll?.locked || phase === 'live' || phase === 'checking' || phase === 'final'
   const revealed = !!poll?.pct
   const pctA = poll?.pct?.[0] ?? 0
   const pctB = poll?.pct?.[1] ?? 0
@@ -409,9 +409,10 @@ function MatchHeader({ meet, phase, isPremier, premierLabel, homeColor, boutPred
             phase === 'future'        ? 'bg-slate-100 text-slate-500'
             : phase === 'scoring_soon' ? 'bg-blue-100 text-blue-700'
             : phase === 'live'         ? 'bg-green-100 text-green-700 animate-pulse'
+            : phase === 'checking'     ? 'bg-amber-100 text-amber-800'
             : 'bg-slate-800 text-white'
           }`}>
-            {phase === 'future' ? 'Upcoming' : phase === 'scoring_soon' ? 'Scoring Open' : phase === 'live' ? '● Live' : 'Final'}
+            {phase === 'future' ? 'Upcoming' : phase === 'scoring_soon' ? 'Scoring Open' : phase === 'live' ? '● Live' : phase === 'checking' ? 'Final score being checked' : 'Final'}
           </span>
         </div>
 
@@ -1597,7 +1598,7 @@ export function PublicMatchCard({ detail, pairHref = '/meets/{id}', rankHover = 
   return (
     <RankHover gender={detail.meet.gender === 'F' ? 'F' : 'M'} on={rankHover}>
     <div className="max-w-3xl mx-auto space-y-4">
-      <MatchHeader meet={detail.meet} phase={on ? (on.status === 'final' ? 'final' : 'live') : 'future'} isPremier={!!detail.meet.premier_label} premierLabel={detail.meet.premier_label ?? ''} homeColor={homeColor}
+      <MatchHeader meet={detail.meet} phase={on ? (on.status === 'final' ? 'final' : on.checking ? 'checking' : 'live') : 'future'} isPremier={!!detail.meet.premier_label} premierLabel={detail.meet.premier_label ?? ''} homeColor={homeColor}
         boutPredictions={boutPredictions} group={detail.group} onPickPair={id => router.push(pairHref.replace('{id}', id))} />
       {isAdmin && <LiveScorer card={detail.meet.id} gender={detail.meet.gender === 'F' ? 'F' : 'M'} s={live} reload={reload} me={me}
         awayId={detail.meet.school_a_id} homeId={detail.meet.school_b_id} awayName={detail.meet.school_a} homeName={detail.meet.school_b} />}

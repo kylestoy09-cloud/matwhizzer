@@ -279,7 +279,17 @@ export async function approveParentDual(card: string, admin: { id: string; email
     return out
   }
   const evT = d.gender === 'F' ? 'girls_schedule_events' : 'boys_schedule_events'
-  await db.from(evT).update({ status: 'pushed', pushed_at: now, decided_by: admin.email, decided_at: now, updated_at: now }).eq('id', card).not('parent_user_id', 'is', null).neq('status', 'pushed')
+  // a dual the parent added: on the schedule now — unless the schedules picked up the same dual meanwhile (same two schools,
+  // same day), when that one stands and the parent's comes off (no second copy, Kyle 2026-12-11); the result shows on it
+  const { data: ev } = await db.from(evT).select('id, season_id, date_start, teams, status, parent_user_id').eq('id', card).maybeSingle()
+  if (ev?.parent_user_id && ev.status !== 'pushed') {
+    const [a, b] = ev.teams as number[]
+    const { data: twins } = await db.from(evT).select('id, teams').eq('season_id', ev.season_id).eq('date_start', ev.date_start).eq('kind', 'dual').eq('status', 'pushed').contains('teams', [a, b]).neq('id', card)
+    const twin = (twins ?? []).find(t => (t.teams as number[]).length === 2)
+    await db.from(evT).update(twin
+      ? { status: 'hidden', reason: `Same dual as one on the schedule (${twin.id}); the parent's result was approved`, decided_by: admin.email, decided_at: now, updated_at: now }
+      : { status: 'pushed', pushed_at: now, decided_by: admin.email, decided_at: now, updated_at: now }).eq('id', card)
+  }
   await db.from('live_duals').update({ hidden: false, reviewed_at: now, reviewed_by: admin.email }).eq('card_id', card)
   return out
 }

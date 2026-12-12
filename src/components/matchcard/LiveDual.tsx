@@ -11,7 +11,7 @@ import { DeductionPanel } from '@/components/coach/DeductionPanel'
 import { PublicLink } from '@/components/coach/CoachContext'
 import type { LiveState } from '@/lib/liveDual'
 
-type ViewState = (Omit<LiveState, 'scorer'> & { live: true; scorer: { holding: boolean; email?: string | null; seenAgo?: number | null } }) | { live: false }
+type ViewState = (Omit<LiveState, 'scorer'> & { live: true; checking?: boolean; scorer: { holding: boolean; email?: string | null; seenAgo?: number | null } }) | { live: false }
 const RESULT_LABEL: Record<string, string> = { FALL: 'Fall', TF: 'TF', MD: 'MD', DEC: 'Dec', FORFEIT: 'For.', INJ: 'Inj.', DQ: 'DQ', DFF: 'Dbl For.' }
 const fmt = (s: number | null) => (s == null ? '' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`)
 const detail = (b: { result_type: string | null; winner_score: number | null; loser_score: number | null; fall_time_seconds: number | null }) =>
@@ -48,7 +48,7 @@ export function LiveBouts({ s, awayName, homeName }: { s: Extract<ViewState, { l
         <span className="text-xs font-bold truncate max-w-[35%]">{awayName}</span>
         <div className="flex items-center gap-3">
           <span className="text-2xl font-black tabular-nums">{s.away_score}</span>
-          <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${s.status === 'final' ? 'bg-white text-slate-900' : 'bg-green-600 animate-pulse'}`}>{s.status === 'final' ? 'Final' : '● Live'}</span>
+          <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${s.status === 'final' ? 'bg-white text-slate-900' : s.checking ? 'bg-amber-400 text-slate-900' : 'bg-green-600 animate-pulse'}`}>{s.status === 'final' ? 'Final' : s.checking ? 'Final score being checked' : '● Live'}</span>
           <span className="text-2xl font-black tabular-nums">{s.home_score}</span>
         </div>
         <span className="text-xs font-bold truncate max-w-[35%] text-right">{homeName}</span>
