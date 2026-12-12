@@ -7,6 +7,7 @@ import { CoachProvider } from '@/components/coach/CoachContext'
 import { CoachShell } from '@/components/coach/CoachShell'
 import { demoFetch, demoToCheck, demoTodayIso, onDemoChange, DEMO_SCHOOL } from '@/lib/demo/demoServer'
 import { CreateLogin } from './CreateLogin'
+import { MediaContactPopup } from './MediaContactPopup'
 
 type W = Window & { __mwDemoFetch?: typeof fetch; __mwRealFetch?: typeof fetch }
 /** answer /api/coach in the browser while the demo is open (put in place before any page asks) */
@@ -45,11 +46,13 @@ export function DemoFrame({ children }: { children: React.ReactNode }) {
   )
   return (
     <CoachProvider value={{ base: '/schoolaccess', demo: true, today: demoTodayIso() }}>
-      <CoachShell schoolId={DEMO_SCHOOL} side="boys" name="Collingswood" color="#0000FF" preview={false} toCheck={toCheck} mediaAsk base="/schoolaccess" topBar={bar}
+      <CoachShell schoolId={DEMO_SCHOOL} side="boys" name="Collingswood" color="#0000FF" preview={false} toCheck={toCheck} base="/schoolaccess" topBar={bar}
         logo="https://vhffduvgcljvhtlyqgcd.supabase.co/storage/v1/object/public/school-logos/colored/512/238.png">
         {children}
       </CoachShell>
       {signup && <CreateLogin onClose={() => setSignup(false)} />}
+      {/* the media contact ask: a first-visit pop-up here (the real coach area keeps its box) */}
+      <MediaContactPopup />
     </CoachProvider>
   )
 }

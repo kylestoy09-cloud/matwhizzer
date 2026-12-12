@@ -62,7 +62,7 @@ const roster: (P & { starter: boolean })[] = []
 // Kyle's adds (Mark McGaurn: "is missing and needs to be in there")
 const ADD: Record<number, { name: string; grade: string; starter: boolean }[]> = {
   157: [{ name: 'Sam Robinson', grade: 'Sr', starter: true }],
-  175: [{ name: 'Brandon Whittington', grade: 'Sr', starter: true }, { name: 'Mark McGaurn', grade: 'Jr', starter: false }],
+  175: [{ name: 'Brandon Whittington', grade: 'Sr', starter: true }, { name: 'Mark McGaurn', grade: 'Jr', starter: false }, { name: 'Joel Caruso', grade: 'Sr', starter: false }],
   215: [{ name: 'Kyle Stoy', grade: 'Sr', starter: false }],
   285: [{ name: 'Sean Ferguson', grade: 'Sr', starter: true }],
 }
