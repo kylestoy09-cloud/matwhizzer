@@ -6,29 +6,30 @@
 // So a mat of pins simply takes more matches and a mat of overtimes fewer: nobody rebalances. The director can pause a
 // mat or hold a match. A simulation with made-up kids and results (set a mat to pins or overtimes and watch); nothing is
 // saved. docs/plans/youth_tournament_software.md
-import { useEffect, useMemo, useReducer } from 'react'
-import { makePools, type FieldKid } from './TournamentGroups'
+import { useMemo } from 'react'
+import { poolsFor, type FieldKid, type GroupSet } from './TournamentGroups'
 
 export type MatDivision = { name: string; split: boolean; format: 'pools' | 'bracket'; poolSize: number; period: number }
-type Bout = { id: number; a: number; b: number; division: string; pool: string; period: number; ifNeeded?: boolean
-  status: 'wait' | 'queued' | 'on' | 'done' | 'skip'; winner?: number; how?: string; mat?: number; end?: number }
+export type Bout = { id: number; a: number; b: number; division: string; pool: string; period: number; ifNeeded?: boolean
+  status: 'wait' | 'queued' | 'on' | 'done' | 'skip'; winner?: number; how?: string; mat?: number; end?: number; fixed?: boolean }
 type Mode = 'normal' | 'pins' | 'ot'
-type Mat = { paused: boolean; mode: Mode; slots: number[]; startedAt: number | null; endsAt: number | null; how: string | null; done: number }
-type Sim = { now: number; running: boolean; speed: number; seed: number; mats: Mat[]; bouts: Bout[]; lastEnd: Record<number, number>; held: number[]; rest: number; took: number[] }
+// forced: the winner a table phone saved; manual: a phone is scoring this mat, so its matches end only when the phone says
+export type Mat = { paused: boolean; mode: Mode; slots: number[]; startedAt: number | null; endsAt: number | null; how: string | null; done: number; forced: number | null; manual: boolean }
+export type Sim = { now: number; running: boolean; speed: number; seed: number; mats: Mat[]; bouts: Bout[]; lastEnd: Record<number, number>; held: number[]; rest: number; took: number[] }
 const DEPTH = 3            // on the mat, on deck, in the hole
 const TURNOVER = 60        // seconds to clear the mat and bring the next two out
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 /** every pool's matches, round by round across the whole event, numbered once (the numbers never change) */
-export function buildBouts(field: FieldKid[], divisions: MatDivision[], actual: Record<number, number>, out: Set<number>): Bout[] {
+export function buildBouts(field: FieldKid[], divisions: MatDivision[], actual: Record<number, number>, out: Set<number>, gs: GroupSet): Bout[] {
   const rounds: Omit<Bout, 'id' | 'status'>[][] = []
   const put = (r: number, b: Omit<Bout, 'id' | 'status'>) => { (rounds[r] ??= []).push(b) }
   for (const d of divisions) {
     const levels: (boolean | null)[] = d.split ? [true, false] : [null]
-    let n = 0
     for (const lv of levels) {
-      const kids = field.filter(k => k.division === d.name && !out.has(k.id) && (lv == null || k.novice === lv)).map(k => ({ ...k, w: actual[k.id] ?? k.listed, weighed: true }))
-      for (const p of makePools(kids, d.poolSize, 'sliding', true)) {
+      let n = 0
+      for (const p of poolsFor(field, d, lv, actual, out, gs).pools) {
+        if (p.length < 2) continue   // a kid left alone in a pool has nobody to wrestle
         const pool = `${d.name}${lv == null ? '' : lv ? ' Novice' : ' Open'} · Pool ${++n}`
         const base = { division: d.name, pool, period: d.period }
         if (p.length === 2) { for (let r = 0; r < 3; r++) put(r, { ...base, a: p[0], b: p[1], ifNeeded: r === 2 }); continue }   // best 2 of 3
@@ -55,22 +56,38 @@ function outcome(s: Sim, mode: Mode, period: number): { how: string; secs: numbe
 }
 const busyKids = (s: Sim) => new Set(s.bouts.filter(b => b.status === 'queued' || b.status === 'on').flatMap(b => [b.a, b.b]))
 const restedAt = (s: Sim, b: Bout) => Math.max(s.lastEnd[b.a] ?? -Infinity, s.lastEnd[b.b] ?? -Infinity) + s.rest * 60
-const avgBout = (s: Sim) => (s.took.length ? s.took.reduce((a, b) => a + b, 0) / s.took.length : 240)
+export const avgBout = (s: Sim) => (s.took.length ? s.took.reduce((a, b) => a + b, 0) / s.took.length : 240)
+
+/** a match is over: the result is kept, both kids start their rest, the mat is free */
+function finishBout(s: Sim, i: number, b: Bout, winner: number, how: string) {
+  const m = s.mats[i], wasOn = m.slots[0] === b.id && m.startedAt != null
+  s.took.push(wasOn && !m.manual ? s.now - m.startedAt! + TURNOVER : avgBout(s)); m.done++
+  b.status = 'done'; b.winner = winner; b.how = how; b.end = s.now; b.mat = i
+  s.lastEnd[b.a] = s.now; s.lastEnd[b.b] = s.now
+  m.slots = m.slots.filter(id => id !== b.id)
+  if (wasOn) { m.startedAt = null; m.endsAt = null; m.how = null; m.forced = null }
+  // best 2 of 3: the third match is only wrestled when they split the first two
+  const third = s.bouts.find(x => x.ifNeeded && x.pool === b.pool && x.status !== 'done' && x.status !== 'skip')
+  if (third) { const first = s.bouts.filter(x => x.pool === b.pool && !x.ifNeeded && x.status === 'done'); if (first.length === 2 && first[0].winner === first[1].winner) { third.status = 'skip'; s.mats.forEach(mm => { mm.slots = mm.slots.filter(id => id !== third.id) }) } }
+}
+export const live = (s: Sim) => s.bouts.some(b => b.status === 'on' || b.status === 'queued' || (b.status === 'wait' && !b.ifNeeded))
+export function progress(s: Sim) { const real = s.bouts.filter(b => b.status !== 'skip'); const done = real.filter(b => b.status === 'done').length, total = real.filter(b => !b.ifNeeded || b.status !== 'wait').length; return { done, total, left: total - done } }
+/** a phone takes a mat over (its match waits for the phone) or gives it back (the match gets a made-up ending) */
+function setManual(s: Sim, i: number, on: boolean) {
+  const m = s.mats[i]; m.manual = on
+  if (m.startedAt == null) return
+  if (on) { m.endsAt = null; m.how = null }
+  else if (m.endsAt == null) { const o = outcome(s, m.mode, s.bouts.find(b => b.id === m.slots[0])?.period ?? 60); m.endsAt = s.now + o.secs; m.how = o.how }
+}
 
 /** the line moves: finished matches come off, mats start their next one, open spots fill from the shared line */
 export function settle(s: Sim) {
   const byId = new Map(s.bouts.map(b => [b.id, b]))
-  // 1 · a match that has run its time is over
+  // 1 · a match that has run its time is over (a mat a phone is scoring has no end time: the phone ends it)
   s.mats.forEach((m, i) => {
     const b = m.slots.length && m.startedAt != null ? byId.get(m.slots[0])! : null
     if (!b || m.endsAt == null || s.now < m.endsAt) return
-    b.status = 'done'; b.winner = rnd(s) < 0.5 ? b.a : b.b; b.how = m.how ?? 'Decision'; b.end = s.now; b.mat = i
-    s.lastEnd[b.a] = s.now; s.lastEnd[b.b] = s.now
-    s.took.push(s.now - m.startedAt! + TURNOVER); m.done++
-    m.slots.shift(); m.startedAt = null; m.endsAt = null; m.how = null
-    // best 2 of 3: the third match is only wrestled when they split the first two
-    const third = s.bouts.find(x => x.ifNeeded && x.pool === b.pool && x.status !== 'done' && x.status !== 'skip')
-    if (third) { const first = s.bouts.filter(x => x.pool === b.pool && !x.ifNeeded && x.status === 'done'); if (first.length === 2 && first[0].winner === first[1].winner) { third.status = 'skip'; s.mats.forEach(mm => { mm.slots = mm.slots.filter(id => id !== third.id) }) } }
+    finishBout(s, i, b, m.forced ?? (rnd(s) < 0.5 ? b.a : b.b), m.how ?? 'Decision')
   })
   // 2 · a paused mat gives its waiting matches back to the line
   s.mats.forEach(m => { if (m.paused) { m.slots.filter((id, k) => !(k === 0 && m.startedAt != null)).forEach(id => { byId.get(id)!.status = 'wait' }); m.slots = m.startedAt != null ? m.slots.slice(0, 1) : [] } })
@@ -93,12 +110,13 @@ export function settle(s: Sim) {
     const k = m.slots.findIndex(id => restedAt(s, byId.get(id)!) <= s.now)
     if (k < 0) return
     if (k > 0) m.slots.unshift(m.slots.splice(k, 1)[0])
-    const b = byId.get(m.slots[0])!, o = outcome(s, m.mode, b.period)
-    b.status = 'on'; m.startedAt = s.now; m.endsAt = s.now + o.secs; m.how = o.how
+    const b = byId.get(m.slots[0])!
+    b.status = 'on'; m.startedAt = s.now
+    if (m.manual) { m.endsAt = null; m.how = null } else { const o = outcome(s, m.mode, b.period); m.endsAt = s.now + o.secs; m.how = o.how }
   })
 }
 
-type Act = { t: 'tick'; secs: number } | { t: 'run' } | { t: 'speed'; v: number } | { t: 'mode'; mat: number; v: Mode } | { t: 'pause'; mat: number } | { t: 'end'; mat: number; how: string } | { t: 'ot'; mat: number } | { t: 'hold'; id: number } | { t: 'reset'; sim: Sim }
+export type Act = { t: 'result'; id: number; winner: number; how: string } | { t: 'manual'; mat: number; on: boolean } | { t: 'fix'; id: number; winner: number; how: string } | { t: 'skip'; minutes: number } | { t: 'finish' } | { t: 'tick'; secs: number } | { t: 'run' } | { t: 'speed'; v: number } | { t: 'mode'; mat: number; v: Mode } | { t: 'pause'; mat: number } | { t: 'end'; mat: number; how: string } | { t: 'ot'; mat: number } | { t: 'hold'; id: number } | { t: 'reset'; sim: Sim }
 export function reduce(prev: Sim, a: Act): Sim {
   if (a.t === 'reset') return a.sim
   const s: Sim = { ...prev, mats: prev.mats.map(m => ({ ...m, slots: [...m.slots] })), bouts: prev.bouts.map(b => ({ ...b })), lastEnd: { ...prev.lastEnd }, held: [...prev.held], took: [...prev.took] }
@@ -112,32 +130,52 @@ export function reduce(prev: Sim, a: Act): Sim {
     if (s.held.includes(a.id)) s.held = s.held.filter(x => x !== a.id)
     else { s.held.push(a.id); const b = s.bouts.find(x => x.id === a.id)!; if (b.status === 'queued') { b.status = 'wait'; s.mats.forEach(m => { m.slots = m.slots.filter(id => id !== a.id) }) } }
   } else if (a.t === 'tick') s.now += a.secs
+  else if (a.t === 'result') {   // a table phone saved a result
+    const b = s.bouts.find(x => x.id === a.id), i = s.mats.findIndex(m => m.slots.includes(a.id))
+    if (b && i >= 0 && b.status !== 'done') finishBout(s, i, b, a.winner, a.how)
+  } else if (a.t === 'manual') setManual(s, a.mat, a.on)
+  else if (a.t === 'fix') { const b = s.bouts.find(x => x.id === a.id); if (b) { b.winner = a.winner; b.how = a.how; b.fixed = true } }
+  else if (a.t === 'skip') { for (let i = 0; i < a.minutes * 12; i++) { s.now += 5; settle(s) } }
+  else if (a.t === 'finish') {
+    s.mats.forEach((m, i) => { m.paused = false; setManual(s, i, false) }); s.held = []; s.running = false
+    for (let i = 0; i < 6000 && live(s); i++) { s.now += 5; settle(s) }
+  }
   settle(s)
   return s
 }
-export function start(field: FieldKid[], divisions: MatDivision[], actual: Record<number, number>, out: Set<number>, mats: number, rest: number): Sim {
-  const s: Sim = { now: 0, running: false, speed: 30, seed: 11, rest, lastEnd: {}, held: [], took: [], bouts: buildBouts(field, divisions.filter(d => d.format === 'pools'), actual, out),
-    mats: Array.from({ length: mats }, () => ({ paused: false, mode: 'normal' as Mode, slots: [], startedAt: null, endsAt: null, how: null, done: 0 })) }
+export function start(field: FieldKid[], divisions: MatDivision[], actual: Record<number, number>, out: Set<number>, mats: number, rest: number, gs: GroupSet): Sim {
+  const s: Sim = { now: 0, running: false, speed: 30, seed: 11, rest, lastEnd: {}, held: [], took: [], bouts: buildBouts(field, divisions.filter(d => d.format === 'pools'), actual, out, gs),
+    mats: Array.from({ length: mats }, () => ({ paused: false, mode: 'normal' as Mode, slots: [], startedAt: null, endsAt: null, how: null, done: 0, forced: null, manual: false })) }
   settle(s)
   return s
 }
 
-export function RunMats({ field, divisions, actual, out, mats, rest }: { field: FieldKid[]; divisions: MatDivision[]; actual: Record<number, number>; out: Set<number>; mats: number; rest: number }) {
-  const fresh = useMemo(() => start(field, divisions, actual, out, mats, rest), [field, divisions, actual, out, mats, rest])
-  const [s, act] = useReducer(reduce, fresh)
-  useEffect(() => { act({ t: 'reset', sim: fresh }) }, [fresh])
-  useEffect(() => {
-    if (!s.running) return
-    const t = setInterval(() => act({ t: 'tick', secs: s.speed / 4 }), 250)
-    return () => clearInterval(t)
-  }, [s.running, s.speed])
+/** the day's clock, shown above steps 5 to 8: they are all the same day */
+export function DayBar({ sim: s, act, onRestart }: { sim: Sim; act: (a: Act) => void; onRestart: () => void }) {
+  const { done, total, left } = progress(s), active = s.mats.filter(m => !m.paused).length
+  const eta = left > 0 && active ? (left * avgBout(s)) / active : 0
+  if (!s.bouts.length) return null
+  return (
+    <div className="flex flex-wrap items-center gap-3 border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+      <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">The day (mock clock)</span>
+      <button onClick={() => act({ t: 'run' })} disabled={!left} className={`px-4 py-1 font-semibold text-white disabled:opacity-40 ${s.running ? 'bg-red-700' : 'bg-green-700'}`}>{s.running ? 'Pause the clock' : done ? 'Resume' : 'Start'}</button>
+      <label className="flex items-center gap-1.5 text-xs">Speed
+        <select value={s.speed} onChange={e => act({ t: 'speed', v: Number(e.target.value) })} className="border border-slate-300 bg-white px-1.5 py-0.5">
+          <option value={10}>10 sec a second</option><option value={30}>30 sec a second</option><option value={120}>2 min a second</option><option value={300}>5 min a second</option>
+        </select>
+      </label>
+      <button onClick={() => act({ t: 'skip', minutes: 5 })} disabled={!left} className="border border-slate-300 bg-white px-3 py-1 text-xs disabled:opacity-40">Jump 5 minutes</button>
+      <button onClick={() => act({ t: 'finish' })} disabled={!left} className="border border-slate-300 bg-white px-3 py-1 text-xs disabled:opacity-40">Finish the day</button>
+      <button onClick={onRestart} className="border border-slate-300 bg-white px-3 py-1 text-xs">Start over</button>
+      <span className="ml-auto tabular-nums"><b>{done}</b> of {total} matches done · clock {mmss(s.now / 60)}{left > 0 && s.took.length > 0 && <> · about <b>{Math.round(eta / 60)} min</b> to go</>}{left === 0 && <b className="ml-2 text-green-700">Finished</b>}</span>
+    </div>
+  )
+}
 
+export function RunMats({ sim: s, act, field }: { sim: Sim; act: (a: Act) => void; field: FieldKid[] }) {
   const kid = useMemo(() => new Map(field.map(k => [k.id, k])), [field])
   const byId = new Map(s.bouts.map(b => [b.id, b]))
-  const real = s.bouts.filter(b => b.status !== 'skip')
-  const done = real.filter(b => b.status === 'done').length, total = real.filter(b => !b.ifNeeded || b.status !== 'wait').length
-  const left = total - done, active = s.mats.filter(m => !m.paused).length
-  const eta = left > 0 && active ? (left * avgBout(s)) / active : 0
+  const { done, left } = progress(s)
   const busy = busyKids(s)
   const line = s.bouts.filter(b => b.status === 'wait' && !b.ifNeeded).slice(0, 8)
   const why = (b: Bout) => s.held.includes(b.id) ? 'held by you' : busy.has(b.a) || busy.has(b.b) ? `${kid.get(busy.has(b.a) ? b.a : b.b)?.name.split(' ')[0]} is already called` : restedAt(s, b) > s.now ? `resting ${Math.ceil((restedAt(s, b) - s.now) / 60)} more min` : 'ready'
@@ -147,20 +185,9 @@ export function RunMats({ field, divisions, actual, out, mats, rest }: { field: 
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-bold text-slate-900">5. Run the mats</h2>
-      <p className="max-w-3xl text-sm text-slate-600">One line for the whole gym. When a table saves a result, that mat takes the next match whose two kids are free and rested. Set a mat to <b>Pins</b> and another to <b>Overtimes</b>, press Start, and watch the fast mat take more matches while nobody moves anything by hand.</p>
+      <p className="max-w-3xl text-sm text-slate-600">One line for the whole gym. When a table saves a result, that mat takes the next match whose two kids are free and rested. Set a mat to <b>Pins</b> and another to <b>Overtimes</b>, press Start in the clock bar, and watch the fast mat take more matches while nobody moves anything by hand.</p>
       {noPools ? <p className="text-sm text-amber-700">No pool divisions to run. Set a division to pools in Settings.</p> : (
         <>
-          <div className="flex flex-wrap items-center gap-3 border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
-            <button onClick={() => act({ t: 'run' })} className={`px-4 py-1 font-semibold text-white ${s.running ? 'bg-red-700' : 'bg-green-700'}`}>{s.running ? 'Pause the clock' : done ? 'Resume' : 'Start'}</button>
-            <label className="flex items-center gap-1.5 text-xs">Speed
-              <select value={s.speed} onChange={e => act({ t: 'speed', v: Number(e.target.value) })} className="border border-slate-300 bg-white px-1.5 py-0.5">
-                <option value={10}>10 sec a second</option><option value={30}>30 sec a second</option><option value={120}>2 min a second</option><option value={300}>5 min a second</option>
-              </select>
-            </label>
-            <button onClick={() => act({ t: 'reset', sim: fresh })} className="border border-slate-300 bg-white px-3 py-1 text-xs">Start over</button>
-            <span className="ml-auto tabular-nums"><b>{done}</b> of {total} matches done · clock {mmss(s.now / 60)}{left > 0 && s.took.length > 0 && <> · about <b>{Math.round(eta / 60)} min</b> to go</>}{left === 0 && <b className="ml-2 text-green-700">Finished</b>}</span>
-          </div>
-
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {s.mats.map((m, i) => {
               const on = m.startedAt != null ? byId.get(m.slots[0]) : null
@@ -179,7 +206,8 @@ export function RunMats({ field, divisions, actual, out, mats, rest }: { field: 
                     {on ? (
                       <>
                         <p><Names b={on} /></p>
-                        <p className="text-xs text-slate-500">Match {on.id} · {on.pool} · {mmss(s.now - m.startedAt!)}</p>
+                        <p className="text-xs text-slate-500">Match {on.id} · {on.pool}{m.manual ? '' : ` · ${mmss(s.now - m.startedAt!)}`}</p>
+                        {m.manual && <p className="text-xs font-semibold text-blue-800">A phone is scoring this mat (step 6): it ends when the table saves.</p>}
                         <div className="mt-1 flex gap-1 text-[11px]">
                           <button onClick={() => act({ t: 'end', mat: i, how: 'Pin' })} className="border border-slate-300 bg-white px-1.5 py-0.5">Pin now</button>
                           <button onClick={() => act({ t: 'end', mat: i, how: 'Decision' })} className="border border-slate-300 bg-white px-1.5 py-0.5">End it</button>
@@ -231,7 +259,7 @@ export function RunMats({ field, divisions, actual, out, mats, rest }: { field: 
               </div>
             </div>
           </div>
-          <p className="text-xs text-slate-500">In the mock, the results are made up and the &quot;Pin now / End it / + Overtime&quot; buttons stand in for the table saving a result. This run uses the automatic pools (moves you made in step 4 aren&apos;t carried over yet), {s.rest} minutes of rest, and about a minute to turn a mat over.</p>
+          <p className="text-xs text-slate-500">In the mock, the results are made up and the &quot;Pin now / End it / + Overtime&quot; buttons stand in for the table saving a result. The matches come from the pools in step 4, your moves included. {s.rest} minutes of rest, and about a minute to turn a mat over.</p>
         </>
       )}
     </div>

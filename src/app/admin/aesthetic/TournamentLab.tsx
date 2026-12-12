@@ -4,9 +4,9 @@
 // Nothing here is saved: it's a mock to react to. Step 1 (create the tournament and its divisions) is built, and a Settings
 // page where the director changes any of it later (Kyle 2026-12-12: "create a settings page where tournament directors can
 // modify all of this"); the rest follow in the plan's order.
-import { useMemo, useState } from 'react'
-import { WeighIns, Groups, sampleField } from './TournamentGroups'
-import { RunMats } from './TournamentMats'
+import { useEffect, useMemo, useReducer, useState } from 'react'
+import { WeighIns, Groups, sampleField, GROUP_DEFAULT, type GroupSet } from './TournamentGroups'
+import { RunMats, DayBar, reduce, start } from './TournamentMats'
 import { TableScoring } from './TournamentTable'
 import { Parents } from './TournamentParents'
 import { Results } from './TournamentResults'
@@ -73,12 +73,25 @@ export function TournamentLab() {
   const [published, setPublished] = useState(false)
   const matKey = JSON.stringify(divs.map(d => [d.name, d.split, d.format, d.poolSize, d.period]))
   const matDivs = useMemo(() => (JSON.parse(matKey) as [string, boolean, 'pools' | 'bracket', number, number][]).map(([name, split, format, poolSize, period]) => ({ name, split, format, poolSize, period })), [matKey])
+  // ONE tournament day behind steps 5 to 8: the pools from step 4 (the director's moves included) become the numbered
+  // matches; the mats, the table phones, the parent page and the results all read and change the same day. Changing the
+  // pools, weights, mats or rest starts the day over (a mock: the real thing would only re-plan what hasn't been wrestled).
+  const [gs, setGs] = useState<GroupSet>(GROUP_DEFAULT)
+  const base = useMemo(() => start(field, matDivs, actual, out, mats, rest, gs), [field, matDivs, actual, out, mats, rest, gs])
+  const [sim, act] = useReducer(reduce, base)
+  useEffect(() => { act({ t: 'reset', sim: base }) }, [base])
+  useEffect(() => {
+    if (!sim.running) return
+    const t = setInterval(() => act({ t: 'tick', secs: sim.speed / 4 }), 250)
+    return () => clearInterval(t)
+  }, [sim.running, sim.speed])
+  const dayPage = page === 'mats' || page === 'table' || page === 'parents' || page === 'results'
   const touch = <T,>(f: (v: T) => void) => (v: T) => { setSaved(false); f(v) }
 
   return (
     <div className="space-y-6 bg-white p-4 sm:p-6">
       <div className="border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-        <b>Mock: youth tournament software.</b> Nothing is saved. All 8 steps and the Settings page are built as separate screens with made-up kids; joining them together comes next.
+        <b>Mock: youth tournament software.</b> Nothing is saved. All 8 steps and the Settings page are built, with made-up kids. Steps 4 to 8 are one tournament: the pools you set become the matches, and the mats, the table phone, the parent page and the results all show the same day.
       </div>
 
       {/* the steps, in the order a director works; Settings is always there once the tournament exists */}
@@ -93,11 +106,12 @@ export function TournamentLab() {
 
       {page === 'rosters' && <TournamentRosters divisions={divs.map(d => ({ name: d.name, who: d.who }))} date={date} open={entry === 'open'} guessFromGrade={noBirth === 'guess'} />}
       {page === 'weigh' && <WeighIns field={field} actual={actual} setActual={setActual} out={out} setOut={setOut} />}
-      {page === 'groups' && <Groups field={field} divisions={divs.map(d => ({ name: d.name, split: d.split, format: d.format, poolSize: d.poolSize }))} actual={actual} out={out} published={published} onPublish={() => setPublished(true)} />}
-      {page === 'mats' && <RunMats field={field} divisions={matDivs} actual={actual} out={out} mats={mats} rest={rest} />}
-      {page === 'table' && <TableScoring field={field} divisions={matDivs} actual={actual} out={out} mats={mats} />}
-      {page === 'parents' && <Parents field={field} divisions={matDivs} actual={actual} out={out} mats={mats} rest={rest} name={name} />}
-      {page === 'results' && <Results field={field} divisions={matDivs} actual={actual} out={out} mats={mats} rest={rest} name={name} teamScores={teamScores} />}
+      {page === 'groups' && <Groups field={field} divisions={matDivs} actual={actual} out={out} published={published} onPublish={() => setPublished(true)} gs={gs} setGs={setGs} />}
+      {dayPage && <DayBar sim={sim} act={act} onRestart={() => act({ t: 'reset', sim: base })} />}
+      {page === 'mats' && <RunMats sim={sim} act={act} field={field} />}
+      {page === 'table' && <TableScoring sim={sim} act={act} field={field} />}
+      {page === 'parents' && <Parents sim={sim} field={field} name={name} />}
+      {page === 'results' && <Results sim={sim} act={act} field={field} name={name} teamScores={teamScores} />}
       {(page === 'create' || page === 'settings') && <>
       {settings && (
         <div className="max-w-3xl">

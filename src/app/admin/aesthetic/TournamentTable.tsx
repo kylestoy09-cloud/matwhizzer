@@ -2,11 +2,11 @@
 // Youth tournament mock, step 6: the scoring table's phone (Kyle 2026-12-12: tables score with a mat code, no account).
 // A volunteer types the mat's code, sees that mat's matches, and scores the one on the mat: clock, big point buttons
 // for each kid, undo, pin, and a confirm screen before anything is saved. With no signal the result is kept on the
-// phone and sent when the signal returns. Saving a result is what moves the line in step 5 (not joined up in the mock:
-// here each mat just has its own short list). Nothing is saved. docs/plans/youth_tournament_software.md
+// phone and sent when the signal returns. The phone is on the same day as step 5: opening a mat takes it over, and saving
+// a result is what sends that mat its next match. Nothing is saved. docs/plans/youth_tournament_software.md
 import { useEffect, useMemo, useState } from 'react'
 import type { FieldKid } from './TournamentGroups'
-import { buildBouts, type MatDivision } from './TournamentMats'
+import type { Act, Sim } from './TournamentMats'
 
 type Ev = { side: 0 | 1; label: string; pts: number; period: number }
 export type Match = { period: number; left: number; running: boolean; ev: Ev[]; finish: boolean; pin: null | { side: 0 | 1; text: string } }
@@ -29,26 +29,38 @@ const POINTS: [string, number][] = [['Takedown', 3], ['Escape', 1], ['Reversal',
 const SIDE = [{ name: 'Red', bar: 'bg-red-700', btn: 'border-red-300 bg-red-50 text-red-900', text: 'text-red-700' }, { name: 'Green', bar: 'bg-green-700', btn: 'border-green-300 bg-green-50 text-green-900', text: 'text-green-700' }] as const
 const codeFor = (i: number, salt: number) => String(1000 + ((i + 1) * 2741 + salt * 977) % 9000)
 
-export function TableScoring({ field, divisions, actual, out, mats }: { field: FieldKid[]; divisions: MatDivision[]; actual: Record<number, number>; out: Set<number>; mats: number }) {
+export function TableScoring({ sim, act, field }: { sim: Sim; act: (a: Act) => void; field: FieldKid[] }) {
   const kid = useMemo(() => new Map(field.map(k => [k.id, k])), [field])
-  // each mat's own short list for the mock: the numbered matches dealt around the mats
-  const lists = useMemo(() => { const all = buildBouts(field, divisions.filter(d => d.format === 'pools'), actual, out); return Array.from({ length: mats }, (_, i) => all.filter((_, k) => k % mats === i)) }, [field, divisions, actual, out, mats])
+  const mats = sim.mats.length
   const [salt, setSalt] = useState<number[]>(() => Array(12).fill(0))
   const codes = Array.from({ length: mats }, (_, i) => codeFor(i, salt[i] ?? 0))
   const [typed, setTyped] = useState('')
-  const [mat, setMat] = useState<number | null>(null)
-  const [pos, setPos] = useState<Record<number, number>>({})          // how far down its list each mat is
-  const [scoring, setScoring] = useState(false)
+  const [mat, setMatRaw] = useState<number | null>(null)
+  const [scoringId, setScoringId] = useState<number | null>(null)
   const [m, setM] = useState<Match>(fresh(60))
   const [offline, setOffline] = useState(false)
+  // results saved with no signal: kept on the phone, sent in order when it's back
+  const [pending, setPending] = useState<{ id: number; winner: number; how: string }[]>([])
   const [saved, setSaved] = useState<{ mat: number; id: number; text: string; sent: boolean }[]>([])
   const [winner, setWinner] = useState<0 | 1 | null>(null)
   const [how, setHow] = useState('')
 
-  const list = mat != null ? lists[mat] ?? [] : []
-  const at = mat != null ? pos[mat] ?? 0 : 0
-  const bout = list[at]
+  // opening a mat takes it over in the day (its matches wait for this phone); leaving gives it back
+  const setMat = (i: number | null) => { if (mat != null && mat !== i) act({ t: 'manual', mat, on: false }); if (i != null) act({ t: 'manual', mat: i, on: true }); setMatRaw(i); setScoringId(null) }
+  const byId = new Map(sim.bouts.map(x => [x.id, x]))
+  const sm = mat != null ? sim.mats[mat] : null
+  const held = new Set(pending.map(x => x.id))
+  const slots = (sm?.slots ?? []).filter(id => !held.has(id)).map(id => byId.get(id)!)
+  // what this table should score now: the match the day has on the mat; with no signal, the next one it last heard about
+  const onMat = sm && sm.startedAt != null && !held.has(sm.slots[0]) ? byId.get(sm.slots[0]) : undefined
+  const current = onMat ?? (pending.length ? slots[0] : undefined)
+  const list = current ? [current, ...slots.filter(x => x.id !== current.id)] : [undefined, ...slots]
+  const at = 0
+  const scoringBout = scoringId != null ? byId.get(scoringId) : undefined
+  const scoring = !!scoringBout && scoringBout.status !== 'done'    // the head table can end a match from step 5
+  const bout = scoring ? scoringBout : current
   const period = bout?.period ?? 60
+  const anyLeft = sim.bouts.some(x => x.status === 'wait' && !x.ifNeeded)
   useEffect(() => {
     if (!m.running) return
     const t = setInterval(() => setM(x => tick(x, period)), 1000)
@@ -58,7 +70,7 @@ export function TableScoring({ field, divisions, actual, out, mats }: { field: F
   const a = score(m, 0), b = score(m, 1), lead = Math.abs(a - b)
   const names = bout ? [kid.get(bout.a), kid.get(bout.b)] : []
   const add = (side: 0 | 1, label: string, pts: number) => setM(x => ({ ...x, ev: [...x.ev, { side, label, pts, period: x.period }] }))
-  const open = () => { setM(fresh(period)); setWinner(null); setHow(''); setScoring(true) }
+  const open = () => { if (!bout) return; setM(fresh(period)); setWinner(null); setHow(''); setScoringId(bout.id) }
   const toFinish = (pin?: 0 | 1) => setM(x => {
     const gone = x.period === 4 ? OT - x.left : period - x.left
     return { ...x, running: false, finish: true, pin: pin == null ? null : { side: pin, text: `Pin, ${periodName(x.period).toLowerCase()}, ${mmss(gone)}` } }
@@ -68,12 +80,18 @@ export function TableScoring({ field, divisions, actual, out, mats }: { field: F
   const w = winner ?? autoWinner, h = how || autoHow
   const save = () => {
     if (mat == null || !bout || w == null) return
-    const text = `${names[w]?.name} over ${names[w === 0 ? 1 : 0]?.name} · ${h}${/Pin|Forfeit|Injury|Disq/.test(h) ? '' : ` ${Math.max(a, b)}-${Math.min(a, b)}`}`
-    setSaved(s => [{ mat, id: bout.id, text, sent: !offline }, ...s])
-    setPos(p => ({ ...p, [mat]: at + 1 })); setScoring(false)
+    const plain = /Pin|Forfeit|Injury|Disq/.test(h), result = plain ? h : `${h} ${Math.max(a, b)}-${Math.min(a, b)}`
+    const win = w === 0 ? bout.a : bout.b
+    setSaved(s => [{ mat, id: bout.id, text: `${names[w]?.name} over ${names[w === 0 ? 1 : 0]?.name} · ${result}`, sent: !offline }, ...s])
+    if (offline) setPending(p => [...p, { id: bout.id, winner: win, how: result }])
+    else act({ t: 'result', id: bout.id, winner: win, how: result })
+    setScoringId(null)
   }
-  const signal = (off: boolean) => { setOffline(off); if (!off) setSaved(s => s.map(x => ({ ...x, sent: true }))) }
-  const waiting = saved.filter(x => !x.sent).length
+  const signal = (off: boolean) => {
+    setOffline(off)
+    if (!off) { pending.forEach(x => act({ t: 'result', ...x })); setPending([]); setSaved(s => s.map(x => ({ ...x, sent: true }))) }
+  }
+  const waiting = pending.length
   const row = (label: string, i: number) => { const x = list[at + i]; return (
     <div key={label} className="border-b border-slate-200 px-3 py-2">
       <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{label}</p>
@@ -109,7 +127,7 @@ export function TableScoring({ field, divisions, actual, out, mats }: { field: F
                     <p className="text-xs text-slate-500">Match {bout.id} · {bout.pool} · 3 periods of {mmss(period)}</p>
                     <button onClick={open} className="mt-2 w-full bg-slate-900 py-2.5 font-semibold text-white">Score this match</button>
                   </div>
-                ) : <p className="px-3 py-6 text-center text-sm text-slate-500">This mat is done for the day. Thank you!</p>}
+                ) : <p className="px-3 py-6 text-center text-sm text-slate-500">{sm?.paused ? 'The head table has paused this mat.' : slots.length ? 'Next match soon: a wrestler is still resting.' : anyLeft ? 'Waiting for the next match.' : 'This mat is done for the day. Thank you!'}</p>}
                 {row('On deck', 1)}{row('In the hole', 2)}
                 {saved.filter(x => x.mat === mat).length > 0 && <div className="px-3 py-2">
                   <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Saved from this table</p>
@@ -171,7 +189,7 @@ export function TableScoring({ field, divisions, actual, out, mats }: { field: F
           <div>
             <h3 className="font-semibold">Mat codes (the director&apos;s screen)</h3>
             <div className="mt-1 border border-slate-200 bg-white">
-              {codes.map((c, i) => <div key={i} className="flex items-center gap-3 border-b border-slate-100 px-3 py-1"><span className="w-14">Mat {i + 1}</span><b className="flex-1 font-mono text-base tracking-widest">{c}</b><button onClick={() => { setSalt(s => s.map((x, k) => (k === i ? x + 1 : x))); if (mat === i) { setMat(null); setScoring(false) } }} className="text-xs text-slate-500 underline">New code</button></div>)}
+              {codes.map((c, i) => <div key={i} className="flex items-center gap-3 border-b border-slate-100 px-3 py-1"><span className="w-14">Mat {i + 1}</span><b className="flex-1 font-mono text-base tracking-widest">{c}</b><button onClick={() => { setSalt(s => s.map((x, k) => (k === i ? x + 1 : x))); if (mat === i) setMat(null) }} className="text-xs text-slate-500 underline">New code</button></div>)}
             </div>
             <p className="mt-1 text-xs text-slate-500">Print a code sheet for each table. A new code locks out any phone using the old one. Codes stop working when the tournament ends.</p>
           </div>
@@ -182,7 +200,7 @@ export function TableScoring({ field, divisions, actual, out, mats }: { field: F
           </div>
           <div className="text-xs text-slate-500">
             <p className="font-semibold text-slate-700">In the mock</p>
-            <p>The clock runs in real time. Points are high school folkstyle (takedown 3). A tie after three periods goes to one 1:00 overtime; still tied, the table picks the winner the referee named. This phone isn&apos;t joined to step 5&apos;s line yet: each mat has its own short list here.</p>
+            <p>The clock runs in real time. Points are high school folkstyle (takedown 3). A tie after three periods goes to one 1:00 overtime; still tied, the table picks the winner the referee named. The phone is on the same day as step 5: while it has a mat open, that mat&apos;s matches end only when this phone saves them, and the saved result shows in steps 5, 7 and 8. The phone&apos;s clock is real time; the day&apos;s clock bar above runs faster.</p>
           </div>
         </div>
       </div>

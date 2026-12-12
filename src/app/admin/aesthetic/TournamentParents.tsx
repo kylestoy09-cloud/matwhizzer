@@ -2,15 +2,12 @@
 // Youth tournament mock, step 7: parents (the #1 complaint in the research: paying to find out when your own kid
 // wrestles). A free page, no account: type a name, see the kid's next match (which mat, how soon), today's results and
 // the pool. Follow more than one kid. Plus the gym screen: every mat's on the mat / on deck / in the hole for a TV or
-// projector. Both read the same line as step 5 (a made-up day, part-way through). Only name, team and division show:
+// projector. Both read the same day as step 5: the clock bar above them moves it. Only name, team and division show:
 // never a birth date or weight. Nothing is saved. docs/plans/youth_tournament_software.md
-import { useEffect, useMemo, useReducer, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { FieldKid } from './TournamentGroups'
-import { reduce, start, type MatDivision } from './TournamentMats'
+import type { Sim, Bout } from './TournamentMats'
 
-type Sim = ReturnType<typeof start>
-type Bout = Sim['bouts'][number]
-const forward = (s: Sim, minutes: number) => { for (let i = 0; i < minutes * 12; i++) s = reduce(s, { t: 'tick', secs: 5 }); return s }
 const avg = (s: Sim) => (s.took.length ? s.took.reduce((a, b) => a + b, 0) / s.took.length : 240)
 
 /** where a kid stands right now: the next match (and how soon), what's done, the record */
@@ -33,11 +30,8 @@ export function kidStatus(s: Sim, id: number) {
   return { mine, done, wins, losses: done.length - wins, next, where, tone, mat }
 }
 
-export function Parents({ field, divisions, actual, out, mats, rest, name }: { field: FieldKid[]; divisions: MatDivision[]; actual: Record<number, number>; out: Set<number>; mats: number; rest: number; name: string }) {
-  // the day, 25 minutes in
-  const snap = useMemo(() => forward(start(field, divisions, actual, out, mats, rest), 25), [field, divisions, actual, out, mats, rest])
-  const [s, act] = useReducer((x: Sim, a: { minutes: number } | { sim: Sim }) => ('sim' in a ? a.sim : forward(x, a.minutes)), snap)
-  useEffect(() => { act({ sim: snap }) }, [snap])
+export function Parents({ sim: s, field, name }: { sim: Sim; field: FieldKid[]; name: string }) {
+  const mats = s.mats.length
   const kid = useMemo(() => new Map(field.map(k => [k.id, k])), [field])
   const inIt = useMemo(() => { const ids = new Set(s.bouts.flatMap(b => [b.a, b.b])); return field.filter(k => ids.has(k.id)) }, [s.bouts, field])
   const [view, setView] = useState<'phone' | 'gym'>('phone')
@@ -102,9 +96,7 @@ export function Parents({ field, divisions, actual, out, mats, rest, name }: { f
           <button onClick={() => setView('phone')} className={`px-3 py-1 ${view === 'phone' ? 'bg-slate-900 text-white' : 'text-slate-700'}`}>A parent&apos;s phone</button>
           <button onClick={() => setView('gym')} className={`border-l border-slate-300 px-3 py-1 ${view === 'gym' ? 'bg-slate-900 text-white' : 'text-slate-700'}`}>The gym screen</button>
         </div>
-        <span className="text-slate-500">It&apos;s {clock} · {doneN} of {total} matches done</span>
-        <button onClick={() => act({ minutes: 5 })} className="border border-slate-300 bg-white px-3 py-1 text-xs">Move the day ahead 5 minutes (mock)</button>
-        <button onClick={() => act({ sim: snap })} className="text-xs text-slate-500 underline">Start over</button>
+        <span className="text-slate-500">It&apos;s {clock}. Use the clock bar above to move the day.</span>
       </div>
 
       {view === 'phone' ? (

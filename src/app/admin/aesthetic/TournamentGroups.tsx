@@ -75,7 +75,7 @@ export function WeighIns({ field, actual, setActual, out, setOut }: {
 }
 
 // ── step 4: groups ───────────────────────────────────────────────────────────────────────────────────────────────────
-type Spread = 'sliding' | 10 | 12 | 15 | 20
+export type Spread = 'sliding' | 10 | 12 | 15 | 20
 /** the most the heaviest kid in a pool may outweigh the lightest: grows with weight unless the director fixes it */
 const limitFor = (lightest: number, s: Spread) => (s !== 'sliding' ? s / 100 : lightest < 50 ? 0.10 : lightest < 75 ? 0.11 : lightest < 105 ? 0.12 : lightest < 135 ? 0.135 : 0.15)
 type W = FieldKid & { w: number; weighed: boolean }
@@ -111,28 +111,39 @@ export function makePools(kids: W[], size: number, spread: Spread, splitTeams: b
   return pools.map(p => p.map(k => k.id))
 }
 
-export function Groups({ field, divisions, actual, out, onPublish, published }: {
+/** the director's grouping choices and hand moves: kept by the shell so the mats, phones, parents and results all use them */
+export type GroupSet = { size: Record<string, number>; spread: Spread; splitTeams: boolean; edited: Record<string, number[][]> }
+export const GROUP_DEFAULT: GroupSet = { size: {}, spread: 'sliding', splitTeams: true, edited: {} }
+/** one division's (or one novice / open half's) pools: the director's own if they moved anyone, else the automatic ones */
+export function poolsFor(field: FieldKid[], div: GroupDivision, novice: boolean | null, actual: Record<number, number>, out: Set<number>, gs: GroupSet) {
+  const kids: W[] = field.filter(k => k.division === div.name && !out.has(k.id) && (novice == null || k.novice === novice)).map(k => ({ ...k, w: actual[k.id] ?? k.listed, weighed: actual[k.id] != null }))
+  const poolSize = gs.size[div.name] ?? div.poolSize
+  const key = `${div.name}|${novice == null ? '' : novice ? 'novice' : 'open'}|${poolSize}|${gs.spread}|${gs.splitTeams}`
+  const ids = new Set(kids.map(k => k.id))
+  // the director's pools, minus anyone since marked out, plus anyone new in a pool of their own
+  const mine = gs.edited[key]?.map(p => p.filter(id => ids.has(id))).filter(p => p.length)
+  const pools = mine ? [...mine, ...kids.filter(k => !mine.flat().includes(k.id)).map(k => [k.id])] : makePools(kids, poolSize, gs.spread, gs.splitTeams)
+  return { kids, pools, key, mine: !!mine }
+}
+
+export function Groups({ field, divisions, actual, out, onPublish, published, gs, setGs }: {
   field: FieldKid[]; divisions: GroupDivision[]; actual: Record<number, number>; out: Set<number>; onPublish: () => void; published: boolean
+  gs: GroupSet; setGs: (f: (g: GroupSet) => GroupSet) => void
 }) {
   const [divName, setDivName] = useState(divisions[0]?.name ?? '')
   const div = divisions.find(d => d.name === divName) ?? divisions[0]
   const [level, setLevel] = useState<'novice' | 'open'>('novice')
-  const [size, setSize] = useState<Record<string, number>>({})
-  const [spread, setSpread] = useState<Spread>('sliding')
-  const [splitTeams, setSplitTeams] = useState(true)
-  const [edited, setEdited] = useState<Record<string, number[][]>>({})   // the director's own pools, by division
+  const { size, spread, splitTeams } = gs
+  const setSize = (f: (x: Record<string, number>) => Record<string, number>) => setGs(g => ({ ...g, size: f(g.size) }))
+  const setSpread = (v: Spread) => setGs(g => ({ ...g, spread: v }))
+  const setSplitTeams = (v: boolean) => setGs(g => ({ ...g, splitTeams: v }))
+  const setEdited = (f: (x: Record<string, number[][]>) => Record<string, number[][]>) => setGs(g => ({ ...g, edited: f(g.edited) }))
   const [drag, setDrag] = useState<number | null>(null)
-
-  const kids: W[] = useMemo(() => field.filter(k => div && k.division === div.name && !out.has(k.id) && (!div.split || k.novice === (level === 'novice')))
-    .map(k => ({ ...k, w: actual[k.id] ?? k.listed, weighed: actual[k.id] != null })), [field, div, out, actual, level])
-  const byId = useMemo(() => new Map(kids.map(k => [k.id, k])), [kids])
-  if (!div) return <p className="text-sm text-slate-500">Add a division first.</p>
+  const got = useMemo(() => (div ? poolsFor(field, div, div.split ? level === 'novice' : null, actual, out, gs) : null), [field, div, level, actual, out, gs])
+  if (!div || !got) return <p className="text-sm text-slate-500">Add a division first.</p>
+  const { kids, pools, key, mine } = got
+  const byId = new Map(kids.map(k => [k.id, k]))
   const poolSize = size[div.name] ?? div.poolSize
-  const key = `${div.name}|${div.split ? level : ''}|${poolSize}|${spread}|${splitTeams}`
-  const auto = makePools(kids, poolSize, spread, splitTeams)
-  // the director's pools, minus anyone since marked out, plus anyone new in a pool of their own
-  const mine = edited[key]?.map(p => p.filter(id => byId.has(id))).filter(p => p.length)
-  const pools = mine ? [...mine, ...kids.filter(k => !mine.flat().includes(k.id)).map(k => [k.id])] : auto
   const move = (id: number, to: number) => {
     const next = pools.map(p => p.filter(x => x !== id))
     if (to >= next.length) next.push([id]); else next[to] = [...next[to], id]
@@ -205,7 +216,7 @@ export function Groups({ field, divisions, actual, out, onPublish, published }: 
 
       <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-3">
         <button onClick={onPublish} disabled={published} className="bg-slate-900 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{published ? 'Published' : 'Publish all divisions'}</button>
-        <span className="text-xs text-slate-500">{published ? 'Pools are public and every match has its number. Next: step 5, Run the mats.' : 'Publishing shows the pools to coaches and parents and gives every match a number that never changes.'}</span>
+        <span className="text-xs text-slate-500">{published ? 'Pools are public and every match has its number. Next: step 5, Run the mats. (In the mock, moving a kid after this starts the day over.)' : 'Publishing shows the pools to coaches and parents and gives every match a number that never changes.'}</span>
       </div>
     </div>
   )

@@ -1,17 +1,12 @@
 'use client'
-// Youth tournament mock, step 8: results. The day is over (a made-up day run to the end): every pool's finish, a
+// Youth tournament mock, step 8: results, from the same day as steps 5-7 (it fills in as matches finish): every pool's finish, a
 // coach's view of their own kids, team scores when the director asked for them at creation, and what gets printed or
 // exported. The director can fix any match and everything re-counts (Kyle 2026-12-12: "give the director more
-// functionality than less"). The CSV download is real; printing and emailing are described, not built. Nothing is saved.
+// functionality than less"): the fix changes the shared day, so parents see it too. The CSV download is real; printing and emailing are described, not built. Nothing is saved.
 import { useMemo, useState } from 'react'
 import type { FieldKid } from './TournamentGroups'
-import { reduce, start, type MatDivision } from './TournamentMats'
+import { live, type Act, type Bout, type Sim } from './TournamentMats'
 
-type Sim = ReturnType<typeof start>
-type Bout = Sim['bouts'][number]
-const live = (s: Sim) => s.bouts.some(b => b.status === 'on' || b.status === 'queued' || (b.status === 'wait' && !b.ifNeeded))
-/** the whole day, start to finish */
-export function finishedDay(s: Sim): Sim { for (let i = 0; i < 6000 && live(s); i++) s = reduce(s, { t: 'tick', secs: 5 }); return s }
 const BONUS = /Pin|Tech|Forfeit|Injury|Disq/
 export type Place = { id: number; wins: number; losses: number; pins: number; place: number; tied: boolean }
 /** a pool's order: most wins; two kids level → whoever won their match; three or more level → most pins, then shared */
@@ -33,12 +28,10 @@ const th = 'px-3 py-1 text-left text-xs font-bold uppercase tracking-wide whites
 const td = 'px-3 py-1'
 const sel = 'border border-slate-300 bg-white px-1.5 py-0.5 text-sm'
 
-export function Results({ field, divisions, actual, out, mats, rest, name, teamScores }: { field: FieldKid[]; divisions: MatDivision[]; actual: Record<number, number>; out: Set<number>; mats: number; rest: number; name: string; teamScores: boolean | null }) {
-  const day = useMemo(() => finishedDay(start(field, divisions, actual, out, mats, rest)), [field, divisions, actual, out, mats, rest])
+export function Results({ sim, act, field, name, teamScores }: { sim: Sim; act: (a: Act) => void; field: FieldKid[]; name: string; teamScores: boolean | null }) {
   const kid = useMemo(() => new Map(field.map(k => [k.id, k])), [field])
-  const [fix, setFix] = useState<Record<number, { winner: number; how: string }>>({})     // the director's corrections
   const [fixing, setFixing] = useState<number | null>(null)
-  const bouts = useMemo(() => day.bouts.filter(b => b.status === 'done').map(b => (fix[b.id] ? { ...b, ...fix[b.id] } : b)), [day, fix])
+  const bouts = useMemo(() => sim.bouts.filter(b => b.status === 'done'), [sim.bouts])
   const pools = useMemo(() => { const m = new Map<string, Bout[]>(); for (const b of bouts) m.set(b.pool, [...(m.get(b.pool) ?? []), b]); return [...m].map(([pool, bs]) => ({ pool, division: bs[0].division, bouts: bs, places: poolPlaces(bs) })) }, [bouts])
   const divNames = [...new Set(pools.map(p => p.division))]
   const teams = [...new Set(field.map(k => k.team))].sort()
@@ -59,15 +52,17 @@ export function Results({ field, divisions, actual, out, mats, rest, name, teamS
     const a = document.createElement('a'); a.href = url; a.download = `${(name || 'tournament').replace(/[^a-z0-9]+/gi, '_')}_results.csv`; a.click(); URL.revokeObjectURL(url)
   }
   const tab = (v: typeof view, label: string) => <button key={v} onClick={() => setView(v)} className={`border-l border-slate-300 px-3 py-1 first:border-l-0 ${view === v ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-50'}`}>{label}</button>
-  const fixed = Object.keys(fix).length
+  const fixed = bouts.filter(b => b.fixed).length, going = live(sim)
 
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-bold text-slate-900">8. Results</h2>
-      <p className="max-w-3xl text-sm text-slate-600">The day is over: <b>{bouts.length}</b> matches, <b>{pools.length}</b> pools, finished {Math.floor(day.now / 3600)}h {Math.floor((day.now % 3600) / 60)}m after the first whistle. Results are final when you say so, and you can fix any match before or after.</p>
+      <p className="max-w-3xl text-sm text-slate-600">{going
+        ? <>The day is still going: <b>{bouts.length}</b> matches in so far. Everything below fills in as tables save results. <button onClick={() => act({ t: 'finish' })} className="underline text-blue-700">Finish the day (mock)</button></>
+        : <>The day is over: <b>{bouts.length}</b> matches, <b>{pools.length}</b> pools, finished {Math.floor(sim.now / 3600)}h {Math.floor((sim.now % 3600) / 60)}m after the first whistle.</>} Results are final when you say so, and you can fix any match before or after.</p>
       <div className="flex flex-wrap items-center gap-3">
         <div className="inline-flex border border-slate-300 text-xs font-semibold">{tab('pools', 'By pool')}{tab('team', 'A coach’s view')}{tab('scores', 'Team scores')}{tab('print', 'Print, send & export')}</div>
-        {fixed > 0 && <span className="text-xs text-amber-700">{fixed} match{fixed === 1 ? '' : 'es'} corrected by you <button onClick={() => setFix({})} className="underline">undo all</button></span>}
+        {fixed > 0 && <span className="text-xs text-amber-700">{fixed} match{fixed === 1 ? '' : 'es'} corrected by you</span>}
       </div>
 
       {view === 'pools' && <>
@@ -82,11 +77,11 @@ export function Results({ field, divisions, actual, out, mats, rest, name, teamS
                 {p.bouts.map(b => (
                   <div key={b.id} className="flex flex-wrap items-center gap-2 py-0.5 text-xs">
                     <span className="w-7 tabular-nums text-slate-400">{b.id}</span>
-                    <span className="flex-1"><b>{kid.get(b.winner!)?.name}</b> over {kid.get(b.winner === b.a ? b.b : b.a)?.name} · {b.how}{fix[b.id] && <span className="ml-1 text-amber-700">(corrected)</span>}</span>
+                    <span className="flex-1"><b>{kid.get(b.winner!)?.name}</b> over {kid.get(b.winner === b.a ? b.b : b.a)?.name} · {b.how}{b.fixed && <span className="ml-1 text-amber-700">(corrected)</span>}</span>
                     {fixing === b.id ? (
                       <span className="flex items-center gap-1">
-                        <button onClick={() => { setFix(f => ({ ...f, [b.id]: { winner: b.winner === b.a ? b.b : b.a, how: b.how ?? 'Decision' } })); setFixing(null) }} className="border border-slate-300 bg-white px-1.5 py-0.5">Other kid won</button>
-                        <select value={b.how} onChange={e => { setFix(f => ({ ...f, [b.id]: { winner: b.winner!, how: e.target.value } })); setFixing(null) }} className="border border-slate-300 bg-white px-1 py-0.5">{[...new Set([b.how ?? 'Decision', 'Decision', 'Major', 'Tech fall', 'Pin', 'Overtime', 'Forfeit', 'Injury default', 'Disqualification'])].map(h => <option key={h}>{h}</option>)}</select>
+                        <button onClick={() => { act({ t: 'fix', id: b.id, winner: b.winner === b.a ? b.b : b.a, how: b.how ?? 'Decision' }); setFixing(null) }} className="border border-slate-300 bg-white px-1.5 py-0.5">Other kid won</button>
+                        <select value={b.how} onChange={e => { act({ t: 'fix', id: b.id, winner: b.winner!, how: e.target.value }); setFixing(null) }} className="border border-slate-300 bg-white px-1 py-0.5">{[...new Set([b.how ?? 'Decision', 'Decision', 'Major', 'Tech fall', 'Pin', 'Overtime', 'Forfeit', 'Injury default', 'Disqualification'])].map(h => <option key={h}>{h}</option>)}</select>
                         <button onClick={() => setFixing(null)} className="text-slate-500 underline">cancel</button>
                       </span>
                     ) : <button onClick={() => setFixing(b.id)} className="text-slate-500 underline">Fix</button>}
