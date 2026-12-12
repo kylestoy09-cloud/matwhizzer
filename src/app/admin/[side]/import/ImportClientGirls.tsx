@@ -1,5 +1,6 @@
 'use client'
 
+import EmailedResults from './EmailedResults'
 import { scoreOff } from '@/lib/dualMeetCheck'
 import type { GradeChoice } from '@/lib/rosterGradeSuggest'
 
@@ -650,6 +651,7 @@ export function ImportClientGirls() {
                 </div>
               </div>
             </div>
+            <EmailedResults gender="F" onLoad={t => setRawText(cur => (cur.trim() ? `${cur.trimEnd()}\n\n${t}` : t))} />
             <textarea
               value={rawText}
               onChange={e => setRawText(e.target.value)}

@@ -2,6 +2,16 @@
 
 ---
 
+## 2026-12-12 — Results by email
+
+**Tables affected:** new `emailed_results` (one row per email received: sender, subject, text, and for a TrackWrestling dual its date, teams, score, bout count, side from the weights, Track dual id; status new / done / dismissed; RLS on, service role only). Migration: `docs/migrations/20261212_emailed_results.sql`. **NOT APPLIED YET** (Kyle runs it; until then the Dual Result Import shows a notice and the webhook answers with an error, so Resend sends the email again later).
+
+**Why:** Kyle: schools have started sending Track match results to info@matwhizzer.com; "any emails from track automatically import the results into the system". A Zoho filter forwards mail from noreply@trackwrestling.com to the site's Resend receiving address; Resend calls `/api/inbound/track-email` (signature checked with `RESEND_WEBHOOK_SECRET`), which stores the email. The Dual Result Import lists what came in (`EmailedResults.tsx`): Load puts it in the paste box, read by `src/lib/parseTrackEmail.ts`. Nothing is saved to dual meets from this table on its own.
+
+**Reversible?** Yes (`DROP TABLE emailed_results`).
+
+---
+
 ## 2026-12-12 — FloWrestling school codes kept per tournament
 
 **Tables affected:** new `in_season_tournament_codes`, `in_season_tournament_codes_girls` ((tournament, code) → school; RLS on, service role only). 15 `school_aliases` rows move into them and leave `school_aliases`. Migration: `docs/migrations/20261212_tournament_codes.sql`. Backup of the 15 rows: `docs/migrations/backups/20261212_flo_code_aliases.json`. **APPLIED 2026-12-12** by Kyle (verify: boys_codes 15, girls_codes 0, left_in_aliases 0; the site reads both tables).
