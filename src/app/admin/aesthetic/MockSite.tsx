@@ -4,6 +4,7 @@
 // season picker, summary, tabs), tabs, buttons and tables (Kyle, 2026-11-06). Sample content only.
 // The schedule keeps its own page (calendars work differently).
 
+import { MockParentScoring } from './MockParentScoring'
 import { HomeBanner } from '@/components/site/HomeBannerBar'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { SitePageHeader } from '@/components/site/SitePageHeader'
@@ -45,7 +46,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'dual-result' | 'match-card' | 'conference' | 'group' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler'
+type Page = 'dual-result' | 'match-card' | 'conference' | 'group' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler' | 'live-scoring'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -264,6 +265,8 @@ function openMock(params: Record<string, string>) {
 
 export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; aboutRows?: CalendarRow[]; previews?: MockPreviews }) {
   const [page, setPage] = useState<Page>('home')   // opens on the home page, as the site does (Kyle 2026-12-06)
+  // signed in as a parent who scores for a team (Kyle 2026-12-11): the Live Scoring tab first, as live
+  const [asParent, setAsParent] = useState(false)
   // ?page=wrestler (etc.) opens the mock on that page (Kyle 2026-11-29: couldn't find the career board)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('page')
@@ -465,6 +468,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     college: previews?.college && !girls ? <div className="-my-10">{previews.college.page}</div> : null,
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
+    'live-scoring': <MockParentScoring />,
     // the rankings hover on a match card (Kyle 2026-12-10, mock first): this side's next scheduled dual
     // the finished dual's flatter header (Kyle 2026-12-10, mock first)
     'dual-result': previews?.dualResult ? ((girls ? previews.dualResult.F : previews.dualResult.M) ?? <p className="text-sm text-slate-500">No wrestled dual yet.</p>) : null,
@@ -509,7 +513,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         </div>
         <div className={`${girls ? 'bg-rose-800' : 'bg-slate-800'} border-b border-black overflow-x-auto sm:overflow-visible`}>
           <div className="flex items-center gap-0.5 px-3 py-1.5 whitespace-nowrap min-w-max w-full">
-            {NAV.map(n => {
+            {(asParent ? [{ key: 'live-scoring' as Page, label: 'Live Scoring' }, ...NAV] : NAV).map(n => {
               const active = n.key === 'postseason' ? ['ps-team', 'ps-individual', 'region', 'district', 'state'].includes(page) : page === n.key
               const cls = `px-3 py-1 text-sm transition-colors rounded-none ${active ? 'text-white font-semibold underline underline-offset-4' : 'text-white/70 hover:text-white hover:bg-white/10'}`
               if (!n.menu) return <button key={n.key} onClick={() => { setPage(n.key as Page); setMenu(null) }} className={cls}>{n.label}</button>
@@ -549,6 +553,12 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         <span className="font-semibold text-amber-900">Not live yet:</span>
         <button onClick={() => { setPage('about'); setInsightTab('Rankings') }} className="underline">Preseason rankings · wrestler drop-down (phone)</button>
         <a href={`/admin/${girls ? 'girls' : 'boys'}/content/article-hub`} target="_blank" rel="noreferrer" className="underline">7 Things Hub · Email button (preview, Send me a test)</a>
+      </div>
+      {/* who's looking (Kyle 2026-12-11): a parent scorer gets the Live Scoring tab, first */}
+      <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-slate-50 px-4 py-1.5 text-xs text-slate-700">
+        <span className="font-semibold">Signed in as:</span>
+        <label className="flex items-center gap-1"><input type="radio" checked={!asParent} onChange={() => { setAsParent(false); if (page === 'live-scoring') setPage('home') }} />A fan</label>
+        <label className="flex items-center gap-1"><input type="radio" checked={asParent} onChange={() => { setAsParent(true); setPage('live-scoring') }} />A parent who scores (live 12-11)</label>
       </div>
       {/* Home Page Banner (Kyle 2026-12-09, mock first): this side's live banners take turns, one per visit */}
       {previews && page === 'home' && <HomeBanner />}
