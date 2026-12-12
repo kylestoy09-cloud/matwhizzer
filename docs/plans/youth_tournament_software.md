@@ -108,9 +108,10 @@ Payments (decided), text-message alerts (the page updates live instead), video, 
 6. The parent's "find my kid" page and the gym screen.
 7. Results and printouts.
 
-## Questions for Kyle
-1. **Age groups:** what do NJ youth events use: grades (K-2, 3-4, 5-6, 7-8) or ages (6U, 8U, 10U ...)? Both as presets?
-2. **Who can create a tournament:** only partner schools' accounts, or any youth club that asks?
-3. **Novice / open:** do your directors split by experience?
-4. **Team scores:** do youth events you know keep them?
-5. **Pool size:** 4 by default: right for NJ?
+## Answered (Kyle, 2026-12-12)
+1. **Age groups:** offer both; default to ages (6U, 8U, 10U, 12U, 14U); grades (K-2, 3-4, 5-6, 7-8) as the other preset.
+2. **Who can create one:** "we will try to link youth programs to high school, but we are open to letting any youth club
+   in need use it." A club is tied to its high school when there is one; a club without one can still ask for access.
+3. **Novice / open:** the director's option, per division.
+4. **Team scores:** an option, off by default (Kyle asked what it meant; explained, waiting for a yes / no on keeping it).
+5. **Pool size:** 4 by default; the director can change it (3 to 6).
