@@ -205,7 +205,7 @@ export function Groups({ field, divisions, actual, out, onPublish, published }: 
 
       <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-3">
         <button onClick={onPublish} disabled={published} className="bg-slate-900 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{published ? 'Published' : 'Publish all divisions'}</button>
-        <span className="text-xs text-slate-500">{published ? 'Pools are public and every match has its number. Next: running the mats (step 5, not built yet).' : 'Publishing shows the pools to coaches and parents and gives every match a number that never changes.'}</span>
+        <span className="text-xs text-slate-500">{published ? 'Pools are public and every match has its number. Next: step 5, Run the mats.' : 'Publishing shows the pools to coaches and parents and gives every match a number that never changes.'}</span>
       </div>
     </div>
   )
