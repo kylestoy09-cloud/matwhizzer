@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { UnresolvedGrades } from './UnresolvedGrades'
 import { UnlinkedDuals } from './UnlinkedDuals'
 import { SchoollessWrestlers } from './SchoollessWrestlers'
+import { NameMatches } from './NameMatches'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -47,7 +48,7 @@ type TrackEntry = {
   matchedWrestler: { id: string; first_name: string; last_name: string; grade: string | null; grade_confirmed_source: string | null } | null
 }
 
-type Phase = 'schools' | 'wrestlers' | 'confirm' | 'unresolved' | 'unlinked' | 'schoolless'
+type Phase = 'schools' | 'wrestlers' | 'confirm' | 'unresolved' | 'unlinked' | 'schoolless' | 'names'
 
 type ProgramSchool = { id: number; display_name: string }
 
@@ -221,6 +222,7 @@ export function RosterGradeImportClient({ gender }: { gender: 'M' | 'F' }) {
   // Grades Unresolved tab
   const [unresolvedCount, setUnresolvedCount] = useState<number | null>(null)
   const [unlinkedCount, setUnlinkedCount] = useState<number | null>(null)
+  const [namesCount, setNamesCount] = useState<number | null>(null)
   useEffect(() => {
     fetch(`${api}/unresolved`)
       .then(r => r.json())
@@ -471,6 +473,10 @@ export function RosterGradeImportClient({ gender }: { gender: 'M' | 'F' }) {
     return <UnlinkedDuals onBack={() => { setPhase('schools'); loadSchools() }} onCount={setUnlinkedCount} />
   }
 
+  if (phase === 'names' && gender === 'F') {
+    return <NameMatches gender={gender} onBack={() => { setPhase('schools'); loadSchools() }} onCount={setNamesCount} />
+  }
+
   if (phase === 'schoolless') {
     return <SchoollessWrestlers gender={gender} onBack={() => { setPhase('schools'); loadSchools() }} />
   }
@@ -498,6 +504,12 @@ export function RosterGradeImportClient({ gender }: { gender: 'M' | 'F' }) {
           <button className="px-3 py-1 rounded text-xs font-medium border border-slate-300 text-slate-600" onClick={() => setPhase('schoolless')}>
             Schoolless Wrestlers
           </button>
+          {/* girls: the roster girls held back when every roster girl got a profile (Kyle 2026-12-11) */}
+          {gender === 'F' && (
+          <button className={`px-3 py-1 rounded text-xs font-medium border ${namesCount ? 'border-amber-400 text-amber-800 bg-amber-50' : 'border-slate-300 text-slate-600'}`} onClick={() => setPhase('names')}>
+            Name Matches{namesCount != null ? ` (${namesCount})` : ''}
+          </button>
+          )}
           {gender === 'M' && (
           <button
             className={`px-3 py-1 rounded text-xs font-medium border ${unlinkedCount ? 'border-amber-400 text-amber-800 bg-amber-50' : 'border-slate-300 text-slate-600'}`}
