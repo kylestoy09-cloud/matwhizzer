@@ -113,5 +113,7 @@ Payments (decided), text-message alerts (the page updates live instead), video, 
 2. **Who can create one:** "we will try to link youth programs to high school, but we are open to letting any youth club
    in need use it." A club is tied to its high school when there is one; a club without one can still ask for access.
 3. **Novice / open:** the director's option, per division.
-4. **Team scores:** an option, off by default (Kyle asked what it meant; explained, waiting for a yes / no on keeping it).
+4. **Team scores:** a yes / no question when the tournament is created (Kyle: "team scores should just be a question in creation").
+6. **Period lengths:** the director picks per division at creation; defaults 1:00 (6U, 8U, 10U) and 1:30 (12U, 14U). Kyle isn't sure what NJ uses.
+7. **Settings page:** everything chosen at creation can be changed there later (Kyle: "create a settings page where tournament directors can modify all of this").
 5. **Pool size:** 4 by default; the director can change it (3 to 6).

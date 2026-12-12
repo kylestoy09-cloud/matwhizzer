@@ -1,8 +1,9 @@
 'use client'
 // Youth tournament software, mock (Kyle 2026-12-12: "build out software to run tournaments ... purely live in the aesthetic
 // tool to start as we mold it"). Youth programs only; never high school data. Design: docs/plans/youth_tournament_software.md.
-// Nothing here is saved: it's a mock to react to. Step 1 (create the tournament and its divisions) is built; the rest
-// follow in the plan's order.
+// Nothing here is saved: it's a mock to react to. Step 1 (create the tournament and its divisions) is built, and a Settings
+// page where the director changes any of it later (Kyle 2026-12-12: "create a settings page where tournament directors can
+// modify all of this"); the rest follow in the plan's order.
 import { useState } from 'react'
 
 type Division = {
@@ -34,60 +35,80 @@ const td = 'px-3 py-1'
 const sel = 'border border-slate-300 bg-white px-1.5 py-0.5 text-sm'
 
 export function TournamentLab() {
-  const [name, setName] = useState('Collingswood Youth Classic')
   const [sample] = useState(sampleDates)
+  const [name, setName] = useState('Collingswood Youth Classic')
   const [date, setDate] = useState(sample.day)
   const [gym, setGym] = useState('Collingswood High School')
   const [mats, setMats] = useState(4)
   const [deadline, setDeadline] = useState(sample.due)
   const [entry, setEntry] = useState<'invite' | 'open'>('invite')
   const [rest, setRest] = useState(10)
-  const [teamScores, setTeamScores] = useState(false)
+  // asked when the tournament is created (Kyle 2026-12-12: "team scores should just be a question in creation")
+  const [teamScores, setTeamScores] = useState<boolean | null>(null)
   const [preset, setPreset] = useState<'ages' | 'grades'>('ages')
   const [divs, setDivs] = useState<Division[]>(make(AGES))
-  const set = (id: number, patch: Partial<Division>) => setDivs(d => d.map(x => (x.id === id ? { ...x, ...patch } : x)))
+  // create: the first time through; settings: the same choices, changed any time after (Kyle 2026-12-12)
+  const [page, setPage] = useState<'create' | 'settings'>('create')
+  const [created, setCreated] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const set = (id: number, patch: Partial<Division>) => { setSaved(false); setDivs(d => d.map(x => (x.id === id ? { ...x, ...patch } : x))) }
   const pickPreset = (p: 'ages' | 'grades') => { setPreset(p); setDivs(make(p === 'ages' ? AGES : GRADES)) }
   const add = () => setDivs(d => [...d, { id: Math.max(0, ...d.map(x => x.id)) + 1, name: 'New division', who: 'Mixed', split: false, weights: 'grouped', format: 'pools', poolSize: 4, period: 60 }])
   const count = divs.reduce((n, d) => n + (d.split ? 2 : 1), 0)
+  const settings = page === 'settings'
+  const touch = <T,>(f: (v: T) => void) => (v: T) => { setSaved(false); f(v) }
 
   return (
     <div className="space-y-6 bg-white p-4 sm:p-6">
       <div className="border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-        <b>Mock: youth tournament software.</b> Nothing is saved. Step 1 is built; the other steps come next, in order.
+        <b>Mock: youth tournament software.</b> Nothing is saved. Step 1 and the Settings page are built; the other steps come next, in order.
       </div>
 
-      {/* the steps, in the order a director works */}
-      <ol className="flex flex-wrap gap-1 text-xs">
+      {/* the steps, in the order a director works; Settings is always there once the tournament exists */}
+      <div className="flex flex-wrap items-center gap-1 text-xs">
         {STEPS.map((s, i) => (
-          <li key={s} className={`px-2.5 py-1 font-semibold ${i === 0 ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-400'}`}>{i + 1}. {s}{i > 0 && <span className="ml-1 font-normal">(next)</span>}</li>
+          i === 0
+            ? <button key={s} onClick={() => setPage('create')} className={`px-2.5 py-1 font-semibold ${!settings ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'}`}>1. {s}</button>
+            : <span key={s} className="bg-slate-100 px-2.5 py-1 font-semibold text-slate-400">{i + 1}. {s}<span className="ml-1 font-normal">(next)</span></span>
         ))}
-      </ol>
+        <button onClick={() => setPage('settings')} className={`ml-auto px-2.5 py-1 font-semibold ${settings ? 'bg-slate-900 text-white' : 'border border-slate-300 text-slate-700 hover:bg-slate-50'}`}>⚙ Settings</button>
+      </div>
+
+      {settings && (
+        <div className="max-w-3xl">
+          <h2 className="text-lg font-bold text-slate-900">Settings</h2>
+          <p className="text-sm text-slate-500">Everything you chose when you created the tournament. Change any of it, any time before the event. {created ? '' : '(In the real thing this page appears once the tournament is created.)'}</p>
+        </div>
+      )}
 
       <section className="space-y-3">
-        <h2 className="text-lg font-bold text-slate-900">1. Create the tournament</h2>
+        <h2 className="text-lg font-bold text-slate-900">{settings ? 'The tournament' : '1. Create the tournament'}</h2>
         <div className="grid max-w-3xl gap-3 sm:grid-cols-2">
-          <label className={label}>Tournament name<input value={name} onChange={e => setName(e.target.value)} className={input} /></label>
-          <label className={label}>Where<input value={gym} onChange={e => setGym(e.target.value)} className={input} /></label>
-          <label className={label}>Date<input type="date" value={date} onChange={e => setDate(e.target.value)} className={input} /></label>
-          <label className={label}>Rosters due<input type="date" value={deadline} onChange={e => setDeadline(e.target.value)} className={input} /></label>
+          <label className={label}>Tournament name<input value={name} onChange={e => touch(setName)(e.target.value)} className={input} /></label>
+          <label className={label}>Where<input value={gym} onChange={e => touch(setGym)(e.target.value)} className={input} /></label>
+          <label className={label}>Date<input type="date" value={date} onChange={e => touch(setDate)(e.target.value)} className={input} /></label>
+          <label className={label}>Rosters due<input type="date" value={deadline} onChange={e => touch(setDeadline)(e.target.value)} className={input} /></label>
           <label className={label}>Mats
-            <select value={mats} onChange={e => setMats(Number(e.target.value))} className={input}>{Array.from({ length: 12 }, (_, i) => i + 1).map(n => <option key={n}>{n}</option>)}</select>
+            <select value={mats} onChange={e => touch(setMats)(Number(e.target.value))} className={input}>{Array.from({ length: 12 }, (_, i) => i + 1).map(n => <option key={n}>{n}</option>)}</select>
           </label>
           <label className={label}>Rest between a kid&apos;s matches
-            <select value={rest} onChange={e => setRest(Number(e.target.value))} className={input}>{[5, 10, 15, 20].map(n => <option key={n} value={n}>{n} minutes</option>)}</select>
+            <select value={rest} onChange={e => touch(setRest)(Number(e.target.value))} className={input}>{[5, 10, 15, 20].map(n => <option key={n} value={n}>{n} minutes</option>)}</select>
           </label>
         </div>
-        <div className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+        <div className="flex flex-wrap gap-x-10 gap-y-3 text-sm">
           <div>
-            <span className={label}>Who can enter</span>
+            <span className={label}>Who can enter?</span>
             <div className="mt-1 flex gap-4">
-              <label className="flex items-center gap-1.5"><input type="radio" checked={entry === 'invite'} onChange={() => setEntry('invite')} />Teams I invite</label>
-              <label className="flex items-center gap-1.5"><input type="radio" checked={entry === 'open'} onChange={() => setEntry('open')} />Any team with the link</label>
+              <label className="flex items-center gap-1.5"><input type="radio" checked={entry === 'invite'} onChange={() => touch(setEntry)('invite')} />Teams I invite</label>
+              <label className="flex items-center gap-1.5"><input type="radio" checked={entry === 'open'} onChange={() => touch(setEntry)('open')} />Any team with the link</label>
             </div>
           </div>
           <div>
-            <span className={label}>Team scores</span>
-            <label className="mt-1 flex items-center gap-1.5"><input type="checkbox" checked={teamScores} onChange={e => setTeamScores(e.target.checked)} />Keep a team score and name a team champion</label>
+            <span className={label}>Do you want to keep team scores?</span>
+            <div className="mt-1 flex gap-4">
+              <label className="flex items-center gap-1.5"><input type="radio" checked={teamScores === true} onChange={() => touch(setTeamScores)(true)} />Yes, name a team champion</label>
+              <label className="flex items-center gap-1.5"><input type="radio" checked={teamScores === false} onChange={() => touch(setTeamScores)(false)} />No, individual results only</label>
+            </div>
           </div>
         </div>
       </section>
@@ -96,15 +117,15 @@ export function TournamentLab() {
         <div className="flex flex-wrap items-end gap-3">
           <h2 className="text-lg font-bold text-slate-900">Divisions</h2>
           <div className="inline-flex border border-slate-300 text-xs font-semibold">
-            <button onClick={() => pickPreset('ages')} className={`px-3 py-1 ${preset === 'ages' ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-50'}`}>By age (6U – 14U)</button>
-            <button onClick={() => pickPreset('grades')} className={`border-l border-slate-300 px-3 py-1 ${preset === 'grades' ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-50'}`}>By grade (K-2 – 7-8)</button>
+            <button onClick={() => { setSaved(false); pickPreset('ages') }} className={`px-3 py-1 ${preset === 'ages' ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-50'}`}>By age (6U – 14U)</button>
+            <button onClick={() => { setSaved(false); pickPreset('grades') }} className={`border-l border-slate-300 px-3 py-1 ${preset === 'grades' ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-50'}`}>By grade (K-2 – 7-8)</button>
           </div>
-          <span className="text-xs text-slate-500">A preset fills everything in. Change anything below.</span>
+          <span className="text-xs text-slate-500">{settings ? 'Picking a preset starts the divisions over.' : 'A preset fills everything in. Change anything below, including how long the periods are.'}</span>
         </div>
         <div className="overflow-x-auto border border-black">
           <table className="w-full text-[13px]">
             <thead><tr className="bg-slate-900 text-white">
-              <th className={th}>Division</th><th className={th}>Who</th><th className={th}>Novice / open</th><th className={th}>Weights</th><th className={th}>Format</th><th className={th}>Kids per pool</th><th className={th}>Periods</th><th className={th} />
+              <th className={th}>Division</th><th className={th}>Who</th><th className={th}>Novice / open</th><th className={th}>Weights</th><th className={th}>Format</th><th className={th}>Kids per pool</th><th className={th}>Period length</th><th className={th} />
             </tr></thead>
             <tbody>
               {divs.map((d, i) => (
@@ -115,24 +136,35 @@ export function TournamentLab() {
                   <td className={td}><select value={d.weights} onChange={e => set(d.id, { weights: e.target.value as Division['weights'] })} className={sel}><option value="grouped">Grouped by actual weight</option><option value="fixed">Fixed weight classes</option></select></td>
                   <td className={td}><select value={d.format} onChange={e => set(d.id, { format: e.target.value as Division['format'] })} className={sel}><option value="pools">Pools (everyone wrestles everyone)</option><option value="bracket">Bracket</option></select></td>
                   <td className={td}>{d.format === 'pools' ? <select value={d.poolSize} onChange={e => set(d.id, { poolSize: Number(e.target.value) })} className={sel}>{[3, 4, 5, 6].map(n => <option key={n}>{n}</option>)}</select> : <span className="text-slate-400">—</span>}</td>
-                  <td className={td}><select value={d.period} onChange={e => set(d.id, { period: Number(e.target.value) })} className={sel}>{[60, 90, 120].map(n => <option key={n} value={n}>3 × {mmss(n)}</option>)}</select></td>
-                  <td className={`${td} text-right`}><button onClick={() => setDivs(x => x.filter(y => y.id !== d.id))} aria-label={`Remove ${d.name}`} className="text-slate-400 hover:text-red-600">×</button></td>
+                  {/* the director picks (Kyle 2026-12-12: "let them choose upon creation - default to those") */}
+                  <td className={td}><select value={d.period} onChange={e => set(d.id, { period: Number(e.target.value) })} className={sel}>{[30, 45, 60, 90, 120].map(n => <option key={n} value={n}>3 periods of {mmss(n)}</option>)}</select></td>
+                  <td className={`${td} text-right`}><button onClick={() => { setSaved(false); setDivs(x => x.filter(y => y.id !== d.id)) }} aria-label={`Remove ${d.name}`} className="text-slate-400 hover:text-red-600">×</button></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <button onClick={add} className="border border-slate-300 bg-white px-3 py-1 text-sm hover:bg-slate-50">+ Add a division</button>
+        <button onClick={() => { setSaved(false); add() }} className="border border-slate-300 bg-white px-3 py-1 text-sm hover:bg-slate-50">+ Add a division</button>
       </section>
 
       {/* what the director has set, in plain words */}
       <section className="max-w-3xl border border-slate-200 bg-slate-50 p-3 text-sm">
         <p className="font-semibold text-slate-900">{name || 'Your tournament'}</p>
         <p className="text-slate-600">{new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} · {gym} · {mats} mat{mats === 1 ? '' : 's'} · {entry === 'invite' ? 'invited teams only' : 'open to any team with the link'}</p>
-        <p className="mt-1 text-slate-600">{count} division{count === 1 ? '' : 's'}: {divs.map(d => `${d.name}${d.who === 'Mixed' ? '' : ` ${d.who}`}${d.split ? ' (novice + open)' : ''}`).join(', ') || 'none yet'}. {rest} minutes of rest between a kid&apos;s matches.{teamScores ? ' Team scores on.' : ''}</p>
-        <div className="mt-3 flex items-center gap-3">
-          <span className="bg-slate-900 px-4 py-1.5 font-semibold text-white opacity-60">Next: invite teams →</span>
-          <span className="text-xs text-slate-500">Step 2 isn&apos;t built yet.</span>
+        <p className="mt-1 text-slate-600">{count} division{count === 1 ? '' : 's'}: {divs.map(d => `${d.name}${d.who === 'Mixed' ? '' : ` ${d.who}`}${d.split ? ' (novice + open)' : ''}`).join(', ') || 'none yet'}. {rest} minutes of rest between a kid&apos;s matches. {teamScores == null ? '' : teamScores ? 'Team scores kept.' : 'No team scores.'}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {settings ? (
+            <>
+              <button onClick={() => setSaved(true)} className="bg-slate-900 px-4 py-1.5 font-semibold text-white">Save changes</button>
+              {saved && <span className="text-sm text-green-700">Saved (in the mock, nothing is kept).</span>}
+            </>
+          ) : (
+            <>
+              <button disabled={teamScores == null || !divs.length} onClick={() => { setCreated(true); setPage('settings') }} className="bg-slate-900 px-4 py-1.5 font-semibold text-white disabled:opacity-40">Create tournament</button>
+              {teamScores == null && <span className="text-xs text-amber-700">Answer the team scores question first.</span>}
+              <span className="text-xs text-slate-500">You can change all of this later in Settings.</span>
+            </>
+          )}
         </div>
       </section>
     </div>
