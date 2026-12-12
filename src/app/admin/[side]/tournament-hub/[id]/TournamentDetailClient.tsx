@@ -322,12 +322,30 @@ function OverviewTab({ data, onRefresh }: { data: DetailData; onRefresh: () => v
 
 // ── Schools Tab ───────────────────────────────────────────────────────────────
 
-type PasteRow = { raw: string; pick: number | null; sure: boolean; options: { id: number; name: string }[] }
+type PasteRow = { raw: string; code: string | null; pick: number | null; sure: boolean; options: { id: number; name: string }[] }
 
 /** one pasted line → the school name on it: numbering, a second column and a trailing ", NJ" are dropped */
 function teamNameOf(line: string): string {
   const cell = line.split('\t').map(c => c.trim()).find(c => /[A-Za-z]{2}/.test(c)) ?? ''
   return cell.replace(/^\s*\d+\s*[.)\-:]?\s+/, '').replace(/,\s*NJ\s*$/i, '').replace(/\s+/g, ' ').trim()
+}
+
+/** the pasted team list: Flo's Teams page (a code line, then "School, NJ (12)") gives name + bracket code and the rest
+ *  of the page is ignored; anything else is read as one school per line */
+function readTeamPaste(text: string): { name: string; code: string | null }[] {
+  const lines = text.replace(/[`’]/g, "'").split('\n').map(l => l.trim())
+  const flo = lines.map((l, i) => ({ m: /^(.+?),\s*([A-Z]{2})\s*\(\d+\)$/.exec(l), i })).filter(x => x.m)
+  const out: { name: string; code: string | null }[] = []
+  if (flo.length) {
+    for (const { m, i } of flo) {
+      let j = i - 1
+      while (j >= 0 && !lines[j]) j--
+      const code = j >= 0 && /^[A-Z0-9&.\-]{1,8}$/.test(lines[j]) ? lines[j] : null
+      // a school outside NJ is on file as "Name (ST)"
+      out.push({ name: m![2] === 'NJ' ? m![1].trim() : `${m![1].trim()} (${m![2]})`, code })
+    }
+  } else for (const l of lines) { const name = teamNameOf(l); if (name) out.push({ name, code: null }) }
+  return out.filter((t, i) => out.findIndex(x => x.name === t.name) === i)
 }
 
 /** Paste the tournament's team list (full names) before the bracket: each line is matched to a school, checked, then added */
@@ -339,7 +357,7 @@ function PasteTeams({ tid, gender, onTeam, onAdded }: { tid: string; gender: 'M'
   const [msg, setMsg]   = useState<string | null>(null)
 
   async function match() {
-    const names = [...new Set(text.split('\n').map(teamNameOf).filter(Boolean))]
+    const teams = readTeamPaste(text), names = teams.map(t => t.name)
     if (!names.length) return
     setBusy(true); setMsg(null)
     try {
@@ -347,12 +365,12 @@ function PasteTeams({ tid, gender, onTeam, onAdded }: { tid: string; gender: 'M'
       if (d.error) throw new Error(d.error)
       type M = { rawName: string; schoolId: number | null; displayName: string | null; confidence: string; alternates: { schoolId: number; displayName: string }[] }
       const res = (d.results ?? []) as M[]
-      setRows(names.map(raw => {
+      setRows(teams.map(({ name: raw, code }) => {
         const m = res.find(x => x.rawName === raw)
         const sure = !!m && m.schoolId != null && ['exact', 'high', 'oos'].includes(m.confidence)
         const options = [...(m?.schoolId != null && m.displayName ? [{ id: m.schoolId, name: m.displayName }] : []), ...(m?.alternates ?? []).map(a => ({ id: a.schoolId, name: a.displayName }))]
           .filter((o, i, all) => all.findIndex(x => x.id === o.id) === i)
-        return { raw, pick: sure ? m!.schoolId : null, sure, options }
+        return { raw, code, pick: sure ? m!.schoolId : null, sure, options }
       }))
     } catch (e) { setMsg(`Error: ${String(e)}`) } finally { setBusy(false) }
   }
@@ -362,10 +380,10 @@ function PasteTeams({ tid, gender, onTeam, onAdded }: { tid: string; gender: 'M'
     if (!ids.length) return
     setBusy(true); setMsg(null)
     try {
-      const d = await (await fetch('/api/admin/tournament-detail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, action: 'add_participants', in_season_tournament_id: tid, school_ids: ids }) })).json()
+      const d = await (await fetch('/api/admin/tournament-detail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, action: 'add_participants', in_season_tournament_id: tid, school_ids: ids, codes: (rows ?? []).filter(r => r.code && r.pick != null).map(r => ({ code: r.code, school_id: r.pick })) }) })).json()
       if (d.error) throw new Error(d.error)
       const left = (rows ?? []).filter(r => r.pick == null)
-      setMsg(`Added ${d.added} school${d.added === 1 ? '' : 's'}${d.already ? ` · ${d.already} already on the list` : ''}${left.length ? ` · ${left.length} not matched (below): add them with the search` : ''}`)
+      setMsg(`Added ${d.added} school${d.added === 1 ? '' : 's'}${d.already ? ` · ${d.already} already on the list` : ''}${d.codes ? ` · ${d.codes} bracket codes on file (${d.codesSaved} new)` : ''}${left.length ? ` · ${left.length} not matched (below): add them with the search` : ''}`)
       setRows(left.length ? left : null); if (!left.length) setText('')
       onAdded()
     } catch (e) { setMsg(`Error: ${String(e)}`) } finally { setBusy(false) }
@@ -379,14 +397,15 @@ function PasteTeams({ tid, gender, onTeam, onAdded }: { tid: string; gender: 'M'
         <p className="text-sm font-semibold text-slate-800">Paste a team list</p>
         <button onClick={() => { setOpen(false); setRows(null); setMsg(null) }} className="text-xs text-slate-500 underline">Close</button>
       </div>
-      <p className="text-xs text-slate-600">One school per line, full names (the tournament&apos;s Teams page). Do this before the bracket: its school codes are then matched against these teams.</p>
-      <textarea value={text} onChange={e => { setText(e.target.value); setRows(null) }} rows={6} placeholder={'Bergen Catholic\nDelbarton\nSt. Peter\'s Prep\n…'} className="w-full border border-slate-300 px-2 py-1.5 text-sm" />
+      <p className="text-xs text-slate-600">Copy the whole Teams page from FloWrestling and paste it here: the schools and their bracket codes are read, the rest of the page is ignored. A plain list (one school per line) works too. Do this before the bracket, so its codes match on their own.</p>
+      <textarea value={text} onChange={e => { setText(e.target.value); setRows(null) }} rows={6} placeholder={'CACA\nCamden Catholic, NJ (15)\n\nDELS\nDelsea, NJ (18)\n…'} className="w-full border border-slate-300 px-2 py-1.5 text-sm" />
       {!rows && <button onClick={match} disabled={busy || !text.trim()} className="px-3 py-1.5 text-xs font-medium bg-black text-white disabled:opacity-40">{busy ? 'Matching…' : 'Match schools'}</button>}
       {rows && (
         <>
           <table className="w-full text-sm border border-slate-200">
             <thead className="bg-slate-50 border-b border-slate-200">
               <tr>
+                <th className="text-left px-3 py-1 text-xs font-semibold text-slate-500 uppercase">Code</th>
                 <th className="text-left px-3 py-1 text-xs font-semibold text-slate-500 uppercase">Pasted</th>
                 <th className="text-left px-3 py-1 text-xs font-semibold text-slate-500 uppercase">School</th>
               </tr>
@@ -394,6 +413,7 @@ function PasteTeams({ tid, gender, onTeam, onAdded }: { tid: string; gender: 'M'
             <tbody className="divide-y divide-slate-100">
               {rows.map((r, i) => (
                 <tr key={r.raw} className={r.pick == null ? 'bg-amber-50' : ''}>
+                  <td className="px-3 py-1 font-mono text-xs">{r.code ?? ''}</td>
                   <td className="px-3 py-1">{r.raw}</td>
                   <td className="px-3 py-1">
                     {r.options.length ? (

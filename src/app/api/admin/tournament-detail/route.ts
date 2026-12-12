@@ -265,7 +265,22 @@ export async function POST(req: NextRequest) {
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     }
     await mirrorTournamentTeams(db, postIsGirls ? 'girls' : 'boys', in_season_tournament_id)
-    return NextResponse.json({ ok: true, added: add.length, already: ids.length - add.length })
+    // Flo's Teams page lists each school's bracket code: kept, so the bracket's initials match on their own
+    const codes = (Array.isArray(body.codes) ? body.codes : []) as { code?: unknown; school_id?: unknown }[]
+    const pairs = codes.map(c => ({ alias: String(c.code ?? '').trim(), school_id: Number(c.school_id) }))
+      .filter(c => /^[A-Za-z0-9&.\-]{1,8}$/.test(c.alias) && ids.includes(c.school_id))
+    let codesSaved = 0
+    if (pairs.length) {
+      const { data: known } = await db.from('school_aliases').select('alias, school_id').in('alias', pairs.map(c => c.alias))
+      const fresh = pairs.filter(c => !(known ?? []).some(k => k.alias === c.alias && k.school_id === c.school_id))
+        .map(c => ({ ...c, alias_type: 'abbreviation', notes: `Flo team list code (tournament ${in_season_tournament_id})` }))
+      if (fresh.length) {
+        const { error } = await db.from('school_aliases').insert(fresh)
+        if (error) return NextResponse.json({ error: `Teams added, but the codes were not saved: ${error.message}` }, { status: 500 })
+        codesSaved = fresh.length
+      }
+    }
+    return NextResponse.json({ ok: true, added: add.length, already: ids.length - add.length, codes: pairs.length, codesSaved })
   }
 
   if (action === 'remove_participant') {
