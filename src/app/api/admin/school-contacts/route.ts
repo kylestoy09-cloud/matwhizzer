@@ -6,7 +6,8 @@
 //   coach_name_M|F, coach_email_M|F                → the program's coach for the season ({side}_coaches); a co-op
 //                                                     member's coach is the co-op's (the client sends that school)
 //   media_M|F, whizzer_M|F (value true/false)      → school_program_partners.media_contact / whizzer_account
-//   partner_M|F (value true/false)                → school_program_partners.partner (via 'email': Kyle marks it; 2026-12-11)
+//     media on also makes the program a partner (via 'email': the results get emailed to us; Kyle 2026-12-11), on
+//     partner_school (a co-op's school) when given; media off takes back a partner mark that came from it
 // A typed value is marked 'staff' in school_contact_sources; PATCH { school_id, field, source } sets the mark alone
 // ('ai' | 'staff' | 'confirmed', null clears it). Every change is logged.
 import { NextRequest, NextResponse } from 'next/server'
@@ -57,7 +58,7 @@ function clean(field: string, v: unknown): string | null | { error: string } {
 export async function PATCH(req: NextRequest) {
   const user = await getAdminUser()
   if (!user) return bad('Unauthorized', 401)
-  const b = await req.json().catch(() => ({})) as { school_id?: number; field?: string; value?: unknown; source?: string | null }
+  const b = await req.json().catch(() => ({})) as { school_id?: number; field?: string; value?: unknown; source?: string | null; partner_school?: number }
   const id = Number(b.school_id)
   const field = String(b.field ?? '')
   if (!Number.isInteger(id) || !field) return bad('school_id and field are required')
@@ -78,16 +79,23 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ ok: true })
   }
 
-  const flag = /^(media|whizzer|partner)_(M|F)$/.exec(field)
+  const flag = /^(media|whizzer)_(M|F)$/.exec(field)
   if (flag) {
     const on = b.value === true
     const set = flag[1] === 'media'
       ? { media_contact: on, media_on_at: on ? new Date().toISOString() : null }
-      : flag[1] === 'partner' ? { partner: on, partner_since: on ? new Date().toISOString() : null, partner_via: on ? 'email' : null }
       : { whizzer_account: on }
     const { error } = await db.from('school_program_partners').upsert({ school_id: id, program: flag[2], ...set, updated_by: by, updated_at: new Date().toISOString() }, { onConflict: 'school_id,program' })
     if (error) return bad(error.message, 500)
-    await logAdmin(db, { admin_email: by, action: flag[1] === 'media' ? 'school_media_contact' : flag[1] === 'partner' ? 'school_partner' : 'school_whizzer_account', entity_type: 'school', entity_id: String(id), details: { program: flag[2], on } })
+    if (flag[1] === 'media') {
+      // a media contact = a partner (Kyle 2026-12-11: "i thought it was the Media Contact check")
+      const ps = Number(b.partner_school) || id
+      const { data: cur } = await db.from('school_program_partners').select('partner, partner_via').eq('school_id', ps).eq('program', flag[2]).maybeSingle()
+      const now = new Date().toISOString()
+      if (on && !cur?.partner) await db.from('school_program_partners').upsert({ school_id: ps, program: flag[2], partner: true, partner_since: now, partner_via: 'email', updated_by: by, updated_at: now }, { onConflict: 'school_id,program' })
+      if (!on && cur?.partner && cur.partner_via === 'email') await db.from('school_program_partners').update({ partner: false, partner_since: null, partner_via: null, updated_by: by, updated_at: now }).eq('school_id', ps).eq('program', flag[2])
+    }
+    await logAdmin(db, { admin_email: by, action: flag[1] === 'media' ? 'school_media_contact' : 'school_whizzer_account', entity_type: 'school', entity_id: String(id), details: { program: flag[2], on } })
     return NextResponse.json({ ok: true, value: on })
   }
 

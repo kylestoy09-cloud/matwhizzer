@@ -43,7 +43,7 @@ export function DemoFrame({ children }: { children: React.ReactNode }) {
   )
   return (
     <CoachProvider value={{ base: '/schoolaccess', demo: true, today: demoTodayIso() }}>
-      <CoachShell schoolId={DEMO_SCHOOL} side="boys" name="Collingswood" color="#0000FF" preview={false} toCheck={1} base="/schoolaccess" topBar={bar}
+      <CoachShell schoolId={DEMO_SCHOOL} side="boys" name="Collingswood" color="#0000FF" preview={false} toCheck={1} mediaAsk base="/schoolaccess" topBar={bar}
         logo="https://vhffduvgcljvhtlyqgcd.supabase.co/storage/v1/object/public/school-logos/colored/512/238.png">
         {children}
       </CoachShell>

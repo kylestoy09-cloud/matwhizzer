@@ -77,11 +77,10 @@ function Cell({ value, source, onSave, onMark, w = 'min-w-[9rem]', search, mail 
   )
 }
 
-function Check({ on, onChange, title, via }: { on: boolean; onChange: (v: boolean) => void; title: string; via?: string | null }) {
+function Check({ on, onChange, title }: { on: boolean; onChange: (v: boolean) => void; title: string }) {
   return (
     <td className={`${cell} text-center ${on ? 'bg-green-50' : ''}`} title={title}>
       <input type="checkbox" checked={on} title={title} onChange={e => onChange(e.target.checked)} />
-      {via && <div className="text-[10px] leading-none text-slate-500">{via}</div>}
     </td>
   )
 }
@@ -146,8 +145,8 @@ export function SchoolContactsClient() {
     return r.ok ? null : (d.error ?? 'Couldn’t save')
   }
   // save, then refresh the list (a co-op's coach shows on every member school's row)
-  const saveField = async (schoolId: number, field: string, value: string | boolean) => {
-    const e = await patch({ school_id: schoolId, field, value })
+  const saveField = async (schoolId: number, field: string, value: string | boolean, extra?: Record<string, unknown>) => {
+    const e = await patch({ school_id: schoolId, field, value, ...extra })
     if (!e) await load()
     return e
   }
@@ -187,7 +186,7 @@ export function SchoolContactsClient() {
   const csv = () => {
     const head = ['School', 'County', 'Street', 'Town', 'Zip', 'AD', 'AD email', 'AD phone',
       ...progs.flatMap(p => [`${PROG_LABEL[p]} co-op`, `${PROG_LABEL[p]} coach`, `${PROG_LABEL[p]} coach email`, `${PROG_LABEL[p]} media contact`, `${PROG_LABEL[p]} Whizzer account`, `${PROG_LABEL[p]} partner`])]
-    const slot = (s?: ProgramSlot) => s ? [s.kind === 'own' ? '' : `${s.kind === 'coop' ? 'Co-op' : 'Combined'}: ${s.coopName}`, s.coach ?? '', s.coachEmail ?? '', s.media ? 'Yes' : '', s.whizzer ? 'Yes' : '', s.partner ? (s.partnerVia === 'login' ? 'Yes (logged in)' : 'Yes (match data by email)') : ''] : ['No program', '', '', '', '', '']
+    const slot = (s?: ProgramSlot) => s ? [s.kind === 'own' ? '' : `${s.kind === 'coop' ? 'Co-op' : 'Combined'}: ${s.coopName}`, s.coach ?? '', s.coachEmail ?? '', s.media ? 'Yes' : '', s.whizzer ? 'Yes' : '', s.partner ? (s.partnerVia === 'login' ? 'Yes (logged in)' : 'Yes (media contact)') : ''] : ['No program', '', '', '', '', '']
     const lines = [head, ...shown.map(r => [r.name, r.county ?? '', r.street ?? '', r.town ?? '', r.zip ?? '', r.adName ?? '', r.adEmail ?? '', r.adPhone ?? '', ...progs.flatMap(p => slot(r.programs[p]))])]
     const text = lines.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')
     const a = document.createElement('a')
@@ -215,13 +214,14 @@ export function SchoolContactsClient() {
       </td>,
       <Cell key={`${p}-coach`} search={`${team} Head Coach`} value={s.coach} source={src(`coach_name_${p}`)} onSave={v => saveField(s.coachSchoolId, `coach_name_${p}`, v)} onMark={m => mark(s.coachSchoolId, `coach_name_${p}`, m)} />,
       <Cell key={`${p}-email`} w="min-w-[13rem]" mail={s.kind === 'member' ? undefined : mailFor(s.coachSchoolId, 'coach', p, s.coachEmail, s.coach, s.kind === 'own' ? r.name : s.coopName ?? r.name)} search={`${team} Coach ${s.coach ?? ''} email`} value={s.coachEmail} source={src(`coach_email_${p}`)} onSave={v => saveField(s.coachSchoolId, `coach_email_${p}`, v)} onMark={m => mark(s.coachSchoolId, `coach_email_${p}`, m)} />,
-      <Check key={`${p}-media`} on={s.media} title={`${PROG_LABEL[p]} media contact`} onChange={v => saveField(r.id, `media_${p}`, v)} />,
+      <Check key={`${p}-media`} on={s.media} title={`${PROG_LABEL[p]} media contact`} onChange={v => saveField(r.id, `media_${p}`, v, { partner_school: s.coachSchoolId })} />,
       <Check key={`${p}-whizzer`} on={s.whizzer} title={`${PROG_LABEL[p]} Whizzer account`} onChange={v => saveField(r.id, `whizzer_${p}`, v)} />,
-      // partner (Kyle 2026-12-11): marked when the coach logs in; checked here when match data comes by email.
-      // A co-op's is the co-op's school's (same check on each of its schools).
-      <Check key={`${p}-partner`} on={s.partner} via={s.partner ? (s.partnerVia === 'login' ? 'login' : 'email') : null}
-        title={s.partner ? `${PROG_LABEL[p]} partner since ${s.partnerSince ? new Date(s.partnerSince).toLocaleDateString() : '?'} (${s.partnerVia === 'login' ? 'logged in' : 'match data by email'})` : `${PROG_LABEL[p]} partner: check when match data comes by email`}
-        onChange={v => saveField(s.coachSchoolId, `partner_${p}`, v)} />,
+      // partner (Kyle 2026-12-11): marked when the coach logs in, or by checking Media contact (results come by email).
+      // Shown only; a co-op's is the co-op's school's.
+      <td key={`${p}-partner`} className={`${cell} text-center ${s.partner ? 'bg-green-50' : ''}`}
+        title={s.partner ? `${PROG_LABEL[p]} partner since ${s.partnerSince ? new Date(s.partnerSince).toLocaleDateString() : '?'} (${s.partnerVia === 'login' ? 'logged in' : 'media contact'})` : 'Becomes a partner when the coach logs in or Media contact is checked'}>
+        {s.partner ? <><span className="text-green-700">✓</span><div className="text-[10px] leading-none text-slate-500">{s.partnerVia === 'login' ? 'login' : 'media'}</div></> : ''}
+      </td>,
     ]
   }
 

@@ -4,9 +4,9 @@
 
 ## 2026-12-11 — Partner schools
 
-**Tables affected:** `school_program_partners` (+ `partner`, `partner_since`, `partner_via`). Migration: `docs/migrations/20261211_partner_schools.sql`. **PENDING** (verify: 3, 0).
+**Tables affected:** `school_program_partners` (+ `partner`, `partner_since`, `partner_via`). Migration: `docs/migrations/20261211_partner_schools.sql`. **APPLIED** 2026-12-11 (verify: 3, 0).
 
-**What changed:** Kyle: "If a school creates a log in - mark them a partner school - i'll also mark schools as partner if we receive their match data via email". Per program. A coach of the program opening the coach area (not an admin previewing) marks it a partner, via `login`, and sets `whizzer_account` (`src/lib/partnerSchool.ts`, in the coach layout). School Contacts has a Partner column per program: checking it marks it via `email`. A co-op's partner mark is on the co-op's school. Nothing public shows it yet (the Partner badge is mock-first).
+**What changed:** Kyle: "If a school creates a log in - mark them a partner school - i'll also mark schools as partner if we receive their match data via email". Per program. A coach of the program opening the coach area (not an admin previewing) marks it a partner, via `login`, and sets `whizzer_account` (`src/lib/partnerSchool.ts`, in the coach layout). School Contacts: checking **Media contact** marks it a partner via `email` (Kyle: "i thought it was the Media Contact check": a media contact gets the results emailed); unchecking it takes back a partner mark that came from it. The Partner column only shows the mark (login / media contact). A co-op's partner mark is on the co-op's school. Nothing public shows it yet (the Partner badge is mock-first).
 
 ---
 

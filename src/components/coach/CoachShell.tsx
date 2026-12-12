@@ -21,10 +21,12 @@ export const COACH_PAGES = [
   { key: 'downloads', label: 'Downloads' },
 ] as const
 
-export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck = 0, children, base: baseIn, topBar }: {
+export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck = 0, children, base: baseIn, topBar, mediaAsk }: {
   schoolId: number; side: 'boys' | 'girls'; name: string; logo: string | null; color: string | null; preview: boolean; toCheck?: number; children: React.ReactNode
   // the demo (/schoolaccess): its own base path, and its bar over everything
   base?: string; topBar?: React.ReactNode
+  // the program isn't a media contact yet: the TrackWrestling how-to, first thing on every page (Kyle 2026-12-11)
+  mediaAsk?: boolean
 }) {
   const path = usePathname()
   const base = baseIn ?? `/coach/${schoolId}/${side}`
@@ -72,6 +74,14 @@ export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck
         })}
       </nav>
       <main className="p-4 sm:ml-44 sm:p-6">
+        {mediaAsk && (
+          <div className="mb-4 border border-sky-300 bg-sky-50 px-4 py-3 text-sm text-sky-950">
+            <b className="text-base">Is Mat Whizzer a Media Contact?</b>
+            <p className="mt-1">Add Mat Whizzer as a media contact on TrackWrestling and your results come to us automatically after every match.</p>
+            <a href="https://support.trackwrestling.com/en/article/42e91e-adding-media-contacts-and-sending-results" target="_blank" rel="noreferrer"
+              className="mt-2 inline-block bg-sky-700 px-3 py-1.5 font-semibold text-white hover:bg-sky-800">How to add a media contact on TrackWrestling →</a>
+          </div>
+        )}
         {/* another school put events on this schedule: check them (Kyle 2026-12-11: "next time other school logs on - they can dispute it") */}
         {toCheck > 0 && !path?.startsWith(`${base}/schedule`) && (
           <Link href={`${base}/schedule`} className="mb-4 block border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
