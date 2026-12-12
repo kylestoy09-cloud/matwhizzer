@@ -337,7 +337,8 @@ export function UserProfilesClient() {
                           if (!r.ok) alert(j.error ?? 'Couldn’t change it'); else await load(tab)
                         }} className="whitespace-nowrap rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-50">Make user</button>
                       )}
-                      {tab === 'all' && p.role !== 'admin' && (
+                      {/* delete: an account, or a school invite (Kyle 2026-12-11: "let me delete a school invite email") */}
+                      {(tab === 'all' || tab === 'schools') && p.role !== 'admin' && (
                         <button onClick={() => { setDelError(null); setDelStep(st => (st[p.id] ? (() => { const n = { ...st }; delete n[p.id]; return n })() : { ...st, [p.id]: 1 })) }} title="Delete this account" className={`px-1.5 text-sm font-bold ${delStep[p.id] ? 'text-red-600' : 'text-slate-400 hover:text-red-600'}`}>✕</button>
                       )}
                       {p.email && (
@@ -370,9 +371,9 @@ export function UserProfilesClient() {
                   </tr>
                 )}
                 {/* the delete confirmation on its own line under the row (Kyle 2026-12-07: a long email pushed it off the screen) */}
-                {tab === 'all' && delStep[p.id] && (
+                {(tab === 'all' || tab === 'schools') && delStep[p.id] && (
                   <tr className="bg-red-50 dark:bg-red-950/30">
-                    <td colSpan={5} className="px-3 py-1.5 text-xs">
+                    <td colSpan={6} className="px-3 py-1.5 text-xs">
                       {delStep[p.id] === 1 ? (
                         <span className="flex flex-wrap items-center gap-2"><span className="text-red-700">Delete <b className="break-all">{p.email ?? p.display_name ?? 'this account'}</b>? Are you sure?</span>
                           <button onClick={() => setDelStep(st => ({ ...st, [p.id]: 2 }))} className="rounded bg-red-600 px-2 py-0.5 text-white">Yes</button>
