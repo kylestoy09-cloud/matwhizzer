@@ -147,3 +147,37 @@ recurring themes, not a count. Kyle and his directors will know these firsthand;
   https://tamaracamerablog.com/floarena-shutdown-wrestling-software-exit/ ;
   https://smartwrestlertracker.com/compare/flowrestling-vs-smart-wrestler ;
   https://tjwrestling.com/using-track-wrestling/
+
+## 7. Roster import formats (2026-12-12)
+
+There's no single "Flo format": TrackWrestling takes comma-delimited text with **no header row**, and the director maps
+each column with drop-downs. The layouts people actually use:
+- **Teams** (Teams > Upload Teams): `Team Name, Team Abbr, State Abbr` (e.g. `Buckeye,BUCK,OH`).
+- **Wrestlers, predefined / dual** (Setup > Wrestlers > More > Upload Wrestlers): `Weight Class, Last Name, First Name,
+  Team, Grade, Wins, Losses` (+ one "extra field"). Teams and weight classes must already exist and match exactly.
+- **Wrestlers, open** (Registration > Upload > Wrestlers in Delimited Format): any fields, mapped by drop-down; division,
+  weight class and team names must match exactly.
+- **USA Wrestling's "Export for TrackWrestling"** (youth / USAW events): First name, Last name, Team, Group, Weight class,
+  DOB, Card #, Club, State, Email, Phone, rank, Actual weight.
+- Not found: a coach-side roster export from TrackWrestling.
+Takeaway: accept any CSV / Excel / paste, recognize these layouts automatically, and let the user fix the column match;
+fuzzy-match team names instead of demanding exact spelling (the #1 import headache in these guides).
+Sources: https://support.trackwrestling.com/en/article/51ef45-import-a-spreadsheet-of-wrestlers-into-a-dual-team-tournament ,
+https://support.trackwrestling.com/en/article/1d4dff , https://support.trackwrestling.com/en/article/8a50d3 ,
+https://usaw-public.s3.us-east-2.amazonaws.com/pairer_docs/import+from+USAW+membership+to+trackwrestling.pdf ,
+https://www.baumspage.com/cwp/mgr/TrackWrestlingandBaumspage.pdf
+
+## 8. Scoring apps: what users praise and complain about
+
+- **MatBoss** (App Store 3.9 from 67 ratings): praised for stats and analytics ("a major part of my team's growth").
+  Complaints: the new version took "more clicks" and was "glitchy when adding a match" (a coach went back to the old
+  one); "no button to start or stop the clock"; can't delete kids who quit; can't watch full screen or sideways; slow
+  uploads; app opens to a black screen.
+- **Takedown Scoring and Stats** (LevelChanger, iPad): praised for time-saving roster and stats and its clock; scores
+  go to Takedown LIVE, a free fan site and app. Users ask for an iPhone version; the maker says the phone screen is too
+  small.
+- Lessons: as few taps as possible per point; a big, reliable clock; works on a phone; never make an update slower than
+  the last version; free live scores for fans.
+Sources: https://apps.apple.com/us/app/matboss/id6464912996?see-all=reviews&platform=iphone ,
+https://apps.apple.com/us/app/id536064569 , https://apps.apple.com/us/app/takedown-live/id936265803 ,
+https://wrestlecorner.com/best-wrestling-apps-for-teams
