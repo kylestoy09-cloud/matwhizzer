@@ -11,6 +11,8 @@
 //   const meets = parseDualMeetText(rawPastedText)
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { parseTrackEmail } from './parseTrackEmail'
+
 export type ParsedMatch = {
   weightClass: number
   winnerName: string | null
@@ -504,6 +506,10 @@ function parseDeductions(chunk: string): ParsedDeduction[] {
 // ── Public API ─────────────────────────────────────────────────────────────────
 
 export function parseDualMeetText(raw: string): ParsedMeet[] {
+  // a result as TrackWrestling emails it (src/lib/parseTrackEmail.ts)
+  const mail = parseTrackEmail(raw)
+  if (mail.length) return mail.map(m => ({ ...m, matches: mapToNjWeights(m.matches) }))
+
   const chunks = splitIntoChunks(raw)
   const seen   = new Map<string, true>()
   const results: ParsedMeet[] = []
