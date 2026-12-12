@@ -5,6 +5,7 @@
 // page where the director changes any of it later (Kyle 2026-12-12: "create a settings page where tournament directors can
 // modify all of this"); the rest follow in the plan's order.
 import { useState } from 'react'
+import { TournamentRosters } from './TournamentRosters'
 
 type Division = {
   id: number; name: string; who: 'Boys' | 'Girls' | 'Mixed'
@@ -48,7 +49,7 @@ export function TournamentLab() {
   const [preset, setPreset] = useState<'ages' | 'grades'>('ages')
   const [divs, setDivs] = useState<Division[]>(make(AGES))
   // create: the first time through; settings: the same choices, changed any time after (Kyle 2026-12-12)
-  const [page, setPage] = useState<'create' | 'settings'>('create')
+  const [page, setPage] = useState<'create' | 'rosters' | 'settings'>('create')
   const [created, setCreated] = useState(false)
   const [saved, setSaved] = useState(false)
   const set = (id: number, patch: Partial<Division>) => { setSaved(false); setDivs(d => d.map(x => (x.id === id ? { ...x, ...patch } : x))) }
@@ -61,19 +62,21 @@ export function TournamentLab() {
   return (
     <div className="space-y-6 bg-white p-4 sm:p-6">
       <div className="border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-        <b>Mock: youth tournament software.</b> Nothing is saved. Step 1 and the Settings page are built; the other steps come next, in order.
+        <b>Mock: youth tournament software.</b> Nothing is saved. Steps 1 and 2 and the Settings page are built; the other steps come next, in order.
       </div>
 
       {/* the steps, in the order a director works; Settings is always there once the tournament exists */}
       <div className="flex flex-wrap items-center gap-1 text-xs">
         {STEPS.map((s, i) => (
-          i === 0
-            ? <button key={s} onClick={() => setPage('create')} className={`px-2.5 py-1 font-semibold ${!settings ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'}`}>1. {s}</button>
+          i < 2
+            ? <button key={s} onClick={() => setPage(i === 0 ? 'create' : 'rosters')} className={`px-2.5 py-1 font-semibold ${page === (i === 0 ? 'create' : 'rosters') ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'}`}>{i + 1}. {s}</button>
             : <span key={s} className="bg-slate-100 px-2.5 py-1 font-semibold text-slate-400">{i + 1}. {s}<span className="ml-1 font-normal">(next)</span></span>
         ))}
         <button onClick={() => setPage('settings')} className={`ml-auto px-2.5 py-1 font-semibold ${settings ? 'bg-slate-900 text-white' : 'border border-slate-300 text-slate-700 hover:bg-slate-50'}`}>⚙ Settings</button>
       </div>
 
+      {page === 'rosters' && <TournamentRosters divisions={divs.map(d => ({ name: d.name, who: d.who }))} date={date} open={entry === 'open'} />}
+      {page !== 'rosters' && <>
       {settings && (
         <div className="max-w-3xl">
           <h2 className="text-lg font-bold text-slate-900">Settings</h2>
@@ -160,13 +163,14 @@ export function TournamentLab() {
             </>
           ) : (
             <>
-              <button disabled={teamScores == null || !divs.length} onClick={() => { setCreated(true); setPage('settings') }} className="bg-slate-900 px-4 py-1.5 font-semibold text-white disabled:opacity-40">Create tournament</button>
+              <button disabled={teamScores == null || !divs.length} onClick={() => { setCreated(true); setPage('rosters') }} className="bg-slate-900 px-4 py-1.5 font-semibold text-white disabled:opacity-40">Create tournament</button>
               {teamScores == null && <span className="text-xs text-amber-700">Answer the team scores question first.</span>}
               <span className="text-xs text-slate-500">You can change all of this later in Settings.</span>
             </>
           )}
         </div>
       </section>
+      </>}
     </div>
   )
 }
