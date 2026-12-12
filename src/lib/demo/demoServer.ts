@@ -54,7 +54,7 @@ type LiveBout = {
   away_points: number; home_points: number; actions: unknown[] | null; scoring_mode: string | null
 }
 type Live = { card: string; status: 'live' | 'final'; scorer: string | null; dual_meet_id: string | null; bouts: LiveBout[]; deductions: Deduction[] }
-type Person = { id: string; name: string | null; email: string | null; requested_at: string | null; approved_at: string | null }
+type Person = { id: string; name: string | null; email: string | null; requested_at: string | null; approved_at: string | null; can_score?: boolean; wants_score?: boolean }
 
 function build() {
   const names = new Map<string, string>()
@@ -118,11 +118,12 @@ function build() {
       private: true, followers: 214,
       requests: [
         { id: 'p1', name: 'Momma Stoy', email: 'momma.stoy@example.com', requested_at: ago(0, 3), approved_at: null },
-        { id: 'p2', name: 'Linda Carter', email: 'lcarter@example.com', requested_at: ago(1), approved_at: null },
+        { id: 'p2', name: 'Linda Carter', email: 'lcarter@example.com', requested_at: ago(1), approved_at: null, wants_score: true },
         { id: 'p3', name: 'Mike Donnelly', email: 'mdonnelly@example.com', requested_at: ago(2), approved_at: null },
       ] as Person[],
       approved: [
-        { id: 'p4', name: 'Pappa Ferguson', email: 'pappa.ferguson@example.com', requested_at: ago(30), approved_at: ago(29) },
+        // parent scoring (Kyle 2026-12-11): Pappa Ferguson is on; every other approved parent is off
+        { id: 'p4', name: 'Pappa Ferguson', email: 'pappa.ferguson@example.com', requested_at: ago(30), approved_at: ago(29), can_score: true, wants_score: true },
         { id: 'p5', name: 'Karen Robinson', email: 'krobinson@example.com', requested_at: ago(25), approved_at: ago(25) },
         { id: 'p6', name: 'Tom Whittington', email: 'twhittington@example.com', requested_at: ago(20), approved_at: ago(19) },
         { id: 'p7', name: 'Jen Meloni', email: 'jmeloni@example.com', requested_at: ago(14), approved_at: ago(13) },
@@ -440,9 +441,14 @@ async function route(method: string, url: URL, body: Record<string, unknown>): P
     case 'team': {
       if (method === 'GET') return json({ private: S.corner.private, followers: S.corner.followers, requests: S.corner.requests, approved: S.corner.approved })
       if ('private' in body && !body.user_id) { S.corner.private = !!body.private; return json({ ok: true }) }
+      if (typeof body.can_score === 'boolean') {
+        const p = S.corner.approved.find(x => x.id === body.user_id)
+        if (!p) return err('Approve them first')
+        p.can_score = body.can_score; return json({ ok: true })
+      }
       const who = [...S.corner.requests, ...S.corner.approved].find(x => x.id === body.user_id)
       S.corner.requests = S.corner.requests.filter(x => x.id !== body.user_id); S.corner.approved = S.corner.approved.filter(x => x.id !== body.user_id)
-      if (who && body.approve) S.corner.approved.push({ ...who, approved_at: nowIso() })
+      if (who && body.approve) S.corner.approved.push({ ...who, approved_at: nowIso(), can_score: false })
       return json({ ok: true })
     }
     case 'message': {

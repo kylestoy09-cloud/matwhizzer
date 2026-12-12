@@ -77,6 +77,9 @@ export default function SignUpPage() {
   const [confirm, setConfirm] = useState('')
   const [school, setSchool] = useState<SchoolOption | null>(null)
   const [preference, setPreference] = useState<'boys' | 'girls' | 'both'>('both')
+  // ask to live score for the team picked (Kyle 2026-12-11); the head coach decides
+  const [scoreFor, setScoreFor] = useState<('M' | 'F')[]>([])
+  const scoreOptions: ('M' | 'F')[] = preference === 'boys' ? ['M'] : preference === 'girls' ? ['F'] : ['M', 'F']
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -94,7 +97,7 @@ export default function SignUpPage() {
     const res = await fetch('/api/auth/signup', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email, password, username, wrestling_preference: preference, primary_school_id: school?.id ?? null }),
+      body: JSON.stringify({ email, password, username, wrestling_preference: preference, primary_school_id: school?.id ?? null, score_request: school ? scoreFor.filter(p => scoreOptions.includes(p)) : [] }),
     })
     const out = await res.json().catch(() => ({}))
     const authError = res.ok ? null : { message: out.error ?? 'Something went wrong. Please try again.' }
@@ -155,6 +158,20 @@ export default function SignUpPage() {
             ))}
           </div>
         </div>
+        {school && (
+          <div className="border border-slate-200 bg-slate-50 px-3 py-2">
+            <p className="text-xs font-medium text-slate-600">Request access to live score for {school.display_name}?</p>
+            <p className="mb-1 text-[11px] text-slate-500">Parents can score matches live from their phone. The head coach decides who scores.</p>
+            <div className="flex flex-wrap gap-4">
+              {scoreOptions.map(p => (
+                <label key={p} className="flex items-center gap-1.5 text-sm text-slate-700">
+                  <input type="checkbox" checked={scoreFor.includes(p)} onChange={e => setScoreFor(x => e.target.checked ? [...x, p] : x.filter(y => y !== p))} />
+                  {scoreOptions.length > 1 ? (p === 'F' ? 'Girls team' : 'Boys team') : 'Yes, request scoring access'}
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
         <div>
           <label className="block text-xs font-medium text-slate-600 mb-1">Password</label>
           <input type="password" required value={password} onChange={e => setPassword(e.target.value)}

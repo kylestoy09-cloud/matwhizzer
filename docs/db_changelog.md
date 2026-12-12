@@ -2,6 +2,14 @@
 
 ---
 
+## 2026-12-11 — Parent scoring
+
+**Tables affected:** `school_team_members` (+ `can_score`, `score_requested_at`). Migration: `docs/migrations/20261211_parent_scoring.sql`. **PENDING**.
+
+**What changed:** Kyle: "give coaches the ability to give parents scoring access as well if they want so that their scores can post live, this access would be granted on the user page". Coach area → Users: an approved parent has a **Scoring** switch (head coach or a Mat Whizzer admin); a request that asked to score says so. A parent switched on scores at **/score/{school}/{side}** (the program's matches and the same live scorer as the coach area; `src/lib/auth/parentScorer.ts`); the account menu links there. Parents score live but don't finalize or take over a dual: a coach or Mat Whizzer finalizes. Sign-up: picking a school asks "Request to live score for this team?" (a pending request with `score_requested_at`). The demo shows it (Pappa Ferguson on; the other approved parents off). Also (no schema change): Create login lets a coach pick both programs; `account_requests.program` may now be `MF` (boys and girls), which Approve opens with both checked.
+
+---
+
 ## 2026-12-11 — Coach invite email template
 
 **Tables affected:** `outreach_templates` (key may now be `invite`). Migration: `docs/migrations/20261211_coach_invite_template.sql`. **APPLIED** 2026-12-11 (verify: 1).

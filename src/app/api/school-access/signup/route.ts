@@ -42,7 +42,8 @@ export async function POST(req: NextRequest) {
   const name = String(b.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 100)
   const email = String(b.email ?? '').trim().toLowerCase().slice(0, 200)
   const role = String(b.role ?? '') as (typeof ROLES)[number]
-  const program = b.program === 'F' ? 'F' : b.program === 'M' ? 'M' : null
+  // 'MF': a coach of both programs (Kyle 2026-12-11)
+  const program = b.program === 'F' ? 'F' : b.program === 'M' ? 'M' : b.program === 'MF' ? 'MF' : null
   const schoolId = Number(b.school_id) || null
   const org = String(b.org_name ?? '').trim().slice(0, 150) || null
   if (name.split(' ').length < 2) return bad('Your first and last name')
@@ -85,7 +86,7 @@ export async function POST(req: NextRequest) {
   let schoolName = org
   if (schoolId) { const { data: s } = await db.from('schools').select('display_name').eq('id', schoolId).maybeSingle(); schoolName = s?.display_name ?? org }
   if (process.env.RESEND_API_KEY) {
-    const subject = `Login request: ${name}, ${ROLE_LABEL[role]}${program ? ` (${program === 'F' ? 'girls' : 'boys'})` : ''}, ${schoolName ?? ''}`
+    const subject = `Login request: ${name}, ${ROLE_LABEL[role]}${program ? ` (${program === 'MF' ? 'boys and girls' : program === 'F' ? 'girls' : 'boys'})` : ''}, ${schoolName ?? ''}`
     try {
       await new Resend(process.env.RESEND_API_KEY).emails.send({
         from: 'Mat Whizzer <noreply@matwhizzer.com>', to: ALERT_TO, subject,

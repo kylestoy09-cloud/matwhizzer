@@ -4,13 +4,13 @@
 // the set-your-password email); Decline closes it. /api/admin/account-requests.
 import { useCallback, useEffect, useState } from 'react'
 
-type Req = { id: number; name: string; email: string; role: string; program: 'M' | 'F' | null; school_id: number | null; school_name: string | null; org_name: string | null; phone: string | null; note: string | null; status: string; created_at: string; resolved_at: string | null }
+type Req = { id: number; name: string; email: string; role: string; program: 'M' | 'F' | 'MF' | null; school_id: number | null; school_name: string | null; org_name: string | null; phone: string | null; note: string | null; status: string; created_at: string; resolved_at: string | null }
 const ROLE: Record<string, string> = { head_coach: 'Head coach', ad: 'Athletic director', assistant: 'Assistant coach', youth: 'Youth / club program' }
 const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 function Approve({ r, schools, onDone }: { r: Req; schools: { id: number; name: string }[]; onDone: () => void }) {
   const [school, setSchool] = useState(r.school_name ?? '')
-  const [progs, setProgs] = useState<('M' | 'F')[]>(r.program ? [r.program] : r.role === 'ad' ? ['M', 'F'] : ['M'])
+  const [progs, setProgs] = useState<('M' | 'F')[]>(r.program === 'MF' ? ['M', 'F'] : r.program ? [r.program] : r.role === 'ad' ? ['M', 'F'] : ['M'])
   const [access, setAccess] = useState(r.role === 'assistant' ? 'scorer' : 'owner')
   const [err, setErr] = useState<string | null>(null)
   const id = schools.find(s => s.name.toLowerCase() === school.trim().toLowerCase())?.id ?? null
@@ -52,7 +52,7 @@ export function AccountRequests() {
           <div key={r.id} className="border border-slate-200 bg-white px-3 py-2 text-sm">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <b>{r.name}</b><span className="text-slate-600">{r.email}</span>{r.phone && <span className="text-slate-500">{r.phone}</span>}
-              <span>{ROLE[r.role] ?? r.role}{r.program ? ` · ${r.program === 'F' ? 'Girls' : 'Boys'}` : ''}</span>
+              <span>{ROLE[r.role] ?? r.role}{r.program ? ` · ${r.program === 'MF' ? 'Boys and Girls' : r.program === 'F' ? 'Girls' : 'Boys'}` : ''}</span>
               <span className="font-semibold">{r.school_name ?? r.org_name}</span>
               <span className="text-xs text-slate-400">{when(r.created_at)}</span>
               <span className="ml-auto flex gap-2">

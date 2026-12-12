@@ -20,10 +20,23 @@ export async function POST(req: NextRequest) {
   const data: Record<string, unknown> = { username, wrestling_preference: body?.wrestling_preference ?? 'both' }
   if (body?.primary_school_id) data.primary_school_id = String(body.primary_school_id)
 
-  const { error } = await sendAuthEmail({ type: 'signup', email, password, data })
+  const { error, userId } = await sendAuthEmail({ type: 'signup', email, password, data })
   if (error) {
     const msg = /already|registered|exists/i.test(error) ? 'An account with this email already exists. Try signing in or resetting your password.' : error
     return NextResponse.json({ error: msg }, { status: 400 })
+  }
+  // asked to live score for the school picked (Kyle 2026-12-11): a request the head coach sees on the Users page, marked
+  // "wants to score" (docs/migrations/20261211_parent_scoring.sql); before that migration, a plain access request
+  const school = Number(body?.primary_school_id)
+  const progs = (Array.isArray(body?.score_request) ? body.score_request : []).filter((p: unknown) => p === 'M' || p === 'F') as ('M' | 'F')[]
+  if (userId && Number.isInteger(school) && progs.length) {
+    const db = createSupabaseAdmin(), now = new Date().toISOString()
+    for (const program of [...new Set(progs)]) {
+      const row = { school_id: school, program, user_id: userId, status: 'pending', requested_at: now, approved_at: null }
+      const { error: e1 } = await db.from('school_team_members').insert({ ...row, score_requested_at: now })
+      if (e1 && /score_requested_at/.test(e1.message)) await db.from('school_team_members').insert(row)
+      else if (e1) console.error('[signup score request]', e1.message)
+    }
   }
   return NextResponse.json({ ok: true })
 }

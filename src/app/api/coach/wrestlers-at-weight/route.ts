@@ -4,7 +4,8 @@
 //          (src/lib/rosterProfile.ts; the line must be one of the card's two schools, this season)
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { requireCoach, type Program } from '@/lib/auth/coachAccess'
+import { type Program } from '@/lib/auth/coachAccess'
+import { requireScorer } from '@/lib/auth/parentScorer'
 import { cardSchools } from '@/lib/coachSchedule'
 import { wrestlersAtWeight } from '@/lib/wrestlersAtWeight'
 import { profileForRosterLine } from '@/lib/rosterProfile'
@@ -15,7 +16,7 @@ export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
 
 async function gate(school: number, program: Program | null, card: string) {
-  const c = await requireCoach(school, program)
+  const c = await requireScorer(school, program)   // a coach (requireCoach) or a parent scorer
   if (!c || !program) return null
   const teams = await cardSchools(program, card)
   return teams?.includes(school) ? { c, teams } : null

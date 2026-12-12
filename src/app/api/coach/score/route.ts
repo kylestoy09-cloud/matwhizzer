@@ -3,7 +3,8 @@
 //   GET ?school&program → { cards: [{ card, date, time, label, live: null | 'live' | 'final', dual_meet_id }] }
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { requireCoach, type Program } from '@/lib/auth/coachAccess'
+import { type Program } from '@/lib/auth/coachAccess'
+import { requireScorer } from '@/lib/auth/parentScorer'
 import { getWorkingSeason } from '@/lib/season-context'
 
 export const dynamic = 'force-dynamic'
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic'
 export async function GET(req: NextRequest) {
   const p = req.nextUrl.searchParams
   const school = Number(p.get('school')), program = p.get('program') as Program
-  if (!(await requireCoach(school, program))) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!(await requireScorer(school, program))) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const db = createSupabaseAdmin()
   const season = await getWorkingSeason(program)
   const side = program === 'F' ? 'girls' : 'boys'

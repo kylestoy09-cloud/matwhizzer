@@ -35,6 +35,8 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
   const [user, setUser]         = useState<User | null>(null)
   const [username, setUsername] = useState<string | null>(null)
   const [isAdmin, setIsAdmin]   = useState(false)
+  // a parent the program switched on to live score (Kyle 2026-12-11): "Live scoring" in the account menu
+  const [scores, setScores]     = useState(false)
   const [openMenu, setOpenMenu] = useState<string | null>(null)   // header menu opened by tap/click
   const navRef = useRef<HTMLDivElement>(null)
   // the header's height as --header-h (the sticky school / wrestler / conference bars pin under it)
@@ -134,6 +136,7 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
         .then(({ data: appUser }) => {
           setIsAdmin(appUser?.role === 'admin')
         })
+      fetch('/api/score/mine', { cache: 'no-store' }).then(r => r.json()).then(d => setScores((d?.scoring ?? 0) > 0)).catch(() => {})
     }
 
     supabase.auth.getUser().then(({ data }) => {
@@ -323,6 +326,15 @@ setWrestlers(wrestlerRes.rows ?? [])
                       className={`block w-full text-left px-4 py-3 text-sm text-slate-100 ${dropdownHov} hover:text-white transition-colors`}
                     >
                       Admin Panel
+                    </Link>
+                  )}
+                  {scores && (
+                    <Link
+                      href="/score"
+                      onClick={() => setUserOpen(false)}
+                      className={`block w-full text-left px-4 py-3 text-sm text-slate-100 ${dropdownHov} hover:text-white transition-colors`}
+                    >
+                      Live scoring
                     </Link>
                   )}
                   <Link

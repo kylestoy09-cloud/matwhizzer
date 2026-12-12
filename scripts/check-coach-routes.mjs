@@ -6,7 +6,8 @@ import { join } from 'node:path'
 const ROOT = 'src/app/api/coach'
 const walk = d => readdirSync(d).flatMap(n => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : [p] })
 const files = existsSync(ROOT) ? walk(ROOT).filter(p => p.endsWith('route.ts')) : []
-const bad = files.filter(f => !/requireCoach\(/.test(readFileSync(f, 'utf8')))
+// requireScorer (src/lib/auth/parentScorer.ts) calls requireCoach first, then a parent the program switched on to score
+const bad = files.filter(f => !/require(Coach|Scorer)\(/.test(readFileSync(f, 'utf8')))
 const proxy = readFileSync('src/proxy.ts', 'utf8')
 const proxyOk = proxy.includes("'/coach/:path*'") && proxy.includes("'/api/coach/:path*'") && /isCoachOrAdmin/.test(proxy)
 if (bad.length || !proxyOk) {

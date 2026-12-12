@@ -6,7 +6,8 @@
 //   POST { school, program, card, action, ... } → claim | heartbeat | lineup | bout | start | finalize | stop {how: save|reset} (as the admin route)
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { requireCoach, type Program } from '@/lib/auth/coachAccess'
+import { type Program } from '@/lib/auth/coachAccess'
+import { requireScorer } from '@/lib/auth/parentScorer'
 import { claim, finalize, heartbeat, liveState, setBout, setLineup, setStart, stopScoring, addLiveDeduction, removeLiveDeduction } from '@/lib/liveDual'
 import { cleanDeduction } from '@/lib/deductionTypes'
 import { cardSchools } from '@/lib/coachSchedule'
@@ -16,7 +17,8 @@ export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
 
 async function gate(school: number, program: Program | null, card: string) {
-  const c = await requireCoach(school, program)
+  // a coach, or a parent the program switched on to score (src/lib/auth/parentScorer.ts; requireCoach first)
+  const c = await requireScorer(school, program)
   if (!c || !program) return null
   const teams = await cardSchools(program, card)
   return teams?.includes(school) ? c : null
@@ -36,6 +38,8 @@ export async function POST(req: NextRequest) {
   if (!c || !program) return bad('Unauthorized', 401)
   const db = createSupabaseAdmin(), me = { id: c.userId, email: c.email }
   let out: Record<string, unknown>
+  // a parent scores live; a coach or Mat Whizzer finalizes (Kyle 2026-12-11)
+  if (c.parent && b.action === 'finalize') return bad('A coach finalizes the dual: your scores are saved and live')
   if (b.action === 'claim') out = await claim(card, program, me, c.isAdmin && b.takeover === true, db)
   else if (b.action === 'heartbeat') out = await heartbeat(card, me.id, db)
   else if (b.action === 'lineup') out = await setLineup(card, me.id, Number(b.weight), b.side === 'b' ? 'b' : 'a', b.wrestler_id ? String(b.wrestler_id) : null, db)

@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { routeAdmin } from '@/lib/admin-routing'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
 import { isCoachOrAdmin } from '@/lib/auth/coachAccess'
+import { SCORER_APIS } from '@/lib/auth/parentScorer'
 import { SEASON_HEADER } from '@/lib/seasons'
 
 // The gate in front of the admin panel: every /admin page and every /api/admin route.
@@ -58,6 +59,8 @@ async function coachGate(request: NextRequest, isApi: boolean) {
   const { response, supabase } = createSupabaseProxyClient(request)
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return isApi ? NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) : NextResponse.redirect(new URL('/signin', request.url))
+  // live scoring by a parent (Kyle 2026-12-11): these routes check requireScorer themselves
+  if (isApi && SCORER_APIS.some(p => request.nextUrl.pathname === p)) return response
   if (!(await isCoachOrAdmin(user.id))) return isApi ? NextResponse.json({ error: 'Forbidden' }, { status: 403 }) : NextResponse.redirect(new URL('/', request.url))
   return response
 }

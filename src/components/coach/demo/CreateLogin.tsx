@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 const input = 'w-full border border-slate-300 bg-white px-2 py-1.5 text-sm'
 export function CreateLogin({ onClose }: { onClose: () => void }) {
   const [schools, setSchools] = useState<{ id: number; name: string }[]>([])
-  const [f, setF] = useState({ name: '', email: '', role: 'head_coach', program: 'M', school: '', org: '', phone: '', note: '' })
+  const [f, setF] = useState({ name: '', email: '', role: 'head_coach', programs: ['M'] as string[], school: '', org: '', phone: '', note: '' })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [done, setDone] = useState<{ matched: boolean; invited?: boolean; what?: string } | null>(null)
@@ -19,7 +19,8 @@ export function CreateLogin({ onClose }: { onClose: () => void }) {
     setBusy(true); setErr(null)
     try {
       const r = await fetch('/api/school-access/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-        name: f.name, email: f.email, role: f.role, program: f.role === 'head_coach' || f.role === 'assistant' ? f.program : null,
+        name: f.name, email: f.email, role: f.role, // both programs (Kyle 2026-12-11: "you should be able to select both"): 'MF'
+        program: f.role === 'head_coach' || f.role === 'assistant' ? (f.programs.length === 2 ? 'MF' : f.programs[0] ?? null) : null,
         school_id: youth ? null : schoolId, org_name: youth || !schoolId ? (youth ? f.org : f.school) : null, phone: f.phone, note: f.note,
       }) })
       const d = await r.json()
@@ -47,7 +48,7 @@ export function CreateLogin({ onClose }: { onClose: () => void }) {
                 <option value="head_coach">Head coach</option><option value="ad">Athletic director</option><option value="assistant">Assistant coach</option><option value="youth">Youth or club program</option>
               </select></label>
             {(f.role === 'head_coach' || f.role === 'assistant') && (
-              <div className="flex gap-4">{[['M', 'Boys'], ['F', 'Girls']].map(([v, l]) => <label key={v} className="flex items-center gap-1"><input type="radio" checked={f.program === v} onChange={() => setF(x => ({ ...x, program: v }))} />{l}</label>)}</div>
+              <div className="flex gap-4">{[['M', 'Boys'], ['F', 'Girls']].map(([v, l]) => <label key={v} className="flex items-center gap-1"><input type="checkbox" checked={f.programs.includes(v)} onChange={e => setF(x => ({ ...x, programs: e.target.checked ? [...x.programs, v].sort() : x.programs.filter(y => y !== v) }))} />{l}</label>)}<span className="text-xs text-slate-500">Coach both? Check both.</span></div>
             )}
             {youth
               ? <label className="block">Program name<input value={f.org} onChange={set('org')} placeholder="e.g. Collingswood Youth Wrestling" className={input} /></label>
@@ -56,7 +57,7 @@ export function CreateLogin({ onClose }: { onClose: () => void }) {
             <label className="block">Phone <span className="text-slate-400">(optional)</span><input value={f.phone} onChange={set('phone')} className={input} /></label>
             <label className="block">Anything we should know? <span className="text-slate-400">(optional)</span><textarea value={f.note} onChange={set('note')} rows={2} className={input} /></label>
             {err && <p className="text-red-700">{err}</p>}
-            <button disabled={busy || !f.name.trim() || !f.email.trim() || (youth ? !f.org.trim() : !f.school.trim())} onClick={send} className="w-full bg-black py-2 font-bold text-white disabled:opacity-40">{busy ? 'Sending…' : 'Create login'}</button>
+            <button disabled={busy || !f.name.trim() || !f.email.trim() || (youth ? !f.org.trim() : !f.school.trim()) || ((f.role === 'head_coach' || f.role === 'assistant') && !f.programs.length)} onClick={send} className="w-full bg-black py-2 font-bold text-white disabled:opacity-40">{busy ? 'Sending…' : 'Create login'}</button>
           </div>
         )}
       </div>
