@@ -76,8 +76,15 @@ export function adGreeting(name: string): string {
   return `Hello Dr. ${parts.at(-1)},`
 }
 
+/** websites as full addresses (Kyle 2026-12-11: "hyperlink the websites"): a Gmail draft opened from a link is plain
+ *  text, and Gmail makes an address clickable only with https:// (or www.) in front — "matwhizzer.com" →
+ *  "https://matwhizzer.com". Email addresses and addresses that already have it are left alone. */
+export const linkify = (body: string) =>
+  body.replace(/(^|[\s(\[<"'])(?!https?:\/\/)((?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|edu|us|info|io|gov)(?:\/[^\s)\]>"']*)?)(?=$|[\s).,;:!?\]>"'])/gim,
+    (_m, pre: string, url: string) => `${pre}https://${url}`)
+
 /** the email for one contact: the greeting (no name on file: "Hey Coach," / "Hello,") then the template */
 export function composeEmail(key: TemplateKey, t: Template, f: Fill): { subject: string; body: string } {
   const greet = key === 'ad' && (f.name ?? '').trim() ? adGreeting(f.name!) : (f.name ?? '').trim() ? fillTemplate(GREETING[key], f) : key === 'coach' ? 'Hey Coach,' : 'Hello,'
-  return { subject: fillTemplate(t.subject, f), body: `${greet}\n\n${fillTemplate(stripGreeting(t.body), f)}` }
+  return { subject: fillTemplate(t.subject, f), body: linkify(`${greet}\n\n${fillTemplate(stripGreeting(t.body), f)}`) }
 }

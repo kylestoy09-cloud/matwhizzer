@@ -3,6 +3,7 @@
 // {school} and {team} are filled in. The Set Your Password button and the 24-hour note go under it by themselves
 // (src/lib/authEmail.ts). Until one is saved, the default below is used.
 import type { createSupabaseAdmin } from '@/lib/supabase/service'
+import { linkify } from '@/lib/outreach'
 
 export type InviteTemplate = { subject: string; body: string }
 export const INVITE_DEFAULT: InviteTemplate = {
@@ -24,6 +25,8 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 /** the subject and the email's HTML (paragraphs from blank lines) for one invite */
 export function fillInvite(t: InviteTemplate, f: { school: string; team: string }) {
   const fill = (s: string) => s.replace(/\{school\}/g, f.school).replace(/\{team\}/g, f.team)
-  const html = fill(t.body).trim().split(/\n\s*\n/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('\n')
+  // websites become links (Kyle 2026-12-11: "hyperlink the websites")
+  const links = (h: string) => linkify(h).replace(/https?:\/\/[^\s<)]+[^\s<).,;:!?]/g, u => `<a href="${u}">${u.replace(/^https:\/\//, '')}</a>`)
+  const html = fill(t.body).trim().split(/\n\s*\n/).map(p => `<p>${links(esc(p)).replace(/\n/g, '<br>')}</p>`).join('\n')
   return { subject: fill(t.subject), html }
 }
