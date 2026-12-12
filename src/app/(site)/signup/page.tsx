@@ -161,7 +161,7 @@ export default function SignUpPage() {
         {school && (
           <div className="border border-slate-200 bg-slate-50 px-3 py-2">
             <p className="text-xs font-medium text-slate-600">Request access to live score for {school.display_name}?</p>
-            <p className="mb-1 text-[11px] text-slate-500">Parents can score matches live from their phone. The head coach decides who scores.</p>
+            <p className="mb-1 text-[11px] text-slate-500">Parents can score matches live from their phone.</p>
             <div className="flex flex-wrap gap-4">
               {scoreOptions.map(p => (
                 <label key={p} className="flex items-center gap-1.5 text-sm text-slate-700">
