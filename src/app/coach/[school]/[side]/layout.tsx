@@ -23,8 +23,10 @@ export default async function CoachProgramLayout({ children, params }: { childre
   // a media contact on TrackWrestling yet? (School Contacts → Media contact; until then the coach sees how, Kyle 2026-12-11)
   const { data: mc } = await createSupabaseAdmin().from('school_program_partners').select('media_contact').eq('school_id', id).eq('program', program).maybeSingle()
   const toCheck = await eventsToCheck(id, program, (await getWorkingSeason(program)).id)
+  // both programs here for this login (or an admin previewing): the Boys / Girls switch (Kyle 2026-12-11)
+  const sides = (['boys', 'girls'] as const).filter(x => c.isAdmin || c.access.some(a => a.school_id === id && a.program === programOfSide(x)))
   return (
-    <CoachShell schoolId={id} side={side as 'boys' | 'girls'} name={s.display_name} logo={s.logo_url} color={s.color_primary ?? s.primary_color ?? null} preview={c.isAdmin} toCheck={toCheck} mediaAsk={!mc?.media_contact}>
+    <CoachShell schoolId={id} side={side as 'boys' | 'girls'} name={s.display_name} logo={s.logo_url} color={s.color_primary ?? s.primary_color ?? null} preview={c.isAdmin} toCheck={toCheck} mediaAsk={!mc?.media_contact} sides={[...sides]}>
       {children}
     </CoachShell>
   )

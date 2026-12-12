@@ -21,12 +21,54 @@ export const COACH_PAGES = [
   { key: 'downloads', label: 'Downloads' },
 ] as const
 
-export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck = 0, children, base: baseIn, topBar, mediaAsk }: {
+/** Boys / Girls switch (Kyle 2026-12-11: one coach can run both programs). Real area: only the programs this login runs,
+ *  and the same page on the other program. Demo: girls isn't set up, so picking it explains. The ⓘ says what it's for. */
+function ProgramSwitch({ side, sides, demo, path, base }: { side: 'boys' | 'girls'; sides: ('boys' | 'girls')[]; demo: boolean; path: string | null; base: string }) {
+  const [open, setOpen] = useState(false)
+  const [info, setInfo] = useState<null | 'info' | 'demo'>(null)
+  const ref = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!open && !info) return
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) { setOpen(false); setInfo(null) } }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [open, info])
+  const label = (x: 'boys' | 'girls') => (x === 'girls' ? 'Girls' : 'Boys') + ' Wrestling'
+  const options: ('boys' | 'girls')[] = demo ? ['boys', 'girls'] : sides
+  const hrefFor = (x: 'boys' | 'girls') => (path ?? base).replace(base, base.replace(new RegExp(`/${side}$`), `/${x}`))
+  if (options.length < 2) return <span className="text-slate-300">· {label(side)}</span>
+  return (
+    <span ref={ref} className="relative inline-flex items-center gap-1 text-slate-300">
+      ·
+      <button onClick={() => { setOpen(o => !o); setInfo(null) }} aria-expanded={open} className="inline-flex items-center gap-1 rounded px-1 hover:bg-slate-800 hover:text-white">{label(side)} <span className="text-[10px]">▾</span></button>
+      <button onClick={() => { setInfo(i => (i === 'info' ? null : 'info')); setOpen(false) }} aria-label="About switching programs" className="flex h-4 w-4 items-center justify-center rounded-full border border-slate-400 text-[10px] font-bold leading-none text-slate-300 hover:border-white hover:text-white">i</button>
+      {open && (
+        <span className="absolute left-2 top-7 z-40 block w-48 border border-slate-200 bg-white py-1 text-sm text-slate-800 shadow-lg">
+          {options.map(x => x === side
+            ? <span key={x} className="block px-3 py-1.5 font-semibold">✓ {label(x)}</span>
+            : demo
+              ? <button key={x} onClick={() => { setOpen(false); setInfo('demo') }} className="block w-full px-3 py-1.5 text-left hover:bg-slate-100">{label(x)}</button>
+              : <Link key={x} href={hrefFor(x)} onClick={() => setOpen(false)} className="block px-3 py-1.5 hover:bg-slate-100">{label(x)}</Link>)}
+        </span>
+      )}
+      {info && (
+        <span className="fixed inset-x-2 top-28 z-40 block whitespace-normal sm:absolute sm:inset-x-auto sm:left-2 sm:top-7 sm:w-72 border border-slate-200 bg-white p-3 text-sm font-normal text-slate-700 shadow-lg">
+          {info === 'demo' && <b className="mb-1 block text-slate-900">The demo is set up for boys only</b>}
+          Coach both the boys and the girls program? One login runs both: switch between them right here. Each program keeps its own roster, schedule, results, stats and users.
+        </span>
+      )}
+    </span>
+  )
+}
+
+export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck = 0, children, base: baseIn, topBar, mediaAsk, sides = [side] }: {
   schoolId: number; side: 'boys' | 'girls'; name: string; logo: string | null; color: string | null; preview: boolean; toCheck?: number; children: React.ReactNode
   // the demo (/schoolaccess): its own base path, and its bar over everything
   base?: string; topBar?: React.ReactNode
   // the program isn't a media contact yet: the TrackWrestling how-to, first thing on every page (Kyle 2026-12-11)
   mediaAsk?: boolean
+  // the programs at this school this login runs (Kyle 2026-12-11): two = the Boys / Girls switch in the header
+  sides?: ('boys' | 'girls')[]
 }) {
   const path = usePathname()
   const base = baseIn ?? `/coach/${schoolId}/${side}`
@@ -58,8 +100,8 @@ export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {logo && <img src={logo} alt="" className="h-8 w-8 object-contain" />}
-        <div className="min-w-0 flex-1 truncate">
-          <b>{name}</b> <span className="text-slate-300">· {side === 'girls' ? 'Girls' : 'Boys'} Wrestling</span>
+        <div className="flex min-w-0 flex-1 items-center gap-1 whitespace-nowrap">
+          <b className="min-w-0 truncate">{name}</b> <ProgramSwitch side={side} sides={sides} demo={!!baseIn} path={path} base={base} />
         </div>
         {preview && <span className="rounded bg-amber-400 px-2 py-0.5 text-xs font-semibold text-black">Admin preview</span>}
       </header>

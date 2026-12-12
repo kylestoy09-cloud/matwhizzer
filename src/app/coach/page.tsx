@@ -11,7 +11,11 @@ export const dynamic = 'force-dynamic'
 export default async function CoachHome() {
   const c = await getCoach()
   if (!c) redirect('/signin')
-  if (!c.isAdmin && c.access.length === 1) redirect(`/coach/${c.access[0].school_id}/${sideOfProgram(c.access[0].program)}`)
+  // one school (one program, or both — the header switches between them, Kyle 2026-12-11): straight in, boys first
+  if (!c.isAdmin && c.access.length && new Set(c.access.map(a => a.school_id)).size === 1) {
+    const first = c.access.find(a => a.program === 'M') ?? c.access[0]
+    redirect(`/coach/${first.school_id}/${sideOfProgram(first.program)}`)
+  }
   const ids = [...new Set(c.access.map(a => a.school_id))]
   const { data: sch } = ids.length ? await createSupabaseAdmin().from('schools').select('id, display_name').in('id', ids) : { data: [] }
   const name = new Map((sch ?? []).map(s => [s.id as number, s.display_name as string]))
