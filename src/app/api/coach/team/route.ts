@@ -81,11 +81,8 @@ export async function PUT(req: NextRequest) {
     const { error } = await db.from('school_team_members').update({ status: 'approved', approved_at: new Date().toISOString(), approved_by: c.email }).eq('school_id', school).eq('program', program).eq('user_id', b.user_id)
     if (error) return bad(error.message, 500)
   } else {
-    // a parent who scores: only the head coach takes that away (code review 2026-12-11)
-    if (!isHeadCoach(c, school, program)) {
-      const { data: sc } = await db.from('school_team_members').select('can_score').eq('school_id', school).eq('program', program).eq('user_id', b.user_id).maybeSingle()
-      if (sc?.can_score) return bad('They score for your team: only the head coach can remove them', 403)
-    }
+    // any of the program's users may remove one (Kyle 2026-12-12: "if the coach trusts them to have access, he trusts them
+    // to make the right decision")
     const { error } = await db.from('school_team_members').delete().eq('school_id', school).eq('program', program).eq('user_id', b.user_id)
     if (error) return bad(error.message, 500)
   }

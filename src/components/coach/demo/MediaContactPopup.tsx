@@ -20,7 +20,7 @@ export function MediaContactPopup() {
         {step === 1 ? (
           <>
             <h2 className="text-xl font-bold">Media Contact</h2>
-            <p className="mt-2 text-sm">Add Mat Whizzer as a media contact on TrackWrestling and your results come to us automatically after every match.</p>
+            <p className="mt-2 text-sm">Add info@matwhizzer.com as a media contact on TrackWrestling so you can send your results to us after every match.</p>
             <a href="https://support.trackwrestling.com/en/article/42e91e-adding-media-contacts-and-sending-results" target="_blank" rel="noreferrer"
               className="mt-2 inline-block text-xs text-blue-700 underline">TrackWrestling Media Contact</a>
             <div className="mt-5 text-right"><button onClick={() => setStep(2)} className="bg-black px-6 py-1.5 font-semibold text-white">OK</button></div>

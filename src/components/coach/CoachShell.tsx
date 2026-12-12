@@ -127,7 +127,7 @@ export function CoachShell({ schoolId, side, name, logo, color, preview, toCheck
         {mediaAsk && (
           <div className="mb-4 border border-sky-300 bg-sky-50 px-4 py-3 text-sm text-sky-950">
             <b className="text-base">Is Mat Whizzer a Media Contact?</b>
-            <p className="mt-1">Add Mat Whizzer as a media contact on TrackWrestling and your results come to us automatically after every match.</p>
+            <p className="mt-1">Add info@matwhizzer.com as a media contact on TrackWrestling so you can send your results to us after every match.</p>
             <a href="https://support.trackwrestling.com/en/article/42e91e-adding-media-contacts-and-sending-results" target="_blank" rel="noreferrer"
               className="mt-2 inline-block bg-sky-700 px-3 py-1.5 font-semibold text-white hover:bg-sky-800">How to add a media contact on TrackWrestling →</a>
           </div>
