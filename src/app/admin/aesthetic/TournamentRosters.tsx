@@ -67,14 +67,14 @@ export function toKids(rows: string[][], cols: Field[], myTeam: string): Kid[] {
   }).filter(k => k.name)
 }
 /** the division a kid goes in: by age on the tournament day (6U = 6 and under …) or by grade (K-2 …) */
-export function divisionOf(k: Kid, divisions: RosterDivision[], day: Date): { div: string | null; why?: string; guess?: string } {
+export function divisionOf(k: Kid, divisions: RosterDivision[], day: Date, guessFromGrade = true): { div: string | null; why?: string; guess?: string } {
   const names = divisions.map(d => d.name)
   const ages = names.map(n => /^(\d+)U$/i.exec(n)).filter((m): m is RegExpExecArray => !!m).map(m => Number(m[1])).sort((a, b) => a - b)
   if (ages.length) {
     if (!k.dob) {
       // no birth date but a grade (a TrackWrestling list): a best guess from the grade, marked for the coach to check
       const g = k.grade == null ? NaN : /^k|^pk/i.test(k.grade) ? 0 : parseInt(k.grade, 10)
-      const fit = Number.isNaN(g) ? undefined : ages.find(a => g + 6 <= a)
+      const fit = Number.isNaN(g) || !guessFromGrade ? undefined : ages.find(a => g + 6 <= a)
       return fit ? { div: `${fit}U`, guess: `from grade ${k.grade}: check` } : { div: null, why: 'needs a birth date' }
     }
     let age = day.getFullYear() - k.dob.getFullYear()
@@ -98,7 +98,7 @@ export function samples(team: string, day: Date) {
   }
 }
 
-export function TournamentRosters({ divisions, date, open }: { divisions: RosterDivision[]; date: string; open: boolean }) {
+export function TournamentRosters({ divisions, date, open, guessFromGrade = true }: { divisions: RosterDivision[]; date: string; open: boolean; guessFromGrade?: boolean }) {
   const day = useMemo(() => new Date(`${date}T12:00:00`), [date])
   const [teams, setTeams] = useState<Team[]>([
     { id: 1, name: 'Collingswood Youth', coach: 'coach.reilly@example.com', kids: 18, paid: true },
@@ -154,14 +154,14 @@ export function TournamentRosters({ divisions, date, open }: { divisions: Roster
           <p className="text-xs text-slate-500">Paid is only a checkbox for your own records: no money moves through Mat Whizzer. A kid who shows up at the door can be added by you at any time.</p>
         </>
       ) : (
-        <CoachRoster key={coachTeam} team={teams.find(t => t.id === coachTeam) ?? teams[0]} teams={teams} pick={setCoachTeam} divisions={divisions} day={day}
+        <CoachRoster key={coachTeam} team={teams.find(t => t.id === coachTeam) ?? teams[0]} teams={teams} pick={setCoachTeam} divisions={divisions} day={day} guessFromGrade={guessFromGrade}
           onTurnIn={n => { patch(coachTeam, { kids: n }); setView('director') }} />
       )}
     </div>
   )
 }
 
-function CoachRoster({ team, teams, pick, divisions, day, onTurnIn }: { team: Team; teams: Team[]; pick: (id: number) => void; divisions: RosterDivision[]; day: Date; onTurnIn: (n: number) => void }) {
+function CoachRoster({ team, teams, pick, divisions, day, guessFromGrade, onTurnIn }: { team: Team; teams: Team[]; pick: (id: number) => void; divisions: RosterDivision[]; day: Date; guessFromGrade: boolean; onTurnIn: (n: number) => void }) {
   const [text, setText] = useState('')
   const [cols, setCols] = useState<Field[] | null>(null)   // the coach's own column picks, once changed
   const [same, setSame] = useState<Record<string, boolean>>({})   // other team names in the paste: the same team?
@@ -170,7 +170,7 @@ function CoachRoster({ team, teams, pick, divisions, day, onTurnIn }: { team: Te
   const kidsAll = useMemo(() => toKids(read.rows, useCols, team.name), [read.rows, useCols, team.name])
   const others = [...new Set(kidsAll.map(k => k.team).filter(t => t.toLowerCase() !== team.name.toLowerCase()))]
   const kids = kidsAll.filter(k => k.team.toLowerCase() === team.name.toLowerCase() || same[k.team] === true)
-  const placed = kids.map(k => ({ k, ...divisionOf(k, divisions, day) }))
+  const placed = kids.map(k => ({ k, ...divisionOf(k, divisions, day, guessFromGrade) }))
   const problems = placed.filter(p => !p.div || p.k.weight == null).length
   const unanswered = others.filter(o => same[o] === undefined)
   const s = samples(team.name, day)
