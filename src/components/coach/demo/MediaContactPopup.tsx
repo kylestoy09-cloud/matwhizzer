@@ -1,5 +1,5 @@
 'use client'
-// The demo's first-visit pop-up (Kyle 2026-12-11: "the is mat whizzer a media contact should be a pop up when anyone first
+// The demo's first-visit pop-up (heading "Media Contact", Kyle) (Kyle 2026-12-11: "the is mat whizzer a media contact should be a pop up when anyone first
 // visits the page ... a small link TrackWrestling Media Contact with an ok to click through and when they click ok, have
 // another box say - Or control everything yourself here with an x to go to the demo page"). Once per browser.
 import { useEffect, useState } from 'react'
@@ -19,7 +19,7 @@ export function MediaContactPopup() {
       <div className="relative w-full max-w-md bg-white p-6 shadow-2xl">
         {step === 1 ? (
           <>
-            <h2 className="text-xl font-bold">Is Mat Whizzer a Media Contact?</h2>
+            <h2 className="text-xl font-bold">Media Contact</h2>
             <p className="mt-2 text-sm">Add Mat Whizzer as a media contact on TrackWrestling and your results come to us automatically after every match.</p>
             <a href="https://support.trackwrestling.com/en/article/42e91e-adding-media-contacts-and-sending-results" target="_blank" rel="noreferrer"
               className="mt-2 inline-block text-xs text-blue-700 underline">TrackWrestling Media Contact</a>

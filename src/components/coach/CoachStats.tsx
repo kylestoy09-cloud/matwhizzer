@@ -30,6 +30,17 @@ const COLS: Col[] = [
 const valueOf = (c: Col, w: WrestlerStats) => (c.log && !w.logged ? null : c.v(w))
 const shown = (c: Col, w: WrestlerStats) => (c.log && !w.logged ? 'n/a' : c.show ? c.show(w) : String(c.v(w) ?? ''))
 
+// the glossary (Kyle 2026-12-11: "on the stats page make a list for the glossary of acronyms")
+const GLOSSARY: [string, string][] = [
+  ['Wt', 'Weight class'], ['W-L', 'Wins and losses'], ['Pins', 'Wins by fall'], ['TF', 'Tech fall: won by 15 or more'],
+  ['MD', 'Major decision: won by 8 to 14'], ['Dec', 'Decision: won by 1 to 7'], ['For', 'Forfeit wins'], ['Pinned', 'Losses by fall'],
+  ['w/ stats', 'Bouts scored here with stats (running clock, time estimates or stats only)'], ['TD', 'Takedowns'],
+  ['TD allowed', 'Takedowns given up'], ['AFTT', 'Average first takedown time: how far into the bout he gets his first takedown'],
+  ['AFTTGU', 'Average first takedown given up: how far into the bout he gives up the first takedown'], ['Esc', 'Escapes'], ['Rev', 'Reversals'],
+  ['Back pts', 'Back points (near fall) scored'], ['ABP', 'Average back points a bout'], ['Pen pts', 'Penalty points the other wrestler gave him'],
+  ['Pts for / Pts against', 'Match points scored and given up'], ['n/a', 'Not scored with stats: only the result is on file'],
+]
+
 const PERIOD: Record<string, string> = { '1': 'Period 1', '2': 'Period 2', '3': 'Period 3', OT: 'Sudden victory', TB1: 'Tiebreaker 1', TB2: 'Tiebreaker 2', UTB: 'Ultimate tiebreaker' }
 
 export function CoachStats({ schoolId, program }: { schoolId: number; program: 'M' | 'F' }) {
@@ -71,7 +82,7 @@ export function CoachStats({ schoolId, program }: { schoolId: number; program: '
           <table className="w-full whitespace-nowrap border border-slate-200 bg-white text-sm">
             <thead className="bg-slate-100 text-xs"><tr>
               {COLS.map(c => (
-                <th key={c.key} title={c.title} className={`${th} cursor-pointer select-none hover:bg-slate-200 ${c.key === 'logged' ? 'border-l border-slate-300' : ''}`} onClick={() => sortBy(c.key)}>
+                <th key={c.key} title={c.title} className={`${th} cursor-pointer select-none hover:bg-slate-200 ${c.key === 'logged' ? 'border-l border-slate-300' : ''} ${c.key === 'name' ? 'sticky left-0 z-10 bg-slate-100' : ''}`} onClick={() => sortBy(c.key)}>
                   {c.label}{sort.key === c.key ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}</th>
               ))}
             </tr></thead>
@@ -80,7 +91,8 @@ export function CoachStats({ schoolId, program }: { schoolId: number; program: '
                 <Fragment key={w.id}>
                   <tr className="hover:bg-slate-50">
                     {COLS.map(c => c.key === 'name'
-                      ? <td key={c.key} className={td}><button onClick={() => setOpen(open === w.id ? null : w.id)} className="text-blue-700 underline">{w.name || '(no name)'}</button></td>
+                      // the name stays put while the numbers scroll sideways (phones)
+                      ? <td key={c.key} className={`${td} sticky left-0 bg-white`}><button onClick={() => setOpen(open === w.id ? null : w.id)} className="text-blue-700 underline">{w.name || '(no name)'}</button></td>
                       : <td key={c.key} className={`${td} ${c.key === 'wl' ? 'font-semibold' : ''} ${c.key === 'logged' ? 'border-l border-slate-200' : ''} ${shown(c, w) === 'n/a' ? 'text-xs text-slate-400' : ''}`}>{shown(c, w)}</td>)}
                   </tr>
                   {open === w.id && (
@@ -109,6 +121,12 @@ export function CoachStats({ schoolId, program }: { schoolId: number; program: '
             <tbody className="divide-y divide-slate-100">{d.periods.map(p => <tr key={p.period}><td className={td}>{PERIOD[p.period] ?? p.period}</td><td className={td}>{p.us}</td><td className={td}>{p.them}</td></tr>)}</tbody>
           </table>
         )}
+      </section>
+      <section>
+        <h2 className="font-semibold">Glossary</h2>
+        <dl className="mt-2 max-w-2xl divide-y divide-slate-100 border border-slate-200 bg-white text-sm">
+          {GLOSSARY.map(([k, v]) => <div key={k} className="flex gap-3 px-3 py-1"><dt className="w-28 shrink-0 font-semibold sm:w-40">{k}</dt><dd className="text-slate-700">{v}</dd></div>)}
+        </dl>
       </section>
     </div>
   )

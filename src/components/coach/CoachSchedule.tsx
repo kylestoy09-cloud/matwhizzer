@@ -154,14 +154,15 @@ export function CoachSchedule({ schoolId, program, side }: { schoolId: number; p
       <section>
         <h2 className="mb-1 font-semibold">This season ({events.length})</h2>
         {events.length === 0 ? <p className="text-sm text-slate-400">Nothing yet.</p> : (
-          <table className="w-full border border-slate-200 bg-white text-sm">
-            <tbody className="divide-y divide-slate-100">
+          // on a phone: the date and time on one line, the event under it (Kyle 2026-12-11: tables wider than the phone)
+          <table className="block w-full border border-slate-200 bg-white text-sm sm:table">
+            <tbody className="block divide-y divide-slate-100 sm:table-row-group">
               {events.map(e => (
-                <tr key={e.id}>
-                  <td className="px-3 py-1 whitespace-nowrap">{day(e.date)}{e.dateEnd && e.dateEnd !== e.date ? ` – ${day(e.dateEnd)}` : ''}</td>
-                  <td className="px-3 py-1 text-slate-500">{e.time ?? ''}</td>
-                  <td className="px-3 py-1"><span className="mr-2 text-xs text-slate-400">{KIND[e.kind] ?? e.kind}</span>{e.label}</td>
-                  <td className="px-3 py-1 text-right text-xs">
+                <tr key={e.id} className="flex flex-wrap items-baseline gap-x-2 px-3 py-1.5 sm:table-row sm:p-0">
+                  <td className="whitespace-nowrap font-semibold sm:table-cell sm:px-3 sm:py-1 sm:font-normal">{day(e.date)}{e.dateEnd && e.dateEnd !== e.date ? ` – ${day(e.dateEnd)}` : ''}</td>
+                  <td className="whitespace-nowrap text-slate-500 sm:table-cell sm:px-3 sm:py-1">{e.time ?? ''}</td>
+                  <td className="order-1 basis-full sm:order-none sm:table-cell sm:basis-auto sm:px-3 sm:py-1"><span className="mr-2 text-xs text-slate-400">{KIND[e.kind] ?? e.kind}</span>{e.label}</td>
+                  <td className="ml-auto text-right text-xs sm:table-cell sm:px-3 sm:py-1">
                     {e.addedByUs ? <button onClick={async () => { if (confirm('Take this off your schedule?') && await call('DELETE', { event_id: e.id })) { setMsg({ ok: true, text: 'Taken off.' }); load() } }} className="text-slate-400 hover:text-red-600">Take off</button>
                       : e.check?.action === 'dispute' ? <span className="text-red-600">{e.check.status === 'open' ? 'You disputed it' : 'Settled'}</span>
                       : e.check?.action === 'confirm' ? <span className="text-green-700">Confirmed</span> : null}

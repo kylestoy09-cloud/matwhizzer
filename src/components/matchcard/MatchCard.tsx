@@ -1065,7 +1065,7 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
                     >
                       HEAD-2-HEAD
                     </button>
-                    {/* FAN SCORING button — only shown when scoring window is open */}
+                    {/* LIVE SCORING button (was FAN SCORING, Kyle 2026-12-11) — only shown when scoring window is open */}
                     {isScoringOpen && (
                       <button
                         onClick={e => { e.stopPropagation(); setTab('scorecard') }}
@@ -1082,7 +1082,7 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
                           outline: tab === 'scorecard' ? '2px solid #fbbf24' : 'none',
                         }}
                       >
-                        FAN SCORING
+                        LIVE SCORING
                       </button>
                     )}
                   </div>

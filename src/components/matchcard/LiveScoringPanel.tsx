@@ -1161,7 +1161,7 @@ export function LiveScoringPanel({
         </div>
       )}
 
-      {/* ── Fan Scoring banner ── */}
+      {/* ── Live Scoring banner (was Fan Scoring; Kyle 2026-12-11: "No more fan scoring - live scoring") ── */}
       <div style={{
         background: '#1c1c1e',
         padding: '6px 12px',
@@ -1175,7 +1175,7 @@ export function LiveScoringPanel({
           color: '#fbbf24',
           textTransform: 'uppercase',
         }}>
-          Fan Scoring
+          Live Scoring
         </span>
       </div>
 

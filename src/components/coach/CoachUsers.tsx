@@ -10,6 +10,10 @@ type U = { id: string; email: string | null; name: string | null; head: boolean;
 type Person = { id: string; name: string | null; email: string | null; requested_at: string | null; approved_at: string | null }
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '')
 
+// a table on a computer, small stacked cards on a phone (Kyle 2026-12-11)
+const mTable = 'block w-full sm:table', mBody = 'block divide-y divide-slate-100 sm:table-row-group'
+const mRow = 'flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2 sm:table-row sm:p-0', mCell = 'sm:table-cell sm:px-3 sm:py-1'
+
 export function CoachUsers({ schoolId, program, side }: { schoolId: number; program: 'M' | 'F'; side: string }) {
   const q = `school=${schoolId}&program=${program}`
   const nav = useCoachNav(schoolId, side)
@@ -54,15 +58,16 @@ export function CoachUsers({ schoolId, program, side }: { schoolId: number; prog
           <h2 className="font-semibold">Who can use this coach area</h2>
           <p className="text-xs text-slate-500">Assistants, scorers, team managers. {head ? 'You’re the head coach: you turn users on and off.' : 'Anyone you add starts off until the head coach turns them on.'}</p>
         </div>
-        <table className="w-full border border-slate-200 bg-white text-sm">
-          <thead className="bg-slate-100"><tr><th className={th}>Email</th><th className={th}>Role</th><th className={th}>Added by</th><th className={th}>Access</th></tr></thead>
-          <tbody className="divide-y divide-slate-100">
+        {/* on a phone each row stacks (Kyle 2026-12-11: "some of the tables are wider than the phone") */}
+        <table className={`${mTable} border border-slate-200 bg-white text-sm`}>
+          <thead className="hidden bg-slate-100 sm:table-header-group"><tr><th className={th}>Email</th><th className={th}>Role</th><th className={th}>Added by</th><th className={th}>Access</th></tr></thead>
+          <tbody className={mBody}>
             {users.map(u => (
-              <tr key={u.id} className={u.active ? '' : 'text-slate-400'}>
-                <td className="px-3 py-1">{u.email ?? '—'}{u.name ? <span className="text-slate-500"> · {u.name}</span> : null}{u.id === me ? <span className="text-xs text-slate-400"> (you)</span> : null}</td>
-                <td className="px-3 py-1">{u.head ? <b>Head coach</b> : 'User'}</td>
-                <td className="px-3 py-1 text-xs text-slate-500">{u.head ? 'Mat Whizzer' : u.added_by ?? ''} {when(u.added_at)}</td>
-                <td className="px-3 py-1">
+              <tr key={u.id} className={`${mRow} ${u.active ? '' : 'text-slate-400'}`}>
+                <td className={`${mCell} basis-full [overflow-wrap:anywhere]`}>{u.email ?? '—'}{u.name ? <span className="text-slate-500"> · {u.name}</span> : null}{u.id === me ? <span className="text-xs text-slate-400"> (you)</span> : null}</td>
+                <td className={mCell}>{u.head ? <b>Head coach</b> : 'User'}</td>
+                <td className={`${mCell} text-xs text-slate-500`}><span className="sm:hidden">added by </span>{u.head ? 'Mat Whizzer' : u.added_by ?? ''} {when(u.added_at)}</td>
+                <td className={`${mCell} ml-auto`}>
                   {u.head ? <span className="text-xs text-green-700">On</span>
                     : head ? (
                       <button disabled={busy} onClick={async () => { if (await call('/api/coach/users', 'PATCH', { user_id: u.id, active: !u.active })) load() }}
@@ -76,7 +81,7 @@ export function CoachUsers({ schoolId, program, side }: { schoolId: number; prog
           </tbody>
         </table>
         <div className="flex flex-wrap items-center gap-2">
-          <input value={email} onChange={e => setEmail(e.target.value)} placeholder="Their email" className="w-72 border border-slate-300 bg-white px-2 py-1.5 text-sm" />
+          <input value={email} onChange={e => setEmail(e.target.value)} placeholder="Their email" className="w-full max-w-72 border border-slate-300 bg-white px-2 py-1.5 text-sm" />
           <button disabled={busy || !email.includes('@')} onClick={add} className="bg-black px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">Add user</button>
           <span className="text-xs text-slate-500">They get an email to set a password.</span>
         </div>
@@ -92,12 +97,12 @@ export function CoachUsers({ schoolId, program, side }: { schoolId: number; prog
         <div>
           <h3 className="text-sm font-semibold">Asking for access ({corner.requests.length})</h3>
           {corner.requests.length === 0 ? <p className="text-sm text-slate-400">Nobody waiting.</p> : (
-            <table className="mt-1 w-full border border-slate-200 bg-white text-sm">
-              <tbody className="divide-y divide-slate-100">
+            <table className={`${mTable} mt-1 border border-slate-200 bg-white text-sm`}>
+              <tbody className={mBody}>
                 {corner.requests.map(p => (
-                  <tr key={p.id}>
-                    <td className="px-3 py-1">{p.name ?? '—'}</td><td className="px-3 py-1">{p.email ?? '—'}</td><td className="px-3 py-1 text-slate-500">{when(p.requested_at)}</td>
-                    <td className="px-3 py-1 text-right">
+                  <tr key={p.id} className={mRow}>
+                    <td className={`${mCell} font-semibold sm:font-normal`}>{p.name ?? '—'}</td><td className={`${mCell} order-1 basis-full [overflow-wrap:anywhere] sm:order-none`}>{p.email ?? '—'}</td><td className={`${mCell} text-slate-500`}>{when(p.requested_at)}</td>
+                    <td className={`${mCell} order-2 sm:order-none sm:text-right`}>
                       <button disabled={busy} onClick={async () => { if (await call('/api/coach/team', 'PUT', { user_id: p.id, approve: true })) load() }} className="mr-2 bg-green-700 px-3 py-0.5 text-white">Approve</button>
                       <button disabled={busy} onClick={async () => { if (await call('/api/coach/team', 'PUT', { user_id: p.id, approve: false })) load() }} className="border border-slate-300 px-3 py-0.5">Decline</button>
                     </td>
@@ -110,12 +115,12 @@ export function CoachUsers({ schoolId, program, side }: { schoolId: number; prog
         <div>
           <h3 className="text-sm font-semibold">Approved ({corner.approved.length})</h3>
           {corner.approved.length === 0 ? <p className="text-sm text-slate-400">Nobody yet.</p> : (
-            <table className="mt-1 w-full border border-slate-200 bg-white text-sm">
-              <tbody className="divide-y divide-slate-100">
+            <table className={`${mTable} mt-1 border border-slate-200 bg-white text-sm`}>
+              <tbody className={mBody}>
                 {corner.approved.map(p => (
-                  <tr key={p.id}>
-                    <td className="px-3 py-1">{p.name ?? '—'}</td><td className="px-3 py-1">{p.email ?? '—'}</td>
-                    <td className="px-3 py-1 text-right"><button disabled={busy} onClick={async () => { if (confirm(`Remove ${p.email ?? 'them'}?`) && await call('/api/coach/team', 'PUT', { user_id: p.id, approve: false })) load() }} className="text-xs text-slate-400 hover:text-red-600">Remove</button></td>
+                  <tr key={p.id} className={mRow}>
+                    <td className={`${mCell} font-semibold sm:font-normal`}>{p.name ?? '—'}</td><td className={`${mCell} order-1 basis-full [overflow-wrap:anywhere] sm:order-none`}>{p.email ?? '—'}</td>
+                    <td className={`${mCell} ml-auto sm:text-right`}><button disabled={busy} onClick={async () => { if (confirm(`Remove ${p.email ?? 'them'}?`) && await call('/api/coach/team', 'PUT', { user_id: p.id, approve: false })) load() }} className="text-xs text-slate-400 hover:text-red-600">Remove</button></td>
                   </tr>
                 ))}
               </tbody>
