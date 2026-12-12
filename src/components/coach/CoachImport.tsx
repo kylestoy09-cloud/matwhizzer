@@ -54,7 +54,7 @@ export function CoachImport({ schoolId, program }: { schoolId: number; program: 
       <h1 className="text-xl font-bold">Import</h1>
       <section className="space-y-3 border border-slate-200 bg-white p-4 text-sm">
         {/* Kyle 2026-12-11 */}
-        <p>Do you want us to add results from past seasons? Export them from your TrackWrestling account and import here. We&apos;ll go through everything and get it all in the system.</p>
+        <p>Do you want us to add results from past seasons? Export them from your TrackWrestling account and import here. Have something older than Track? Send that along, too. We&apos;ll go through everything and get it all in the system.</p>
         {/* a real button to click (Kyle 2026-12-11), over the browser's file picker */}
         <label className="inline-flex cursor-pointer items-center gap-2 bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700">
           <span aria-hidden>📁</span>{files.length ? 'Choose different files' : 'Choose files'}
