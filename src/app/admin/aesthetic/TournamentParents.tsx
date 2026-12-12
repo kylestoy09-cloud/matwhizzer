@@ -7,6 +7,7 @@
 import { useMemo, useState } from 'react'
 import type { FieldKid } from './TournamentGroups'
 import type { Sim, Bout } from './TournamentMats'
+import { BracketView, bracketPlaces, rowsFromBouts, sideName } from './TournamentBracket'
 
 const avg = (s: Sim) => (s.took.length ? s.took.reduce((a, b) => a + b, 0) / s.took.length : 240)
 
@@ -21,7 +22,8 @@ export function kidStatus(s: Sim, id: number) {
   else if (next?.status === 'queued') {
     const m = s.mats[next.mat ?? 0], k = m.slots.indexOf(next.id) - (m.startedAt != null ? 1 : 0)
     where = k <= 0 ? 'On deck: head to the mat' : 'In the hole: get ready'; tone = 'soon'; mat = next.mat ?? null
-  } else if (next) {
+  } else if (next && (!next.a || !next.b)) { where = 'Next opponent not decided yet'; tone = 'later' }
+  else if (next) {
     const ahead = s.bouts.filter(b => b.status === 'wait' && !b.ifNeeded && b.id < next.id).length
     const open = Math.max(1, s.mats.filter(m => !m.paused).length)
     const mins = Math.max(5, Math.round(((ahead + open * 2) * avg(s)) / open / 60 / 5) * 5)
@@ -40,7 +42,7 @@ export function Parents({ sim: s, field, name }: { sim: Sim; field: FieldKid[]; 
   const [follow, setFollow] = useState<number[]>([])
   const hits = q.trim().length >= 2 ? inIt.filter(k => k.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8) : []
   const byId = new Map(s.bouts.map(b => [b.id, b]))
-  const other = (b: Bout, id: number) => kid.get(b.a === id ? b.b : b.a)?.name
+  const other = (b: Bout, id: number) => sideName(b, b.a === id ? 1 : 0, x => kid.get(x)?.name)
   const toneCls = { now: 'bg-green-700 text-white', soon: 'bg-amber-400 text-slate-900', later: 'bg-slate-100 text-slate-800', none: 'bg-slate-100 text-slate-500' }
   const clock = `${Math.floor(s.now / 3600) + 9}:${String(Math.floor((s.now % 3600) / 60)).padStart(2, '0')}`
   const total = s.bouts.filter(b => b.status !== 'skip' && !(b.ifNeeded && b.status === 'wait')).length, doneN = s.bouts.filter(b => b.status === 'done').length
@@ -48,7 +50,9 @@ export function Parents({ sim: s, field, name }: { sim: Sim; field: FieldKid[]; 
   const card = (id: number) => {
     const k = kid.get(id)!, st = kidStatus(s, id)
     const pool = st.mine[0]?.pool ?? ''
-    const mates = [...new Set(s.bouts.filter(b => b.pool === pool).flatMap(b => [b.a, b.b]))].map(x => ({ x, ...kidStatus(s, x) })).sort((a, b) => b.wins - a.wins || a.losses - b.losses)
+    const group = s.bouts.filter(b => b.pool === pool), isBracket = group.some(b => b.kind === 'bracket')
+    const medal = isBracket ? bracketPlaces(group).find(x => x.id === id)?.place : 0
+    const mates = [...new Set(group.flatMap(b => [b.a, b.b]).filter(Boolean))].map(x => ({ x, ...kidStatus(s, x) })).sort((a, b) => b.wins - a.wins || a.losses - b.losses)
     return (
       <div>
         <button onClick={() => setOpen(null)} className="px-3 pt-2 text-xs text-slate-500 underline">← Back</button>
@@ -61,7 +65,7 @@ export function Parents({ sim: s, field, name }: { sim: Sim; field: FieldKid[]; 
             <p className="text-[10px] font-bold uppercase tracking-wide opacity-80">Next match</p>
             <p className="text-base font-bold">{st.mat != null ? `Mat ${st.mat + 1} · ` : ''}{st.where}</p>
             <p className="text-sm">Match {st.next.id} vs {other(st.next, id)}</p>
-          </> : <p className="text-sm font-semibold">Done for the day · {st.wins}-{st.losses}</p>}
+          </> : <p className="text-sm font-semibold">Done for the day · {st.wins}-{st.losses}{medal ? ` · ${['', '1st', '2nd', '3rd', '4th'][medal]} place` : ''}</p>}
         </div>
         <div className="px-3 pt-3">
           <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Today · {st.wins}-{st.losses}</p>
@@ -69,13 +73,15 @@ export function Parents({ sim: s, field, name }: { sim: Sim; field: FieldKid[]; 
             <p key={b.id} className="flex gap-2 border-b border-slate-100 py-1 text-sm">
               <span className="w-7 tabular-nums text-slate-400">{b.id}</span>
               <span className="flex-1">vs {other(b, id)}</span>
+              {b.round && <span className="text-xs text-slate-400">{b.round}</span>}
               {b.status === 'done' ? <span className={b.winner === id ? 'font-semibold text-green-700' : 'text-slate-500'}>{b.winner === id ? 'Won' : 'Lost'} · {b.how}</span> : <span className="text-slate-400">{b.ifNeeded ? 'if needed' : 'to come'}</span>}
             </p>
           ))}
         </div>
         <div className="px-3 py-3">
           <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{pool}</p>
-          {mates.map((m, i) => <p key={m.x} className={`flex gap-2 border-b border-slate-100 py-1 text-sm ${m.x === id ? 'font-semibold' : ''}`}><span className="w-4 text-slate-400">{i + 1}</span><span className="flex-1">{kid.get(m.x)?.name}</span><span className="tabular-nums">{m.wins}-{m.losses}</span></p>)}
+          {isBracket && <div className="pt-1"><BracketView rows={rowsFromBouts(group, x => kid.get(x)?.name)} /></div>}
+          {!isBracket && mates.map((m, i) => <p key={m.x} className={`flex gap-2 border-b border-slate-100 py-1 text-sm ${m.x === id ? 'font-semibold' : ''}`}><span className="w-4 text-slate-400">{i + 1}</span><span className="flex-1">{kid.get(m.x)?.name}</span><span className="tabular-nums">{m.wins}-{m.losses}</span></p>)}
         </div>
       </div>
     )

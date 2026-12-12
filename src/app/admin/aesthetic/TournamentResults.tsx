@@ -5,7 +5,8 @@
 // functionality than less"): the fix changes the shared day, so parents see it too. The CSV download is real; printing and emailing are described, not built. Nothing is saved.
 import { useMemo, useState } from 'react'
 import type { FieldKid } from './TournamentGroups'
-import { live, type Act, type Bout, type Sim } from './TournamentMats'
+import { canFlip, live, type Act, type Bout, type Sim } from './TournamentMats'
+import { BracketView, bracketPlaces, rowsFromBouts } from './TournamentBracket'
 
 const BONUS = /Pin|Tech|Forfeit|Injury|Disq/
 export type Place = { id: number; wins: number; losses: number; pins: number; place: number; tied: boolean }
@@ -22,7 +23,7 @@ export function poolPlaces(bouts: Bout[]): Place[] {
   }
   return out
 }
-const ord = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 10 > 3 || (n % 100 > 10 && n % 100 < 14) ? 0 : n % 10]}`
+const ord = (n: number) => !n ? '—' : `${n}${['th', 'st', 'nd', 'rd'][n % 10 > 3 || (n % 100 > 10 && n % 100 < 14) ? 0 : n % 10]}`
 const PLACE_PTS = [0, 5, 3, 1]
 const th = 'px-3 py-1 text-left text-xs font-bold uppercase tracking-wide whitespace-nowrap'
 const td = 'px-3 py-1'
@@ -32,7 +33,7 @@ export function Results({ sim, act, field, name, teamScores }: { sim: Sim; act: 
   const kid = useMemo(() => new Map(field.map(k => [k.id, k])), [field])
   const [fixing, setFixing] = useState<number | null>(null)
   const bouts = useMemo(() => sim.bouts.filter(b => b.status === 'done'), [sim.bouts])
-  const pools = useMemo(() => { const m = new Map<string, Bout[]>(); for (const b of bouts) m.set(b.pool, [...(m.get(b.pool) ?? []), b]); return [...m].map(([pool, bs]) => ({ pool, division: bs[0].division, bouts: bs, places: poolPlaces(bs) })) }, [bouts])
+  const pools = useMemo(() => { const m = new Map<string, Bout[]>(); for (const b of bouts) m.set(b.pool, [...(m.get(b.pool) ?? []), b]); return [...m].map(([pool, bs]) => { const all = sim.bouts.filter(b => b.pool === pool), bracket = bs[0].kind === 'bracket'; return { pool, division: bs[0].division, bouts: bs, all, bracket, places: bracket ? bracketPlaces(all) : poolPlaces(bs) } }) }, [bouts, sim.bouts])
   const divNames = [...new Set(pools.map(p => p.division))]
   const teams = [...new Set(field.map(k => k.team))].sort()
   const [view, setView] = useState<'pools' | 'team' | 'scores' | 'print'>('pools')
@@ -59,9 +60,9 @@ export function Results({ sim, act, field, name, teamScores }: { sim: Sim; act: 
       <h2 className="text-lg font-bold text-slate-900">8. Results</h2>
       <p className="max-w-3xl text-sm text-slate-600">{going
         ? <>The day is still going: <b>{bouts.length}</b> matches in so far. Everything below fills in as tables save results. <button onClick={() => act({ t: 'finish' })} className="underline text-blue-700">Finish the day (mock)</button></>
-        : <>The day is over: <b>{bouts.length}</b> matches, <b>{pools.length}</b> pools, finished {Math.floor(sim.now / 3600)}h {Math.floor((sim.now % 3600) / 60)}m after the first whistle.</>} Results are final when you say so, and you can fix any match before or after.</p>
+        : <>The day is over: <b>{bouts.length}</b> matches, <b>{pools.length}</b> pools and brackets, finished {Math.floor(sim.now / 3600)}h {Math.floor((sim.now % 3600) / 60)}m after the first whistle.</>} Results are final when you say so, and you can fix any match before or after.</p>
       <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex border border-slate-300 text-xs font-semibold">{tab('pools', 'By pool')}{tab('team', 'A coach’s view')}{tab('scores', 'Team scores')}{tab('print', 'Print, send & export')}</div>
+        <div className="inline-flex border border-slate-300 text-xs font-semibold">{tab('pools', 'By pool / bracket')}{tab('team', 'A coach’s view')}{tab('scores', 'Team scores')}{tab('print', 'Print, send & export')}</div>
         {fixed > 0 && <span className="text-xs text-amber-700">{fixed} match{fixed === 1 ? '' : 'es'} corrected by you</span>}
       </div>
 
@@ -72,15 +73,16 @@ export function Results({ sim, act, field, name, teamScores }: { sim: Sim; act: 
             <div key={p.pool} className="border border-slate-300 bg-white">
               <p className="bg-slate-900 px-3 py-1 text-xs font-bold text-white">{p.pool}</p>
               {p.places.map(x => <p key={x.id} className="flex gap-2 border-b border-slate-100 px-3 py-1 text-[13px]"><span className={`w-9 font-bold ${x.place === 1 ? 'text-amber-600' : 'text-slate-500'}`}>{ord(x.place)}{x.tied ? '*' : ''}</span><span className="flex-1"><b>{kid.get(x.id)?.name}</b> <span className="text-slate-500">{kid.get(x.id)?.team}</span></span><span className="tabular-nums">{x.wins}-{x.losses}</span></p>)}
+              {p.bracket && <div className="border-b border-slate-100 p-2"><BracketView rows={rowsFromBouts(p.all, id => kid.get(id)?.name)} /></div>}
               {p.places.some(x => x.tied) && <p className="px-3 py-1 text-[11px] text-amber-700">* Level on wins and pins: shared place. You can set the order by hand.</p>}
               <div className="bg-slate-50 px-3 py-1">
                 {p.bouts.map(b => (
                   <div key={b.id} className="flex flex-wrap items-center gap-2 py-0.5 text-xs">
                     <span className="w-7 tabular-nums text-slate-400">{b.id}</span>
-                    <span className="flex-1"><b>{kid.get(b.winner!)?.name}</b> over {kid.get(b.winner === b.a ? b.b : b.a)?.name} · {b.how}{b.fixed && <span className="ml-1 text-amber-700">(corrected)</span>}</span>
+                    <span className="flex-1">{b.round ? <span className="text-slate-400">{b.round}: </span> : null}<b>{kid.get(b.winner!)?.name}</b> over {kid.get(b.winner === b.a ? b.b : b.a)?.name} · {b.how}{b.fixed && <span className="ml-1 text-amber-700">(corrected)</span>}</span>
                     {fixing === b.id ? (
                       <span className="flex items-center gap-1">
-                        <button onClick={() => { act({ t: 'fix', id: b.id, winner: b.winner === b.a ? b.b : b.a, how: b.how ?? 'Decision' }); setFixing(null) }} className="border border-slate-300 bg-white px-1.5 py-0.5">Other kid won</button>
+                        {canFlip(sim, b) ? <button onClick={() => { act({ t: 'fix', id: b.id, winner: b.winner === b.a ? b.b : b.a, how: b.how ?? 'Decision' }); setFixing(null) }} className="border border-slate-300 bg-white px-1.5 py-0.5">Other kid won</button> : <span className="text-slate-400">winner locked: their next match was called</span>}
                         <select value={b.how} onChange={e => { act({ t: 'fix', id: b.id, winner: b.winner!, how: e.target.value }); setFixing(null) }} className="border border-slate-300 bg-white px-1 py-0.5">{[...new Set([b.how ?? 'Decision', 'Decision', 'Major', 'Tech fall', 'Pin', 'Overtime', 'Forfeit', 'Injury default', 'Disqualification'])].map(h => <option key={h}>{h}</option>)}</select>
                         <button onClick={() => setFixing(null)} className="text-slate-500 underline">cancel</button>
                       </span>
@@ -91,7 +93,7 @@ export function Results({ sim, act, field, name, teamScores }: { sim: Sim; act: 
             </div>
           ))}
         </div>
-        <p className="text-xs text-slate-500">Order in a pool: most wins. Two kids level: whoever won their match. Three or more level: most pins and other bonus wins, then a shared place.</p>
+        <p className="text-xs text-slate-500">A bracket: the final gives 1st and 2nd, the 3rd-place match 3rd and 4th. Order in a pool: most wins. Two kids level: whoever won their match. Three or more level: most pins and other bonus wins, then a shared place.</p>
       </>}
 
       {view === 'team' && <>
@@ -99,7 +101,7 @@ export function Results({ sim, act, field, name, teamScores }: { sim: Sim; act: 
         <div className="max-w-3xl overflow-x-auto border border-black">
           <table className="w-full text-[13px]">
             <thead><tr className="bg-slate-900 text-white"><th className={th}>Kid</th><th className={th}>Pool</th><th className={th}>Finish</th><th className={th}>Record</th><th className={th}>Pins</th></tr></thead>
-            <tbody>{[...placeOf.values()].filter(x => kid.get(x.id)?.team === t).sort((a, b) => a.pool.localeCompare(b.pool, undefined, { numeric: true }) || a.place - b.place).map((x, i) => (
+            <tbody>{[...placeOf.values()].filter(x => kid.get(x.id)?.team === t).sort((a, b) => a.pool.localeCompare(b.pool, undefined, { numeric: true }) || (a.place || 99) - (b.place || 99)).map((x, i) => (
               <tr key={x.id} className={i % 2 ? 'bg-slate-50' : 'bg-white'}><td className={`${td} font-semibold`}>{kid.get(x.id)?.name}</td><td className={td}>{x.pool}</td><td className={`${td} ${x.place === 1 ? 'font-bold text-amber-600' : ''}`}>{ord(x.place)}</td><td className={`${td} tabular-nums`}>{x.wins}-{x.losses}</td><td className={`${td} tabular-nums`}>{x.pins || ''}</td></tr>
             ))}</tbody>
           </table>
@@ -114,7 +116,7 @@ export function Results({ sim, act, field, name, teamScores }: { sim: Sim; act: 
             <tbody>{scores.map((x, i) => <tr key={x.tm} className={i % 2 ? 'bg-slate-50' : 'bg-white'}><td className={`${td} text-slate-500`}>{i + 1}</td><td className={`${td} font-semibold`}>{x.tm}</td><td className={`${td} tabular-nums`}>{x.kids}</td><td className={`${td} tabular-nums`}>{x.firsts}</td><td className={`${td} tabular-nums`}>{x.placePts}</td><td className={`${td} tabular-nums`}>{x.bonus}</td><td className={`${td} font-bold tabular-nums`}>{x.total}</td></tr>)}</tbody>
           </table>
         </div>
-        <p className="max-w-2xl text-xs text-slate-500">A starting rule, to be settled: 5 points for winning a pool, 3 for second, 1 for third, plus 1 for every pin, tech fall or forfeit win. A bigger team has more kids scoring, so the &quot;Kids&quot; column is shown beside the total.</p>
+        <p className="max-w-2xl text-xs text-slate-500">A starting rule, to be settled: 5 points for winning a pool or bracket, 3 for second, 1 for third, plus 1 for every pin, tech fall or forfeit win. A bigger team has more kids scoring, so the &quot;Kids&quot; column is shown beside the total.</p>
       </> : <p className="max-w-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">{teamScores === false ? 'You answered "No, individual results only" when you created the tournament, so no team scores are kept or shown anywhere.' : 'The team scores question on step 1 hasn’t been answered yet.'} Change it in Settings to see the table.</p>)}
 
       {view === 'print' && (

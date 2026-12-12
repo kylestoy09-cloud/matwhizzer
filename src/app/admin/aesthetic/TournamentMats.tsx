@@ -8,10 +8,13 @@
 // saved. docs/plans/youth_tournament_software.md
 import { useMemo } from 'react'
 import { poolsFor, type FieldKid, type GroupSet } from './TournamentGroups'
+import { bracketPlan, sideName, type Slot } from './TournamentBracket'
 
 export type MatDivision = { name: string; split: boolean; format: 'pools' | 'bracket'; poolSize: number; period: number }
 export type Bout = { id: number; a: number; b: number; division: string; pool: string; period: number; ifNeeded?: boolean
-  status: 'wait' | 'queued' | 'on' | 'done' | 'skip'; winner?: number; how?: string; mat?: number; end?: number; fixed?: boolean }
+  status: 'wait' | 'queued' | 'on' | 'done' | 'skip'; winner?: number; how?: string; mat?: number; end?: number; fixed?: boolean
+  // a bracket match: a or b is 0 until the match it waits on (fromA / fromB) is over
+  kind?: 'bracket'; round?: string; col?: number; fromA?: { id: number; take: 'W' | 'L' }; fromB?: { id: number; take: 'W' | 'L' } }
 type Mode = 'normal' | 'pins' | 'ot'
 // forced: the winner a table phone saved; manual: a phone is scoring this mat, so its matches end only when the phone says
 export type Mat = { paused: boolean; mode: Mode; slots: number[]; startedAt: number | null; endsAt: number | null; how: string | null; done: number; forced: number | null; manual: boolean }
@@ -22,16 +25,22 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 
 /** every pool's matches, round by round across the whole event, numbered once (the numbers never change) */
 export function buildBouts(field: FieldKid[], divisions: MatDivision[], actual: Record<number, number>, out: Set<number>, gs: GroupSet): Bout[] {
-  const rounds: Omit<Bout, 'id' | 'status'>[][] = []
-  const put = (r: number, b: Omit<Bout, 'id' | 'status'>) => { (rounds[r] ??= []).push(b) }
+  type Draft = Omit<Bout, 'id' | 'status'> & { key?: string; wa?: Slot; wb?: Slot }
+  const rounds: Draft[][] = []
+  const put = (r: number, b: Draft) => { (rounds[r] ??= []).push(b) }
   for (const d of divisions) {
     const levels: (boolean | null)[] = d.split ? [true, false] : [null]
     for (const lv of levels) {
       let n = 0
       for (const p of poolsFor(field, d, lv, actual, out, gs).pools) {
-        if (p.length < 2) continue   // a kid left alone in a pool has nobody to wrestle
-        const pool = `${d.name}${lv == null ? '' : lv ? ' Novice' : ' Open'} · Pool ${++n}`
+        if (p.length < 2) continue   // a kid left alone has nobody to wrestle
+        const pool = `${d.name}${lv == null ? '' : lv ? ' Novice' : ' Open'} · ${d.format === 'bracket' ? 'Bracket' : 'Pool'} ${++n}`
         const base = { division: d.name, pool, period: d.period }
+        if (d.format === 'bracket') {
+          const kidOf = (s: Slot) => ('kid' in s ? s.kid : 0)
+          for (const m of bracketPlan(p)) put(m.r, { ...base, kind: 'bracket', round: m.round, col: m.col, key: `${pool}|${m.key}`, a: kidOf(m.a), b: kidOf(m.b), wa: m.a, wb: m.b })
+          continue
+        }
         if (p.length === 2) { for (let r = 0; r < 3; r++) put(r, { ...base, a: p[0], b: p[1], ifNeeded: r === 2 }); continue }   // best 2 of 3
         // everyone wrestles everyone: the circle method (an odd pool: one kid sits each round)
         const ids: (number | null)[] = p.length % 2 ? [...p, null] : [...p]
@@ -42,8 +51,24 @@ export function buildBouts(field: FieldKid[], divisions: MatDivision[], actual: 
       }
     }
   }
-  return rounds.flat().map((b, i) => ({ ...b, id: i + 1, status: 'wait' as const }))
+  // numbered once, in the order they'll be called; then a bracket match learns the number of the match it waits on
+  const drafts = rounds.flat(), idOf = new Map(drafts.map((b, i) => [b.key, i + 1]))
+  return drafts.map(({ key, wa, wb, ...b }, i) => {
+    const from = (pool: string, s?: Slot) => (s && 'key' in s ? { id: idOf.get(`${pool}|${s.key}`)!, take: s.take } : undefined)
+    void key
+    return { ...b, id: i + 1, status: 'wait' as const, ...(b.kind ? { fromA: from(b.pool, wa), fromB: from(b.pool, wb) } : {}) }
+  })
 }
+/** a result reaches the bracket matches waiting on it */
+function advance(s: Sim, b: Bout) {
+  const loser = b.winner === b.a ? b.b : b.a
+  for (const x of s.bouts) {
+    if (x.fromA?.id === b.id) x.a = x.fromA.take === 'W' ? b.winner! : loser
+    if (x.fromB?.id === b.id) x.b = x.fromB.take === 'W' ? b.winner! : loser
+  }
+}
+/** a bracket result can change winner only while the matches that follow from it haven't been called */
+export const canFlip = (s: Sim, b: Bout) => !s.bouts.some(x => (x.fromA?.id === b.id || x.fromB?.id === b.id) && x.status !== 'wait')
 
 const rnd = (s: Sim) => { s.seed = (s.seed * 1103515245 + 12345) % 2147483648; return s.seed / 2147483648 }
 /** how a match on this mat will end, and how long it runs (the mat's setting tilts it) */
@@ -63,6 +88,7 @@ function finishBout(s: Sim, i: number, b: Bout, winner: number, how: string) {
   const m = s.mats[i], wasOn = m.slots[0] === b.id && m.startedAt != null
   s.took.push(wasOn && !m.manual ? s.now - m.startedAt! + TURNOVER : avgBout(s)); m.done++
   b.status = 'done'; b.winner = winner; b.how = how; b.end = s.now; b.mat = i
+  advance(s, b)
   s.lastEnd[b.a] = s.now; s.lastEnd[b.b] = s.now
   m.slots = m.slots.filter(id => id !== b.id)
   if (wasOn) { m.startedAt = null; m.endsAt = null; m.how = null; m.forced = null }
@@ -100,7 +126,7 @@ export function settle(s: Sim) {
     open.sort((x, y) => x.m.slots.length - y.m.slots.length || freeAt(x.m) - freeAt(y.m))
     const { m, i } = open[0], busy = busyKids(s), startsAbout = freeAt(m)
     const pending = s.bouts.filter(b => b.ifNeeded && b.status === 'wait').filter(b => s.bouts.some(x => x.pool === b.pool && !x.ifNeeded && x.status !== 'done')).map(b => b.id)
-    const next = s.bouts.find(b => b.status === 'wait' && !s.held.includes(b.id) && !pending.includes(b.id) && !busy.has(b.a) && !busy.has(b.b) && restedAt(s, b) <= startsAbout)
+    const next = s.bouts.find(b => b.status === 'wait' && !!b.a && !!b.b && !s.held.includes(b.id) && !pending.includes(b.id) && !busy.has(b.a) && !busy.has(b.b) && restedAt(s, b) <= startsAbout)
     if (!next) break
     next.status = 'queued'; next.mat = i; m.slots.push(next.id)
   }
@@ -134,7 +160,7 @@ export function reduce(prev: Sim, a: Act): Sim {
     const b = s.bouts.find(x => x.id === a.id), i = s.mats.findIndex(m => m.slots.includes(a.id))
     if (b && i >= 0 && b.status !== 'done') finishBout(s, i, b, a.winner, a.how)
   } else if (a.t === 'manual') setManual(s, a.mat, a.on)
-  else if (a.t === 'fix') { const b = s.bouts.find(x => x.id === a.id); if (b) { b.winner = a.winner; b.how = a.how; b.fixed = true } }
+  else if (a.t === 'fix') { const b = s.bouts.find(x => x.id === a.id); if (b) { if (canFlip(s, b)) { b.winner = a.winner; advance(s, b) } b.how = a.how; b.fixed = true } }
   else if (a.t === 'skip') { for (let i = 0; i < a.minutes * 12; i++) { s.now += 5; settle(s) } }
   else if (a.t === 'finish') {
     s.mats.forEach((m, i) => { m.paused = false; setManual(s, i, false) }); s.held = []; s.running = false
@@ -144,7 +170,7 @@ export function reduce(prev: Sim, a: Act): Sim {
   return s
 }
 export function start(field: FieldKid[], divisions: MatDivision[], actual: Record<number, number>, out: Set<number>, mats: number, rest: number, gs: GroupSet): Sim {
-  const s: Sim = { now: 0, running: false, speed: 30, seed: 11, rest, lastEnd: {}, held: [], took: [], bouts: buildBouts(field, divisions.filter(d => d.format === 'pools'), actual, out, gs),
+  const s: Sim = { now: 0, running: false, speed: 30, seed: 11, rest, lastEnd: {}, held: [], took: [], bouts: buildBouts(field, divisions, actual, out, gs),
     mats: Array.from({ length: mats }, () => ({ paused: false, mode: 'normal' as Mode, slots: [], startedAt: null, endsAt: null, how: null, done: 0, forced: null, manual: false })) }
   settle(s)
   return s
@@ -178,15 +204,15 @@ export function RunMats({ sim: s, act, field }: { sim: Sim; act: (a: Act) => voi
   const { done, left } = progress(s)
   const busy = busyKids(s)
   const line = s.bouts.filter(b => b.status === 'wait' && !b.ifNeeded).slice(0, 8)
-  const why = (b: Bout) => s.held.includes(b.id) ? 'held by you' : busy.has(b.a) || busy.has(b.b) ? `${kid.get(busy.has(b.a) ? b.a : b.b)?.name.split(' ')[0]} is already called` : restedAt(s, b) > s.now ? `resting ${Math.ceil((restedAt(s, b) - s.now) / 60)} more min` : 'ready'
-  const Names = ({ b }: { b: Bout }) => <><b>{kid.get(b.a)?.name}</b> <span className="text-slate-400">vs</span> <b>{kid.get(b.b)?.name}</b></>
+  const why = (b: Bout) => !b.a || !b.b ? 'waiting on an earlier match' : s.held.includes(b.id) ? 'held by you' : busy.has(b.a) || busy.has(b.b) ? `${kid.get(busy.has(b.a) ? b.a : b.b)?.name.split(' ')[0]} is already called` : restedAt(s, b) > s.now ? `resting ${Math.ceil((restedAt(s, b) - s.now) / 60)} more min` : 'ready'
+  const Names = ({ b }: { b: Bout }) => <><b>{sideName(b, 0, id => kid.get(id)?.name)}</b> <span className="text-slate-400">vs</span> <b>{sideName(b, 1, id => kid.get(id)?.name)}</b></>
   const noPools = !s.bouts.length
 
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-bold text-slate-900">5. Run the mats</h2>
       <p className="max-w-3xl text-sm text-slate-600">One line for the whole gym. When a table saves a result, that mat takes the next match whose two kids are free and rested. Set a mat to <b>Pins</b> and another to <b>Overtimes</b>, press Start in the clock bar, and watch the fast mat take more matches while nobody moves anything by hand.</p>
-      {noPools ? <p className="text-sm text-amber-700">No pool divisions to run. Set a division to pools in Settings.</p> : (
+      {noPools ? <p className="text-sm text-amber-700">No matches to run. Add a division first.</p> : (
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {s.mats.map((m, i) => {

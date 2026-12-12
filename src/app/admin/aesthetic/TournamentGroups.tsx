@@ -5,8 +5,9 @@
 // more functionality than less when something is in question"): drag a kid to another pool, change the limit, turn
 // teammate-splitting off, regroup. Sample kids only; nothing is saved. docs/plans/youth_tournament_software.md
 import { useMemo, useState } from 'react'
+import { BracketView, bracketPlan, rowsFromPlan } from './TournamentBracket'
 
-export type FieldKid = { id: number; name: string; team: string; division: string; novice: boolean; listed: number }
+export type FieldKid = { id: number; name: string; team: string; division: string; novice: boolean; listed: number; wins: number; losses: number }
 export type GroupDivision = { name: string; split: boolean; format: 'pools' | 'bracket'; poolSize: number }
 
 const TEAMS = ['Collingswood Youth', 'Audubon Jr. Wave', 'Haddon Heights Youth', 'Paulsboro Jr. Raiders', 'Gloucester City Jr. Lions']
@@ -20,7 +21,7 @@ export function sampleField(divisions: string[]): FieldKid[] {
   divisions.forEach((division, d) => {
     const n = 14 + Math.floor(rnd() * 5), base = 40 + d * 17
     for (let i = 0; i < n; i++) {
-      out.push({ id: out.length + 1, name: `${FIRST[Math.floor(rnd() * FIRST.length)]} ${LAST[Math.floor(rnd() * LAST.length)]}`, team: TEAMS[Math.floor(rnd() * TEAMS.length)], division, novice: rnd() < 0.4, listed: Math.round(base + rnd() * rnd() * (30 + d * 14)) })
+      out.push({ id: out.length + 1, name: `${FIRST[Math.floor(rnd() * FIRST.length)]} ${LAST[Math.floor(rnd() * LAST.length)]}`, team: TEAMS[Math.floor(rnd() * TEAMS.length)], division, novice: rnd() < 0.4, listed: Math.round(base + rnd() * rnd() * (30 + d * 14)), wins: ((out.length + 1) * 7) % 12, losses: ((out.length + 1) * 5) % 6 })
     }
   })
   return out
@@ -117,12 +118,16 @@ export const GROUP_DEFAULT: GroupSet = { size: {}, spread: 'sliding', splitTeams
 /** one division's (or one novice / open half's) pools: the director's own if they moved anyone, else the automatic ones */
 export function poolsFor(field: FieldKid[], div: GroupDivision, novice: boolean | null, actual: Record<number, number>, out: Set<number>, gs: GroupSet) {
   const kids: W[] = field.filter(k => k.division === div.name && !out.has(k.id) && (novice == null || k.novice === novice)).map(k => ({ ...k, w: actual[k.id] ?? k.listed, weighed: actual[k.id] != null }))
-  const poolSize = gs.size[div.name] ?? div.poolSize
-  const key = `${div.name}|${novice == null ? '' : novice ? 'novice' : 'open'}|${poolSize}|${gs.spread}|${gs.splitTeams}`
+  const bracket = div.format === 'bracket'
+  const poolSize = gs.size[div.name] ?? (bracket ? 8 : div.poolSize)
+  const key = `${div.name}|${div.format}|${novice == null ? '' : novice ? 'novice' : 'open'}|${poolSize}|${gs.spread}|${gs.splitTeams}`
   const ids = new Set(kids.map(k => k.id))
   // the director's pools, minus anyone since marked out, plus anyone new in a pool of their own
   const mine = gs.edited[key]?.map(p => p.filter(id => ids.has(id))).filter(p => p.length)
-  const pools = mine ? [...mine, ...kids.filter(k => !mine.flat().includes(k.id)).map(k => [k.id])] : makePools(kids, poolSize, gs.spread, gs.splitTeams)
+  // a bracket's order is its seeding: best record first to start, then whatever the director drags
+  const pct = (id: number) => { const k = kids.find(x => x.id === id)!; return k.wins / Math.max(1, k.wins + k.losses) }
+  const auto = () => { const p = makePools(kids, poolSize, gs.spread, bracket ? false : gs.splitTeams); return bracket ? p.map(g => [...g].sort((a, b) => pct(b) - pct(a))) : p }
+  const pools = mine ? [...mine, ...kids.filter(k => !mine.flat().includes(k.id)).map(k => [k.id])] : auto()
   return { kids, pools, key, mine: !!mine }
 }
 
@@ -143,18 +148,25 @@ export function Groups({ field, divisions, actual, out, onPublish, published, gs
   if (!div || !got) return <p className="text-sm text-slate-500">Add a division first.</p>
   const { kids, pools, key, mine } = got
   const byId = new Map(kids.map(k => [k.id, k]))
-  const poolSize = size[div.name] ?? div.poolSize
-  const move = (id: number, to: number) => {
+  const bracket = div.format === 'bracket'
+  const poolSize = size[div.name] ?? (bracket ? 8 : div.poolSize)
+  // pools stay sorted by weight; in a bracket the order is the seeding, so a kid dropped on another kid goes in above them
+  const move = (id: number, to: number, before?: number) => {
+    if (id === before) return
     const next = pools.map(p => p.filter(x => x !== id))
-    if (to >= next.length) next.push([id]); else next[to] = [...next[to], id]
-    setEdited(e => ({ ...e, [key]: next.filter(p => p.length).map(p => [...p].sort((a, b) => byId.get(a)!.w - byId.get(b)!.w)) }))
+    if (to >= next.length) next.push([id])
+    else { const at = before != null ? next[to].indexOf(before) : -1; if (at >= 0) next[to].splice(at, 0, id); else next[to] = [...next[to], id] }
+    setEdited(e => ({ ...e, [key]: next.filter(p => p.length).map(p => (bracket ? p : [...p].sort((a, b) => byId.get(a)!.w - byId.get(b)!.w))) }))
   }
+  const word = bracket ? 'bracket' : 'pool', Word = bracket ? 'Bracket' : 'Pool'
   const notWeighed = kids.filter(k => !k.weighed).length
 
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-bold text-slate-900">4. Groups &amp; seeding</h2>
-      <p className="max-w-3xl text-sm text-slate-600">Kids are sorted by the weight from weigh-ins and put in pools. Every kid in a pool wrestles every other kid in it. Drag a kid to another pool if you know better. Nothing is public until you publish.</p>
+      <p className="max-w-3xl text-sm text-slate-600">{bracket
+        ? <>Kids are grouped by the weight from weigh-ins, then seeded: best record first to start. <b>The order in each box is the seeding</b>: drag a kid onto another kid to seed them above, or into another bracket. Top seeds get the byes.</>
+        : <>Kids are sorted by the weight from weigh-ins and put in pools. Every kid in a pool wrestles every other kid in it. Drag a kid to another pool if you know better.</>} Nothing is public until you publish.</p>
       <div className="flex flex-wrap items-end gap-x-5 gap-y-2 text-sm">
         <label className="text-xs font-bold uppercase tracking-wide text-slate-500">Division<br /><select value={div.name} onChange={e => setDivName(e.target.value)} className={sel}>{divisions.map(d => <option key={d.name}>{d.name}</option>)}</select></label>
         {div.split && (
@@ -163,54 +175,57 @@ export function Groups({ field, divisions, actual, out, onPublish, published, gs
             <button onClick={() => setLevel('open')} className={`border-l border-slate-300 px-3 py-1 ${level === 'open' ? 'bg-slate-900 text-white' : 'text-slate-700'}`}>Open</button>
           </div>
         )}
-        {div.format === 'pools' && <>
-          <label className="text-xs font-bold uppercase tracking-wide text-slate-500">Kids per pool<br /><select value={poolSize} onChange={e => setSize(s => ({ ...s, [div.name]: Number(e.target.value) }))} className={sel}>{[3, 4, 5, 6].map(n => <option key={n}>{n}</option>)}</select></label>
+        <>
+          <label className="text-xs font-bold uppercase tracking-wide text-slate-500">Kids per {word}<br /><select value={poolSize} onChange={e => setSize(s => ({ ...s, [div.name]: Number(e.target.value) }))} className={sel}>{(bracket ? [4, 8, 16] : [3, 4, 5, 6]).map(n => <option key={n}>{n}</option>)}</select></label>
           <label className="text-xs font-bold uppercase tracking-wide text-slate-500">Weight gap allowed<br />
             <select value={spread} onChange={e => setSpread(e.target.value === 'sliding' ? 'sliding' : Number(e.target.value) as Spread)} className={sel}>
               <option value="sliding">Standard (10% light kids → 15% heavy)</option><option value={10}>10% for everyone</option><option value={12}>12% for everyone</option><option value={15}>15% for everyone</option><option value={20}>20% for everyone</option>
             </select>
           </label>
-          <label className="flex items-center gap-1.5 pb-0.5"><input type="checkbox" checked={splitTeams} onChange={e => setSplitTeams(e.target.checked)} />Keep teammates apart when possible</label>
-          {mine && <button onClick={() => setEdited(e => { const n = { ...e }; delete n[key]; return n })} className="border border-slate-300 bg-white px-3 py-1 text-xs hover:bg-slate-50">Undo my moves (regroup)</button>}
-        </>}
+          {!bracket && <label className="flex items-center gap-1.5 pb-0.5"><input type="checkbox" checked={splitTeams} onChange={e => setSplitTeams(e.target.checked)} />Keep teammates apart when possible</label>}
+          {mine && <button onClick={() => setEdited(e => { const n = { ...e }; delete n[key]; return n })} className="border border-slate-300 bg-white px-3 py-1 text-xs hover:bg-slate-50">Undo my moves ({bracket ? 'reseed' : 'regroup'})</button>}
+        </>
       </div>
 
-      {div.format === 'bracket' ? (
-        <p className="max-w-3xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">{div.name} is set to a bracket. Seeding a bracket (drag kids into seed order, teammates on opposite sides) isn&apos;t built in the mock yet: pools come first. Switch this division to pools in Settings to see it grouped.</p>
-      ) : (
+      {(
         <>
-          <p className="text-sm text-slate-700"><b>{kids.length}</b> kids in <b>{pools.length}</b> pools{notWeighed > 0 && <span className="text-amber-700"> · {notWeighed} not weighed in yet (using the weight their coach listed)</span>}</p>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <p className="text-sm text-slate-700"><b>{kids.length}</b> kids in <b>{pools.length}</b> {word}s{notWeighed > 0 && <span className="text-amber-700"> · {notWeighed} not weighed in yet (using the weight their coach listed)</span>}</p>
+          <div className={`grid gap-3 ${bracket ? 'lg:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
             {pools.map((p, i) => {
               const ks = p.map(id => byId.get(id)!).filter(Boolean)
               const lo = Math.min(...ks.map(k => k.w)), hi = Math.max(...ks.map(k => k.w))
               const sp = (hi - lo) / lo, over = sp > limitFor(lo, spread) + 1e-9
               const mates = ks.length - new Set(ks.map(k => k.team)).size
+              const plan = bracket ? bracketPlan(p) : []
+              const clash = plan.filter(x => x.col === 0 && 'kid' in x.a && 'kid' in x.b && byId.get(x.a.kid)?.team === byId.get(x.b.kid)?.team).length
               return (
                 <div key={i} onDragOver={e => e.preventDefault()} onDrop={() => { if (drag != null) move(drag, i); setDrag(null) }} className={`border bg-white ${over ? 'border-red-500' : 'border-slate-300'}`}>
                   <div className="flex items-center justify-between bg-slate-900 px-3 py-1 text-xs text-white">
-                    <b>Pool {i + 1}</b><span>{lo === hi ? `${lo} lb` : `${lo} – ${hi} lb`} · {Math.round(sp * 100)}% apart</span>
+                    <b>{Word} {i + 1}</b><span>{lo === hi ? `${lo} lb` : `${lo} – ${hi} lb`} · {Math.round(sp * 100)}% apart</span>
                   </div>
-                  {ks.map(k => (
-                    <div key={k.id} draggable onDragStart={() => setDrag(k.id)} onDragEnd={() => setDrag(null)} className={`flex cursor-grab items-center gap-2 border-t border-slate-100 px-3 py-1 text-[13px] ${drag === k.id ? 'opacity-40' : ''}`}>
-                      <span className="text-slate-300">⠿</span>
-                      <span className="flex-1 font-semibold">{k.name}<span className="ml-1.5 font-normal text-slate-500">{k.team}</span></span>
+                  {ks.map((k, n) => (
+                    <div key={k.id} draggable onDragStart={() => setDrag(k.id)} onDragEnd={() => setDrag(null)} onDragOver={e => e.preventDefault()} onDrop={e => { if (bracket && drag != null) { e.stopPropagation(); move(drag, i, k.id); setDrag(null) } }} className={`flex cursor-grab items-center gap-2 border-t border-slate-100 px-3 py-1 text-[13px] ${drag === k.id ? 'opacity-40' : ''}`}>
+                      <span className="w-4 text-slate-400">{bracket ? n + 1 : '⠿'}</span>
+                      <span className="flex-1 font-semibold">{k.name}<span className="ml-1.5 font-normal text-slate-500">{k.team}{bracket ? ` · ${k.wins}-${k.losses}` : ''}</span></span>
                       <span className={`tabular-nums ${k.weighed ? '' : 'text-amber-700'}`}>{k.w}</span>
                     </div>
                   ))}
                   <div className="space-y-0.5 border-t border-slate-100 px-3 py-1 text-[11px]">
                     {over && <p className="font-semibold text-red-700">Over the weight gap allowed ({Math.round(limitFor(lo, spread) * 100)}%)</p>}
-                    {mates > 0 && <p className="text-amber-700">{mates === 1 ? 'Two teammates' : 'Teammates'} in this pool</p>}
-                    {ks.length === 1 && <p className="font-semibold text-red-700">Alone: drag them into a pool</p>}
-                    {ks.length === 2 && <p className="text-slate-500">Two kids: they wrestle best 2 of 3</p>}
-                    {ks.length > 2 && <p className="text-slate-400">{(ks.length * (ks.length - 1)) / 2} matches · {ks.length - 1} each</p>}
+                    {!bracket && mates > 0 && <p className="text-amber-700">{mates === 1 ? 'Two teammates' : 'Teammates'} in this pool</p>}
+                    {bracket && clash > 0 && <p className="text-amber-700">Teammates meet in the first round: reseed to split them</p>}
+                    {ks.length === 1 && <p className="font-semibold text-red-700">Alone: drag them into a {word}</p>}
+                    {!bracket && ks.length === 2 && <p className="text-slate-500">Two kids: they wrestle best 2 of 3</p>}
+                    {!bracket && ks.length > 2 && <p className="text-slate-400">{(ks.length * (ks.length - 1)) / 2} matches · {ks.length - 1} each</p>}
+                    {bracket && ks.length > 1 && <p className="text-slate-400">{plan.length} matches · record shown is the season so far</p>}
                   </div>
+                  {bracket && ks.length > 1 && <div className="border-t border-slate-100 bg-slate-50 p-2"><BracketView rows={rowsFromPlan(plan, id => byId.get(id)?.name, id => p.indexOf(id) + 1)} /></div>}
                 </div>
               )
             })}
-            <div onDragOver={e => e.preventDefault()} onDrop={() => { if (drag != null) move(drag, pools.length); setDrag(null) }} className="flex min-h-24 items-center justify-center border border-dashed border-slate-300 text-xs text-slate-400">Drop a kid here to start a new pool</div>
+            <div onDragOver={e => e.preventDefault()} onDrop={() => { if (drag != null) move(drag, pools.length); setDrag(null) }} className="flex min-h-24 items-center justify-center border border-dashed border-slate-300 text-xs text-slate-400">Drop a kid here to start a new {word}</div>
           </div>
-          <p className="text-xs text-slate-500">Red and amber are warnings, not blocks: you can publish with them.</p>
+          <p className="text-xs text-slate-500">Red and amber are warnings, not blocks: you can publish with them.{bracket ? ' A bracket has a 3rd-place match, and in a bracket of 5 or more a kid who loses their first match gets one consolation match.' : ''}</p>
         </>
       )}
 
