@@ -66,8 +66,18 @@ export const GREETING: Record<TemplateKey, string> = { coach: 'Hey Coach {last},
 const GREETING_LINE = /^\s*(hey|hello|hi|dear|good (morning|afternoon))?[^\n]{0,40}(\{(name|first|last)\}|coach)[^\n]{0,20},\s*\n+/i
 export const stripGreeting = (body: string) => body.replace(GREETING_LINE, '')
 
+/** an AD's greeting (Kyle 2026-12-11): just the name — "Hello Jane Smith," — with any title left off, except a doctor:
+ *  "Hello Dr. Smith," (a suffix like Jr. stays out of the doctor form) */
+export function adGreeting(name: string): string {
+  const doctor = /^\s*dr\.?\s+/i.test(name) || /,\s*(ph\.?\s?d|ed\.?\s?d)\.?\s*$/i.test(name)
+  const bare = name.replace(/^\s*(dr|mr|mrs|ms|miss)\.?\s+/i, '').replace(/,\s*[^,]*$/, m => (/,\s*(jr|sr|ii|iii|iv)\.?\s*$/i.test(m) ? m : '')).trim()
+  if (!doctor) return `Hello ${bare},`
+  const parts = bare.replace(/,.*$/, '').split(/\s+/).filter(x => !/^(jr|sr|ii|iii|iv)\.?$/i.test(x))
+  return `Hello Dr. ${parts.at(-1)},`
+}
+
 /** the email for one contact: the greeting (no name on file: "Hey Coach," / "Hello,") then the template */
 export function composeEmail(key: TemplateKey, t: Template, f: Fill): { subject: string; body: string } {
-  const greet = (f.name ?? '').trim() ? fillTemplate(GREETING[key], f) : key === 'coach' ? 'Hey Coach,' : 'Hello,'
+  const greet = key === 'ad' && (f.name ?? '').trim() ? adGreeting(f.name!) : (f.name ?? '').trim() ? fillTemplate(GREETING[key], f) : key === 'coach' ? 'Hey Coach,' : 'Hello,'
   return { subject: fillTemplate(t.subject, f), body: `${greet}\n\n${fillTemplate(stripGreeting(t.body), f)}` }
 }
