@@ -86,8 +86,10 @@ function build() {
     ? { id: e.id, kind: 'tournament', date: iso(e.day), dateEnd: e.dayEnd != null ? iso(e.dayEnd) : null, time: e.time, label: `${e.name} (at ${e.host})`, addedByUs: false, addedBy: null, check: null }
     : { id: e.id, kind: 'dual', date: iso(e.day), dateEnd: null, time: e.time, label: `${e.home ? 'vs.' : '@'} ${schoolName.get(e.opp!)}`, addedByUs: false, addedBy: null, check: null, card: `card-${e.id}`, opp: e.opp, home: e.home })
   // one another school added, waiting for "It's right / Something's wrong"
-  const pend = D.events.find(e => e.kind === 'dual' && e.day > 20)
-  if (pend) { const ev = events.find(x => x.id === pend.id)!; ev.addedBy = `${schoolName.get(pend.opp!)} coach` }
+  // (the last dual on the schedule; Kyle 2026-12-11: "the match in question should be noted and give them the ability to
+  // accept or reject")
+  const pend = [...D.events].filter(e => e.kind === 'dual' && e.day > 0).sort((a, b) => b.day - a.day)[0]
+  if (pend) { const ev = events.find(x => x.id === pend.id)!; ev.addedBy = `${schoolName.get(pend.opp!)}'s coach` }
   const cardDual = new Map(D.events.filter(e => e.dual).map(e => [`card-${e.id}`, e.dual!]))
   const live = new Map<string, Live>()
   for (const [card, dual] of cardDual) live.set(card, { card, status: 'final', scorer: null, dual_meet_id: dual, bouts: [], deductions: [] })
@@ -143,7 +145,13 @@ function build() {
 }
 let S = build()
 /** start over (the Reset button) */
-export function resetDemo() { S = build() }
+export function resetDemo() { S = build(); changed() }
+const listeners = new Set<() => void>()
+const changed = () => listeners.forEach(f => f())
+/** the frame follows the demo's changes (the schedule's to-check count) */
+export function onDemoChange(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } }
+/** events other schools added that this one hasn't answered */
+export const demoToCheck = () => S.events.filter(e => e.addedBy && !e.check).length
 
 // ---------- helpers ----------
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -478,5 +486,7 @@ export async function demoFetch(input: RequestInfo | URL, init?: RequestInit): P
   let body: Record<string, unknown> = {}
   if (typeof init?.body === 'string') { try { body = JSON.parse(init.body) } catch { body = {} } }
   await new Promise(r => setTimeout(r, 120))   // feels like a real request
-  return route(method, url, body)
+  const res = await route(method, url, body)
+  if (method !== 'GET') changed()
+  return res
 }

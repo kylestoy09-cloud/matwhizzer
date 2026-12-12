@@ -16,24 +16,35 @@ const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed
 const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)]
 
 type P = { id: string; name: string; grade: string | null; weight: number }
+// nobody still in high school: an all-time entry's class graduates after the season shown (Sr that year, Jr the next ...);
+// the current season ends in the spring of CUR_END. Applies to Collingswood and every opponent.
+const now = new Date(), CUR_END = now.getMonth() >= 6 ? now.getFullYear() + 1 : now.getFullYear()
+const LEFT: Record<string, number> = { Sr: 0, Jr: 1, So: 2, Fr: 3, '8th': 4 }
+const graduated = (season: number, grade: string | undefined) => season + (LEFT[grade ?? 'Sr'] ?? 0) < CUR_END
 async function allTime(id: number) {
   const r = await fetch(`https://matwhizzer.com/api/h2h/lineup?gender=M&school=${id}&allstar=1`).then(x => x.json())
   const p = r.pool
   if (!p?.byWeight) return null
   const seen = new Set<string>()
+  // anyone with an entry from their school years still going is out, every entry of theirs
+  const current = new Set<string>()
+  p.byWeight.forEach((l: { name: string; season: number }[]) => l.forEach(x => { const [n, g] = String(x.name).split(', '); if (!graduated(x.season, g)) current.add(n) }))
   const byW = new Map<number, P[]>()
+  // each man once, at the weight where he ranks highest on the all-time list (Andrew Clark: 144, not 106 as a Fr)
+  const best = new Map<string, { i: number; at: number }>()
+  p.byWeight.forEach((l: { name: string }[], i: number) => l.forEach((x, at) => {
+    const n = String(x.name).split(', ')[0]
+    const b = best.get(n)
+    if (!b || at < b.at) best.set(n, { i, at })
+  }))
   p.ladder.forEach((w: number, i: number) => {
     const list: P[] = []
     for (const x of p.byWeight[i] ?? []) {
       const [name, grade] = String(x.name).split(', ')
-      if (seen.has(name)) continue
+      if (seen.has(name) || current.has(name) || best.get(name)?.i !== i) continue
       seen.add(name)
       list.push({ id: '', name, grade: grade ?? null, weight: WEIGHTS[i] })
     }
-    // the starter first
-    const st = p.starting?.[i] ?? 0
-    const starter = (p.byWeight[i] ?? [])[st]
-    if (starter) { const n = String(starter.name).split(', ')[0]; list.sort((a, b) => (a.name === n ? -1 : b.name === n ? 1 : 0)) }
     byW.set(WEIGHTS[i], list)
   })
   return byW
@@ -48,17 +59,21 @@ const id = (p: string) => `demo-${p}-${(++n).toString(36)}`
 // Collingswood: a starter and a backup at each weight from the all-time team, then Kyle's five
 const usPool = (await allTime(US))!
 const roster: (P & { starter: boolean })[] = []
+// Kyle's adds (Mark McGaurn: "is missing and needs to be in there")
 const ADD: Record<number, { name: string; grade: string; starter: boolean }[]> = {
   157: [{ name: 'Sam Robinson', grade: 'Sr', starter: true }],
-  175: [{ name: 'Brandon Whittington', grade: 'Sr', starter: true }],
+  175: [{ name: 'Brandon Whittington', grade: 'Sr', starter: true }, { name: 'Mark McGaurn', grade: 'Jr', starter: false }],
   215: [{ name: 'Kyle Stoy', grade: 'Sr', starter: false }],
   285: [{ name: 'Sean Ferguson', grade: 'Sr', starter: true }],
 }
 for (const w of WEIGHTS) {
   const add = ADD[w] ?? []
-  const list = (usPool.get(w) ?? []).filter(p => !roster.some(r => r.name === p.name) && !add.some(a => a.name === p.name))
+  // this weight's all-time men, then the next weights' (a weight left empty once current kids are out)
+  const near = [w, ...WEIGHTS.filter(x => x !== w).sort((a, b) => Math.abs(a - w) - Math.abs(b - w))]
+  const used = (n: string) => roster.some(r => r.name === n) || Object.values(ADD).flat().some(a => a.name === n)
+  const list = near.flatMap(x => usPool.get(x) ?? []).filter(p => !used(p.name))
   const starterAdd = add.find(a => a.starter)
-  const take = list.slice(0, add.length ? 1 : 2)   // Kyle is the 215 backup (no other)
+  const take = list.slice(0, starterAdd ? (add.length > 1 ? 0 : 1) : add.length ? 1 : 2)   // Kyle is the 215 backup (no other)
   if (starterAdd) roster.push({ id: id('us'), name: starterAdd.name, grade: starterAdd.grade, weight: w, starter: true })
   take.forEach((p, i) => roster.push({ ...p, id: id('us'), starter: !starterAdd && i === 0 }))
   for (const a of add.filter(a => !a.starter)) roster.push({ id: id('us'), name: a.name, grade: a.grade, weight: w, starter: false })
