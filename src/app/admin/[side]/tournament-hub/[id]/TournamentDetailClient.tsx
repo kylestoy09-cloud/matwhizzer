@@ -322,6 +322,100 @@ function OverviewTab({ data, onRefresh }: { data: DetailData; onRefresh: () => v
 
 // ── Schools Tab ───────────────────────────────────────────────────────────────
 
+type PasteRow = { raw: string; pick: number | null; sure: boolean; options: { id: number; name: string }[] }
+
+/** one pasted line → the school name on it: numbering, a second column and a trailing ", NJ" are dropped */
+function teamNameOf(line: string): string {
+  const cell = line.split('\t').map(c => c.trim()).find(c => /[A-Za-z]{2}/.test(c)) ?? ''
+  return cell.replace(/^\s*\d+\s*[.)\-:]?\s+/, '').replace(/,\s*NJ\s*$/i, '').replace(/\s+/g, ' ').trim()
+}
+
+/** Paste the tournament's team list (full names) before the bracket: each line is matched to a school, checked, then added */
+function PasteTeams({ tid, gender, onTeam, onAdded }: { tid: string; gender: 'M' | 'F'; onTeam: Set<number>; onAdded: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const [rows, setRows] = useState<PasteRow[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg]   = useState<string | null>(null)
+
+  async function match() {
+    const names = [...new Set(text.split('\n').map(teamNameOf).filter(Boolean))]
+    if (!names.length) return
+    setBusy(true); setMsg(null)
+    try {
+      const d = await (await fetch('/api/admin/match-schools', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ names, gender }) })).json()
+      if (d.error) throw new Error(d.error)
+      type M = { rawName: string; schoolId: number | null; displayName: string | null; confidence: string; alternates: { schoolId: number; displayName: string }[] }
+      const res = (d.results ?? []) as M[]
+      setRows(names.map(raw => {
+        const m = res.find(x => x.rawName === raw)
+        const sure = !!m && m.schoolId != null && ['exact', 'high', 'oos'].includes(m.confidence)
+        const options = [...(m?.schoolId != null && m.displayName ? [{ id: m.schoolId, name: m.displayName }] : []), ...(m?.alternates ?? []).map(a => ({ id: a.schoolId, name: a.displayName }))]
+          .filter((o, i, all) => all.findIndex(x => x.id === o.id) === i)
+        return { raw, pick: sure ? m!.schoolId : null, sure, options }
+      }))
+    } catch (e) { setMsg(`Error: ${String(e)}`) } finally { setBusy(false) }
+  }
+
+  async function add() {
+    const ids = [...new Set((rows ?? []).map(r => r.pick).filter((x): x is number => x != null))]
+    if (!ids.length) return
+    setBusy(true); setMsg(null)
+    try {
+      const d = await (await fetch('/api/admin/tournament-detail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, action: 'add_participants', in_season_tournament_id: tid, school_ids: ids }) })).json()
+      if (d.error) throw new Error(d.error)
+      const left = (rows ?? []).filter(r => r.pick == null)
+      setMsg(`Added ${d.added} school${d.added === 1 ? '' : 's'}${d.already ? ` · ${d.already} already on the list` : ''}${left.length ? ` · ${left.length} not matched (below): add them with the search` : ''}`)
+      setRows(left.length ? left : null); if (!left.length) setText('')
+      onAdded()
+    } catch (e) { setMsg(`Error: ${String(e)}`) } finally { setBusy(false) }
+  }
+
+  if (!open) return <button onClick={() => setOpen(true)} className="px-3 py-1.5 text-xs font-medium border border-slate-300 hover:bg-slate-50 transition-colors">Paste a team list</button>
+  const picked = (rows ?? []).filter(r => r.pick != null).length
+  return (
+    <div className="border border-slate-300 p-3 space-y-2 max-w-2xl">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-semibold text-slate-800">Paste a team list</p>
+        <button onClick={() => { setOpen(false); setRows(null); setMsg(null) }} className="text-xs text-slate-500 underline">Close</button>
+      </div>
+      <p className="text-xs text-slate-600">One school per line, full names (the tournament&apos;s Teams page). Do this before the bracket: its school codes are then matched against these teams.</p>
+      <textarea value={text} onChange={e => { setText(e.target.value); setRows(null) }} rows={6} placeholder={'Bergen Catholic\nDelbarton\nSt. Peter\'s Prep\n…'} className="w-full border border-slate-300 px-2 py-1.5 text-sm" />
+      {!rows && <button onClick={match} disabled={busy || !text.trim()} className="px-3 py-1.5 text-xs font-medium bg-black text-white disabled:opacity-40">{busy ? 'Matching…' : 'Match schools'}</button>}
+      {rows && (
+        <>
+          <table className="w-full text-sm border border-slate-200">
+            <thead className="bg-slate-50 border-b border-slate-200">
+              <tr>
+                <th className="text-left px-3 py-1 text-xs font-semibold text-slate-500 uppercase">Pasted</th>
+                <th className="text-left px-3 py-1 text-xs font-semibold text-slate-500 uppercase">School</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((r, i) => (
+                <tr key={r.raw} className={r.pick == null ? 'bg-amber-50' : ''}>
+                  <td className="px-3 py-1">{r.raw}</td>
+                  <td className="px-3 py-1">
+                    {r.options.length ? (
+                      <select value={r.pick ?? ''} onChange={e => setRows(rs => rs!.map((x, j) => j === i ? { ...x, pick: e.target.value ? Number(e.target.value) : null } : x))} className="border border-slate-300 px-1 py-0.5 text-sm max-w-full">
+                        <option value="">{r.sure ? '— leave off —' : '— not sure: pick or leave off —'}</option>
+                        {r.options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                      </select>
+                    ) : <span className="text-xs text-amber-800">No school found: add it with the search below</span>}
+                    {r.pick != null && onTeam.has(r.pick) && <span className="ml-2 text-xs text-slate-400">already on the list</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <button onClick={add} disabled={busy || !picked} className="px-3 py-1.5 text-xs font-medium bg-black text-white disabled:opacity-40">{busy ? 'Adding…' : `Add ${picked} school${picked === 1 ? '' : 's'}`}</button>
+        </>
+      )}
+      {msg && <p className={`text-xs ${msg.startsWith('Error') ? 'text-red-600' : 'text-green-700'}`}>{msg}</p>}
+    </div>
+  )
+}
+
 function SchoolsTab({ data, onRefresh }: { data: DetailData; onRefresh: () => void }) {
   const { gender } = useAdminGender()
   const tid = data.registry.in_season_tournament_id
@@ -415,6 +509,8 @@ function SchoolsTab({ data, onRefresh }: { data: DetailData; onRefresh: () => vo
           </div>
         )}
       </div>
+
+      <PasteTeams tid={tid} gender={gender} onTeam={new Set(participants.map(p => p.school_id))} onAdded={onRefresh} />
 
       {/* Search to add */}
       <div className="relative max-w-sm">

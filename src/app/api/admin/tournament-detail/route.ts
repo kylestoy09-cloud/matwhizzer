@@ -253,6 +253,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true })
   }
 
+  // a pasted team list (Schools tab): every school picked there goes on in one write
+  if (action === 'add_participants') {
+    const ids = [...new Set<number>((Array.isArray(body.school_ids) ? body.school_ids : []).map(Number).filter((n: number) => Number.isInteger(n) && n > 0))]
+    if (!ids.length) return NextResponse.json({ error: 'school_ids required' }, { status: 400 })
+    const { data: have } = await db.from(postPartTable).select('school_id').eq('in_season_tournament_id', in_season_tournament_id)
+    const on = new Set((have ?? []).map(r => r.school_id as number))
+    const add = ids.filter(id => !on.has(id))
+    if (add.length) {
+      const { error } = await db.from(postPartTable).insert(add.map(school_id => ({ in_season_tournament_id, school_id, added_via: 'manual' })))
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+    await mirrorTournamentTeams(db, postIsGirls ? 'girls' : 'boys', in_season_tournament_id)
+    return NextResponse.json({ ok: true, added: add.length, already: ids.length - add.length })
+  }
+
   if (action === 'remove_participant') {
     const { school_id } = body
     await db.from(postPartTable)
