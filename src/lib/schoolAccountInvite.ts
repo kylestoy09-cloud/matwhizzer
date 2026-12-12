@@ -7,7 +7,7 @@ import { sendAuthEmail } from '@/lib/authEmail'
 type Db = ReturnType<typeof createSupabaseAdmin>
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-export async function findOrInviteSchoolUser(db: Db, email: string, intro: string): Promise<{ userId: string; invited: boolean } | { error: string }> {
+export async function findOrInviteSchoolUser(db: Db, email: string, intro: string, custom?: { subject: string; html: string }): Promise<{ userId: string; invited: boolean } | { error: string }> {
   let userId: string | null = null
   for (let page = 1; !userId; page++) {
     const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 })
@@ -17,7 +17,7 @@ export async function findOrInviteSchoolUser(db: Db, email: string, intro: strin
   }
   let invited = false
   if (!userId) {
-    const r = await sendAuthEmail({ type: 'invite', email, intro })
+    const r = await sendAuthEmail({ type: 'invite', email, intro, custom })
     if (r.error || !r.userId) return { error: r.error ?? 'Could not create the account' }
     userId = r.userId; invited = true
   }

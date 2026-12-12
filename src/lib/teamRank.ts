@@ -90,7 +90,7 @@ async function allTeams(db: SupabaseClient, g: Side, seasonId: number) {
       if ((data ?? []).length < 1000) break
     }
   }
-  const out: Omit<TeamRow, 'rank' | 'prev_rank' | 'wrr_rank' | 'dual' | 'dual_rank'>[] = []
+  const out: (Omit<TeamRow, 'rank' | 'prev_rank' | 'wrr_rank' | 'dual' | 'dual_rank'> & { bench: number[] })[] = []
   for (const s of schools ?? []) {
     const r = rosters.get(s.id as number)
     if (!r) continue
@@ -101,10 +101,17 @@ async function allTeams(db: SupabaseClient, g: Side, seasonId: number) {
       school_id: s.id as number, school: s.display_name as string, section: sections.get(s.id as number) ?? null,
       group: s.classification ? (np ? `Non-Public ${s.classification}` : `Group ${s.classification}`) : null,
       team_wrr: Math.round(top.reduce((a, t) => a + t.wrr, 0) / teamLineup(g) * 100) / 100, rated: top.length, top,
+      // girls (Kyle 2026-12-11: a team with girls on its roster doesn't forfeit): everyone left off the lineup — rated
+      // girls whose weight is taken, girls with no rating yet (0) — fills the empty weights in the dual test
+      bench: g === 'F' ? [
+        ...[...r.wrestlers].filter(w => !top.some(t => t.wrestler_id === w)).map(w => wrr.get(w)?.v ?? 0),
+        ...Array<number>(r.source === 'roster' ? newcomers.get(s.id as number) ?? 0 : 0).fill(0),
+      ].sort((a, b) => b - a) : [],
     })
   }
   const dual = dualTests(g, out, (await activeProjectionSettings(db, g))?.params ?? withDefaults(null))
-  return out.map(t => ({ ...t, dual: dual.get(t.school_id)! }))
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  return out.map(({ bench: _b, ...t }) => ({ ...t, dual: dual.get(t.school_id)! }))
 }
 
 /** The dual test (Kyle 2026-12-11: team rankings "option 2" — a team of six good wrestlers should beat a team of two
@@ -113,9 +120,16 @@ async function allTeams(db: SupabaseClient, g: Side, seasonId: number) {
  *  major 4, decision / OT 3, a toss-up nothing; an empty weight is a 6-point forfeit (both empty: nothing). Each team's
  *  record against the field, and its average margin. */
 const BOUT_PTS: Record<string, number> = { pin: 6, tech: 5, major: 4, dec: 3, ot: 3 }
-export function dualTests(g: Side, teams: { school_id: number; top: { wrr: number; slot: number }[] }[], params: ProjectionParams) {
+export function dualTests(g: Side, teams: { school_id: number; top: { wrr: number; slot: number }[]; bench?: number[] }[], params: ProjectionParams) {
   const ladder = g === 'F' ? WEIGHT_ORDER_GIRLS : WEIGHT_ORDER_BOYS
-  const lineups = teams.map(t => ladder.map(w => t.top.find(x => x.slot === w)?.wrr ?? null))
+  // the bench (girls) fills the empty weights, lightest first, the best of it first: a girl with no rating wrestles
+  // at 0 — she loses to a rated girl, and two of them are a toss-up — instead of a 6-point forfeit
+  const lineups = teams.map(t => {
+    const l: (number | null)[] = ladder.map(w => t.top.find(x => x.slot === w)?.wrr ?? null)
+    const bench = [...(t.bench ?? [])]
+    for (let k = 0; k < l.length && bench.length; k++) if (l[k] == null) l[k] = bench.shift()!
+    return l
+  })
   // one bout's points from the first wrestler's side (+ his team's, − the other's); the same pair always projects the same
   const memo = new Map<string, number>()
   const bout = (a: number | null, b: number | null) => {

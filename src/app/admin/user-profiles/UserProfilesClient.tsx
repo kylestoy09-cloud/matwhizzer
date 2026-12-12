@@ -5,6 +5,7 @@
 import { Fragment, useEffect, useState, useCallback } from 'react'
 import { MessageCenter } from './MessageCenter'
 import { SchoolPicker } from './SchoolPicker'
+import InviteTemplate from './InviteTemplate'
 
 type Profile = {
   id: string
@@ -238,6 +239,7 @@ export function UserProfilesClient() {
       {tab === 'schools' && (
         <div className="space-y-2">
           <p className="text-sm text-slate-500">Coach accounts run their own school and program from the coach area (/coach) and never get into the admin side. Invite only.</p>
+          <InviteTemplate />
           {!inviting ? (
             <button onClick={() => { setInviting(true); setInviteMsg(null) }} className="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded">+ Invite a coach</button>
           ) : (

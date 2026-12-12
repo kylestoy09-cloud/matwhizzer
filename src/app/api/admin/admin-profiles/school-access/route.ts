@@ -13,6 +13,7 @@ import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { logAdmin } from '@/lib/adminLog'
 import { checkSuperAdmin } from '../_auth'
 import { findOrInviteSchoolUser } from '@/lib/schoolAccountInvite'
+import { loadInviteTemplate, fillInvite } from '@/lib/coachInvite'
 
 export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
@@ -70,7 +71,7 @@ export async function POST(req: NextRequest) {
   if (!sch) return bad('No such school')
   // an account that already exists keeps its password: it's made a school account (no email); a new one is invited
   const team = programs.map(p => p === 'F' ? 'girls' : 'boys').join(' and ')
-  const acct = await findOrInviteSchoolUser(db, email, `You've been set up with a Mat Whizzer coach account for ${sch.display_name} ${team} wrestling. Set your password to get started.`)
+  const acct = await findOrInviteSchoolUser(db, email, `You've been set up with a Mat Whizzer coach account for ${sch.display_name} ${team} wrestling. Set your password to get started.`, fillInvite(await loadInviteTemplate(db), { school: sch.display_name as string, team }))
   if ('error' in acct) return bad(acct.error, /admin account/.test(acct.error) ? 400 : 500)
   const { userId, invited } = acct
   let r

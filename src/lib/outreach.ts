@@ -62,7 +62,7 @@ export function gmailDraft(o: { from: string | null; to: string; subject: string
 
 // the greeting goes on by itself (Kyle 2026-12-11: "coaches get 'Hey Coach [last name],' and the ads get 'Hello [full
 // name],'"); a template holds what comes after it. A template saved with its own greeting line has it taken off.
-export const GREETING: Record<TemplateKey, string> = { coach: 'Hey Coach {last},', ad: 'Hello {name},' }
+export const GREETING: Record<TemplateKey, string> = { coach: 'Hey Coach {last},', ad: 'Hello {name},  (a doctor: Hello Dr. {last},)' }
 const GREETING_LINE = /^\s*(hey|hello|hi|dear|good (morning|afternoon))?[^\n]{0,40}(\{(name|first|last)\}|coach)[^\n]{0,20},\s*\n+/i
 export const stripGreeting = (body: string) => body.replace(GREETING_LINE, '')
 

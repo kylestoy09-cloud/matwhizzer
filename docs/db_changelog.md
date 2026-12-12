@@ -2,6 +2,14 @@
 
 ---
 
+## 2026-12-11 — Coach invite email template
+
+**Tables affected:** `outreach_templates` (key may now be `invite`). Migration: `docs/migrations/20261211_coach_invite_template.sql`. **PENDING**.
+
+**What changed:** Kyle: "on the user profile page, school tab, i can invite a coach - i need to be able to control that messaging". Admin → User Profiles → Schools → **Invite email** opens the template (subject + body, `{school}` `{team}` filled in); Save stores it and folds the editor away. The "+ Invite a coach" email uses it, with the Set Your Password button and the 24-hour note added below by itself (`src/lib/coachInvite.ts`). Until the migration runs, the built-in wording is used and Save says so.
+
+---
+
 ## 2026-12-11 — Partner schools
 
 **Tables affected:** `school_program_partners` (+ `partner`, `partner_since`, `partner_via`). Migration: `docs/migrations/20261211_partner_schools.sql`. **APPLIED** 2026-12-11 (verify: 3, 0).
