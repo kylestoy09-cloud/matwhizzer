@@ -4,6 +4,7 @@
 // Results: drop the results CSV → every bout is placed on the saved draw; anything that doesn't fit is listed to settle
 // (never saved by guessing); save → bouts and placements. Team scores: paste the tournament's standings (the truth), or
 // use our calculation when it posts none.
+import { US_STATES } from '@/lib/usStates'
 import { useEffect, useMemo, useState } from 'react'
 import { pdfPages } from '@/lib/bracketIntake/pdfText'
 import { readFloDraws, type WeightDraw } from '@/lib/bracketIntake/flo'
@@ -27,12 +28,54 @@ function Drop({ accept, label, onFile }: { accept: string; label: string; onFile
   )
 }
 
+/** Add a school to the tournament's teams without leaving the Seed step: one on file (NJSIAA or out of state), or a
+ *  new out-of-state school with its state (Kyle 2026-12-12) */
+function AddTeam({ gender, tid, code, onAdded, onClose }: { gender: 'M' | 'F'; tid: string; code: string; onAdded: (s: { id: number; name: string }) => void; onClose: () => void }) {
+  const [q, setQ] = useState('')
+  const [res, setRes] = useState<{ id: number; display_name: string }[]>([])
+  const [st, setSt] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    if (q.trim().length < 2) { setRes([]); return }
+    const t = setTimeout(async () => {
+      const [a, b] = await Promise.all(['', '&oos=true'].map(x => fetch(`/api/admin/search-schools?q=${encodeURIComponent(q.trim())}${x}`).then(r => r.json()).catch(() => ({}))))
+      setRes([...(a.schools ?? []), ...(b.schools ?? [])])
+    }, 300)
+    return () => clearTimeout(t)
+  }, [q])
+  const send = async (body: Record<string, unknown>, known?: { id: number; name: string }) => {
+    setBusy(true); setErr(null)
+    try {
+      const d = await (await fetch('/api/admin/tournament-detail', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, in_season_tournament_id: tid, ...body }) })).json()
+      if (d.error) throw new Error(d.error)
+      onAdded(known ?? { id: d.school.id, name: d.school.display_name })
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+  }
+  return (
+    <div className="col-span-full border border-amber-300 bg-amber-50 p-2 text-xs space-y-1.5">
+      <div className="flex items-center justify-between"><span className="font-semibold text-amber-900">Add the school for <span className="font-mono">{code}</span> to this tournament&apos;s teams</span><button onClick={onClose} className="underline text-slate-500">Close</button></div>
+      <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Type the school's name…" className="w-72 border border-slate-300 px-2 py-1" />
+      {res.length > 0 && <div className="flex flex-wrap gap-1">{res.map(r => <button key={r.id} disabled={busy} onClick={() => send({ action: 'add_participant', school_id: r.id }, { id: r.id, name: r.display_name })} className="border border-slate-300 bg-white px-2 py-0.5 hover:bg-sky-50 disabled:opacity-40">{r.display_name}</button>)}</div>}
+      {q.trim().length >= 2 && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-amber-200 pt-1.5">
+          <span>Not on file? New out-of-state school <b>{q.trim()}</b> (a NJ prep school outside the NJSIAA takes NJ):</span>
+          <select value={st} onChange={e => setSt(e.target.value)} className="border border-slate-300 px-1 py-0.5"><option value="">State…</option>{US_STATES.map(x => <option key={x} value={x}>{x}</option>)}</select>
+          <button disabled={busy || !st} onClick={() => send({ action: 'add_oos_participant', name: q.trim(), state: st })} className="bg-black px-2 py-0.5 font-semibold text-white disabled:opacity-40">Add{st ? ` ${q.trim()} (${st})` : ''}</button>
+        </div>
+      )}
+      {err && <p className="text-red-700">{err}</p>}
+    </div>
+  )
+}
+
 // ── Seed ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: string; onSaved: () => void }) {
   const [draws, setDraws] = useState<WeightDraw[] | null>(null)
   const [file, setFile] = useState('')
   const [codes, setCodes] = useState<CodeGuess[]>([])
   const [pick, setPick] = useState<Record<string, number | null>>({})
+  const [adding, setAdding] = useState<string | null>(null)   // the code a school is being added for
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [saved, setSaved] = useState<{ weights: number; lines: number } | null>(null)
@@ -98,8 +141,15 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
                     {c.school_id != null && !c.options.some(o => o.id === c.school_id) && <option value={c.school_id}>{c.name}</option>}
                     {c.options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
                   </select>
+                  <button type="button" title="Add a school to this tournament's teams (out of state too)" onClick={e => { e.preventDefault(); setAdding(a => (a === c.code ? null : c.code)) }} className="shrink-0 border border-slate-300 px-1.5 py-0.5 text-slate-600 hover:bg-slate-100">+ school</button>
                 </label>
               ))}
+              {adding && <AddTeam key={adding} gender={gender} tid={tid} code={adding} onClose={() => setAdding(null)}
+                onAdded={sc => {
+                  // the new team joins every pick list, and is picked for this code
+                  setCodes(cs => cs.map(c => (c.options.some(o => o.id === sc.id) ? c : { ...c, options: [...c.options, sc].sort((a, b) => a.name.localeCompare(b.name)) })))
+                  setPick(p => ({ ...p, [adding]: sc.id })); setAdding(null)   // no page reload here: it would drop the PDF just read
+                }} />}
             </div>
             {offList.length > 0 && (
               <div className="border-t border-amber-200 bg-amber-50 px-3 py-2 text-xs">
@@ -117,7 +167,7 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
                 </table>
               </div>
             )}
-            {codes.some(c => !c.options.length) && <p className="px-3 pb-2 text-[11px] text-slate-500">The pick lists are the tournament&apos;s teams (Schools tab): add a missing school there, then drop the PDF again.</p>}
+            {codes.some(c => !c.options.length) && <p className="px-3 pb-2 text-[11px] text-slate-500">The pick lists are the tournament&apos;s teams (Schools tab): or add a missing school right here with + school (out-of-state schools too).</p>}
           </div>
           {cut.length > 0 && (
             <div className="border border-amber-300 bg-amber-50">
