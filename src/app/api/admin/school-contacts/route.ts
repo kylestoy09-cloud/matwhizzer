@@ -80,6 +80,16 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ ok: true })
   }
 
+  // contacted on social media (Kyle 2026-12-12): one check per program's coach, kept on the coach's school
+  const soc = /^social_(M|F)$/.exec(field)
+  if (soc) {
+    const on = b.value === true, now = new Date().toISOString()
+    const { error } = await db.from('school_program_partners').upsert({ school_id: id, program: soc[1], social_contacted: on, social_at: on ? now : null, social_by: on ? by : null, updated_by: by, updated_at: now }, { onConflict: 'school_id,program' })
+    if (error) return bad(/social_/.test(error.message) ? 'Run docs/migrations/20261212_school_contacts_social.sql first' : error.message, 500)
+    await logAdmin(db, { admin_email: by, action: 'school_social_contact', entity_type: 'school', entity_id: String(id), details: { program: soc[1], on } })
+    return NextResponse.json({ ok: true, value: on })
+  }
+
   const flag = /^(media|whizzer)_(M|F)$/.exec(field)
   if (flag) {
     const on = b.value === true

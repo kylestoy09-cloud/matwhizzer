@@ -2,6 +2,16 @@
 
 ---
 
+## 2026-12-12 — School Contacts: Socials check
+
+**Tables affected:** `school_program_partners`: new `social_contacted` (default false), `social_at`, `social_by`. Migration: `docs/migrations/20261212_school_contacts_social.sql`. **NOT APPLIED YET** (Kyle runs it in the Supabase SQL editor; the page shows a notice and the column stays off until then).
+
+**Why:** Kyle: "add a check on the school contact list showing that we reached out to a coach on social media since we are struggling to get emails." One check per program's coach on School Contacts, so outreach is tracked by email (the ✉ log) or by socials, and the page can list who hasn't been reached either way. A co-op's check is kept on the co-op's school, like its coach.
+
+**Reversible?** Yes (drop the three columns).
+
+---
+
 ## 2026-12-11 — Bad contact emails
 
 **Tables affected:** new `bad_contact_emails`. Migration: `docs/migrations/20261211_bad_contact_emails.sql`. **APPLIED** 2026-12-11 (verify: 1, 0).

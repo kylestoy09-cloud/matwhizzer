@@ -13,7 +13,7 @@ import { OutreachTodo } from './OutreachTodo'
 import { composeEmail, DEFAULT_TEMPLATES, GREETING, gmailDraft, stripGreeting, type Template, type TemplateKey } from '@/lib/outreach'
 
 const PROG_LABEL: Record<Program, string> = { M: 'Boys', F: 'Girls' }
-type Missing = '' | 'ad_email' | 'ad_phone' | 'coach_email' | 'any' | 'not_emailed'
+type Missing = '' | 'ad_email' | 'ad_phone' | 'coach_email' | 'any' | 'not_emailed' | 'not_reached' | 'by_email' | 'by_social'
 type LogRow = { id: number; school_id: number; program: Program | null; role: 'ad' | 'coach'; email: string; drafted_at: string }
 /** ✉ on a filled email cell: opens the Gmail draft; once opened, the day it was last opened (× removes that mark) */
 type Mail = { open: () => void; last: LogRow | null; clear: (id: number) => void }
@@ -89,6 +89,7 @@ export function SchoolContactsClient() {
   const [rows, setRows] = useState<ContactRow[] | null>(null)
   const [season, setSeason] = useState('')
   const [needsMigration, setNeedsMigration] = useState(false)
+  const [needsSocial, setNeedsSocial] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [prog, setProg] = useState<'' | Program>('')
@@ -135,7 +136,7 @@ export function SchoolContactsClient() {
 
   const load = () => fetch('/api/admin/school-contacts', { cache: 'no-store' }).then(r => r.json()).then(d => {
     if (d.error) { setError(d.error); return }
-    setRows(d.rows); setSeason(d.season); setNeedsMigration(!!d.needsMigration)
+    setRows(d.rows); setSeason(d.season); setNeedsMigration(!!d.needsMigration); setNeedsSocial(!!d.needsSocial)
   }).catch(e => setError(String(e)))
   useEffect(() => { load() }, [])
 
@@ -165,6 +166,13 @@ export function SchoolContactsClient() {
       if (missing === 'coach_email') return slots.some(p => !p.coachEmail)
       if (missing === 'not_emailed') return (!!r.adEmail && !emailed(r.id, 'ad', null, r.adEmail))
         || progs.some(p => { const sl = r.programs[p]; return !!sl && sl.kind !== 'member' && !!sl.coachEmail && !emailed(sl.coachSchoolId, 'coach', p, sl.coachEmail) })
+      // coaches by how they were reached (Kyle 2026-12-12): by email (a draft opened), by socials (the check), or not yet.
+      // A co-op's coach is looked at on the co-op's own row.
+      const coachSlots = progs.map(p => ({ p, sl: r.programs[p] })).filter((x): x is { p: Program; sl: ProgramSlot } => !!x.sl && x.sl.kind !== 'member')
+      const byEmail = (x: { p: Program; sl: ProgramSlot }) => emailed(x.sl.coachSchoolId, 'coach', x.p, x.sl.coachEmail)
+      if (missing === 'not_reached') return coachSlots.some(x => !x.sl.social && !byEmail(x))
+      if (missing === 'by_email') return coachSlots.some(byEmail)
+      if (missing === 'by_social') return coachSlots.some(x => x.sl.social)
       if (missing === 'any') return !r.adEmail || !r.adPhone || !r.adName || !r.street || !r.town || !r.zip || slots.some(p => !p.coach || !p.coachEmail)
       return true
     })
@@ -179,15 +187,15 @@ export function SchoolContactsClient() {
       schools: rs.length,
       adName: rs.filter(r => r.adName).length, adEmail: rs.filter(r => r.adEmail).length, adPhone: rs.filter(r => r.adPhone).length,
       prog: (['M', 'F'] as Program[]).map(p => ({ p, n: coaches(p).length, email: coaches(p).filter(s => s.coachEmail).length,
-        media: slots(p).filter(s => s.media).length, whizzer: slots(p).filter(s => s.whizzer).length, partner: coaches(p).filter(s => s.partner).length })),
+        social: coaches(p).filter(s => s.social).length, media: slots(p).filter(s => s.media).length, whizzer: slots(p).filter(s => s.whizzer).length, partner: coaches(p).filter(s => s.partner).length })),
     }
   }, [rows])
 
   const csv = () => {
     const head = ['School', 'County', 'Street', 'Town', 'Zip', 'AD', 'AD email', 'AD phone',
-      ...progs.flatMap(p => [`${PROG_LABEL[p]} co-op`, `${PROG_LABEL[p]} coach`, `${PROG_LABEL[p]} coach email`, `${PROG_LABEL[p]} media contact`, `${PROG_LABEL[p]} Whizzer account`, `${PROG_LABEL[p]} partner`])]
-    const slot = (s?: ProgramSlot) => s ? [s.kind === 'own' ? '' : `${s.kind === 'coop' ? 'Co-op' : 'Combined'}: ${s.coopName}`, s.coach ?? '', s.coachEmail ?? '', s.media ? 'Yes' : '', s.whizzer ? 'Yes' : '', s.partner ? (s.partnerVia === 'login' ? 'Yes (logged in)' : 'Yes (media contact)') : ''] : ['No program', '', '', '', '', '']
-    const lines = [head, ...shown.map(r => [r.name, r.county ?? '', r.street ?? '', r.town ?? '', r.zip ?? '', r.adName ?? '', r.adEmail ?? '', r.adPhone ?? '', ...progs.flatMap(p => slot(r.programs[p]))])]
+      ...progs.flatMap(p => [`${PROG_LABEL[p]} co-op`, `${PROG_LABEL[p]} coach`, `${PROG_LABEL[p]} coach email`, `${PROG_LABEL[p]} coach emailed`, `${PROG_LABEL[p]} socials`, `${PROG_LABEL[p]} media contact`, `${PROG_LABEL[p]} Whizzer account`, `${PROG_LABEL[p]} partner`])]
+    const slot = (p: Program, s?: ProgramSlot) => s ? [s.kind === 'own' ? '' : `${s.kind === 'coop' ? 'Co-op' : 'Combined'}: ${s.coopName}`, s.coach ?? '', s.coachEmail ?? '', emailed(s.coachSchoolId, 'coach', p, s.coachEmail) ? 'Yes' : '', s.social ? `Yes${s.socialAt ? ` (${day(s.socialAt)})` : ''}` : '', s.media ? 'Yes' : '', s.whizzer ? 'Yes' : '', s.partner ? (s.partnerVia === 'login' ? 'Yes (logged in)' : 'Yes (media contact)') : ''] : ['No program', '', '', '', '', '', '', '']
+    const lines = [head, ...shown.map(r => [r.name, r.county ?? '', r.street ?? '', r.town ?? '', r.zip ?? '', r.adName ?? '', r.adEmail ?? '', r.adPhone ?? '', ...progs.flatMap(p => slot(p, r.programs[p]))])]
     const text = lines.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }))
@@ -200,7 +208,7 @@ export function SchoolContactsClient() {
 
   const progCells = (r: ContactRow, p: Program) => {
     const s = r.programs[p]
-    if (!s) return [<td key={`${p}-none`} colSpan={6} className={`${cell} bg-slate-50 text-slate-400`}>No program</td>]
+    if (!s) return [<td key={`${p}-none`} colSpan={7} className={`${cell} bg-slate-50 text-slate-400`}>No program</td>]
     // a member school's coach is the co-op's (saved on the co-op's school)
     const src = (f: string) => (s.kind === 'member' ? rows.find(x => x.id === s.coachSchoolId)?.sources[f] : r.sources[f]) as Source | undefined
     const team = `${s.kind === 'own' ? r.name : s.coopName ?? r.name} ${p === 'F' ? 'Girls ' : ''}Wrestling`
@@ -214,6 +222,12 @@ export function SchoolContactsClient() {
       </td>,
       <Cell key={`${p}-coach`} search={`${team} Head Coach`} value={s.coach} source={src(`coach_name_${p}`)} onSave={v => saveField(s.coachSchoolId, `coach_name_${p}`, v)} onMark={m => mark(s.coachSchoolId, `coach_name_${p}`, m)} />,
       <Cell key={`${p}-email`} w="min-w-[13rem]" mail={s.kind === 'member' ? undefined : mailFor(s.coachSchoolId, 'coach', p, s.coachEmail, s.coach, s.kind === 'own' ? r.name : s.coopName ?? r.name)} search={`${team} Coach ${s.coach ?? ''} email`} value={s.coachEmail} source={src(`coach_email_${p}`)} onSave={v => saveField(s.coachSchoolId, `coach_email_${p}`, v)} onMark={m => mark(s.coachSchoolId, `coach_email_${p}`, m)} />,
+      // contacted on social media (Kyle 2026-12-12): the coach's, so a co-op's is one check shown on every member row
+      <td key={`${p}-social`} className={`${cell} text-center ${s.social ? 'bg-green-50' : ''}`}
+        title={needsSocial ? 'Run the 2026-12-12 migration to turn this on' : s.social ? `${PROG_LABEL[p]} coach contacted on social media${s.socialAt ? ` ${new Date(s.socialAt).toLocaleDateString()}` : ''}` : `Check when the ${PROG_LABEL[p].toLowerCase()} coach has been contacted on social media`}>
+        <input type="checkbox" checked={s.social} disabled={needsSocial} onChange={e => saveField(s.coachSchoolId, `social_${p}`, e.target.checked)} />
+        {s.social && s.socialAt && <div className="text-[10px] leading-none text-slate-500">{day(s.socialAt)}</div>}
+      </td>,
       <Check key={`${p}-media`} on={s.media} title={`${PROG_LABEL[p]} media contact`} onChange={v => saveField(r.id, `media_${p}`, v, { partner_school: s.coachSchoolId })} />,
       <Check key={`${p}-whizzer`} on={s.whizzer} title={`${PROG_LABEL[p]} Whizzer account`} onChange={v => saveField(r.id, `whizzer_${p}`, v)} />,
       // partner (Kyle 2026-12-11): marked when the coach logs in, or by checking Media contact (results come by email).
@@ -260,6 +274,12 @@ export function SchoolContactsClient() {
         </div>
       )}
 
+      {needsSocial && (
+        <div className="mt-3 border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Run <code>docs/migrations/20261212_school_contacts_social.sql</code> in the Supabase SQL editor to turn on the Socials column.
+        </div>
+      )}
+
       {!outreachReady && (
         <div className="mt-3 border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Run <code>docs/migrations/20261211_school_outreach.sql</code> in the Supabase SQL editor to save templates and keep track of who has been emailed. ✉ already opens drafts (with the starting templates).
@@ -272,7 +292,7 @@ export function SchoolContactsClient() {
         <span className="border border-slate-200 px-2 py-1">AD phone {pct(stats.adPhone, stats.schools)}</span>
         <span className="border border-slate-200 px-2 py-1">Emailed: {new Set(log.map(l => `${l.school_id}:${l.role}:${l.program ?? ''}`)).size} contacts</span>
         {stats.prog.map(s => (
-          <span key={s.p} className="border border-slate-200 px-2 py-1">{PROG_LABEL[s.p]}: {s.n} programs · coach email {pct(s.email, s.n)} · media {s.media} · Whizzer {s.whizzer} · partners {s.partner}</span>
+          <span key={s.p} className="border border-slate-200 px-2 py-1">{PROG_LABEL[s.p]}: {s.n} programs · coach email {pct(s.email, s.n)} · socials {s.social} · media {s.media} · Whizzer {s.whizzer} · partners {s.partner}</span>
         ))}
       </div>
 
@@ -291,6 +311,9 @@ export function SchoolContactsClient() {
           <option value="ad_phone">Missing AD phone</option>
           <option value="coach_email">Missing coach email</option>
           <option value="not_emailed">Has an email, not emailed yet</option>
+          <option value="not_reached">Coach not reached yet (no email, no socials)</option>
+          <option value="by_email">Coach reached by email</option>
+          <option value="by_social">Coach reached by socials</option>
         </select>
         <span className="text-sm text-slate-500">{shown.length} shown</span>
 
@@ -305,13 +328,13 @@ export function SchoolContactsClient() {
               <th className={head} rowSpan={2}>County</th>
               <th className={`${head} text-center`} colSpan={3}>Address</th>
               <th className={`${head} text-center`} colSpan={3}>Athletic Director</th>
-              {progs.map(p => <th key={p} className={`${head} text-center`} colSpan={6}>{PROG_LABEL[p]}</th>)}
+              {progs.map(p => <th key={p} className={`${head} text-center`} colSpan={7}>{PROG_LABEL[p]}</th>)}
             </tr>
             <tr>
               <th className={head}>Street</th><th className={head}>Town</th><th className={head}>Zip</th>
               <th className={head}>Name</th><th className={head}>Email</th><th className={head}>Phone</th>
               {progs.flatMap(p => [
-                <th key={`${p}c`} className={head}>Co-op</th>, <th key={`${p}n`} className={head}>Coach</th>, <th key={`${p}e`} className={head}>Coach email</th>,
+                <th key={`${p}c`} className={head}>Co-op</th>, <th key={`${p}n`} className={head}>Coach</th>, <th key={`${p}e`} className={head}>Coach email</th>, <th key={`${p}s`} className={head} title="The coach was contacted on social media">Socials</th>,
                 <th key={`${p}m`} className={head}>Media contact</th>, <th key={`${p}w`} className={head}>Whizzer account</th>, <th key={`${p}p`} className={head}>Partner</th>,
               ])}
             </tr>
