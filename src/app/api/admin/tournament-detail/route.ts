@@ -302,18 +302,28 @@ export async function POST(req: NextRequest) {
     // Flo's Teams page lists each school's bracket code: kept, so the bracket's initials match on their own
     const pairs = codes.filter(c => /^[A-Za-z0-9&.\-]{1,8}$/.test(c.alias) && ids.includes(c.school_id))
       .filter((c, i, all) => all.findIndex(x => x.alias === c.alias && x.school_id === c.school_id) === i)
+    // a code belongs to one school (school_aliases_nj_alias_unique): one another school already has, or that two
+    // schools in this paste share, is not saved and is picked on the Seed step instead
     let codesSaved = 0
+    const codesTaken: string[] = []
     if (pairs.length) {
-      const { data: known } = await db.from('school_aliases').select('alias, school_id').in('alias', [...new Set(pairs.map(c => c.alias))])
-      const newAl = pairs.filter(c => !(known ?? []).some(k => k.alias === c.alias && k.school_id === c.school_id))
-        .map(c => ({ ...c, alias_type: 'abbreviation', notes: `Flo team list code (tournament ${in_season_tournament_id})` }))
-      if (newAl.length) {
-        const { error } = await db.from('school_aliases').insert(newAl)
-        if (error) return NextResponse.json({ error: `Teams added, but the codes were not saved: ${error.message}` }, { status: 500 })
-        codesSaved = newAl.length
+      const { data: known } = await db.from('school_aliases').select('alias, school_id').in('alias', [...new Set(pairs.map(c => c.alias))]).not('school_id', 'is', null)
+      const owner = new Map((known ?? []).map(k => [k.alias as string, k.school_id as number]))
+      const newAl: { alias: string; school_id: number; alias_type: string; notes: string }[] = []
+      for (const c of pairs) {
+        const o = owner.get(c.alias)
+        if (o === c.school_id) continue
+        if (o != null) { codesTaken.push(c.alias); continue }
+        owner.set(c.alias, c.school_id)
+        newAl.push({ ...c, alias_type: 'abbreviation', notes: `Flo team list code (tournament ${in_season_tournament_id})` })
+      }
+      // one at a time, so one refused code doesn't stop the rest
+      for (const al of newAl) {
+        const { error } = await db.from('school_aliases').insert(al)
+        if (error) codesTaken.push(al.alias); else codesSaved++
       }
     }
-    return NextResponse.json({ ok: true, added: add.length, already: ids.length - add.length, created, codes: pairs.length, codesSaved })
+    return NextResponse.json({ ok: true, added: add.length, already: ids.length - add.length, created, codes: pairs.length - codesTaken.length, codesSaved, codesTaken: [...new Set(codesTaken)] })
   }
 
   if (action === 'remove_participant') {

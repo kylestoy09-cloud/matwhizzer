@@ -40,7 +40,9 @@ export async function guessCodes(g: G, tid: string, codes: string[], db: Db = cr
   const byName = (code: string, list: { id: number; name: string }[]) => {
     const c = code.toUpperCase().replace(/[^A-Z]/g, '')
     if (!c) return null
-    for (const test of [(n: string) => words(n).map(w => w[0]).join('').toUpperCase() === c, (n: string) => words(n).join('').toUpperCase().startsWith(c)]) {
+    // Flo's own codes are the first two letters of the first two words ("BECA" Bethlehem Catholic, "BiWa" Big Walnut)
+    const two = (n: string) => { const w = words(n); return w.length >= 2 && c.length === 4 && ((w[0] ?? '').slice(0, 2) + (w[1] ?? '').slice(0, 2)).toUpperCase() === c }
+    for (const test of [(n: string) => words(n).map(w => w[0]).join('').toUpperCase() === c, two, (n: string) => words(n).join('').toUpperCase().startsWith(c)]) {
       const hit = list.filter(t => test(t.name))
       if (hit.length === 1) return hit[0].id
       if (hit.length > 1) return null
@@ -56,11 +58,13 @@ export async function guessCodes(g: G, tid: string, codes: string[], db: Db = cr
     // a code several schools use goes to the one that is a team here; two teams sharing it (Flo's "BeLo": Beaver Local
     // and Benjamin Logan) is left to pick, with its wrestlers listed
     const here = hits.filter(h => teamIds.has(h))
-    const pick = hits.length === 1 ? hits[0] : here.length === 1 ? here[0] : null
+    const pick = here.length === 1 ? here[0] : null
     if (hits.length > 1 && here.length > 1) return { code, school_id: null, name: null, options: teams }
     // else by the name: its initials ("GL" Governor Livingston, "ALJ" Arthur L. Johnson), then its start ("CRAN"
     // Cranford, "SUM" Summit) — among the tournament's teams first, then every NJ school; only a single fit counts
-    const id = pick ?? byName(code, teams) ?? byName(code, nj)
+    // a team here comes first: by its saved code, then by its name. A code saved for a school that isn't here (BECA is
+    // Bergen Catholic's, and Bethlehem Catholic's at the Ironman) only counts when no team fits (Kyle 2026-12-12)
+    const id = pick ?? byName(code, teams) ?? (hits.length === 1 ? hits[0] : null) ?? byName(code, nj)
     return { code, school_id: id, name: id != null ? nm.get(id) ?? [...teams, ...nj].find(t => t.id === id)?.name ?? null : null, options: teams }
   })
 }
@@ -169,7 +173,8 @@ export async function saveDraw(g: G, tid: string, draws: SeedInput, codeSchool: 
   // a confirmed code is kept for next time
   const { data: known } = await db.from('school_aliases').select('alias, school_id').in('alias', Object.keys(codeSchool))
   const newAl = Object.entries(codeSchool).filter(([c, s]) => s != null && c.length <= 8 && !c.startsWith('?') && !(known ?? []).some(k => k.alias === c && k.school_id === s)).map(([alias, school_id]) => ({ alias, school_id, alias_type: 'abbreviation', notes: `Flo bracket code (tournament ${tid})` }))
-  if (newAl.length && !opts.dryRun) await db.from('school_aliases').insert(newAl)
+  // one at a time: a code another school already has is refused (one code, one school) and must not stop the rest
+  if (!opts.dryRun) for (const al of newAl) await db.from('school_aliases').insert(al)
   return { lines: rows.length, seeds: seeds.length, matched: rows.filter(r => r.wrestler_id).length, newWrestlers: rows.filter(r => !r.wrestler_id).length, schools: schoolIds.length, teamsAdded: add.length }
 }
 
