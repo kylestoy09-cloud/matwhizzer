@@ -2,6 +2,14 @@
 
 ---
 
+## 2026-12-11 — Bad contact emails
+
+**Tables affected:** new `bad_contact_emails`. Migration: `docs/migrations/20261211_bad_contact_emails.sql`. **PENDING**.
+
+**What changed:** Kyle: "on the school contacts, completed list, let me mark an email as bad - this removes it from the list and anytime someone is adding emails, if they come across that one for that person, reject it". School Contacts → To do → Completed: **Bad email** on a row lists it for the contact's school (a co-op coach: the co-op's school), clears it off the contact (the AD or coach email goes blank, so it shows as missing) and drops it from the lists. Saving that email for that school again is refused everywhere a contact email is saved: School Contacts, the boys / girls school directories, the school profile and microcheck (`src/lib/badEmails.ts`).
+
+---
+
 ## 2026-12-11 — Parent scoring before a school has a coach account
 
 **Tables affected:** `school_team_members` (+ `score_granted_by`, `score_by_admin`, `coach_kept_at`). Migration: `docs/migrations/20261211_parent_scoring_no_coach.sql`. **PENDING**.

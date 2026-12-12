@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { badEmailError } from '@/lib/badEmails'
 import { getNewestSeason } from '@/lib/season-context'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin }  from '@/lib/supabase/service'
@@ -203,6 +204,8 @@ export async function PATCH(req: NextRequest) {
 
   const db  = createSupabaseAdmin()
   const val = value?.trim() || null
+  // an email marked bad for this school is refused (Kyle 2026-12-11)
+  if ((field === 'ad_email' || field === 'coach_email') && val) { const no = await badEmailError(db, school_id, val); if (no) return NextResponse.json({ error: no }, { status: 400 }) }
 
   if (archive && ['address', 'website_url', 'twitter_handle', 'facebook_url', 'ad_name', 'ad_email', 'section', 'classification'].includes(field)) {
     if (!season_id) return NextResponse.json({ error: 'Missing season' }, { status: 400 })

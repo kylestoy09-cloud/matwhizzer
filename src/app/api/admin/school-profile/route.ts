@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { badEmailError } from '@/lib/badEmails'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
 
@@ -92,6 +93,8 @@ export async function PATCH(req: NextRequest) {
 
   const supabase = db()
   const t = tables(gender as 'M' | 'F')
+  // an email marked bad for this school is refused (Kyle 2026-12-11)
+  if (fields?.ad_email) { const no = await badEmailError(supabase, Number(schoolId), fields.ad_email); if (no) return NextResponse.json({ error: no }, { status: 400 }) }
   const errors: string[] = []
 
   // Shared identity fields → schools

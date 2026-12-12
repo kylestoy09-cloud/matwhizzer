@@ -10,6 +10,7 @@
 //     partner_school (a co-op's school) when given; media off takes back a partner mark that came from it
 // A typed value is marked 'staff' in school_contact_sources; PATCH { school_id, field, source } sets the mark alone
 // ('ai' | 'staff' | 'confirmed', null clears it). Every change is logged.
+import { badEmailError } from '@/lib/badEmails'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -101,6 +102,8 @@ export async function PATCH(req: NextRequest) {
 
   const val = clean(field, b.value)
   if (val && typeof val === 'object') return bad(val.error)
+  // an email marked bad for this school is refused (Kyle 2026-12-11)
+  if (field.includes('email') && val) { const no = await badEmailError(db, id, val); if (no) return bad(no) }
   let before: unknown = null
 
   if (ADDR[field]) {

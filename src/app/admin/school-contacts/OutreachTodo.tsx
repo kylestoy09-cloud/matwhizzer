@@ -37,6 +37,12 @@ export function OutreachTodo({ me, templates, onTemplates }: { me: string | null
 
   if (err) return <p className="mt-4 text-sm text-red-700">{err}</p>
   if (!todo) return <p className="mt-4 text-sm text-slate-500">Loading…</p>
+  // bad email (Kyle 2026-12-11): off the list, cleared off the contact, refused if anyone adds it again for this school
+  const markBad = (i: Item) => {
+    if (!window.confirm(`Mark ${i.email} as bad for ${i.school}? It comes off the list and off the contact, and nobody can add it for this school again.`)) return
+    fetch('/api/admin/school-contacts/todo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ school_id: i.school_id, role: i.role, program: i.program, email: i.email, name: i.name }) })
+      .then(r => r.json()).then(d => { if (d.ok) setDone(x => x.filter(y => y.key !== i.key)); else setErr(d.error ?? 'Couldn’t mark it') })
+  }
   const list = tab === 'todo' ? todo : done
   return (
     <div className="mt-4 max-w-4xl">
@@ -62,7 +68,7 @@ export function OutreachTodo({ me, templates, onTemplates }: { me: string | null
             <span className="min-w-0 flex-1 truncate text-slate-600">{i.email}</span>
             {tab === 'todo'
               ? <button onClick={() => email(i)} className="bg-sky-600 px-3 py-1 text-xs font-semibold text-white hover:bg-sky-700">✉ Email</button>
-              : <span className="flex items-center gap-2 text-xs text-green-700">Sent {when(i.sent!.drafted_at)} <button onClick={() => undo(i)} className="text-slate-400 underline hover:text-slate-700">undo</button></span>}
+              : <span className="flex items-center gap-2 text-xs text-green-700">Sent {when(i.sent!.drafted_at)} <button onClick={() => undo(i)} className="text-slate-400 underline hover:text-slate-700">undo</button><button onClick={() => markBad(i)} className="text-red-600 underline hover:text-red-800">bad email</button></span>}
           </div>
         ))}
       </div>

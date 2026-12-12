@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { badEmailError } from '@/lib/badEmails'
 import { getNewestSeason } from '@/lib/season-context'
 import { createSupabaseServer }  from '@/lib/supabase/server'
 import { createSupabaseAdmin }   from '@/lib/supabase/service'
@@ -132,6 +133,9 @@ export async function POST(req: NextRequest) {
     const err = await setStreamChoice(db, gender, school_id, (await getNewestSeason()).id, value as StreamChoice, user.email ?? user.id)
     if (err) return NextResponse.json({ error: err }, { status: 500 })
   }
+
+  // an email marked bad for this school is refused (Kyle 2026-12-11)
+  if ((field === 'ad_email' || field === 'coach_email') && status === 'completed' && value?.trim()) { const no = await badEmailError(db, Number(school_id), value); if (no) return NextResponse.json({ error: no }, { status: 400 }) }
 
   // 1. Log the outcome (upsert — if they somehow hit it twice, last write wins)
   const { error: logErr } = await db.from('microcheck_task_log').upsert({

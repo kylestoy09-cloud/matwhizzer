@@ -4,7 +4,8 @@
 // sent and goes into a completed tab"). Every contact with an email: a school's AD, and each program's coach (a co-op's
 // coach once, at the co-op's school). outreach_queue keeps when each was first seen; sent = a school_outreach row.
 //   GET → { todo: [...], done: [...] }  todo oldest first (new ones at the bottom), done newest sent first
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
+import { logAdmin } from '@/lib/adminLog'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { getNewestSeason } from '@/lib/season-context'
@@ -36,7 +37,10 @@ export async function GET() {
       add({ school_id: s.coachSchoolId, school: r.name, team_school: s.kind === 'own' ? r.name : s.coopName ?? r.name, role: 'coach', program: p, name: s.coach, email: s.coachEmail })
     }
   }
-  const all = [...items.values()]
+  // emails marked bad for their school are off both lists (Kyle 2026-12-11)
+  const bad = new Set<string>()
+  { const { data } = await db.from('bad_contact_emails').select('school_id, email'); for (const r of data ?? []) bad.add(`${r.school_id}|${r.email}`) }
+  const all = [...items.values()].filter(i => !bad.has(`${i.school_id}|${i.email}`))
   // first seen: a contact new to the list goes in now (the first batch all together, so it sorts by school)
   const now = new Date().toISOString()
   let needsMigration = false
@@ -62,4 +66,26 @@ export async function GET() {
   const todo = withMeta.filter(i => !i.sent).sort((a, b) => a.first_seen_at.localeCompare(b.first_seen_at) || a.school.localeCompare(b.school) || ROLE_ORDER(a) - ROLE_ORDER(b))
   const done = withMeta.filter(i => i.sent).sort((a, b) => b.sent!.drafted_at.localeCompare(a.sent!.drafted_at))
   return NextResponse.json({ todo, done, needsMigration }, { headers: { 'Cache-Control': 'private, no-store' } })
+}
+
+// Bad email (Kyle 2026-12-11: "let me mark an email as bad - this removes it from the list and anytime someone is adding
+// emails, if they come across that one for that person, reject it"). POST { school_id, role, program, email, name }:
+// listed in bad_contact_emails for that school, cleared off the contact (the AD or coach email goes blank, so it shows
+// as missing again) and left out of To do / Completed. Saving it there again is refused (src/lib/badEmails.ts).
+export async function POST(req: NextRequest) {
+  const user = await getAdminUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const b = await req.json().catch(() => ({})) as { school_id?: number; role?: string; program?: string | null; email?: string; name?: string | null }
+  const school = Number(b.school_id), email = String(b.email ?? '').trim().toLowerCase()
+  const role = b.role === 'ad' ? 'ad' : b.role === 'coach' ? 'coach' : null
+  const program = b.program === 'M' || b.program === 'F' ? b.program : null
+  if (!Number.isInteger(school) || !email || !role || (role === 'coach' && !program)) return NextResponse.json({ error: 'school_id, role, program and email' }, { status: 400 })
+  const db = createSupabaseAdmin()
+  const { error } = await db.from('bad_contact_emails').upsert({ email, school_id: school, role, program, name: b.name ?? null, marked_by: user.email ?? null }, { onConflict: 'email,school_id' })
+  if (error) return NextResponse.json({ error: /bad_contact_emails/.test(error.message) ? 'Run docs/migrations/20261211_bad_contact_emails.sql first' : error.message }, { status: 500 })
+  // clear it off the contact, only where it's still that email
+  if (role === 'ad') await db.from('schools').update({ ad_email: null }).eq('id', school).ilike('ad_email', email)
+  else await db.from(program === 'F' ? 'girls_coaches' : 'boys_coaches').update({ email: null }).eq('school_id', school).eq('is_active', true).ilike('email', email)
+  await logAdmin(db, { admin_email: user.email ?? null, action: 'contact_email_bad', entity_type: 'school', entity_id: String(school), details: { role, program, email } })
+  return NextResponse.json({ ok: true })
 }
