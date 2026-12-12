@@ -236,8 +236,9 @@ export function SchoolContactsClient() {
           <button key={k} onClick={() => setView(k)} className={`-mb-px border-b-2 px-4 py-1.5 ${view === k ? 'border-black font-semibold' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
         ))}
       </div>
+      {/* the templates live on To do only and fold away once saved (Kyle 2026-12-11) */}
       {showTemplates && <Templates templates={templates} sample={rows.find(r => r.programs.M?.coach && r.adName) ?? rows[0]} canSave={outreachReady}
-        onSaved={(k, t) => setTemplates(x => ({ ...x, [k]: t }))} />}
+        onSaved={(k, t) => { setTemplates(x => ({ ...x, [k]: t })); setShowTemplates(false) }} />}
       <OutreachTodo me={me} templates={templates} onTemplates={() => setShowTemplates(v => !v)} />
     </div>
   )
@@ -264,8 +265,6 @@ export function SchoolContactsClient() {
           Run <code>docs/migrations/20261211_school_outreach.sql</code> in the Supabase SQL editor to save templates and keep track of who has been emailed. ✉ already opens drafts (with the starting templates).
         </div>
       )}
-      {showTemplates && <Templates templates={templates} sample={rows.find(r => r.programs.M?.coach && r.adName) ?? rows[0]} canSave={outreachReady}
-        onSaved={(k, t) => setTemplates(x => ({ ...x, [k]: t }))} />}
       <div className="mt-4 flex flex-wrap gap-2 text-sm">
         <span className="border border-slate-200 px-2 py-1"><b>{stats.schools}</b> schools</span>
         <span className="border border-slate-200 px-2 py-1">AD name {pct(stats.adName, stats.schools)}</span>
@@ -294,7 +293,7 @@ export function SchoolContactsClient() {
           <option value="not_emailed">Has an email, not emailed yet</option>
         </select>
         <span className="text-sm text-slate-500">{shown.length} shown</span>
-        <button onClick={() => setShowTemplates(v => !v)} className="border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50">Email templates</button>
+
         <button onClick={csv} className="ml-auto border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50">Download CSV</button>
       </div>
 
