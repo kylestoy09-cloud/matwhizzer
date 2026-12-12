@@ -61,6 +61,7 @@ export function CoachImport({ schoolId, program }: { schoolId: number; program: 
           <input type="file" multiple onChange={e => setFiles(Array.from(e.target.files ?? []))} accept=".csv,.xls,.xlsx,.pdf,.txt,.doc,.docx,.jpg,.jpeg,.png,.heic,.zip" className="sr-only" />
         </label>
         {!files.length && <span className="ml-3 text-xs text-slate-500">Spreadsheets, PDFs, Word files, photos or a zip, up to 50 MB each</span>}
+        <BigFile schoolId={schoolId} program={program} demo={demo} tooBig={files.find(f => f.size > 50 * 1024 * 1024) ?? null} />
         {files.length > 0 && <ul className="text-xs text-slate-600">{files.map(f => <li key={f.name}>{f.name} · {mb(f.size)}{f.size > 50 * 1024 * 1024 ? <b className="text-red-600"> too big (50 MB at most)</b> : null}</li>)}</ul>}
         <input value={seasons} onChange={e => setSeasons(e.target.value)} placeholder="Which seasons does it cover?" className={input} />
         <textarea value={note} onChange={e => setNote(e.target.value)} rows={3} placeholder="Anything we should know (optional)" className={input} />
@@ -83,6 +84,37 @@ export function CoachImport({ schoolId, program }: { schoolId: number; program: 
           </table>
         )}
       </section>
+    </div>
+  )
+}
+
+/** a file over 50 MB (Kyle 2026-12-11): ask Mat Whizzer to reach out and work out another way to get it */
+function BigFile({ schoolId, program, demo, tooBig }: { schoolId: number; program: 'M' | 'F'; demo: boolean; tooBig: File | null }) {
+  const [open, setOpen] = useState(false)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const ask = async () => {
+    setBusy(true); setErr(null)
+    if (!demo) {
+      const r = await fetch('/api/coach/uploads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ school: schoolId, program, action: 'big', name: tooBig?.name, size: tooBig?.size, note }) })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) { setBusy(false); return setErr(d.error ?? 'Something went wrong') }
+    }
+    setBusy(false); setDone(true)
+  }
+  if (done) return <p className="text-sm text-green-700">Got it. We&apos;ll reach out to you to work out another way to get it to us.</p>
+  if (!open) return <p className="text-xs text-slate-600">{tooBig ? <b className="text-red-600">{tooBig.name} is over 50 MB. </b> : 'Have a file bigger than 50 MB? '}<button onClick={() => setOpen(true)} className="font-semibold text-blue-700 underline">Have us reach out</button> and we&apos;ll figure out another way.</p>
+  return (
+    <div className="space-y-2 border border-slate-200 bg-slate-50 p-3">
+      <p className="text-xs text-slate-600">We&apos;ll email you to work out another way to send it{tooBig ? <> (<b>{tooBig.name}</b>)</> : null}.</p>
+      <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="What is it, and how big? (optional)" className="w-full border border-slate-300 bg-white px-2 py-1.5 text-sm" />
+      <div className="flex items-center gap-2">
+        <button disabled={busy} onClick={ask} className="bg-black px-3 py-1 text-sm font-semibold text-white disabled:opacity-40">{busy ? 'Sending…' : 'Have us reach out'}</button>
+        <button onClick={() => setOpen(false)} className="text-sm text-slate-500 underline">Cancel</button>
+        {err && <span className="text-sm text-red-700">{err}</span>}
+      </div>
     </div>
   )
 }

@@ -53,5 +53,17 @@ export async function POST(req: NextRequest) {
     if (!c.isAdmin) await alertUpload(db, { school_id: school, program, files: rows.map((r: { file_name: string }) => r.file_name), seasons, note, created_by_email: c.email })
     return NextResponse.json({ ok: true })
   }
+  // a file over 50 MB (Kyle 2026-12-11: "have them click something for us to reach out and figure out a work around"):
+  // a request on the School uploads list with no file (path ''), and the same alert as an upload
+  if (b.action === 'big') {
+    const name = String(b.name ?? '').trim().slice(0, 150), size = Number(b.size) || null
+    const seasons = String(b.seasons ?? '').trim().slice(0, 200) || null, note = String(b.note ?? '').trim().slice(0, 2000) || null
+    const file_name = `Large file: reach out to ${c.email ?? 'the coach'}${name ? ` (${name})` : ''}`
+    const { error } = await db.from('school_uploads').insert({ school_id: school, program, path: '', file_name, size_bytes: size, seasons, note, created_by_user: c.userId, created_by_email: c.email })
+    if (error) return bad(missing(error.message), 500)
+    await logAdmin(db, { admin_email: c.email, action: 'coach_history_large_file', entity_type: 'school', entity_id: String(school), details: { program, name, size } })
+    if (!c.isAdmin) await alertUpload(db, { school_id: school, program, files: [file_name], seasons, note, created_by_email: c.email })
+    return NextResponse.json({ ok: true })
+  }
   return bad('Unknown action')
 }

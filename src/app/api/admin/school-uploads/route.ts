@@ -16,7 +16,7 @@ export async function GET() {
   const rows = data ?? []
   const { data: sch } = rows.length ? await db.from('schools').select('id, display_name').in('id', [...new Set(rows.map(r => r.school_id))]) : { data: [] }
   const sn = new Map((sch ?? []).map(s => [s.id, s.display_name]))
-  const { data: links } = rows.length ? await db.storage.from('school-uploads').createSignedUrls(rows.map(r => r.path), 3600, { download: true }) : { data: [] }
+  const { data: links } = rows.length ? await db.storage.from('school-uploads').createSignedUrls(rows.map(r => r.path).filter(Boolean), 3600, { download: true }) : { data: [] }
   const url = new Map((links ?? []).map(l => [l.path, l.signedUrl]))
   return NextResponse.json({ uploads: rows.map(r => ({ ...r, school: sn.get(r.school_id) ?? `School ${r.school_id}`, url: url.get(r.path) ?? null })) })
 }
