@@ -38,8 +38,6 @@ export async function POST(req: NextRequest) {
   if (!c || !program) return bad('Unauthorized', 401)
   const db = createSupabaseAdmin(), me = { id: c.userId, email: c.email }
   let out: Record<string, unknown>
-  // a parent scores live; a coach or Mat Whizzer finalizes (Kyle 2026-12-11)
-  if (c.parent && b.action === 'finalize') return bad('A coach finalizes the dual: your scores are saved and live')
   if (b.action === 'claim') out = await claim(card, program, me, c.isAdmin && b.takeover === true, db)
   else if (b.action === 'heartbeat') out = await heartbeat(card, me.id, db)
   else if (b.action === 'lineup') out = await setLineup(card, me.id, Number(b.weight), b.side === 'b' ? 'b' : 'a', b.wrestler_id ? String(b.wrestler_id) : null, db)

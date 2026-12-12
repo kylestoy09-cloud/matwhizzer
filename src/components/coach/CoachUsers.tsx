@@ -93,7 +93,7 @@ export function CoachUsers({ schoolId, program, side }: { schoolId: number; prog
           <p className="text-xs text-slate-500">{corner.private
             ? 'Your Coaches Corner is private: these people asked to see your team-only posts.'
             : <>Your Coaches Corner is public, so nobody needs to ask. Make it private in <Link href={`${nav.base}/corner`} className="underline">Coaches Corner</Link> to approve who sees team-only posts.</>}
-            {' '}<b className="font-semibold text-slate-700">Live scoring:</b> turn <b className="font-semibold text-slate-700">Scoring</b> on for an approved parent and they can score your matches live from their phone (they can&apos;t finalize a dual: you do).</p>
+            {' '}<b className="font-semibold text-slate-700">Live scoring:</b> turn <b className="font-semibold text-slate-700">Scoring</b> on for an approved parent and they can score your matches live from their phone and submit the results.</p>
         </div>
         <div>
           <h3 className="text-sm font-semibold">Asking for access ({corner.requests.length})</h3>

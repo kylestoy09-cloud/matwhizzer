@@ -2,7 +2,7 @@
 // scores can post live"). A parent the program approved (school_team_members, status approved) with can_score on may live
 // score the program's matches at /score/{school}/{side}, through the coach score / live / wrestlers-at-weight routes —
 // the proxy lets any signed-in account reach those three (SCORER_APIS), and each route checks requireScorer. A parent
-// can't finalize a dual or take one over: a coach or Mat Whizzer does that.
+// submits the results too (Kyle 2026-12-11: "these aren't official so just let a parent submit them").
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { requireCoach, type Coach, type Program, type ScoreMode } from '@/lib/auth/coachAccess'
