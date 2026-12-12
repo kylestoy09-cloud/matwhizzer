@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { createOosSchool, isState } from '@/lib/oosSchool'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
 import { ensureTournamentEvent, mirrorTournamentTeams } from '@/lib/tournamentSchedule'
 import { projectTournaments } from '@/lib/tournamentProjection'
@@ -251,6 +252,22 @@ export async function POST(req: NextRequest) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     await mirrorTournamentTeams(db, postIsGirls ? 'girls' : 'boys', in_season_tournament_id)   // the schedule shows the Schools list
     return NextResponse.json({ ok: true })
+  }
+
+  // a school from outside NJSIAA that isn't on file yet (Schools tab): made with its state, then put on the team list
+  if (action === 'add_oos_participant') {
+    const name = String(body.name ?? '').trim(), state = String(body.state ?? '').toUpperCase()
+    if (name.length < 2) return NextResponse.json({ error: 'School name required' }, { status: 400 })
+    if (!isState(state)) return NextResponse.json({ error: 'Choose the state' }, { status: 400 })
+    let school: { id: number; display_name: string }
+    try { school = await createOosSchool(db, name, state) } catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }) }
+    const { error } = await db.from(postPartTable).upsert(
+      { in_season_tournament_id, school_id: school.id, added_via: 'manual' },
+      { onConflict: 'in_season_tournament_id,school_id' }
+    )
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    await mirrorTournamentTeams(db, postIsGirls ? 'girls' : 'boys', in_season_tournament_id)
+    return NextResponse.json({ ok: true, school })
   }
 
   // a pasted team list (Schools tab): every school picked there goes on in one write

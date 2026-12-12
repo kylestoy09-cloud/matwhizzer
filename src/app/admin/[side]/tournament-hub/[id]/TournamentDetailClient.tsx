@@ -1,5 +1,6 @@
 'use client'
 
+import { US_STATES } from '@/lib/usStates'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
@@ -470,9 +471,9 @@ function SchoolsTab({ data, onRefresh }: { data: DetailData; onRefresh: () => vo
     if (search.length < 2) { setSearchRes([]); return }
     const t = setTimeout(async () => {
       setSearching(true)
-      const res = await fetch(`/api/admin/search-schools?q=${encodeURIComponent(search)}`)
-      const d = await res.json()
-      setSearchRes(d.schools ?? [])
+      // NJSIAA schools first, then the out-of-state schools on file ("Name (ST)")
+      const [d, o] = await Promise.all(['', '&oos=true'].map(x => fetch(`/api/admin/search-schools?q=${encodeURIComponent(search)}${x}`).then(r => r.json()).catch(() => ({}))))
+      setSearchRes([...(d.schools ?? []), ...(o.schools ?? [])])
       setSearching(false)
     }, 300)
     return () => clearTimeout(t)
@@ -487,6 +488,26 @@ function SchoolsTab({ data, onRefresh }: { data: DetailData; onRefresh: () => vo
     })
     setSearch(''); setSearchRes([])
     onRefresh()
+  }
+
+  // a school outside NJSIAA that isn't on file: made with its state, then added
+  const [oosOpen, setOosOpen] = useState(false)
+  const [oosState, setOosState] = useState('')
+  const [oosMsg, setOosMsg] = useState<string | null>(null)
+  async function addOos() {
+    if (!tid || !oosState || search.trim().length < 2) return
+    setSearching(true); setOosMsg(null)
+    try {
+      const d = await (await fetch('/api/admin/tournament-detail', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gender, action: 'add_oos_participant', in_season_tournament_id: tid, name: search.trim(), state: oosState }),
+      })).json()
+      if (d.error) throw new Error(d.error)
+      setOosMsg(`Added ${d.school.display_name}`)
+      setSearch(''); setSearchRes([]); setOosOpen(false); setOosState('')
+      onRefresh()
+    } catch (e) { setOosMsg(`Error: ${e instanceof Error ? e.message : String(e)}`) } finally { setSearching(false) }
   }
 
   async function removeSchool(schoolId: number) {
@@ -538,11 +559,12 @@ function SchoolsTab({ data, onRefresh }: { data: DetailData; onRefresh: () => vo
           className="w-full text-sm border border-slate-300 px-3 py-2 focus:outline-none focus:ring-1 focus:ring-black"
           placeholder="Search schools to add…"
           value={search}
-          onChange={e => setSearch(e.target.value)}
+          onChange={e => { setSearch(e.target.value); setOosOpen(false); setOosMsg(null) }}
         />
         {searching && <span className="absolute right-3 top-2.5"><Spinner /></span>}
-        {searchResults.length > 0 && (
-          <div className="absolute z-10 w-full bg-white border border-slate-300 shadow-lg max-h-48 overflow-y-auto">
+        {oosMsg && <p className={`mt-1 text-xs ${oosMsg.startsWith('Error') ? 'text-red-600' : 'text-green-700'}`}>{oosMsg}</p>}
+        {search.trim().length >= 2 && (
+          <div className="absolute z-10 w-full bg-white border border-slate-300 shadow-lg max-h-64 overflow-y-auto">
             {searchResults.map(s => (
               <button
                 key={s.id}
@@ -552,6 +574,22 @@ function SchoolsTab({ data, onRefresh }: { data: DetailData; onRefresh: () => vo
                 {s.display_name}
               </button>
             ))}
+            {!oosOpen ? (
+              <button onClick={() => setOosOpen(true)} className="w-full text-left px-3 py-2 text-sm border-t border-slate-200 text-slate-600 hover:bg-amber-50 transition-colors">
+                + Add &ldquo;{search.trim()}&rdquo; as a new out-of-state school
+              </button>
+            ) : (
+              <div className="border-t border-slate-200 bg-amber-50 px-3 py-2 space-y-1.5">
+                <p className="text-xs text-slate-700">New out-of-state school <b>{search.trim()}</b>. Check the list above first so it isn&apos;t made twice. A New Jersey school outside the NJSIAA (a prep school) takes NJ.</p>
+                <div className="flex items-center gap-2">
+                  <select value={oosState} onChange={e => setOosState(e.target.value)} className="border border-slate-300 px-1 py-1 text-sm">
+                    <option value="">State…</option>
+                    {US_STATES.map(st => <option key={st} value={st}>{st}</option>)}
+                  </select>
+                  <button onClick={addOos} disabled={!oosState || searching} className="px-3 py-1 text-xs font-medium bg-black text-white disabled:opacity-40">Add{oosState ? ` ${search.trim()} (${oosState})` : ''}</button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
