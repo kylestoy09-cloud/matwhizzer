@@ -2,6 +2,17 @@
 
 ---
 
+## 2026-12-11 — Parent duals are verified; Live Scoring tab
+
+**Tables affected:** `live_duals` (+ `by_parent`, `hidden`, `submitted_at`, `submitted_by`, `submitted_by_id`, `reviewed_at`, `reviewed_by`), `boys_schedule_events` / `girls_schedule_events` (+ `parent_user_id`, `parent_email`). Migration: `docs/migrations/20261211_parent_dual_review.sql`. **PENDING**.
+
+**What changed:** Kyle: "if parents have access, a new tab in the header appears - 'Live Scoring' make it first - upon clicking, it only gives access if the school has a dual set up. if no dual is set up, they still can score it, but it won't be live and whizzer has to approve it before it goes live. we will verify all parent input duals. we will not verify school user input info."
+- The site header's first tab is **Live Scoring** for an account that scores for a team (`/score`).
+- A dual on the schedule: the parent scores it live, as before. A dual that isn't: the parent adds it (opponent, date, home / away) and scores it; it's a schedule event in `review` with `parent_user_id`, and its live score is `hidden` (the public live feed says it isn't live).
+- A parent's Submit doesn't finalize: it waits (`submitted_at`) in **Admin → School Requests → Parent duals**. Approve finalizes it as the official dual (and puts a parent-added dual on the schedule); Reject clears it. Coaches and other school users finalize as before, unverified.
+
+---
+
 ## 2026-12-11 — Parent scoring
 
 **Tables affected:** `school_team_members` (+ `can_score`, `score_requested_at`). Migration: `docs/migrations/20261211_parent_scoring.sql`. **APPLIED** 2026-12-11 (verify: 2, 0).

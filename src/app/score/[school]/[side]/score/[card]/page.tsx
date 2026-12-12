@@ -20,5 +20,5 @@ export default async function Page({ params }: { params: Promise<{ school: strin
   if (!detail) notFound()
   const m = detail.meet
   return <CoachScorer schoolId={id} program={program} side={side} card={card} me={s.email ?? null} defaultMode={s.scoringMode}
-    date={m.meet_date ?? null} awayId={m.school_a_id ?? null} homeId={m.school_b_id ?? null} awayName={m.school_a} homeName={m.school_b} />
+    date={m.meet_date ?? null} awayId={m.school_a_id ?? null} homeId={m.school_b_id ?? null} awayName={m.school_a} homeName={m.school_b} parent={s.parent} />
 }

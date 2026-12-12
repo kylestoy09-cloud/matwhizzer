@@ -18,7 +18,7 @@ const detail = (b: { result_type: string | null; winner_score: number | null; lo
   b.result_type === 'FALL' ? fmt(b.fall_time_seconds) : b.winner_score != null ? `${b.winner_score}-${b.loser_score ?? ''}` : ''
 
 /** a coach scoring a card of their own school (coach area → Score, 2026-12-11): the coach routes, with school + program */
-export type CoachScoring = { school: number; program: 'M' | 'F' }
+export type CoachScoring = { school: number; program: 'M' | 'F'; parent?: boolean }   // parent: a parent scorer (Submit, not Finalize; Kyle 2026-12-11)
 
 /** the card's live state, polled every 5 s (admins and the coach get the scorer's details) */
 export function useLive(card: string, admin: boolean, coach?: CoachScoring) {
@@ -152,6 +152,8 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
   }
   if (!s) return null
   if (live?.status === 'final') return <p className="text-xs text-emerald-700">Final — the official result is saved{live.dual_meet_id ? <> ({coach ? <PublicLink className="underline" href={`/meets/${live.dual_meet_id}`}>open it</PublicLink> : <a className="underline" href={`/meets/${live.dual_meet_id}`}>open it</a>})</> : null}.</p>
+  // a parent's submitted dual waits for Mat Whizzer (Kyle 2026-12-11: "we will verify all parent input duals")
+  if (live?.submitted_at) return <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900"><b>Submitted</b>{live.hidden ? '' : ` (${live.away_score}–${live.home_score})`}: Mat Whizzer checks a parent&apos;s dual before it&apos;s the official result.</p>
   if (!mine) {
     const held = live?.scorer.holding
     return (
@@ -173,7 +175,7 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
   return (
     <div className="rounded-lg border border-green-600 bg-white text-xs">
       <div className="flex flex-wrap items-center gap-2 border-b border-green-200 bg-green-50 px-3 py-2">
-        <span className="font-semibold text-green-900">● You&apos;re scoring this dual — it&apos;s live for everyone</span>
+        <span className="font-semibold text-green-900">{live!.hidden ? '● You’re scoring this dual. It isn’t live: it’s not on the schedule, so Mat Whizzer checks it first' : '● You’re scoring this dual — it’s live for everyone'}</span>
         {/* the weight the dual starts at (Kyle 2026-12-08): the card reorders from it, wrapping round */}
         <label className="flex items-center gap-1 text-slate-600">Start at
           <select disabled={busy} value={live!.bouts[0]?.weight ?? ''} onChange={e => post({ action: 'start', weight: Number(e.target.value) })} className="border border-slate-300 bg-white px-1 py-0.5 text-[11px]">
@@ -182,8 +184,8 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
         </label>
         <span className="text-slate-600">{unscored ? `${unscored} weight${unscored === 1 ? '' : 's'} to go` : 'every weight scored'}</span>
         <button disabled={busy} onClick={() => setStopAsk({ to: null })} className="ml-auto border border-slate-400 bg-white px-3 py-1 font-semibold text-slate-700">Stop scoring</button>
-        <button disabled={busy || unscored > 0} onClick={() => { if (window.confirm(`Finalize ${awayName} ${live!.away_score} – ${live!.home_score} ${homeName}? This saves the official result.`)) post({ action: 'finalize' }) }}
-          className="bg-emerald-700 px-3 py-1 font-semibold text-white disabled:opacity-40">Finalize</button>
+        <button disabled={busy || unscored > 0} onClick={() => { if (window.confirm(coach?.parent ? `Submit ${awayName} ${live!.away_score} – ${live!.home_score} ${homeName}? Mat Whizzer checks it, then it's the official result.` : `Finalize ${awayName} ${live!.away_score} – ${live!.home_score} ${homeName}? This saves the official result.`)) post({ action: 'finalize' }) }}
+          className="bg-emerald-700 px-3 py-1 font-semibold text-white disabled:opacity-40">{coach?.parent ? 'Submit' : 'Finalize'}</button>
       </div>
       {stopAsk && (
         <div className="border-b border-amber-300 bg-amber-50 px-3 py-3 text-sm">

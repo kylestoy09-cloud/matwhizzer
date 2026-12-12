@@ -47,6 +47,9 @@ export type LiveState = {
   bouts: (LiveBout & { away_name: string | null; home_name: string | null })[]
   // team point deductions (Kyle 2026-12-11): side a = away, b = home; counted in the team score
   deductions: Deduction[]
+  // parent scoring (Kyle 2026-12-11, docs/migrations/20261211_parent_dual_review.sql): a parent scored it; hidden = not live
+  // for the public (a dual a parent added); submitted = waiting for Mat Whizzer to approve it
+  by_parent?: boolean; hidden?: boolean; submitted_at?: string | null
 }
 
 /** the live dual's deductions (none before docs/migrations/20261211_coach_deductions.sql) */
@@ -72,6 +75,7 @@ export async function liveState(card: string, db: Db = createSupabaseAdmin()): P
   const seen = d.heartbeat_at ? Date.now() - Date.parse(d.heartbeat_at) : null
   return {
     card_id: card, gender: d.gender, status: d.status, away_score: Number(d.away_score), home_score: Number(d.home_score), dual_meet_id: d.dual_meet_id,
+    by_parent: !!d.by_parent, hidden: !!d.hidden, submitted_at: d.submitted_at ?? null,
     scorer: { email: d.scorer_email, seenAgo: seen, holding: d.status === 'live' && seen != null && seen < HOLD_MS },
     deductions: ded.map(x => ({ ...x, wrestler_name: x.wrestler_id ? nm.get(x.wrestler_id) ?? null : null, label: deductionLabel(x.reason, x.weight, x.wrestler_id ? nm.get(x.wrestler_id) ?? null : null) })),
     bouts: (bouts ?? []).map(b => ({ ...b, away_points: Number(b.away_points), home_points: Number(b.home_points), away_name: b.away_wrestler_id ? nm.get(b.away_wrestler_id) ?? null : null, home_name: b.home_wrestler_id ? nm.get(b.home_wrestler_id) ?? null : null })),
@@ -81,9 +85,10 @@ export async function liveState(card: string, db: Db = createSupabaseAdmin()): P
 /** start scoring (or take over): the dual is created from the card on first use — its lineup the card's projected one */
 export async function claim(card: string, g: 'M' | 'F', user: { id: string; email: string | null }, takeover: boolean, db: Db = createSupabaseAdmin()) {
   const now = new Date().toISOString()
-  const { data: d, error } = await db.from('live_duals').select('scorer_id, scorer_email, heartbeat_at, status').eq('card_id', card).maybeSingle()
+  const { data: d, error } = await db.from('live_duals').select('*').eq('card_id', card).maybeSingle()
   if (error) return { error: missing(error.message) }
   if (d?.status === 'final') return { error: 'This dual is final.' }
+  if (d?.submitted_at && d.submitted_by_id === user.id) return { error: 'You submitted this dual: Mat Whizzer is checking it.' }
   if (d) {
     const held = d.scorer_id && d.scorer_id !== user.id && d.heartbeat_at && Date.now() - Date.parse(d.heartbeat_at) < HOLD_MS
     if (held && !takeover) return { error: 'held', holder: d.scorer_email }
@@ -102,10 +107,11 @@ export async function claim(card: string, g: 'M' | 'F', user: { id: string; emai
 
 /** the scorer's writes check they still hold the dual (a take-over moves it) */
 async function mine(card: string, userId: string, db: Db) {
-  const { data: d } = await db.from('live_duals').select('scorer_id, status').eq('card_id', card).maybeSingle()
+  const { data: d } = await db.from('live_duals').select('*').eq('card_id', card).maybeSingle()
   if (!d) return 'Start scoring first.'
   if (d.status === 'final') return 'This dual is final.'
   if (d.scorer_id !== userId) return 'Someone else took over this dual.'
+  if (d.submitted_at && d.submitted_by_id === userId) return 'You submitted this dual: Mat Whizzer is checking it.'
   return null
 }
 
@@ -237,17 +243,65 @@ export async function stopScoring(card: string, userId: string, how: 'save' | 'r
 }
 
 /** final: the official dual (team1 = home) with its bouts, marked live_scored; the pairing links to it */
+/** why a dual can't be finalized yet (null: it can) */
+function unready(s: LiveState | null): string | null {
+  if (!s) return 'Start scoring first.'
+  const open = s.bouts.filter(b => !b.winner && b.result_type !== 'DFF')
+  if (open.length) return `${open.length} weight${open.length === 1 ? '' : 's'} not scored yet: ${open.map(b => b.weight).join(', ')}`
+  // every result needs its wrestlers: both for a bout, the winner for a forfeit (rehearsal 2026-12-04: weights with no
+  // projected wrestler could be scored with nobody on the line)
+  const who = s.bouts.filter(b => b.result_type !== 'DFF' && (b.result_type === 'FORFEIT' ? !(b.winner === 'a' ? b.away_wrestler_id : b.home_wrestler_id) : !b.away_wrestler_id || !b.home_wrestler_id))
+  if (who.length) return `Pick the wrestlers first at ${who.map(b => b.weight).join(', ')}.`
+  return null
+}
+
+/** a parent's Submit (Kyle 2026-12-11: "we will verify all parent input duals"): the dual waits for Mat Whizzer, who
+ *  finalizes it (approveParentDual) or clears it (rejectParentDual). The parent can't change it after. */
+export async function submitForReview(card: string, user: { id: string; email: string | null }, db: Db = createSupabaseAdmin()) {
+  const bad = await mine(card, user.id, db)
+  if (bad) return { error: bad }
+  const notReady = unready(await liveState(card, db))
+  if (notReady) return { error: notReady }
+  const now = new Date().toISOString()
+  const { error } = await db.from('live_duals').update({ submitted_at: now, submitted_by: user.email, submitted_by_id: user.id, heartbeat_at: null, updated_at: now }).eq('card_id', card).eq('status', 'live')
+  return error ? { error: /submitted/.test(error.message) ? 'Run docs/migrations/20261211_parent_dual_review.sql first' : error.message } : { ok: true, submitted: true }
+}
+
+/** Mat Whizzer approves a parent's dual: it's finalized as the official dual, and a dual the parent added goes on the schedule */
+export async function approveParentDual(card: string, admin: { id: string; email: string | null }, db: Db = createSupabaseAdmin()) {
+  const { data: d } = await db.from('live_duals').select('*').eq('card_id', card).maybeSingle()
+  if (!d || d.status !== 'live' || !d.submitted_at) return { error: 'Not waiting for review' }
+  const now = new Date().toISOString()
+  await db.from('live_duals').update({ scorer_id: admin.id, scorer_email: admin.email, updated_at: now }).eq('card_id', card)
+  const out = await finalize(card, admin, db)
+  if ('error' in out && out.error) {
+    await db.from('live_duals').update({ scorer_id: d.submitted_by_id, scorer_email: d.submitted_by }).eq('card_id', card)
+    return out
+  }
+  const evT = d.gender === 'F' ? 'girls_schedule_events' : 'boys_schedule_events'
+  await db.from(evT).update({ status: 'pushed', pushed_at: now, decided_by: admin.email, decided_at: now, updated_at: now }).eq('id', card).not('parent_user_id', 'is', null).neq('status', 'pushed')
+  await db.from('live_duals').update({ hidden: false, reviewed_at: now, reviewed_by: admin.email }).eq('card_id', card)
+  return out
+}
+
+/** Mat Whizzer rejects a parent's dual: its scores are cleared; a dual the parent added comes off (hidden) */
+export async function rejectParentDual(card: string, admin: { email: string | null }, db: Db = createSupabaseAdmin()) {
+  const { data: d } = await db.from('live_duals').select('gender, status, submitted_at').eq('card_id', card).maybeSingle()
+  if (!d || d.status !== 'live') return { error: 'Not waiting for review' }
+  const e = (await db.from('live_duals').delete().eq('card_id', card).eq('status', 'live')).error   // its weights go with it (cascade)
+  if (e) return { error: e.message }
+  const evT = d.gender === 'F' ? 'girls_schedule_events' : 'boys_schedule_events'
+  const now = new Date().toISOString()
+  await db.from(evT).update({ status: 'hidden', reason: `Parent dual rejected by ${admin.email ?? 'Mat Whizzer'}`, updated_at: now }).eq('id', card).not('parent_user_id', 'is', null).neq('status', 'pushed')
+  return { ok: true }
+}
+
 export async function finalize(card: string, user: { id: string; email: string | null }, db: Db = createSupabaseAdmin()) {
   const bad = await mine(card, user.id, db)
   if (bad) return { error: bad }
   const s = await liveState(card, db)
-  if (!s) return { error: 'Start scoring first.' }
-  const open = s.bouts.filter(b => !b.winner && b.result_type !== 'DFF')
-  if (open.length) return { error: `${open.length} weight${open.length === 1 ? '' : 's'} not scored yet: ${open.map(b => b.weight).join(', ')}` }
-  // every result needs its wrestlers: both for a bout, the winner for a forfeit (rehearsal 2026-12-04: weights with no
-  // projected wrestler could be scored with nobody on the line)
-  const who = s.bouts.filter(b => b.result_type !== 'DFF' && (b.result_type === 'FORFEIT' ? !(b.winner === 'a' ? b.away_wrestler_id : b.home_wrestler_id) : !b.away_wrestler_id || !b.home_wrestler_id))
-  if (who.length) return { error: `Pick the wrestlers first at ${who.map(b => b.weight).join(', ')}.` }
+  const notReady = unready(s)
+  if (notReady || !s) return { error: notReady ?? 'Start scoring first.' }
   const { data: d } = await db.from('live_duals').select('*').eq('card_id', card).single()
   const g = d.gender as 'M' | 'F'
   const dmT = g === 'F' ? 'dual_meets_girls' : 'dual_meets', dmmT = g === 'F' ? 'dual_meet_matches_girls' : 'dual_meet_matches'

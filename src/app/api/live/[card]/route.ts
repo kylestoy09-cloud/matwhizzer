@@ -9,10 +9,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ card: string }> }) {
   const { card } = await params
   if (!UUID.test(card)) return NextResponse.json({ error: 'Bad card' }, { status: 400 })
-  const s = await liveState(card)
+  const raw = await liveState(card)
+  // a dual a parent added (not on the schedule) isn't live until Mat Whizzer approves it (Kyle 2026-12-11)
+  const s = raw?.hidden ? null : raw
   // the scorer's email stays private: viewers only see that someone is scoring
   // (and who added a deduction)
-  const out = s ? { live: true, ...s, scorer: { holding: s.scorer.holding }, deductions: s.deductions.map(({ id, side, points, label, weight }) => ({ id, side, points, label, weight })) } : { live: false }
+  const out = s ? { live: true, ...s, scorer: { holding: s.scorer.holding }, by_parent: undefined, hidden: undefined, submitted_at: undefined, deductions: s.deductions.map(({ id, side, points, label, weight }) => ({ id, side, points, label, weight })) } : { live: false }
   // a 3-second shared copy: every fan polling every 5 s costs the database one read per 3 s per dual
   return NextResponse.json(out, { headers: { 'Cache-Control': 'public, s-maxage=3, stale-while-revalidate=2' } })
 }

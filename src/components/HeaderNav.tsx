@@ -109,6 +109,8 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
   type NavItem = { href: string; label: string; menu?: { href: string; label: string }[]; menuOnly?: boolean }
   const standingsHref = isBoys ? '/boys/standings' : '/girls/standings'
   const navItems: NavItem[] = [
+    // a parent who scores for a team (Kyle 2026-12-11: "a new tab in the header appears - 'Live Scoring' make it first")
+    ...(scores ? [{ href: '/score', label: 'Live Scoring' }] : []),
     { href: isBoys ? '/boys/schedule'    : '/girls/schedule',                    label: 'Scores'       },
     { href: standingsHref,                                                        label: 'Standings',
       menu: [{ href: `${standingsHref}?view=group`, label: 'Group' }, { href: `${standingsHref}?view=conference`, label: 'Conference' }] },
