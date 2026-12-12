@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { createOosSchool, isState } from '@/lib/oosSchool'
+import { createOosSchool, addOosAlias, isState } from '@/lib/oosSchool'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
 import { ensureTournamentEvent, mirrorTournamentTeams } from '@/lib/tournamentSchedule'
 import { projectTournaments } from '@/lib/tournamentProjection'
@@ -273,7 +273,24 @@ export async function POST(req: NextRequest) {
   // a pasted team list (Schools tab): every school picked there goes on in one write
   if (action === 'add_participants') {
     const ids = [...new Set<number>((Array.isArray(body.school_ids) ? body.school_ids : []).map(Number).filter((n: number) => Number.isInteger(n) && n > 0))]
-    if (!ids.length) return NextResponse.json({ error: 'school_ids required' }, { status: 400 })
+    const codes = ((Array.isArray(body.codes) ? body.codes : []) as { code?: unknown; school_id?: unknown }[]).map(c => ({ alias: String(c.code ?? '').trim(), school_id: Number(c.school_id) }))
+    // schools from other states that aren't on file: each made with its state ("Name (ST)"), the name as pasted kept as its alias
+    const fresh = ((Array.isArray(body.new_oos) ? body.new_oos : []) as { name?: unknown; state?: unknown; printed?: unknown; code?: unknown }[])
+      .map(n => ({ name: String(n.name ?? '').trim(), state: String(n.state ?? '').toUpperCase(), printed: String(n.printed ?? '').trim(), code: String(n.code ?? '').trim() }))
+    const badNew = fresh.filter(n => n.name.length < 2 || !isState(n.state))
+    if (badNew.length) return NextResponse.json({ error: `Give every new school a name and a state (${badNew.map(n => n.name || '?').join(', ')})` }, { status: 400 })
+    if (!ids.length && !fresh.length) return NextResponse.json({ error: 'school_ids required' }, { status: 400 })
+    const { data: before } = await db.from('schools').select('id').eq('is_nj', false).limit(100000)
+    const wasOnFile = new Set((before ?? []).map(r => r.id as number))
+    let created = 0
+    for (const n of fresh) {
+      let school: { id: number; display_name: string }
+      try { school = await createOosSchool(db, n.name, n.state) } catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }) }
+      if (!wasOnFile.has(school.id)) { created++; wasOnFile.add(school.id) }
+      if (n.printed && n.printed !== n.name) await addOosAlias(db, `${n.printed} (${n.state})`, school.id, school.display_name)
+      if (!ids.includes(school.id)) ids.push(school.id)
+      if (n.code) codes.push({ alias: n.code, school_id: school.id })
+    }
     const { data: have } = await db.from(postPartTable).select('school_id').eq('in_season_tournament_id', in_season_tournament_id)
     const on = new Set((have ?? []).map(r => r.school_id as number))
     const add = ids.filter(id => !on.has(id))
@@ -283,21 +300,20 @@ export async function POST(req: NextRequest) {
     }
     await mirrorTournamentTeams(db, postIsGirls ? 'girls' : 'boys', in_season_tournament_id)
     // Flo's Teams page lists each school's bracket code: kept, so the bracket's initials match on their own
-    const codes = (Array.isArray(body.codes) ? body.codes : []) as { code?: unknown; school_id?: unknown }[]
-    const pairs = codes.map(c => ({ alias: String(c.code ?? '').trim(), school_id: Number(c.school_id) }))
-      .filter(c => /^[A-Za-z0-9&.\-]{1,8}$/.test(c.alias) && ids.includes(c.school_id))
+    const pairs = codes.filter(c => /^[A-Za-z0-9&.\-]{1,8}$/.test(c.alias) && ids.includes(c.school_id))
+      .filter((c, i, all) => all.findIndex(x => x.alias === c.alias && x.school_id === c.school_id) === i)
     let codesSaved = 0
     if (pairs.length) {
-      const { data: known } = await db.from('school_aliases').select('alias, school_id').in('alias', pairs.map(c => c.alias))
-      const fresh = pairs.filter(c => !(known ?? []).some(k => k.alias === c.alias && k.school_id === c.school_id))
+      const { data: known } = await db.from('school_aliases').select('alias, school_id').in('alias', [...new Set(pairs.map(c => c.alias))])
+      const newAl = pairs.filter(c => !(known ?? []).some(k => k.alias === c.alias && k.school_id === c.school_id))
         .map(c => ({ ...c, alias_type: 'abbreviation', notes: `Flo team list code (tournament ${in_season_tournament_id})` }))
-      if (fresh.length) {
-        const { error } = await db.from('school_aliases').insert(fresh)
+      if (newAl.length) {
+        const { error } = await db.from('school_aliases').insert(newAl)
         if (error) return NextResponse.json({ error: `Teams added, but the codes were not saved: ${error.message}` }, { status: 500 })
-        codesSaved = fresh.length
+        codesSaved = newAl.length
       }
     }
-    return NextResponse.json({ ok: true, added: add.length, already: ids.length - add.length, codes: pairs.length, codesSaved })
+    return NextResponse.json({ ok: true, added: add.length, already: ids.length - add.length, created, codes: pairs.length, codesSaved })
   }
 
   if (action === 'remove_participant') {

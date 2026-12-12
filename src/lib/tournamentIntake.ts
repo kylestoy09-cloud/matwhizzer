@@ -53,7 +53,11 @@ export async function guessCodes(g: G, tid: string, codes: string[], db: Db = cr
   const nm = new Map((sch ?? []).map(s => [s.id as number, s.display_name as string]))
   return uniq.map(code => {
     const hits = [...new Set((al ?? []).filter(a => a.alias === code).map(a => a.school_id as number))]
-    const pick = hits.length === 1 ? hits[0] : hits.find(h => teamIds.has(h)) ?? null
+    // a code several schools use goes to the one that is a team here; two teams sharing it (Flo's "BeLo": Beaver Local
+    // and Benjamin Logan) is left to pick, with its wrestlers listed
+    const here = hits.filter(h => teamIds.has(h))
+    const pick = hits.length === 1 ? hits[0] : here.length === 1 ? here[0] : null
+    if (hits.length > 1 && here.length > 1) return { code, school_id: null, name: null, options: teams }
     // else by the name: its initials ("GL" Governor Livingston, "ALJ" Arthur L. Johnson), then its start ("CRAN"
     // Cranford, "SUM" Summit) — among the tournament's teams first, then every NJ school; only a single fit counts
     const id = pick ?? byName(code, teams) ?? byName(code, nj)

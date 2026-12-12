@@ -323,7 +323,16 @@ function OverviewTab({ data, onRefresh }: { data: DetailData; onRefresh: () => v
 
 // ── Schools Tab ───────────────────────────────────────────────────────────────
 
-type PasteRow = { raw: string; code: string | null; pick: number | null; sure: boolean; options: { id: number; name: string }[] }
+type PasteRow = {
+  raw: string                      // the school as pasted
+  code: string | null              // its bracket code (Flo's Teams page)
+  state: string | null             // its state as pasted
+  pick: number | 'new' | null      // a school on file, a new out-of-state school, or left off
+  sure: boolean
+  newName: string                  // the new school's name (without the state tag), editable
+  newState: string
+  options: { id: number; name: string }[]
+}
 
 /** one pasted line → the school name on it: numbering, a second column and a trailing ", NJ" are dropped */
 function teamNameOf(line: string): string {
@@ -331,78 +340,98 @@ function teamNameOf(line: string): string {
   return cell.replace(/^\s*\d+\s*[.)\-:]?\s+/, '').replace(/,\s*NJ\s*$/i, '').replace(/\s+/g, ' ').trim()
 }
 
-/** the pasted team list: Flo's Teams page (a code line, then "School, NJ (12)") gives name + bracket code and the rest
- *  of the page is ignored; anything else is read as one school per line */
-function readTeamPaste(text: string): { name: string; code: string | null }[] {
+/** the pasted team list: Flo's Teams page (a code line, then "School, NJ (12)") gives name + state + bracket code and
+ *  the rest of the page is ignored; anything else is read as one school per line */
+function readTeamPaste(text: string): { name: string; code: string | null; state: string | null }[] {
   const lines = text.replace(/[`’]/g, "'").split('\n').map(l => l.trim())
-  const flo = lines.map((l, i) => ({ m: /^(.+?),\s*([A-Z]{2})\s*\(\d+\)$/.exec(l), i })).filter(x => x.m)
-  const out: { name: string; code: string | null }[] = []
+  const flo = lines.map((l, i) => ({ m: /^(.+?)\s*,\s*([A-Z]{2})\s*\(\d+\)$/.exec(l), i })).filter(x => x.m)
+  const out: { name: string; code: string | null; state: string | null }[] = []
   if (flo.length) {
     for (const { m, i } of flo) {
       let j = i - 1
       while (j >= 0 && !lines[j]) j--
-      const code = j >= 0 && /^[A-Z0-9&.\-]{1,8}$/.test(lines[j]) ? lines[j] : null
-      // a school outside NJ is on file as "Name (ST)"
-      out.push({ name: m![2] === 'NJ' ? m![1].trim() : `${m![1].trim()} (${m![2]})`, code })
+      const code = j >= 0 && /^[A-Za-z0-9&.\-]{1,8}$/.test(lines[j]) ? lines[j] : null
+      out.push({ name: m![1].replace(/\s+/g, ' ').trim(), code, state: m![2] })
     }
-  } else for (const l of lines) { const name = teamNameOf(l); if (name) out.push({ name, code: null }) }
-  return out.filter((t, i) => out.findIndex(x => x.name === t.name) === i)
+  } else for (const l of lines) { const name = teamNameOf(l); if (name) out.push({ name, code: null, state: null }) }
+  // Flo lists a school twice when it has two codes (BRAR / BrAr): both lines are kept, for both codes
+  return out.filter((t, i) => out.findIndex(x => x.name === t.name && x.code === t.code && x.state === t.state) === i)
 }
 
-/** Paste the tournament's team list (full names) before the bracket: each line is matched to a school, checked, then added */
+/** out-of-state schools are on file without "HS" / "High School" ("Barnesville (OH)") */
+const plainName = (n: string) => n.replace(/\s+(high\s+school|h\.?\s?s\.?)\s*$/i, '').trim() || n
+const stateOfSchool = (displayName: string) => /[(\s,]([A-Z]{2})\)$/.exec(displayName)?.[1] ?? null
+
+/** Paste the tournament's team list (full names) before the bracket: each line is matched to a school, checked, then
+ *  added. A school from another state that isn't on file is made as a new out-of-state school (Kyle 2026-12-12). */
 function PasteTeams({ tid, gender, onTeam, onAdded }: { tid: string; gender: 'M' | 'F'; onTeam: Set<number>; onAdded: () => void }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [rows, setRows] = useState<PasteRow[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg]   = useState<string | null>(null)
+  const edit = (i: number, patch: Partial<PasteRow>) => setRows(rs => rs!.map((x, j) => (j === i ? { ...x, ...patch } : x)))
 
   async function match() {
-    const teams = readTeamPaste(text), names = teams.map(t => t.name)
-    if (!names.length) return
+    const teams = readTeamPaste(text)
+    if (!teams.length) return
+    // a school from another state is looked up the way it is on file: "Name (ST)"
+    const ask = (t: { name: string; state: string | null }) => (t.state && t.state !== 'NJ' ? `${plainName(t.name)} (${t.state})` : t.name)
     setBusy(true); setMsg(null)
     try {
-      const d = await (await fetch('/api/admin/match-schools', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ names, gender }) })).json()
+      const d = await (await fetch('/api/admin/match-schools', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ names: [...new Set(teams.map(ask))], gender }) })).json()
       if (d.error) throw new Error(d.error)
       type M = { rawName: string; schoolId: number | null; displayName: string | null; confidence: string; alternates: { schoolId: number; displayName: string }[] }
       const res = (d.results ?? []) as M[]
-      setRows(teams.map(({ name: raw, code }) => {
-        const m = res.find(x => x.rawName === raw)
-        const sure = !!m && m.schoolId != null && ['exact', 'high', 'oos'].includes(m.confidence)
+      setRows(teams.map(t => {
+        const m = res.find(x => x.rawName === ask(t))
+        const away = !!t.state && t.state !== 'NJ'
+        // a team from another state only matches a school on file in that same state, never an NJ school of the same name
+        const fits = (name: string) => !away || stateOfSchool(name) === t.state
+        const sure = !!m && m.schoolId != null && !!m.displayName && ['exact', 'high', 'oos'].includes(m.confidence) && fits(m.displayName)
         const options = [...(m?.schoolId != null && m.displayName ? [{ id: m.schoolId, name: m.displayName }] : []), ...(m?.alternates ?? []).map(a => ({ id: a.schoolId, name: a.displayName }))]
-          .filter((o, i, all) => all.findIndex(x => x.id === o.id) === i)
-        return { raw, code, pick: sure ? m!.schoolId : null, sure, options }
+          .filter((o, i, all) => all.findIndex(x => x.id === o.id) === i).filter(o => fits(o.name))
+        return { raw: t.name, code: t.code, state: t.state, pick: sure ? m!.schoolId : away ? 'new' as const : null, sure, newName: plainName(t.name), newState: t.state ?? '', options }
       }))
     } catch (e) { setMsg(`Error: ${String(e)}`) } finally { setBusy(false) }
   }
 
+  const all = rows ?? []
+  const onFile = all.filter(r => typeof r.pick === 'number')
+  const fresh = all.filter(r => r.pick === 'new')
+  const freshOpen = fresh.filter(r => !r.newState || r.newName.trim().length < 2)
+
   async function add() {
-    const ids = [...new Set((rows ?? []).map(r => r.pick).filter((x): x is number => x != null))]
-    if (!ids.length) return
+    if (!onFile.length && !fresh.length) return
     setBusy(true); setMsg(null)
     try {
-      const d = await (await fetch('/api/admin/tournament-detail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, action: 'add_participants', in_season_tournament_id: tid, school_ids: ids, codes: (rows ?? []).filter(r => r.code && r.pick != null).map(r => ({ code: r.code, school_id: r.pick })) }) })).json()
+      const d = await (await fetch('/api/admin/tournament-detail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+        gender, action: 'add_participants', in_season_tournament_id: tid,
+        school_ids: [...new Set(onFile.map(r => r.pick as number))],
+        codes: onFile.filter(r => r.code).map(r => ({ code: r.code, school_id: r.pick })),
+        new_oos: fresh.map(r => ({ name: r.newName.trim(), state: r.newState, printed: r.raw, code: r.code })),
+      }) })).json()
       if (d.error) throw new Error(d.error)
-      const left = (rows ?? []).filter(r => r.pick == null)
-      setMsg(`Added ${d.added} school${d.added === 1 ? '' : 's'}${d.already ? ` · ${d.already} already on the list` : ''}${d.codes ? ` · ${d.codes} bracket codes on file (${d.codesSaved} new)` : ''}${left.length ? ` · ${left.length} not matched (below): add them with the search` : ''}`)
+      const left = all.filter(r => r.pick == null)
+      setMsg(`Added ${d.added} school${d.added === 1 ? '' : 's'}${d.created ? ` (${d.created} new out-of-state school${d.created === 1 ? '' : 's'} made)` : ''}${d.already ? ` · ${d.already} already on the list` : ''}${d.codes ? ` · ${d.codes} bracket codes on file (${d.codesSaved} new)` : ''}${left.length ? ` · ${left.length} left off (below)` : ''}`)
       setRows(left.length ? left : null); if (!left.length) setText('')
       onAdded()
     } catch (e) { setMsg(`Error: ${String(e)}`) } finally { setBusy(false) }
   }
 
   if (!open) return <button onClick={() => setOpen(true)} className="px-3 py-1.5 text-xs font-medium border border-slate-300 hover:bg-slate-50 transition-colors">Paste a team list</button>
-  const picked = (rows ?? []).filter(r => r.pick != null).length
   return (
-    <div className="border border-slate-300 p-3 space-y-2 max-w-2xl">
+    <div className="border border-slate-300 p-3 space-y-2 max-w-4xl">
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold text-slate-800">Paste a team list</p>
         <button onClick={() => { setOpen(false); setRows(null); setMsg(null) }} className="text-xs text-slate-500 underline">Close</button>
       </div>
-      <p className="text-xs text-slate-600">Copy the whole Teams page from FloWrestling and paste it here: the schools and their bracket codes are read, the rest of the page is ignored. A plain list (one school per line) works too. Do this before the bracket, so its codes match on their own.</p>
+      <p className="text-xs text-slate-600">Copy the whole Teams page from FloWrestling and paste it here: the schools, their states and their bracket codes are read, the rest of the page is ignored. A plain list (one school per line) works too. A long list can go in a page at a time. Do this before the bracket, so its codes match on their own.</p>
       <textarea value={text} onChange={e => { setText(e.target.value); setRows(null) }} rows={6} placeholder={'CACA\nCamden Catholic, NJ (15)\n\nDELS\nDelsea, NJ (18)\n…'} className="w-full border border-slate-300 px-2 py-1.5 text-sm" />
       {!rows && <button onClick={match} disabled={busy || !text.trim()} className="px-3 py-1.5 text-xs font-medium bg-black text-white disabled:opacity-40">{busy ? 'Matching…' : 'Match schools'}</button>}
       {rows && (
         <>
+          <p className="text-xs text-slate-600">{all.length} lines: <b>{onFile.length}</b> on file · <b className="text-sky-800">{fresh.length}</b> new out-of-state schools to make · <b className="text-amber-800">{all.length - onFile.length - fresh.length}</b> to pick or leave off</p>
           <table className="w-full text-sm border border-slate-200">
             <thead className="bg-slate-50 border-b border-slate-200">
               <tr>
@@ -413,23 +442,34 @@ function PasteTeams({ tid, gender, onTeam, onAdded }: { tid: string; gender: 'M'
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rows.map((r, i) => (
-                <tr key={r.raw} className={r.pick == null ? 'bg-amber-50' : ''}>
+                <tr key={i} className={r.pick == null ? 'bg-amber-50' : r.pick === 'new' ? 'bg-sky-50' : ''}>
                   <td className="px-3 py-1 font-mono text-xs">{r.code ?? ''}</td>
-                  <td className="px-3 py-1">{r.raw}</td>
+                  <td className="px-3 py-1">{r.raw}{r.state ? <span className="text-slate-400">, {r.state}</span> : null}</td>
                   <td className="px-3 py-1">
-                    {r.options.length ? (
-                      <select value={r.pick ?? ''} onChange={e => setRows(rs => rs!.map((x, j) => j === i ? { ...x, pick: e.target.value ? Number(e.target.value) : null } : x))} className="border border-slate-300 px-1 py-0.5 text-sm max-w-full">
-                        <option value="">{r.sure ? '— leave off —' : '— not sure: pick or leave off —'}</option>
-                        {r.options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-                      </select>
-                    ) : <span className="text-xs text-amber-800">No school found: add it with the search below</span>}
-                    {r.pick != null && onTeam.has(r.pick) && <span className="ml-2 text-xs text-slate-400">already on the list</span>}
+                    <select value={r.pick ?? ''} onChange={e => edit(i, { pick: e.target.value === 'new' ? 'new' : e.target.value ? Number(e.target.value) : null })} className="border border-slate-300 px-1 py-0.5 text-sm max-w-full">
+                      <option value="">— leave off —</option>
+                      {r.options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                      <option value="new">+ New out-of-state school…</option>
+                    </select>
+                    {r.pick === 'new' && (
+                      <span className="ml-2 inline-flex items-center gap-1">
+                        <input value={r.newName} onChange={e => edit(i, { newName: e.target.value })} className="w-52 border border-slate-300 px-1 py-0.5 text-sm" />
+                        <select value={r.newState} onChange={e => edit(i, { newState: e.target.value })} className="border border-slate-300 px-1 py-0.5 text-sm">
+                          <option value="">State…</option>
+                          {US_STATES.map(st => <option key={st} value={st}>{st}</option>)}
+                        </select>
+                      </span>
+                    )}
+                    {r.pick === 'new' && r.options.length > 0 && <div className="mt-0.5 text-xs text-amber-800">Close name on file: {r.options.slice(0, 3).map(o => o.name).join(' · ')}. If it&apos;s the same school, pick it from the list.</div>}
+                    {typeof r.pick === 'number' && onTeam.has(r.pick) && <span className="ml-2 text-xs text-slate-400">already on the list</span>}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <button onClick={add} disabled={busy || !picked} className="px-3 py-1.5 text-xs font-medium bg-black text-white disabled:opacity-40">{busy ? 'Adding…' : `Add ${picked} school${picked === 1 ? '' : 's'}`}</button>
+          <p className="text-xs text-slate-500">Blue rows aren&apos;t on file: each is made as a new out-of-state school with the name and state shown (fix a misspelling here first). If one of them is on file under another name, pick it from its list instead.</p>
+          <button onClick={add} disabled={busy || (!onFile.length && !fresh.length) || freshOpen.length > 0} className="px-3 py-1.5 text-xs font-medium bg-black text-white disabled:opacity-40">{busy ? 'Adding…' : `Add ${onFile.length + fresh.length} school${onFile.length + fresh.length === 1 ? '' : 's'}${fresh.length ? ` (${fresh.length} new)` : ''}`}</button>
+          {freshOpen.length > 0 && <span className="ml-2 text-xs text-amber-700">Give every new school a name and a state first.</span>}
         </>
       )}
       {msg && <p className={`text-xs ${msg.startsWith('Error') ? 'text-red-600' : 'text-green-700'}`}>{msg}</p>}
