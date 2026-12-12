@@ -27,7 +27,9 @@ async function ownDual(program: Program, school: number, dual: string) {
   if (!UUID.test(dual)) return null
   const db = createSupabaseAdmin()
   const { data } = await db.from(program === 'F' ? 'dual_meets_girls' : 'dual_meets').select('*').eq('id', dual).maybeSingle()
-  return data && (data.team1_school_id === school || data.team2_school_id === school) ? data as Dual : null
+  // this season's only: past seasons are archived (code review 2026-12-11)
+  if (!data || data.season_id !== (await getWorkingSeason(program)).id) return null
+  return data.team1_school_id === school || data.team2_school_id === school ? data as Dual : null
 }
 
 export async function GET(req: NextRequest) {

@@ -88,7 +88,8 @@ export async function claim(card: string, g: 'M' | 'F', user: { id: string; emai
   const { data: d, error } = await db.from('live_duals').select('*').eq('card_id', card).maybeSingle()
   if (error) return { error: missing(error.message) }
   if (d?.status === 'final') return { error: 'This dual is final.' }
-  if (d?.submitted_at && d.submitted_by_id === user.id) return { error: 'You submitted this dual: Mat Whizzer is checking it.' }
+  // a parent's submitted dual waits for Mat Whizzer: nobody scores it again (code review 2026-12-11)
+  if (d?.submitted_at) return { error: d.submitted_by_id === user.id ? 'You submitted this dual: Mat Whizzer is checking it.' : 'This dual was submitted: Mat Whizzer is checking it.' }
   if (d) {
     const held = d.scorer_id && d.scorer_id !== user.id && d.heartbeat_at && Date.now() - Date.parse(d.heartbeat_at) < HOLD_MS
     if (held && !takeover) return { error: 'held', holder: d.scorer_email }
@@ -106,12 +107,12 @@ export async function claim(card: string, g: 'M' | 'F', user: { id: string; emai
 }
 
 /** the scorer's writes check they still hold the dual (a take-over moves it) */
-async function mine(card: string, userId: string, db: Db) {
+async function mine(card: string, userId: string, db: Db, review = false) {
   const { data: d } = await db.from('live_duals').select('*').eq('card_id', card).maybeSingle()
   if (!d) return 'Start scoring first.'
   if (d.status === 'final') return 'This dual is final.'
   if (d.scorer_id !== userId) return 'Someone else took over this dual.'
-  if (d.submitted_at && d.submitted_by_id === userId) return 'You submitted this dual: Mat Whizzer is checking it.'
+  if (d.submitted_at && !review) return d.submitted_by_id === userId ? 'You submitted this dual: Mat Whizzer is checking it.' : 'This dual was submitted: Mat Whizzer is checking it.'
   return null
 }
 
@@ -273,7 +274,7 @@ export async function approveParentDual(card: string, admin: { id: string; email
   if (!d || d.status !== 'live' || !d.submitted_at) return { error: 'Not waiting for review' }
   const now = new Date().toISOString()
   await db.from('live_duals').update({ scorer_id: admin.id, scorer_email: admin.email, updated_at: now }).eq('card_id', card)
-  const out = await finalize(card, admin, db)
+  const out = await finalize(card, admin, db, true)
   if ('error' in out && out.error) {
     await db.from('live_duals').update({ scorer_id: d.submitted_by_id, scorer_email: d.submitted_by }).eq('card_id', card)
     return out
@@ -296,8 +297,9 @@ export async function approveParentDual(card: string, admin: { id: string; email
 
 /** Mat Whizzer rejects a parent's dual: its scores are cleared; a dual the parent added comes off (hidden) */
 export async function rejectParentDual(card: string, admin: { email: string | null }, db: Db = createSupabaseAdmin()) {
-  const { data: d } = await db.from('live_duals').select('gender, status, submitted_at').eq('card_id', card).maybeSingle()
-  if (!d || d.status !== 'live') return { error: 'Not waiting for review' }
+  const { data: d } = await db.from('live_duals').select('gender, status, submitted_at, by_parent').eq('card_id', card).maybeSingle()
+  // only a parent's submitted dual: never one someone is scoring (code review 2026-12-11)
+  if (!d || d.status !== 'live' || !d.submitted_at || !d.by_parent) return { error: 'Not waiting for review' }
   const e = (await db.from('live_duals').delete().eq('card_id', card).eq('status', 'live')).error   // its weights go with it (cascade)
   if (e) return { error: e.message }
   const evT = d.gender === 'F' ? 'girls_schedule_events' : 'boys_schedule_events'
@@ -306,8 +308,8 @@ export async function rejectParentDual(card: string, admin: { email: string | nu
   return { ok: true }
 }
 
-export async function finalize(card: string, user: { id: string; email: string | null }, db: Db = createSupabaseAdmin()) {
-  const bad = await mine(card, user.id, db)
+export async function finalize(card: string, user: { id: string; email: string | null }, db: Db = createSupabaseAdmin(), review = false) {
+  const bad = await mine(card, user.id, db, review)
   if (bad) return { error: bad }
   const s = await liveState(card, db)
   const notReady = unready(s)

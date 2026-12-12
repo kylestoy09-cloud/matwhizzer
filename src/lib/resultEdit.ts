@@ -5,6 +5,7 @@
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { wrestlersAtWeight } from '@/lib/wrestlersAtWeight'
 import { RESULT_TYPES } from '@/lib/resultTypes'
+import { profileForRosterLine } from '@/lib/rosterProfile'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
 const BY_TYPE = new Map(RESULT_TYPES.map(r => [r.type, r]))
@@ -27,6 +28,12 @@ export async function editBout(g: 'M' | 'F', dualId: string, matchId: string, e:
   for (const [k, sid] of [['wrestler_a_id', m.school_a_id], ['wrestler_b_id', m.school_b_id]] as const) {
     const v = e[k]
     if (v && v !== m[k] && !(await wrestlersAtWeight(g, sid, m.weight_class, db)).some(w => w.id === v)) return { error: 'That wrestler isn’t on that team' }
+    // a roster kid with no profile yet ("r:<line>"): made one first, as the live scorer does (code review 2026-12-11)
+    if (v && v.startsWith('r:')) {
+      const r = await profileForRosterLine(db as never, g, v.slice(2))
+      if ('error' in r) return { error: r.error }
+      e = { ...e, [k]: r.id }
+    }
   }
   const dff = e.result_type === 'Double Forfeit'
   if (!dff && !e.winner) return { error: 'Pick the winner' }

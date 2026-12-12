@@ -52,7 +52,8 @@ async function state(db: Db, side: Side, season: { id: number; label: string }) 
     g === 'M' ? boysProgramSchoolIds(db, season.id) : girlsProgramSchoolIds(db, season.id),
   ])
   // a dual a parent added to score isn't the schedule's yet: it waits in School Requests → Parent duals (2026-12-11)
-  ev.data = ev.data.filter(e => !(e as Ev & { parent_user_id?: string | null }).parent_user_id)
+  // (approved, it's on the schedule: shown like any other — code review 2026-12-11)
+  ev.data = ev.data.filter(e => !((e as Ev & { parent_user_id?: string | null }).parent_user_id && e.status !== 'pushed'))
   const our = await loadOurData(db, side, season.id)
   // an out-of-state opponent linked to its profile shows that profile's name ("Monsignor Farrell (NY)")
   const oosIds = [...new Set(ev.data.flatMap(e => e.teams).filter(id => !our.schools.has(id)))]

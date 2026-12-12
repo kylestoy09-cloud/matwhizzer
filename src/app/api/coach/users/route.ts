@@ -41,6 +41,8 @@ export async function POST(req: NextRequest) {
   const school = Number(b.school), program = (b.program ?? null) as Program | null
   const c = await requireCoach(school, program)
   if (!c || !program) return bad('Unauthorized', 401)
+  // adding someone makes their account a school account: the head coach only (code review 2026-12-11)
+  if (!isHeadCoach(c, school, program)) return bad('Only the head coach adds users', 403)
   const email = String(b.email ?? '').trim().toLowerCase()
   if (!EMAIL_RE.test(email)) return bad('That isn’t an email address')
   const db = createSupabaseAdmin()

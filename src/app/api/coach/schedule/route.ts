@@ -166,6 +166,15 @@ export async function DELETE(req: NextRequest) {
   if (!e || e.season_id !== season.id || e.added_by_school !== school) return bad('You can take off only the events you added')
   const { data: wrestled } = await db.from(`${side}_schedule_matchups`).select('id').eq('event_id', e.id).eq('status', 'wrestled').limit(1)
   if (wrestled?.length) return bad('That one was wrestled: it stays')
+  // a dual (no pairings): being scored, scored, or a result on file for that day and those two teams (code review 2026-12-11)
+  if (e.kind === 'dual') {
+    const { data: live } = await db.from('live_duals').select('card_id').eq('card_id', e.id).limit(1)
+    const [t1, t2] = (e.teams as number[]) ?? []
+    const { data: res } = t1 != null && t2 != null
+      ? await db.from(program === 'F' ? 'dual_meets_girls' : 'dual_meets').select('id').eq('meet_date', e.date_start).or(`and(team1_school_id.eq.${t1},team2_school_id.eq.${t2}),and(team1_school_id.eq.${t2},team2_school_id.eq.${t1})`).limit(1)
+      : { data: [] }
+    if (live?.length || res?.length) return bad('That one was wrestled (or is being scored): it stays')
+  }
   const { error } = await db.from(evT).update({ status: 'hidden', reason: `Taken off by ${c.email}`, updated_at: new Date().toISOString() }).eq('id', e.id)
   if (error) return bad(error.message, 500)
   await logAdmin(db, { admin_email: c.email, action: 'coach_schedule_remove', entity_type: 'school', entity_id: String(school), details: { program, event: e } })

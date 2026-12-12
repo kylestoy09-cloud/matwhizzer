@@ -29,8 +29,10 @@ export async function POST(req: NextRequest) {
   // "wants to score" (docs/migrations/20261211_parent_scoring.sql); before that migration, a plain access request
   const school = Number(body?.primary_school_id)
   const progs = (Array.isArray(body?.score_request) ? body.score_request : []).filter((p: unknown) => p === 'M' || p === 'F') as ('M' | 'F')[]
-  if (userId && Number.isInteger(school) && progs.length) {
-    const db = createSupabaseAdmin(), now = new Date().toISOString()
+  const db0 = createSupabaseAdmin()
+  const realSchool = Number.isInteger(school) && school > 0 && !!(await db0.from('schools').select('id').eq('id', school).eq('is_nj', true).maybeSingle()).data
+  if (userId && realSchool && progs.length) {
+    const db = db0, now = new Date().toISOString()
     for (const program of [...new Set(progs)]) {
       const row = { school_id: school, program, user_id: userId, status: 'pending', requested_at: now, approved_at: null }
       const { error: e1 } = await db.from('school_team_members').insert({ ...row, score_requested_at: now })
