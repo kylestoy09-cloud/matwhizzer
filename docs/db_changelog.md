@@ -2,9 +2,23 @@
 
 ---
 
+## 2026-12-12 — FloWrestling school codes kept per tournament
+
+**Tables affected:** new `in_season_tournament_codes`, `in_season_tournament_codes_girls` ((tournament, code) → school; RLS on, service role only). 15 `school_aliases` rows move into them and leave `school_aliases`. Migration: `docs/migrations/20261212_tournament_codes.sql`. Backup of the 15 rows: `docs/migrations/backups/20261212_flo_code_aliases.json`. **NOT APPLIED YET** (Kyle runs it in the Supabase SQL editor; until then no codes are kept and the bracket reader matches by team name).
+
+**Why:** Kyle: "these codes, they are the devil, they change and i think flow purposely rotates certain codes ... please only use for matching in that tournament and forget once the tournament ends."
+- The codes read off a tournament's Flo Teams page (Schools tab → Paste a team list) and the picks made on its Seed step are kept for that tournament only (`src/lib/tournamentCodes.ts`), never as school aliases.
+- A tournament's codes are deleted the day after its last day (checked whenever codes are read or kept).
+- The 15 aliases the Seed step and the team paste had saved since 2026-12-03 include one- and two-letter codes ("P" Phillipsburg, "M" Monroe, "B" Blair Academy), which every name matcher on the site could have read as those schools.
+- The older codes in `school_aliases` (loaded for the NJSIAA postseason, from Track's Teams page, confirmed in dual imports) are not touched. The in-season bracket reader reads them only for a tournament with no codes of its own, and never ahead of a team that fits by name.
+
+**Reversible?** Yes (re-insert the backup into `school_aliases`, drop the two tables).
+
+---
+
 ## 2026-12-12 — School Contacts: Socials check
 
-**Tables affected:** `school_program_partners`: new `social_contacted` (default false), `social_at`, `social_by`. Migration: `docs/migrations/20261212_school_contacts_social.sql`. **NOT APPLIED YET** (Kyle runs it in the Supabase SQL editor; the page shows a notice and the column stays off until then).
+**Tables affected:** `school_program_partners`: new `social_contacted` (default false), `social_at`, `social_by`. Migration: `docs/migrations/20261212_school_contacts_social.sql`. **APPLIED 2026-12-12** by Kyle (the page read the new columns the same day).
 
 **Why:** Kyle: "add a check on the school contact list showing that we reached out to a coach on social media since we are struggling to get emails." One check per program's coach on School Contacts, so outreach is tracked by email (the ✉ log) or by socials, and the page can list who hasn't been reached either way. A co-op's check is kept on the co-op's school, like its coach.
 

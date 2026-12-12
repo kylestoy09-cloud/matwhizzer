@@ -3,6 +3,7 @@
 //   PUT { key, subject, body }                     → saves a template
 //   POST { school_id, program, role, email }       → logs that a draft was opened for this contact
 //   DELETE ?id                                     → removes a log row (opened by mistake, not sent)
+//   DELETE ?school_id&program                      → removes every mark for that program's coach (Emailed unchecked)
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -44,8 +45,11 @@ export async function PUT(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const user = await getAdminUser()
   if (!user) return bad('Unauthorized', 401)
-  const b = await req.json().catch(() => ({})) as { school_id?: number; program?: string | null; role?: string; email?: string }
+  const b = await req.json().catch(() => ({})) as { school_id?: number; program?: string | null; role?: string; email?: string; manual?: boolean }
   const id = Number(b.school_id)
+  // manual (Kyle 2026-12-12): the Emailed check on School Contacts, for an email sent outside this page; a coach with
+  // no email on file is logged as 'manual'
+  if (b.manual && !b.email) b.email = 'manual'
   if (!Number.isInteger(id) || !['ad', 'coach'].includes(String(b.role)) || !b.email) return bad('school_id, role and email are required')
   const program = b.role === 'coach' && (b.program === 'M' || b.program === 'F') ? b.program : null
   const { data, error } = await createSupabaseAdmin().from('school_outreach')
@@ -58,7 +62,16 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const user = await getAdminUser()
   if (!user) return bad('Unauthorized', 401)
-  const id = Number(req.nextUrl.searchParams.get('id'))
+  // the Emailed check turned off: every mark for that coach goes (?school_id=&program=)
+  const sp = req.nextUrl.searchParams
+  if (sp.get('school_id')) {
+    const school = Number(sp.get('school_id')), program = sp.get('program')
+    if (!Number.isInteger(school) || (program !== 'M' && program !== 'F')) return bad('school_id and program are required')
+    const { error } = await createSupabaseAdmin().from('school_outreach').delete().eq('school_id', school).eq('role', 'coach').eq('program', program)
+    if (error) return bad(error.message, 500)
+    return NextResponse.json({ ok: true })
+  }
+  const id = Number(sp.get('id'))
   if (!Number.isInteger(id)) return bad('id is required')
   const { error } = await createSupabaseAdmin().from('school_outreach').delete().eq('id', id)
   if (error) return bad(error.message, 500)

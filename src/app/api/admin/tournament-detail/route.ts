@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { createOosSchool, addOosAlias, isState } from '@/lib/oosSchool'
+import { keepTournamentCodes } from '@/lib/tournamentCodes'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
 import { ensureTournamentEvent, mirrorTournamentTeams } from '@/lib/tournamentSchedule'
 import { projectTournaments } from '@/lib/tournamentProjection'
@@ -299,31 +300,16 @@ export async function POST(req: NextRequest) {
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     }
     await mirrorTournamentTeams(db, postIsGirls ? 'girls' : 'boys', in_season_tournament_id)
-    // Flo's Teams page lists each school's bracket code: kept, so the bracket's initials match on their own
-    const pairs = codes.filter(c => /^[A-Za-z0-9&.\-]{1,8}$/.test(c.alias) && ids.includes(c.school_id))
-      .filter((c, i, all) => all.findIndex(x => x.alias === c.alias && x.school_id === c.school_id) === i)
-    // a code belongs to one school (school_aliases_nj_alias_unique): one another school already has, or that two
-    // schools in this paste share, is not saved and is picked on the Seed step instead
-    let codesSaved = 0
-    const codesTaken: string[] = []
-    if (pairs.length) {
-      const { data: known } = await db.from('school_aliases').select('alias, school_id').in('alias', [...new Set(pairs.map(c => c.alias))]).not('school_id', 'is', null)
-      const owner = new Map((known ?? []).map(k => [k.alias as string, k.school_id as number]))
-      const newAl: { alias: string; school_id: number; alias_type: string; notes: string }[] = []
-      for (const c of pairs) {
-        const o = owner.get(c.alias)
-        if (o === c.school_id) continue
-        if (o != null) { codesTaken.push(c.alias); continue }
-        owner.set(c.alias, c.school_id)
-        newAl.push({ ...c, alias_type: 'abbreviation', notes: `Flo team list code (tournament ${in_season_tournament_id})` })
-      }
-      // one at a time, so one refused code doesn't stop the rest
-      for (const al of newAl) {
-        const { error } = await db.from('school_aliases').insert(al)
-        if (error) codesTaken.push(al.alias); else codesSaved++
-      }
-    }
-    return NextResponse.json({ ok: true, added: add.length, already: ids.length - add.length, created, codes: pairs.length - codesTaken.length, codesSaved, codesTaken: [...new Set(codesTaken)] })
+    // Flo's Teams page lists each school's bracket code: kept for this tournament only, so its bracket's initials
+    // match on their own (src/lib/tournamentCodes.ts)
+    const all = codes.filter(c => ids.includes(c.school_id)).map(c => ({ code: c.alias, school_id: c.school_id }))
+    // a code two teams in this paste share is kept for neither: it is picked on the Seed step
+    const shared = new Set(all.filter(c => all.some(x => x.code === c.code && x.school_id !== c.school_id)).map(c => c.code))
+    const pairs = all.filter(c => !shared.has(c.code))
+    const kept = await keepTournamentCodes(db, postIsGirls ? 'F' : 'M', in_season_tournament_id, pairs)
+    const codesKept = kept.ready ? pairs.length - kept.taken.length : 0
+    kept.taken = [...new Set([...kept.taken, ...shared])]
+    return NextResponse.json({ ok: true, added: add.length, already: ids.length - add.length, created, codes: codesKept, codesSaved: kept.saved, codesTaken: kept.taken, codesOff: !kept.ready && pairs.length > 0 })
   }
 
   if (action === 'remove_participant') {

@@ -6,6 +6,7 @@
 //            tournament_placements; a wrestler with no profile gets one at their first bout (Kyle 2026-12-02).
 //   team scores: the official standings when pasted (the truth); otherwise calculated (scoreTournament) and marked so.
 // Server key only. Raw names stay in the draw rows (admin); the site shows profiles and schools by id.
+import { keepTournamentCodes, tournamentCodes } from './tournamentCodes'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { norm } from '@/lib/bracketIntake/fit'
 import { seasonRosters } from '@/lib/rolledRoster'
@@ -49,19 +50,21 @@ export async function guessCodes(g: G, tid: string, codes: string[], db: Db = cr
     }
     return null
   }
-  const { data: al } = uniq.length ? await db.from('school_aliases').select('school_id, alias').in('alias', uniq) : { data: [] }
-  const ids = [...new Set((al ?? []).map(a => a.school_id as number))]
+  // this tournament's own codes (its Teams page paste, picks on this step): the only codes trusted (Kyle 2026-12-12:
+  // Flo's codes change from event to event). Saved school aliases are read only for a tournament with no codes of
+  // its own, and never ahead of a team that fits by name.
+  const own = await tournamentCodes(db, g, tid)
+  const { data: al } = uniq.length && !own.size ? await db.from('school_aliases').select('school_id, alias').in('alias', uniq) : { data: [] }
+  const ids = [...new Set([...(al ?? []).map(a => a.school_id as number), ...own.values()])]
   const { data: sch } = ids.length ? await db.from('schools').select('id, display_name').in('id', ids) : { data: [] }
   const nm = new Map((sch ?? []).map(s => [s.id as number, s.display_name as string]))
   return uniq.map(code => {
+    const mine = own.get(code)
+    if (mine != null) return { code, school_id: mine, name: nm.get(mine) ?? null, options: teams }
     const hits = [...new Set((al ?? []).filter(a => a.alias === code).map(a => a.school_id as number))]
-    // a code several schools use goes to the one that is a team here; two teams sharing it (Flo's "BeLo": Beaver Local
-    // and Benjamin Logan) is left to pick, with its wrestlers listed
     const here = hits.filter(h => teamIds.has(h))
     const pick = here.length === 1 ? here[0] : null
     if (hits.length > 1 && here.length > 1) return { code, school_id: null, name: null, options: teams }
-    // else by the name: its initials ("GL" Governor Livingston, "ALJ" Arthur L. Johnson), then its start ("CRAN"
-    // Cranford, "SUM" Summit) — among the tournament's teams first, then every NJ school; only a single fit counts
     // a team here comes first: by its saved code, then by its name. A code saved for a school that isn't here (BECA is
     // Bergen Catholic's, and Bethlehem Catholic's at the Ironman) only counts when no team fits (Kyle 2026-12-12)
     const id = pick ?? byName(code, teams) ?? (hits.length === 1 ? hits[0] : null) ?? byName(code, nj)
@@ -170,11 +173,8 @@ export async function saveDraw(g: G, tid: string, draws: SeedInput, codeSchool: 
   const { data: have } = await db.from(t.parts).select('school_id').eq('in_season_tournament_id', tid)
   const add = schoolIds.filter(s => !(have ?? []).some(h => h.school_id === s)).map(s => ({ in_season_tournament_id: tid, school_id: s, added_via: 'manual' }))
   if (add.length) { await db.from(t.parts).insert(add); if (!opts.dryRun) await rateTournament(g, tid, db) }
-  // a confirmed code is kept for next time
-  const { data: known } = await db.from('school_aliases').select('alias, school_id').in('alias', Object.keys(codeSchool))
-  const newAl = Object.entries(codeSchool).filter(([c, s]) => s != null && c.length <= 8 && !c.startsWith('?') && !(known ?? []).some(k => k.alias === c && k.school_id === s)).map(([alias, school_id]) => ({ alias, school_id, alias_type: 'abbreviation', notes: `Flo bracket code (tournament ${tid})` }))
-  // one at a time: a code another school already has is refused (one code, one school) and must not stop the rest
-  if (!opts.dryRun) for (const al of newAl) await db.from('school_aliases').insert(al)
+  // a confirmed code is kept for this tournament only (dropping the PDF again remembers the picks), never as an alias
+  if (!opts.dryRun) await keepTournamentCodes(db, g, tid, Object.entries(codeSchool).filter(([c, sc]) => sc != null && !c.startsWith('?')).map(([code, school_id]) => ({ code, school_id: school_id as number })), { replace: true })
   return { lines: rows.length, seeds: seeds.length, matched: rows.filter(r => r.wrestler_id).length, newWrestlers: rows.filter(r => !r.wrestler_id).length, schools: schoolIds.length, teamsAdded: add.length }
 }
 

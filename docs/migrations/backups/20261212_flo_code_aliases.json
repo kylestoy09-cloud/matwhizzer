@@ -1,0 +1,122 @@
+[
+  {
+    "id": 3866,
+    "school_id": 522,
+    "alias": "BLAC",
+    "alias_type": "abbreviation",
+    "notes": "Flo team list code (tournament 289daccf-b631-40f4-a86d-cbaf63500748)",
+    "confirmed_at": "2026-12-12T15:03:52.384515+00:00"
+  },
+  {
+    "id": 3867,
+    "school_id": 248,
+    "alias": "DONC",
+    "alias_type": "abbreviation",
+    "notes": "Flo team list code (tournament 289daccf-b631-40f4-a86d-cbaf63500748)",
+    "confirmed_at": "2026-12-12T15:03:52.384515+00:00"
+  },
+  {
+    "id": 3868,
+    "school_id": 78,
+    "alias": "PARH",
+    "alias_type": "abbreviation",
+    "notes": "Flo team list code (tournament 289daccf-b631-40f4-a86d-cbaf63500748)",
+    "confirmed_at": "2026-12-12T15:03:52.384515+00:00"
+  },
+  {
+    "id": 3869,
+    "school_id": 153,
+    "alias": "PAC",
+    "alias_type": "abbreviation",
+    "notes": "Flo bracket code (tournament 289daccf-b631-40f4-a86d-cbaf63500748)",
+    "confirmed_at": "2026-12-12T15:15:52.03776+00:00"
+  },
+  {
+    "id": 3870,
+    "school_id": 135,
+    "alias": "NOH",
+    "alias_type": "abbreviation",
+    "notes": "Flo bracket code (tournament 289daccf-b631-40f4-a86d-cbaf63500748)",
+    "confirmed_at": "2026-12-12T15:15:52.03776+00:00"
+  },
+  {
+    "id": 3871,
+    "school_id": 249,
+    "alias": "LA",
+    "alias_type": "abbreviation",
+    "notes": "Flo bracket code (tournament 289daccf-b631-40f4-a86d-cbaf63500748)",
+    "confirmed_at": "2026-12-12T15:15:52.03776+00:00"
+  },
+  {
+    "id": 3872,
+    "school_id": 172,
+    "alias": "M",
+    "alias_type": "abbreviation",
+    "notes": "Flo bracket code (tournament 289daccf-b631-40f4-a86d-cbaf63500748)",
+    "confirmed_at": "2026-12-12T15:15:52.03776+00:00"
+  },
+  {
+    "id": 3873,
+    "school_id": 313,
+    "alias": "SAP",
+    "alias_type": "abbreviation",
+    "notes": "Flo bracket code (tournament 289daccf-b631-40f4-a86d-cbaf63500748)",
+    "confirmed_at": "2026-12-12T15:15:52.03776+00:00"
+  },
+  {
+    "id": 3874,
+    "school_id": 39,
+    "alias": "WE",
+    "alias_type": "abbreviation",
+    "notes": "Flo bracket code (tournament 289daccf-b631-40f4-a86d-cbaf63500748)",
+    "confirmed_at": "2026-12-12T15:15:52.03776+00:00"
+  },
+  {
+    "id": 3875,
+    "school_id": 7,
+    "alias": "P",
+    "alias_type": "abbreviation",
+    "notes": "Flo bracket code (tournament 289daccf-b631-40f4-a86d-cbaf63500748)",
+    "confirmed_at": "2026-12-12T15:15:52.03776+00:00"
+  },
+  {
+    "id": 3876,
+    "school_id": 127,
+    "alias": "SH",
+    "alias_type": "abbreviation",
+    "notes": "Flo bracket code (tournament 289daccf-b631-40f4-a86d-cbaf63500748)",
+    "confirmed_at": "2026-12-12T15:15:52.03776+00:00"
+  },
+  {
+    "id": 3877,
+    "school_id": 76,
+    "alias": "MOH",
+    "alias_type": "abbreviation",
+    "notes": "Flo bracket code (tournament 289daccf-b631-40f4-a86d-cbaf63500748)",
+    "confirmed_at": "2026-12-12T15:15:52.03776+00:00"
+  },
+  {
+    "id": 3878,
+    "school_id": 522,
+    "alias": "B",
+    "alias_type": "abbreviation",
+    "notes": "Flo bracket code (tournament 289daccf-b631-40f4-a86d-cbaf63500748)",
+    "confirmed_at": "2026-12-12T15:15:52.03776+00:00"
+  },
+  {
+    "id": 3879,
+    "school_id": 56,
+    "alias": "MO",
+    "alias_type": "abbreviation",
+    "notes": "Flo bracket code (tournament 289daccf-b631-40f4-a86d-cbaf63500748)",
+    "confirmed_at": "2026-12-12T15:15:52.03776+00:00"
+  },
+  {
+    "id": 3880,
+    "school_id": 370,
+    "alias": "J",
+    "alias_type": "abbreviation",
+    "notes": "Flo bracket code (tournament 289daccf-b631-40f4-a86d-cbaf63500748)",
+    "confirmed_at": "2026-12-12T15:15:52.03776+00:00"
+  }
+]

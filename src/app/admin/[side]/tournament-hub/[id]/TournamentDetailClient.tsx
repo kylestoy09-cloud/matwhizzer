@@ -413,7 +413,7 @@ function PasteTeams({ tid, gender, onTeam, onAdded }: { tid: string; gender: 'M'
       }) })).json()
       if (d.error) throw new Error(d.error)
       const left = all.filter(r => r.pick == null)
-      setMsg(`Added ${d.added} school${d.added === 1 ? '' : 's'}${d.created ? ` (${d.created} new out-of-state school${d.created === 1 ? '' : 's'} made)` : ''}${d.already ? ` · ${d.already} already on the list` : ''}${d.codes ? ` · ${d.codes} bracket codes on file (${d.codesSaved} new)` : ''}${d.codesTaken?.length ? ` · ${d.codesTaken.length} code${d.codesTaken.length === 1 ? '' : 's'} already used by another school, to pick on the Seed step: ${d.codesTaken.join(', ')}` : ''}${left.length ? ` · ${left.length} left off (below)` : ''}`)
+      setMsg(`Added ${d.added} school${d.added === 1 ? '' : 's'}${d.created ? ` (${d.created} new out-of-state school${d.created === 1 ? '' : 's'} made)` : ''}${d.already ? ` · ${d.already} already on the list` : ''}${d.codes ? ` · ${d.codes} bracket codes kept for this tournament (${d.codesSaved} new)` : ''}${d.codesTaken?.length ? ` · ${d.codesTaken.length} code${d.codesTaken.length === 1 ? '' : 's'} used by two teams here, to pick on the Seed step: ${d.codesTaken.join(', ')}` : ''}${d.codesOff ? ' · the bracket codes were NOT kept: run docs/migrations/20261212_tournament_codes.sql, then paste again' : ''}${left.length ? ` · ${left.length} left off (below)` : ''}`)
       setRows(left.length ? left : null); if (!left.length) setText('')
       onAdded()
     } catch (e) { setMsg(`Error: ${String(e)}`) } finally { setBusy(false) }
@@ -426,7 +426,7 @@ function PasteTeams({ tid, gender, onTeam, onAdded }: { tid: string; gender: 'M'
         <p className="text-sm font-semibold text-slate-800">Paste a team list</p>
         <button onClick={() => { setOpen(false); setRows(null); setMsg(null) }} className="text-xs text-slate-500 underline">Close</button>
       </div>
-      <p className="text-xs text-slate-600">Copy the whole Teams page from FloWrestling and paste it here: the schools, their states and their bracket codes are read, the rest of the page is ignored. A plain list (one school per line) works too. A long list can go in a page at a time. Do this before the bracket, so its codes match on their own.</p>
+      <p className="text-xs text-slate-600">Copy the whole Teams page from FloWrestling and paste it here: the schools, their states and their bracket codes are read, the rest of the page is ignored. The codes are used for this tournament only and forgotten when it ends. A plain list (one school per line) works too. A long list can go in a page at a time. Do this before the bracket, so its codes match on their own.</p>
       <textarea value={text} onChange={e => { setText(e.target.value); setRows(null) }} rows={6} placeholder={'CACA\nCamden Catholic, NJ (15)\n\nDELS\nDelsea, NJ (18)\n…'} className="w-full border border-slate-300 px-2 py-1.5 text-sm" />
       {!rows && <button onClick={match} disabled={busy || !text.trim()} className="px-3 py-1.5 text-xs font-medium bg-black text-white disabled:opacity-40">{busy ? 'Matching…' : 'Match schools'}</button>}
       {rows && (

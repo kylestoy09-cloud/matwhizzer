@@ -3,7 +3,8 @@
 // guys add more emails to the list, add them to the bottom ... once i click the button ... that contact gets marked as
 // sent and goes into a completed tab"). Every contact with an email: a school's AD, and each program's coach (a co-op's
 // coach once, at the co-op's school). outreach_queue keeps when each was first seen; sent = a school_outreach row.
-//   GET → { todo: [...], done: [...] }  todo oldest first (new ones at the bottom), done newest sent first
+//   GET → { todo: [...], done: [...], untouched: [...] }  todo oldest first (new ones at the bottom), done newest sent
+//         first, untouched = every coach with no email sent and no socials check (Kyle 2026-12-12)
 import { NextRequest, NextResponse } from 'next/server'
 import { logAdmin } from '@/lib/adminLog'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
@@ -20,7 +21,9 @@ export async function GET() {
   if (!(await getAdminUser())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const db = createSupabaseAdmin()
   const season = await getNewestSeason()
-  const { rows } = await loadSchoolContacts(db, season.id)
+  const { rows, needsSocial } = await loadSchoolContacts(db, season.id)
+  // every program's coach (a co-op's once), for the Not touched list (Kyle 2026-12-12)
+  const coaches: { key: string; school_id: number; school: string; team_school: string; program: 'M' | 'F'; name: string | null; email: string | null; social: boolean }[] = []
   const items = new Map<string, Item>()
   const add = (i: Omit<Item, 'key'>) => {
     const email = i.email.trim().toLowerCase()
@@ -33,7 +36,9 @@ export async function GET() {
     for (const p of PROGRAMS) {
       const s = r.programs[p]
       // a co-op member school's coach is the co-op's, listed once at the co-op's school
-      if (!s || s.kind === 'member' || !s.coachEmail) continue
+      if (!s || s.kind === 'member') continue
+      coaches.push({ key: `${s.coachSchoolId}:${p}`, school_id: s.coachSchoolId, school: r.name, team_school: s.kind === 'own' ? r.name : s.coopName ?? r.name, program: p, name: s.coach, email: s.coachEmail, social: s.social })
+      if (!s.coachEmail) continue
       add({ school_id: s.coachSchoolId, school: r.name, team_school: s.kind === 'own' ? r.name : s.coopName ?? r.name, role: 'coach', program: p, name: s.coach, email: s.coachEmail })
     }
   }
@@ -57,15 +62,21 @@ export async function GET() {
     }
   }
   const sent = new Map<string, { id: number; drafted_at: string }>()
+  const coachEmailed = new Set<string>()   // school:program with any email to its coach on the log
   for (let from = 0; ; from += 1000) {
     const { data } = await db.from('school_outreach').select('id, school_id, role, program, email, drafted_at').order('drafted_at', { ascending: false }).range(from, from + 999)
-    for (const r of data ?? []) { const k = `${r.school_id}:${r.role}:${r.program ?? ''}:${String(r.email).toLowerCase()}`; if (!sent.has(k)) sent.set(k, { id: r.id, drafted_at: r.drafted_at }) }
+    for (const r of data ?? []) { const k = `${r.school_id}:${r.role}:${r.program ?? ''}:${String(r.email).toLowerCase()}`; if (!sent.has(k)) sent.set(k, { id: r.id, drafted_at: r.drafted_at }); if (r.role === 'coach' && r.program) coachEmailed.add(`${r.school_id}:${r.program}`) }
     if (!data || data.length < 1000) break
   }
   const withMeta = all.map(i => ({ ...i, first_seen_at: seen.get(i.key) ?? now, sent: sent.get(i.key) ?? null }))
   const todo = withMeta.filter(i => !i.sent).sort((a, b) => a.first_seen_at.localeCompare(b.first_seen_at) || a.school.localeCompare(b.school) || ROLE_ORDER(a) - ROLE_ORDER(b))
   const done = withMeta.filter(i => i.sent).sort((a, b) => b.sent!.drafted_at.localeCompare(a.sent!.drafted_at))
-  return NextResponse.json({ todo, done, needsMigration }, { headers: { 'Cache-Control': 'private, no-store' } })
+  // Not touched: coaches with no email sent and no socials check, by school. One with an email marked bad shows
+  // without it (it was cleared off the contact).
+  const untouched = coaches.filter(c => !c.social && !coachEmailed.has(c.key))
+    .map(c => ({ ...c, email: c.email && !bad.has(`${c.school_id}|${c.email.trim().toLowerCase()}`) ? c.email.trim().toLowerCase() : null }))
+    .sort((a, b) => a.school.localeCompare(b.school) || a.program.localeCompare(b.program))
+  return NextResponse.json({ todo, done, untouched, coachCount: coaches.length, needsSocial, needsMigration }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
 
 // Bad email (Kyle 2026-12-11: "let me mark an email as bad - this removes it from the list and anytime someone is adding
