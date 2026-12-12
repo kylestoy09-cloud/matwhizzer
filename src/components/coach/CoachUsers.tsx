@@ -96,7 +96,7 @@ export function CoachUsers({ schoolId, program, side }: { schoolId: number; prog
             {' '}<b className="font-semibold text-slate-700">Live scoring:</b> turn <b className="font-semibold text-slate-700">Scoring</b> on for an approved parent and they can score your matches live from their phone and submit the results.</p>
         </div>
         {/* parents Mat Whizzer let score before the program had a head coach (Kyle 2026-12-11): keep or remove */}
-        {head && corner.approved.some(p => p.ask_keep) && (
+        {corner.approved.some(p => p.ask_keep) && (
           <div className="border border-amber-300 bg-amber-50 p-3">
             <h3 className="text-sm font-semibold text-amber-900">Do you still want these parents scoring?</h3>
             <p className="text-xs text-slate-600">Before you joined, Mat Whizzer let them score your matches live. Keep them, or remove their scoring (they still see your team posts).</p>
@@ -139,15 +139,15 @@ export function CoachUsers({ schoolId, program, side }: { schoolId: number; prog
                 {corner.approved.map(p => (
                   <tr key={p.id} className={mRow}>
                     <td className={`${mCell} font-semibold sm:font-normal`}>{p.name ?? '—'}</td><td className={`${mCell} order-1 basis-full [overflow-wrap:anywhere] sm:order-none`}>{p.email ?? '—'}</td>
-                    {/* live scoring for this parent (Kyle 2026-12-11): the head coach turns it on and off */}
+                    {/* live scoring for this parent (Kyle 2026-12-11): any of the program's coaches turns it on and off (2026-12-12) */}
                     <td className={`${mCell} ml-auto whitespace-nowrap sm:text-right`}>
                       <span className="mr-1.5 text-xs text-slate-500">Scoring</span>
-                      {head ? (
+                      {(
                         <button disabled={busy} onClick={async () => { if (await call('/api/coach/team', 'PUT', { user_id: p.id, can_score: !p.can_score })) load() }}
                           className={`relative inline-block h-5 w-10 rounded-full align-middle transition-colors disabled:opacity-50 ${p.can_score ? 'bg-green-600' : 'bg-slate-300'}`} title={p.can_score ? 'Scoring on: click to turn off' : 'Scoring off: click to turn on'} aria-label={`Scoring ${p.can_score ? 'on' : 'off'} for ${p.name ?? p.email ?? 'this parent'}`}>
                           <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${p.can_score ? 'left-5' : 'left-0.5'}`} />
                         </button>
-                      ) : <span className={`text-xs ${p.can_score ? 'text-green-700' : 'text-slate-400'}`}>{p.can_score ? 'On' : 'Off'}</span>}
+                      )}
                       {p.wants_score && !p.can_score && <span className="ml-2 rounded bg-blue-100 px-1.5 text-[11px] font-semibold text-blue-800">asked to score</span>}
                     </td>
                     <td className={`${mCell} sm:text-right`}><button disabled={busy} onClick={async () => { if (confirm(`Remove ${p.email ?? 'them'}?`) && await call('/api/coach/team', 'PUT', { user_id: p.id, approve: false })) load() }} className="text-xs text-slate-400 hover:text-red-600">Remove</button></td>

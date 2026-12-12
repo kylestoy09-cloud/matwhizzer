@@ -18,7 +18,7 @@ export default async function ScoreHome() {
   return (
     <div className="mx-auto max-w-lg p-8">
       <h1 className="text-2xl font-bold">Live scoring</h1>
-      {!mine.length ? <p className="mt-2 text-sm text-slate-600">You aren&apos;t set up to score for a team. Ask the head coach to turn on Scoring for you.</p> : (
+      {!mine.length ? <p className="mt-2 text-sm text-slate-600">You aren&apos;t set up to score for a team. Ask your team&apos;s coach to turn on Scoring for you.</p> : (
         <div className="mt-4 space-y-2">
           {mine.map(m => (
             <Link key={`${m.school_id}${m.program}`} href={`/score/${m.school_id}/${sideOfProgram(m.program)}/score`} className="block border border-slate-300 bg-white px-4 py-3 hover:bg-slate-50">

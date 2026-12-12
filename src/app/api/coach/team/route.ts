@@ -6,7 +6,7 @@
 //   PUT { school, program, user_id, approve }  → approve a request (true) or decline / remove someone (false)
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { isHeadCoach, requireCoach, type Program } from '@/lib/auth/coachAccess'
+import { requireCoach, type Program } from '@/lib/auth/coachAccess'
 import { logAdmin } from '@/lib/adminLog'
 import { schoolFollowers } from '@/lib/coachCorner'
 
@@ -57,14 +57,13 @@ export async function PUT(req: NextRequest) {
   // parent scoring on / off (Kyle 2026-12-11): the head coach or a Mat Whizzer admin, an approved parent only
   // keep / remove a parent Mat Whizzer let score before the program had a head coach (Kyle 2026-12-11)
   if (typeof b.keep === 'boolean') {
-    if (!isHeadCoach(c, school, program)) return bad('Only the head coach decides', 403)
+    // any of the program's coaches (Kyle 2026-12-12: "assistants should have access to score controls")
     const { error } = await db.from('school_team_members').update({ coach_kept_at: new Date().toISOString(), ...(b.keep ? {} : { can_score: false }) }).eq('school_id', school).eq('program', program).eq('user_id', b.user_id)
     if (error) return bad(error.message, 500)
     await logAdmin(db, { admin_email: c.email, action: b.keep ? 'coach_parent_scoring_kept' : 'coach_parent_scoring_removed', entity_type: 'school', entity_id: String(school), details: { program, user_id: b.user_id } })
     return NextResponse.json({ ok: true })
   }
   if (typeof b.can_score === 'boolean') {
-    if (!isHeadCoach(c, school, program)) return bad('Only the head coach turns scoring on and off', 403)
     // the coach's own say: no longer one Mat Whizzer gave (nothing to ask about)
     const own = { score_by_admin: false, score_granted_by: c.email, coach_kept_at: new Date().toISOString() }
     let res = await db.from('school_team_members').update({ can_score: b.can_score, ...own }).eq('school_id', school).eq('program', program).eq('user_id', b.user_id).eq('status', 'approved').select('user_id')

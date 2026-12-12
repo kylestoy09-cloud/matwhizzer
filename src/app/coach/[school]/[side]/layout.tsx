@@ -1,5 +1,5 @@
 import { notFound, redirect } from 'next/navigation'
-import { getCoach, isHeadCoach, programOfSide, requireCoach } from '@/lib/auth/coachAccess'
+import { getCoach, programOfSide, requireCoach } from '@/lib/auth/coachAccess'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { CoachShell } from '@/components/coach/CoachShell'
 import { eventsToCheck } from '@/lib/coachSchedule'
@@ -23,8 +23,9 @@ export default async function CoachProgramLayout({ children, params }: { childre
   // a media contact on TrackWrestling yet? (School Contacts → Media contact; until then the coach sees how, Kyle 2026-12-11)
   const { data: mc } = await createSupabaseAdmin().from('school_program_partners').select('media_contact').eq('school_id', id).eq('program', program).maybeSingle()
   const toCheck = await eventsToCheck(id, program, (await getWorkingSeason(program)).id)
-  // parents Mat Whizzer let score before this program had a head coach: the head coach says keep or remove (Kyle 2026-12-11)
-  const { count: parentAsk } = isHeadCoach(c, id, program) && !c.isAdmin
+  // parents Mat Whizzer let score before this program had a head coach: its coaches say keep or remove (Kyle 2026-12-11;
+  // assistants too, 2026-12-12)
+  const { count: parentAsk } = !c.isAdmin
     ? await createSupabaseAdmin().from('school_team_members').select('user_id', { count: 'exact', head: true }).eq('school_id', id).eq('program', program).eq('can_score', true).eq('score_by_admin', true).is('coach_kept_at', null)
     : { count: 0 }
   // both programs here for this login (or an admin previewing): the Boys / Girls switch (Kyle 2026-12-11)
