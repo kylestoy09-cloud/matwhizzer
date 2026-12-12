@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react'
 import { WeighIns, Groups, sampleField } from './TournamentGroups'
 import { RunMats } from './TournamentMats'
 import { TableScoring } from './TournamentTable'
+import { Parents } from './TournamentParents'
 import { TournamentRosters } from './TournamentRosters'
 
 type Division = {
@@ -22,7 +23,7 @@ type Division = {
 const AGES: [string, number][] = [['6U', 60], ['8U', 60], ['10U', 60], ['12U', 90], ['14U', 90]]
 const GRADES: [string, number][] = [['K-2', 60], ['3-4', 60], ['5-6', 90], ['7-8', 90]]
 const make = (list: [string, number][]): Division[] => list.map(([name, period], i) => ({ id: i + 1, name, who: 'Mixed', split: false, weights: 'grouped', format: 'pools', poolSize: 4, period }))
-const PAGES = ['create', 'rosters', 'weigh', 'groups', 'mats', 'table'] as const
+const PAGES = ['create', 'rosters', 'weigh', 'groups', 'mats', 'table', 'parents'] as const
 const STEPS = ['Create', 'Teams & rosters', 'Weigh-ins', 'Groups & seeding', 'Run the mats', 'Table scoring', 'Parents', 'Results']
 // sample dates: a Saturday about five weeks out, rosters due three days before
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -55,7 +56,7 @@ export function TournamentLab() {
   const [preset, setPreset] = useState<'ages' | 'grades'>('ages')
   const [divs, setDivs] = useState<Division[]>(make(AGES))
   // create: the first time through; settings: the same choices, changed any time after (Kyle 2026-12-12)
-  const [page, setPage] = useState<'create' | 'rosters' | 'weigh' | 'groups' | 'mats' | 'table' | 'settings'>('create')
+  const [page, setPage] = useState<'create' | 'rosters' | 'weigh' | 'groups' | 'mats' | 'table' | 'parents' | 'settings'>('create')
   const [created, setCreated] = useState(false)
   const [saved, setSaved] = useState(false)
   const set = (id: number, patch: Partial<Division>) => { setSaved(false); setDivs(d => d.map(x => (x.id === id ? { ...x, ...patch } : x))) }
@@ -76,13 +77,13 @@ export function TournamentLab() {
   return (
     <div className="space-y-6 bg-white p-4 sm:p-6">
       <div className="border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-        <b>Mock: youth tournament software.</b> Nothing is saved. Steps 1 to 6 and the Settings page are built; the other steps come next, in order.
+        <b>Mock: youth tournament software.</b> Nothing is saved. Steps 1 to 7 and the Settings page are built; the other steps come next, in order.
       </div>
 
       {/* the steps, in the order a director works; Settings is always there once the tournament exists */}
       <div className="flex flex-wrap items-center gap-1 text-xs">
         {STEPS.map((s, i) => (
-          i < 6
+          i < 7
             ? <button key={s} onClick={() => setPage(PAGES[i])} className={`px-2.5 py-1 font-semibold ${page === PAGES[i] ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'}`}>{i + 1}. {s}</button>
             : <span key={s} className="bg-slate-100 px-2.5 py-1 font-semibold text-slate-400">{i + 1}. {s}<span className="ml-1 font-normal">(next)</span></span>
         ))}
@@ -94,6 +95,7 @@ export function TournamentLab() {
       {page === 'groups' && <Groups field={field} divisions={divs.map(d => ({ name: d.name, split: d.split, format: d.format, poolSize: d.poolSize }))} actual={actual} out={out} published={published} onPublish={() => setPublished(true)} />}
       {page === 'mats' && <RunMats field={field} divisions={matDivs} actual={actual} out={out} mats={mats} rest={rest} />}
       {page === 'table' && <TableScoring field={field} divisions={matDivs} actual={actual} out={out} mats={mats} />}
+      {page === 'parents' && <Parents field={field} divisions={matDivs} actual={actual} out={out} mats={mats} rest={rest} name={name} />}
       {(page === 'create' || page === 'settings') && <>
       {settings && (
         <div className="max-w-3xl">
