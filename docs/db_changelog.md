@@ -4,7 +4,7 @@
 
 ## 2026-12-11 — Bad contact emails
 
-**Tables affected:** new `bad_contact_emails`. Migration: `docs/migrations/20261211_bad_contact_emails.sql`. **PENDING**.
+**Tables affected:** new `bad_contact_emails`. Migration: `docs/migrations/20261211_bad_contact_emails.sql`. **APPLIED** 2026-12-11 (verify: 1, 0).
 
 **What changed:** Kyle: "on the school contacts, completed list, let me mark an email as bad - this removes it from the list and anytime someone is adding emails, if they come across that one for that person, reject it". School Contacts → To do → Completed: **Bad email** on a row lists it for the contact's school (a co-op coach: the co-op's school), clears it off the contact (the AD or coach email goes blank, so it shows as missing) and drops it from the lists. Saving that email for that school again is refused everywhere a contact email is saved: School Contacts, the boys / girls school directories, the school profile and microcheck (`src/lib/badEmails.ts`).
 
@@ -12,7 +12,7 @@
 
 ## 2026-12-11 — Parent scoring before a school has a coach account
 
-**Tables affected:** `school_team_members` (+ `score_granted_by`, `score_by_admin`, `coach_kept_at`). Migration: `docs/migrations/20261211_parent_scoring_no_coach.sql`. **PENDING**.
+**Tables affected:** `school_team_members` (+ `score_granted_by`, `score_by_admin`, `coach_kept_at`). Migration: `docs/migrations/20261211_parent_scoring_no_coach.sql`. **APPLIED** 2026-12-11 (verify: 3).
 
 **What changed:** Kyle: "if a school has no admin profile - i am going to allow parents to score this if the school signs up, part of the process will be asking them if they still want parent a with access to scoring". **Admin → School Requests → Parent scoring**: requests to score for a program with no head coach account come to Mat Whizzer, who turns them on (or off); every parent scorer at such a program is listed. When the program's head coach first opens the coach area, a box on every page asks about each parent Mat Whizzer switched on: **Keep** or **Remove** (scoring off). A coach's own Users switch stays as it was.
 
