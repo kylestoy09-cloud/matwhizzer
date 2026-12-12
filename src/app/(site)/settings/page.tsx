@@ -2,6 +2,7 @@
 
 import { ensureUserRow } from '@/lib/ensureUserRow'
 import { useState, useEffect, useRef } from 'react'
+import { ScoreRequest } from './ScoreRequest'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
@@ -419,6 +420,8 @@ export default function SettingsPage() {
           {totalSchools === 1 && primarySchool && (
             <p className="text-[11px] text-blue-500 mt-1">Your homepage will feature {primarySchool.display_name}</p>
           )}
+          {/* ask to live score for it (Kyle 2026-12-11), as at sign-up */}
+          {primarySchool && <ScoreRequest key={primarySchool.id} schoolId={primarySchool.id} schoolName={primarySchool.display_name} preference={preference} />}
         </div>
 
         {/* Followed Schools */}
