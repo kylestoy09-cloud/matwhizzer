@@ -4,7 +4,7 @@
 
 ## 2026-12-12 — FloWrestling school codes kept per tournament
 
-**Tables affected:** new `in_season_tournament_codes`, `in_season_tournament_codes_girls` ((tournament, code) → school; RLS on, service role only). 15 `school_aliases` rows move into them and leave `school_aliases`. Migration: `docs/migrations/20261212_tournament_codes.sql`. Backup of the 15 rows: `docs/migrations/backups/20261212_flo_code_aliases.json`. **NOT APPLIED YET** (Kyle runs it in the Supabase SQL editor; until then no codes are kept and the bracket reader matches by team name).
+**Tables affected:** new `in_season_tournament_codes`, `in_season_tournament_codes_girls` ((tournament, code) → school; RLS on, service role only). 15 `school_aliases` rows move into them and leave `school_aliases`. Migration: `docs/migrations/20261212_tournament_codes.sql`. Backup of the 15 rows: `docs/migrations/backups/20261212_flo_code_aliases.json`. **APPLIED 2026-12-12** by Kyle (verify: boys_codes 15, girls_codes 0, left_in_aliases 0; the site reads both tables).
 
 **Why:** Kyle: "these codes, they are the devil, they change and i think flow purposely rotates certain codes ... please only use for matching in that tournament and forget once the tournament ends."
 - The codes read off a tournament's Flo Teams page (Schools tab → Paste a team list) and the picks made on its Seed step are kept for that tournament only (`src/lib/tournamentCodes.ts`), never as school aliases.
