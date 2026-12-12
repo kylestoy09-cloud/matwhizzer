@@ -10,8 +10,10 @@ import { pdfPages } from '@/lib/bracketIntake/pdfText'
 import { readFloDraws, type WeightDraw } from '@/lib/bracketIntake/flo'
 import { readFloResults, type ResultRow } from '@/lib/bracketIntake/results'
 import { reviewIntake, type IntakeReport } from '@/lib/bracketIntake/review'
+import { readFloWrestlerList, findOnList, girlsDivision, type ListHit } from '@/lib/bracketIntake/floWrestlerList'
 import type { CodeGuess, PlacedBout } from '@/lib/tournamentIntake'
 
+type LG = { school_id: number | null; file: { id: number; name: string } | null; suggest: { id: number; name: string } | null; others?: { id: number; name: string }[] }
 let pdfjsP: Promise<typeof import('pdfjs-dist')> | null = null
 const loadPdfJs = () => (pdfjsP ??= (async () => { await import('pdfjs-dist/build/pdf.worker.min.mjs'); return import('pdfjs-dist') })())
 const btn = 'bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40'
@@ -30,8 +32,8 @@ function Drop({ accept, label, onFile }: { accept: string; label: string; onFile
 
 /** Add a school to the tournament's teams without leaving the Seed step: one on file (NJSIAA or out of state), or a
  *  new out-of-state school with its state (Kyle 2026-12-12) */
-function AddTeam({ gender, tid, code, onAdded, onClose }: { gender: 'M' | 'F'; tid: string; code: string; onAdded: (s: { id: number; name: string }) => void; onClose: () => void }) {
-  const [q, setQ] = useState('')
+function AddTeam({ gender, tid, code, start = '', onAdded, onClose }: { gender: 'M' | 'F'; tid: string; code: string; start?: string; onAdded: (s: { id: number; name: string }) => void; onClose: () => void }) {
+  const [q, setQ] = useState(start)
   const [res, setRes] = useState<{ id: number; display_name: string }[]>([])
   const [st, setSt] = useState('')
   const [busy, setBusy] = useState(false)
@@ -95,15 +97,82 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
       setCodes(r.codes ?? []); setPick(Object.fromEntries((r.codes ?? []).map((c: CodeGuess) => [c.code, c.school_id])))
     } catch (e) { setMsg(`Couldn't read the PDF: ${e instanceof Error ? e.message : e}`) } finally { setBusy(false) }
   }
+  // ── the wrestler list (Kyle 2026-12-12): Flo's Wrestlers page pasted here gives every wrestler's full school name
+  // and weight, so a bracket line is matched by weight and name and takes its school from the list, not its code.
+  // Kept in this browser per tournament (the paste, the divisions ticked, the schools picked), so it is there again
+  // when the PDF is dropped another day.
+  const LKEY = `seed-wrestler-list:${gender}:${tid}`
+  const [listText, setListText] = useState('')
+  const [divs, setDivs] = useState<string[] | null>(null)                         // null = the side's own divisions
+  const [lpick, setLpick] = useState<Record<string, number | null>>({})           // list school name → school, by hand
+  const [lteams, setLteams] = useState<{ id: number; name: string }[]>([])
+  const [lguess, setLguess] = useState<Record<string, LG>>({})
+  const [addingL, setAddingL] = useState<string | null>(null)
+  const [listOpen, setListOpen] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    try { const v = JSON.parse(localStorage.getItem(LKEY) ?? 'null'); if (v) { setListText(v.text ?? ''); setDivs(v.divs ?? null); setLpick(v.picks ?? {}) } } catch { /* nothing kept */ }
+    setLoaded(true)
+  }, [LKEY])
+  useEffect(() => { if (loaded) try { if (listText.trim()) localStorage.setItem(LKEY, JSON.stringify({ text: listText, divs, picks: lpick })); else localStorage.removeItem(LKEY) } catch { /* storage full or off */ } }, [loaded, LKEY, listText, divs, lpick])
+  const entries = useMemo(() => readFloWrestlerList(listText), [listText])
+  const divisions = useMemo(() => { const m = new Map<string, number>(); for (const e of entries) m.set(e.division, (m.get(e.division) ?? 0) + 1); return [...m] }, [entries])
+  const onDivs = useMemo(() => {
+    if (divs) return new Set(divs)
+    const mine = divisions.map(d => d[0]).filter(d => girlsDivision(d) === (gender === 'F'))
+    return new Set(mine.length ? mine : divisions.map(d => d[0]))
+  }, [divs, divisions, gender])
+  const inPlay = useMemo(() => entries.filter(e => onDivs.has(e.division)), [entries, onDivs])
+  const listSchoolNames = useMemo(() => [...new Set(inPlay.map(e => e.school))].sort((a, b) => a.localeCompare(b)), [inPlay])
+  const namesKey = listSchoolNames.join('|')
+  useEffect(() => {
+    if (!listSchoolNames.length) return
+    const t = setTimeout(async () => {
+      const d = await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, action: 'list_schools', names: listSchoolNames }) }).then(r => r.json()).catch(() => null)
+      if (!d?.schools) return
+      setLteams(ts => [...d.teams, ...ts.filter(x => !d.teams.some((y: { id: number }) => y.id === x.id))].sort((a, b) => a.name.localeCompare(b.name)))
+      setLguess(Object.fromEntries(d.schools.map((x: LG & { name: string }) => [x.name, x])))
+    }, 600)
+    return () => clearTimeout(t)
+  }, [namesKey, gender, tid]) // eslint-disable-line react-hooks/exhaustive-deps
+  const schoolOfList = (name: string): number | null => (name in lpick ? lpick[name] : lguess[name]?.school_id ?? lguess[name]?.file?.id ?? null)
+  // matched on its own to a school on file that isn't on the team list yet: shown, to be checked
+  const fromFile = listSchoolNames.filter(n => !(n in lpick) && lguess[n]?.school_id == null && lguess[n]?.file)
+  const schoolName = (id: number | null | undefined) => (id == null ? null : lteams.find(t => t.id === id)?.name ?? Object.values(lguess).flatMap(v => [v.file, v.suggest, ...(v.others ?? [])]).find(x => x?.id === id)?.name ?? codes[0]?.options.find(o => o.id === id)?.name ?? null)
+  const listOpenSchools = listSchoolNames.filter(n => schoolOfList(n) == null)
+  // each bracket line on the list: `${weight}-${line}` → who it is there, and that school
+  const lineHit = useMemo(() => {
+    const m = new Map<string, { hit: ListHit; school: number | null }>()
+    if (!draws || !inPlay.length) return m
+    for (const d of draws) d.lines.forEach((l, i) => { if (!l) return; const hit = findOnList(inPlay, d.weight, l.name, !l.code); if (hit) m.set(`${d.weight}-${i}`, { hit, school: schoolOfList(hit.entry.school) }) })
+    return m
+  }, [draws, inPlay, lpick, lguess]) // eslint-disable-line react-hooks/exhaustive-deps
+  // a code whose every listed line is one school is that school (Flo's codes are no longer guessed at); a code the
+  // list splits between two schools needs no pick as long as each of its lines is on the list
+  const codeFromList = useMemo(() => {
+    const by = new Map<string, Set<number>>()
+    for (const d of draws ?? []) d.lines.forEach((l, i) => { const sc = l?.code ? lineHit.get(`${d.weight}-${i}`)?.school : null; if (l?.code && sc != null) by.set(l.code, (by.get(l.code) ?? new Set()).add(sc)) })
+    return by
+  }, [draws, lineHit])
+  useEffect(() => {
+    setPick(p => { let n = p; for (const [code, set] of codeFromList) if (set.size === 1) { const id = [...set][0]; if (n[code] !== id) n = { ...n, [code]: id } } return n })
+  }, [codeFromList])
+  const covered = (code: string) => (draws ?? []).every(d => d.lines.every((l, i) => !l || l.code !== code || lineHit.get(`${d.weight}-${i}`)?.school != null))
+  const allLines = (draws ?? []).flatMap(d => d.lines.flatMap((l, i) => (l ? [{ key: `${d.weight}-${i}`, weight: d.weight, name: l.name, code: l.code }] : [])))
+  const offTheList = inPlay.length ? allLines.filter(l => !lineHit.has(l.key)) : []
+  const otherWeight = allLines.flatMap(l => { const h = lineHit.get(l.key); return h?.hit.how === 'other weight' ? [{ ...l, listed: h.hit.entry.weight }] : [] })
+  const usedEntries = new Set([...lineHit.values()].map(v => v.hit.entry))
+  const notBracketed = draws ? inPlay.filter(e => !usedEntries.has(e)) : []
+
   const bad = draws?.filter(d => !Number.isInteger(Math.log2(d.lines.length))) ?? []
-  const unmatched = codes.filter(c => pick[c.code] == null)
+  const unmatched = codes.filter(c => pick[c.code] == null && !covered(c.code))
   // codes to look into: not matched, or matched to a school that isn't one of the tournament's teams, with the
   // bracket lines they came from (Kyle 2026-12-12: "tell me the weight and wrestler in question")
-  const offList = codes.filter(c => pick[c.code] == null || (c.options.length > 0 && !c.options.some(o => o.id === pick[c.code])))
+  const offList = codes.filter(c => (pick[c.code] == null && !covered(c.code)) || (pick[c.code] != null && c.options.length > 0 && !c.options.some(o => o.id === pick[c.code])))
   const linesOf = (code: string) => (draws ?? []).flatMap(d => d.lines.flatMap(l => (l && l.code === code ? [{ weight: d.weight, name: l.name, seed: l.seed }] : [])))
   // a line cut off before its school code (TrackWrestling events on Flo cut long names): its school and full name
   // are needed here, or the wrestler would be saved with no school and no profile (code review 2026-12-03)
-  const cut = (draws ?? []).flatMap(d => d.lines.flatMap((l, i) => (l && !l.code ? [{ key: `${d.weight}-${i}`, weight: d.weight, line: i, name: l.name, seed: l.seed }] : [])))
+  const cut = (draws ?? []).flatMap(d => d.lines.flatMap((l, i) => (l && !l.code && lineHit.get(`${d.weight}-${i}`)?.school == null ? [{ key: `${d.weight}-${i}`, weight: d.weight, line: i, name: l.name, seed: l.seed }] : [])))
   const [cutFix, setCutFix] = useState<Record<string, { name: string; school: number | null }>>({})
   const cutOpen = cut.filter(c => !cutFix[c.key]?.school || !cutFix[c.key]?.name.trim())
   const teamOptions = codes[0]?.options ?? []
@@ -114,7 +183,13 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
         // a cut-off line goes in with its full name and a code of its own ("?weight-line") that points at the school picked
         body: JSON.stringify({ gender, tid, action: 'seed',
           codes: { ...pick, ...Object.fromEntries(cut.map(c => [`?${c.key}`, cutFix[c.key]?.school ?? null])) },
-          draws: draws!.map(x => ({ weight: x.weight, pool: x.pool, lines: x.lines.map((l, i) => (l && !l.code ? { ...l, name: cutFix[`${x.weight}-${i}`]?.name.trim() || l.name, code: `?${x.weight}-${i}` } : l)) })) }) })).json()
+          draws: draws!.map(x => ({ weight: x.weight, pool: x.pool, lines: x.lines.map((l, i) => {
+            if (!l) return l
+            // on the wrestler list: its school there is the line's school (and its full name, when the PDF cut it off)
+            const h = lineHit.get(`${x.weight}-${i}`)
+            if (h?.school != null) return { ...l, name: l.code ? l.name : h.hit.entry.name, school_id: h.school }
+            return l.code ? l : { ...l, name: cutFix[`${x.weight}-${i}`]?.name.trim() || l.name, code: `?${x.weight}-${i}` }
+          }) })) }) })).json()
       if (d.error) setMsg(d.error)
       else { setMsg(`Seeded: ${d.lines} wrestlers on ${draws!.length} brackets · ${d.seeds} seeds · ${d.matched} matched to profiles, ${d.newWrestlers} new (profiles made at their first bout) · ${d.schools} schools${d.teamsAdded ? ` (${d.teamsAdded} added to the teams)` : ''}`); setSaved({ weights: draws!.length, lines: d.lines }); onSaved() }
     } finally { setBusy(false) }
@@ -122,6 +197,60 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
   return (
     <div className="space-y-4 text-sm">
       <p className="text-slate-600">Drop the tournament&apos;s FloWrestling <b>bracket PDF</b> (all weights) before the event. Each weight&apos;s bracket is read line by line: seeds, wrestlers, schools.{saved && <span className="ml-1 font-semibold text-emerald-700">Seeded already: {saved.weights} weights, {saved.lines} wrestlers — loading again replaces it.</span>}</p>
+      <div className="border border-slate-200">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
+          <span className="font-semibold text-slate-700">Wrestler list</span>
+          {inPlay.length > 0
+            ? <span className="text-slate-600">{inPlay.length} wrestlers · {new Set(inPlay.map(e => e.weight)).size} weights · {listSchoolNames.length} schools{listOpenSchools.length ? <span className="font-semibold text-amber-700"> · {listOpenSchools.length} to pick</span> : <span className="text-emerald-700"> · all matched to schools</span>}</span>
+            : <span className="text-slate-500">Paste FloWrestling&apos;s Wrestlers page for this event: every bracket line then takes its school from the list (matched by weight and name), not from its code.</span>}
+          <button onClick={() => setListOpen(o => !o)} className="ml-auto underline text-sky-700">{listOpen || !entries.length ? '' : 'Show the paste'}{listOpen && entries.length ? 'Hide the paste' : ''}</button>
+        </div>
+        {(listOpen || !entries.length) && <textarea value={listText} onChange={e => setListText(e.target.value)} rows={entries.length ? 8 : 4} placeholder={'Abella, Carter\nMaysville    132    131.4    HS Senior    Ironman 2026\n…'} className="block w-full border-0 border-b border-slate-200 px-3 py-2 font-mono text-xs" />}
+        {listText.trim() && !entries.length && <p className="px-3 py-2 text-xs text-red-700">No wrestlers read from that paste. It needs the name line, then the line with school, weight and division, as Flo&apos;s Wrestlers page lists them.</p>}
+        {divisions.length > 1 && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-200 px-3 py-1.5 text-xs">
+            <span className="text-slate-500">Divisions in this tournament:</span>
+            {divisions.map(([d, n]) => (
+              <label key={d} className="flex items-center gap-1"><input type="checkbox" checked={onDivs.has(d)} onChange={e => { const s = new Set(onDivs); if (e.target.checked) s.add(d); else s.delete(d); setDivs([...s]) }} />{d || '(no division)'} <span className="text-slate-400">({n})</span></label>
+            ))}
+          </div>
+        )}
+        {listOpenSchools.length > 0 && (
+          <div className="space-y-1 px-3 py-2 text-xs">
+            <p className="font-semibold text-amber-900">Schools on the list that aren&apos;t one of this tournament&apos;s teams by name: pick each one&apos;s school</p>
+            {listOpenSchools.map(n => (
+              <div key={n} className="flex flex-wrap items-center gap-2">
+                <span className="w-56 truncate" title={n}>{n} <span className="text-slate-400">({inPlay.filter(e => e.school === n).length})</span></span>
+                <select value="" onChange={e => { if (e.target.value) setLpick(p => ({ ...p, [n]: Number(e.target.value) })) }} className="w-64 border border-slate-300 px-1 py-0.5">
+                  <option value="">— pick the school —</option>
+                  {[lguess[n]?.suggest, lguess[n]?.file, ...(lguess[n]?.others ?? [])].filter((x): x is { id: number; name: string } => !!x).map(x => <option key={`f${x.id}`} value={x.id}>{x.name} (on file, not a team here yet)</option>)}
+                  {lteams.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+                <button type="button" onClick={() => setAddingL(a => (a === n ? null : n))} className="border border-slate-300 px-1.5 py-0.5 text-slate-600 hover:bg-slate-100">+ school</button>
+                {n in lpick && lguess[n]?.file && <button onClick={() => setLpick(p => { const q = { ...p }; delete q[n]; return q })} className="underline text-slate-500">back to {lguess[n]!.file!.name}</button>}
+                <span className="text-slate-500">{inPlay.filter(e => e.school === n).slice(0, 3).map(e => `${e.weight} ${e.name}`).join(' · ')}</span>
+                {addingL === n && <AddTeam key={n} gender={gender} tid={tid} code={n} start={n.replace(/\s+(high\s+school|h\.?s\.?)\s*$/i, '')} onClose={() => setAddingL(null)}
+                  onAdded={sc => {
+                    setLteams(ts => (ts.some(t => t.id === sc.id) ? ts : [...ts, sc].sort((a, b) => a.name.localeCompare(b.name))))
+                    setCodes(cs => cs.map(c => (c.options.some(o => o.id === sc.id) ? c : { ...c, options: [...c.options, sc].sort((a, b) => a.name.localeCompare(b.name)) })))
+                    setLpick(p => ({ ...p, [n]: sc.id })); setAddingL(null)
+                  }} />}
+              </div>
+            ))}
+          </div>
+        )}
+        {fromFile.length > 0 && (
+          <div className="border-t border-slate-100 px-3 py-2 text-xs">
+            <p className="font-semibold text-slate-700">{fromFile.length} matched to a school on file that isn&apos;t on this tournament&apos;s team list yet (saving the seeds adds it). The list gives no state, so check these:</p>
+            <p className="mt-1 leading-5">{fromFile.map(n => <span key={n} className="mr-3 inline-block">{n} → <b>{lguess[n]!.file!.name}</b> <button onClick={() => setLpick(p => ({ ...p, [n]: null }))} className="underline text-amber-700">not this school</button></span>)}</p>
+          </div>
+        )}
+        {Object.keys(lpick).filter(n => listSchoolNames.includes(n) && lpick[n] != null).length > 0 && (
+          <p className="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-500">Picked by hand: {Object.keys(lpick).filter(n => listSchoolNames.includes(n) && lpick[n] != null).map(n => (
+            <span key={n} className="mr-3">{n} → {schoolName(lpick[n]) ?? 'school'} <button onClick={() => setLpick(p => { const q = { ...p }; delete q[n]; return q })} className="underline">undo</button></span>
+          ))}</p>
+        )}
+      </div>
       <Drop accept="application/pdf" label={busy ? 'Reading…' : file ? `${file} — drop another to replace` : 'Drop the bracket PDF here, or click to pick it'} onFile={read} />
       {msg && <p className="border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">{msg}</p>}
       {draws && (
@@ -130,15 +259,28 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
             {draws.map(d => <span key={d.weight} className={`border px-2 py-1 ${Number.isInteger(Math.log2(d.lines.length)) ? 'border-slate-300' : 'border-red-400 bg-red-50 text-red-800'}`}>{d.weight}{d.pool ? ` ${d.pool}` : ''}: {d.lines.filter(Boolean).length} on {d.lines.length} lines · {d.lines.filter(l => l?.seed).length} seeds</span>)}
           </div>
           {bad.length > 0 && <p className="text-xs text-red-700">{bad.map(d => d.weight).join(', ')} didn&apos;t read as a whole bracket (8 / 16 / 32 / 64 lines). Check the PDF has every page of those weights.</p>}
+          {inPlay.length > 0 && (
+            <div className="border border-slate-200 text-xs">
+              <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700">Brackets against the wrestler list: <span className={offTheList.length ? 'text-amber-700' : 'text-emerald-700'}>{allLines.length - offTheList.length} of {allLines.length} bracket lines found on the list</span></div>
+              <div className="space-y-1.5 px-3 py-2">
+                {offTheList.length > 0 && <p><b className="text-amber-900">On a bracket, not on the list ({offTheList.length}; school from the code below):</b> {offTheList.map(l => `${l.weight}: ${l.name}${l.code ? ` (${l.code})` : ''}`).join(' · ')}</p>}
+                {otherWeight.length > 0 && <p><b>Bracketed at another weight than listed ({otherWeight.length}):</b> {otherWeight.map(l => `${l.name}: bracket ${l.weight}, list ${l.listed}`).join(' · ')}</p>}
+                {[...codeFromList].filter(([, set]) => set.size > 1).length > 0 && <p><b>One code, two schools (each line goes to its own school):</b> {[...codeFromList].filter(([, set]) => set.size > 1).map(([code, set]) => `${code} = ${[...set].map(id => schoolName(id) ?? id).join(' / ')}`).join(' · ')}</p>}
+                {notBracketed.length > 0 && <details><summary className="cursor-pointer text-slate-600">On the list, not on a bracket ({notBracketed.length})</summary><p className="mt-1 text-slate-600">{notBracketed.map(e => `${e.weight}: ${e.name} (${e.school})`).join(' · ')}</p></details>}
+                {!offTheList.length && !otherWeight.length && !notBracketed.length && <p className="text-emerald-700">Every bracket line is on the list, and every listed wrestler is on a bracket.</p>}
+              </div>
+            </div>
+          )}
           <div className="border border-slate-200">
             <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">School codes ({codes.length}) {unmatched.length ? <span className="text-amber-700">· {unmatched.length} to pick</span> : <span className="text-emerald-700">· all matched</span>}</div>
             <div className="grid grid-cols-2 gap-x-4 gap-y-1 p-3 text-xs lg:grid-cols-3">
               {codes.map(c => (
-                <label key={c.code} className={`flex items-center gap-2 ${pick[c.code] == null ? 'text-amber-800' : ''}`}>
+                <label key={c.code} className={`flex items-center gap-2 ${pick[c.code] == null && !covered(c.code) ? 'text-amber-800' : ''}`}>
                   <span className="w-14 font-mono">{c.code}</span>
                   <select value={pick[c.code] ?? ''} onChange={e => setPick(p => ({ ...p, [c.code]: e.target.value ? Number(e.target.value) : null }))} className="flex-1 border border-slate-300 px-1 py-0.5">
-                    <option value="">— pick the school —</option>
+                    <option value="">{pick[c.code] == null && covered(c.code) ? '(by the wrestler list, line by line)' : '— pick the school —'}</option>
                     {c.school_id != null && !c.options.some(o => o.id === c.school_id) && <option value={c.school_id}>{c.name}</option>}
+                    {pick[c.code] != null && pick[c.code] !== c.school_id && !c.options.some(o => o.id === pick[c.code]) && <option value={pick[c.code]!}>{schoolName(pick[c.code]) ?? 'School from the wrestler list'}</option>}
                     {c.options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
                   </select>
                   <button type="button" title="Add a school to this tournament's teams (out of state too)" onClick={e => { e.preventDefault(); setAdding(a => (a === c.code ? null : c.code)) }} className="shrink-0 border border-slate-300 px-1.5 py-0.5 text-slate-600 hover:bg-slate-100">+ school</button>

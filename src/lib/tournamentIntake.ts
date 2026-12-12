@@ -9,6 +9,8 @@
 import { keepTournamentCodes, tournamentCodes } from './tournamentCodes'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { norm } from '@/lib/bracketIntake/fit'
+import { schoolKey } from '@/lib/bracketIntake/floWrestlerList'
+import { matchSchoolNames } from '@/lib/matchSchools'
 import { seasonRosters } from '@/lib/rolledRoster'
 import { logAdmin } from '@/lib/adminLog'
 import { rateTournament } from '@/lib/tournamentRating'
@@ -146,12 +148,49 @@ export async function matchWrestlers(db: Db, g: G, seasonId: number | null, line
   })
 }
 
-export type SeedInput = { weight: number; pool: string; lines: ({ seed: number | null; name: string; code: string } | null)[] }[]
+// a line's school_id, when given, is the wrestler list's word on its school and comes ahead of its code (Kyle 2026-12-12)
+export type SeedInput = { weight: number; pool: string; lines: ({ seed: number | null; name: string; code: string; school_id?: number | null } | null)[] }[]
+
+/**
+ * The school names on a pasted Flo wrestler list → schools: one of the tournament's teams by name (state tag and
+ * "High School" aside); else the school on file that the name matches, offered as a suggestion only (the list carries
+ * no state, so "Harrison" could be anyone's).
+ */
+export async function listSchools(g: G, tid: string, names: string[], db: Db = createSupabaseAdmin()) {
+  const { data: parts } = await db.from(T(g).parts).select('school_id').eq('in_season_tournament_id', tid)
+  const ids = [...new Set((parts ?? []).map(p => p.school_id as number))]
+  const { data: rows } = ids.length ? await db.from('schools').select('id, display_name').in('id', ids) : { data: [] }
+  const teams = (rows ?? []).map(s => ({ id: s.id as number, name: s.display_name as string })).sort((a, b) => a.name.localeCompare(b.name))
+  const loose = (n: string) => schoolKey(n.replace(/(\s*\([A-Za-z]{2}\))+\s*$/, '').replace(/\s+(school|academy|area)\s*$/i, ''))
+  const onFile: { id: number; name: string; nj: boolean }[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data } = await db.from('schools').select('id, display_name, is_nj').order('id').range(from, from + 999)
+    for (const r of data ?? []) onFile.push({ id: r.id as number, name: r.display_name as string, nj: !!r.is_nj })
+    if ((data ?? []).length < 1000) break
+  }
+  const schools: { name: string; school_id: number | null; file: { id: number; name: string } | null; suggest: { id: number; name: string } | null; others?: { id: number; name: string }[] }[] = []
+  for (const name of [...new Set(names.map(n => String(n).trim()).filter(Boolean))].slice(0, 600)) {
+    let hit = teams.filter(t => schoolKey(t.name) === schoolKey(name))
+    if (hit.length !== 1) { const l = teams.filter(t => loose(t.name) === loose(name)); if (l.length === 1 && !hit.length) hit = l }
+    if (hit.length === 1) { schools.push({ name, school_id: hit[0].id, file: null, suggest: null }); continue }
+    // not a team here by name: the one out-of-state school on file with this name (`file`: taken, shown to be checked,
+    // since the list carries no state); an NJSIAA school of this name is only offered (`suggest`)
+    let same = onFile.filter(t => schoolKey(t.name) === schoolKey(name))
+    if (!same.length) same = onFile.filter(t => loose(t.name) === loose(name))   // "Northampton" = "Northampton Area (PA)"
+    const away = same.filter(t => !t.nj)
+    if (same.length === 1 && away.length === 1) { schools.push({ name, school_id: null, file: { id: away[0].id, name: away[0].name }, suggest: null }); continue }
+    const m = same.length ? null : await matchSchoolNames(name, { gender: g }).catch(() => null)
+    const ok = m && m.schoolId != null && (m.confidence === 'exact' || m.confidence === 'high') && !ids.includes(m.schoolId)
+    const sug = same.length === 1 ? { id: same[0].id, name: same[0].name } : ok ? { id: m!.schoolId as number, name: m!.displayName ?? '' } : null
+    schools.push({ name, school_id: null, file: null, suggest: sug, others: same.length > 1 ? same.map(t => ({ id: t.id, name: t.name })) : [] })
+  }
+  return { teams, schools }
+}
 
 // opts.dryRun (the rehearsal on a throwaway tournament): no new school codes kept, no new profiles made
 export async function saveDraw(g: G, tid: string, draws: SeedInput, codeSchool: Record<string, number | null>, who: string | null, db: Db = createSupabaseAdmin(), opts: { dryRun?: boolean } = {}) {
   const season = await seasonOf(db, g, tid)
-  const flat = draws.flatMap(d => d.lines.map((l, line) => (l ? { weight: d.weight, size: d.lines.length, line, pool: d.pool, seed: l.seed, name: l.name, code: l.code, school_id: codeSchool[l.code] ?? null } : null)).filter((x): x is NonNullable<typeof x> => !!x))
+  const flat = draws.flatMap(d => d.lines.map((l, line) => (l ? { weight: d.weight, size: d.lines.length, line, pool: d.pool, seed: l.seed, name: l.name, code: l.code, school_id: (Number.isInteger(l.school_id) ? l.school_id as number : null) ?? codeSchool[l.code] ?? null } : null)).filter((x): x is NonNullable<typeof x> => !!x))
   const wid = await matchWrestlers(db, g, season?.id ?? null, flat)
   const t = T(g)
   // seeding again keeps the profiles this tournament already linked (made at a first bout): same weight, name and

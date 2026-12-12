@@ -2,6 +2,7 @@
 //   GET  ?gender&tid&codes=A,B,C        → each PDF school code's school (guess) and the tournament's teams to pick from
 //   GET  ?gender&tid&draw=1             → the saved draw (for the results fit in the browser)
 //   POST { gender, tid, action: 'seed', draws, codes }     → saves the draw, seeds, teams
+//   POST { gender, tid, action: 'list_schools', names }    → a pasted wrestler list's school names → teams (nothing saved)
 //   POST { gender, tid, action: 'results', bouts }        → saves bouts + placements (profiles made for first bouts)
 //   GET  ?gender&tid&team_seeds=1 / POST { action: 'team_seeds', order: [school ids] } → a dual tournament's team ranking
 //   POST { gender, tid, action: 'score' }                 → our calculation (not saved) — the preview
@@ -9,7 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { guessCodes, loadDraws, saveDraw, saveResults, saveTeamScores, scoreTournament, teamSeeds, saveTeamSeeds } from '@/lib/tournamentIntake'
+import { listSchools, guessCodes, loadDraws, saveDraw, saveResults, saveTeamScores, scoreTournament, teamSeeds, saveTeamSeeds } from '@/lib/tournamentIntake'
 import { logAdmin } from '@/lib/adminLog'
 
 export const dynamic = 'force-dynamic'
@@ -33,6 +34,8 @@ export async function POST(req: NextRequest) {
   const g = b.gender === 'F' ? 'F' : 'M', tid = String(b.tid ?? '')
   if (!UUID.test(tid)) return NextResponse.json({ error: 'tid needed' }, { status: 400 })
   const db = createSupabaseAdmin(), who = user.email ?? null
+  // the school names on a pasted wrestler list → the tournament's teams (nothing saved)
+  if (b.action === 'list_schools') return NextResponse.json(await listSchools(g, tid, Array.isArray(b.names) ? b.names : [], db))
   let out: Record<string, unknown>
   if (b.action === 'seed') out = await saveDraw(g, tid, b.draws ?? [], b.codes ?? {}, who, db)
   else if (b.action === 'results') {
