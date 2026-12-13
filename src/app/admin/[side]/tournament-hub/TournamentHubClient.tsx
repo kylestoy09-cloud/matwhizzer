@@ -969,6 +969,8 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
     if (filterStatus === 'pending'  && (r.imported || r.in_season_tournament_id)) return false
     if (filterMonth !== 'all' && (!r.date_start || !r.date_start.startsWith(filterMonth))) return false
     if (filterSlate === 'not_set_up' || (filterSlate !== 'all' && r.slate !== filterSlate)) return false
+    // Active / New leave out a tournament marked inactive for this season; "This season" still lists it (dimmed)
+    if (filterSlate !== 'all' && r.inactive) return false
     return true
   })
 
@@ -1082,7 +1084,7 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
           {(['all', 'active', 'new', 'not_set_up'] as FilterSlate[]).map((t, i) => (
             <button key={t} onClick={() => setFilterSlate(t)}
               className={`px-3 py-1.5 font-medium transition-colors ${filterSlate === t ? 'bg-black text-white' : 'bg-white text-slate-600 hover:bg-slate-50'} ${i > 0 ? 'border-l border-slate-300' : ''}`}>
-              {t === 'all' ? 'This season' : t === 'active' ? `Active (${rows.filter(r => r.slate === 'active').length})` : t === 'new' ? `New (${rows.filter(r => r.slate === 'new').length})` : `Not set up (${notSetUp.length})`}
+              {t === 'all' ? 'This season' : t === 'active' ? `Active (${rows.filter(r => r.slate === 'active' && !r.inactive).length})` : t === 'new' ? `New (${rows.filter(r => r.slate === 'new' && !r.inactive).length})` : `Not set up (${notSetUp.length})`}
             </button>
           ))}
         </div>
