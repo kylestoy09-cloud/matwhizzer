@@ -11,6 +11,7 @@ import { useAdminGender } from '@/components/admin/AdminGenderContext'
 
 export type HubRow = {
   registry_id:             string
+  source_format:           string | null             // 'school_tracking' = no bracket, its results are listed by team
   slate:                   'active' | 'new' | null   // back from last season / first season (src/lib/tournamentSlate.ts)
   name:                    string
   date_start:              string | null
@@ -205,6 +206,30 @@ function BracketChips({ row }: { row: HubRow }) {
           t.has ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'
         }`}>{t.label}</span>
       ))}
+    </div>
+  )
+}
+
+/** Bracket, or no bracket: the results are listed by team only (Kyle 2026-12-13). Saved as the tournament's
+ *  source_format ('full_bracket' / 'school_tracking'), which its public page already reads. */
+function FormatToggle({ row, gender, onSaved }: { row: HubRow; gender: 'M' | 'F'; onSaved: (f: string) => void }) {
+  const [busy, setBusy] = useState(false)
+  if (!row.in_season_tournament_id || row.event_type !== 'tournament') return null
+  const byTeam = row.source_format === 'school_tracking'
+  const set = async (f: 'full_bracket' | 'school_tracking') => {
+    if (busy || (f === 'school_tracking') === byTeam) return
+    setBusy(true)
+    try {
+      const r = await fetch('/api/admin/tournament-detail', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, registry_id: row.registry_id, in_season_tournament_id: row.in_season_tournament_id, source_format: f }) })
+      const d = await r.json().catch(() => ({}))
+      if (r.ok && !d.error) onSaved(f)
+    } finally { setBusy(false) }
+  }
+  const b = 'px-1.5 py-0.5 text-[10px] font-semibold transition-colors'
+  return (
+    <div className={`inline-flex border border-slate-300 ${busy ? 'opacity-50' : ''}`} title="Does this tournament have a bracket, or only results listed by team?">
+      <button onClick={() => set('full_bracket')} className={`${b} ${!byTeam ? 'bg-black text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}>Bracket</button>
+      <button onClick={() => set('school_tracking')} className={`${b} border-l border-slate-300 ${byTeam ? 'bg-amber-500 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}>By team</button>
     </div>
   )
 }
@@ -1149,7 +1174,12 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
                       <td className="px-3 py-2">
                         <StatusBadge imported={r.imported} linked={!!r.in_season_tournament_id} />
                       </td>
-                      <td className="px-3 py-2"><BracketChips row={r} /></td>
+                      <td className="px-3 py-2">
+                        <div className="flex flex-col items-start gap-1">
+                          <FormatToggle row={r} gender={gender} onSaved={f => setRows(rs => rs.map(x => (x.registry_id === r.registry_id ? { ...x, source_format: f } : x)))} />
+                          <BracketChips row={r} />
+                        </div>
+                      </td>
                       <td className="px-3 py-2 tabular-nums text-slate-500 whitespace-nowrap">
                         {r.projection ? (
                           // not wrestled yet: what its teams bring (Kyle 2026-12-03: "so that i can properly rank new ones")

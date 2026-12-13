@@ -143,6 +143,10 @@ export async function GET(req: NextRequest) {
   const unwrestled = working ? tournamentIds.filter(t => !(boutCounts.get(t) ?? 0) && !(placementCounts.get(t) ?? 0)) : []
   const projected = unwrestled.length ? await projectTournaments(gender, currentSeasonId, unwrestled, db).catch(() => new Map()) : new Map()
 
+  // bracket or results by team (source_format on the tournament record)
+  const formatOf = new Map<string, string | null>()
+  for (let i = 0; i < tournamentIds.length; i += 200) for (const t of (await db.from(tournamentTable(gender)).select('id, source_format').in('id', tournamentIds.slice(i, i + 200))).data ?? []) formatOf.set(t.id, t.source_format)
+
   const rows = (registryRes.data ?? []).map(reg => {
     const s   = reg.in_season_tournament_id ? (strengthMap.get(reg.in_season_tournament_id) ?? null) : null
     const tid = reg.in_season_tournament_id ?? null
@@ -152,6 +156,7 @@ export async function GET(req: NextRequest) {
       projection:              pj,
       memorial:                m ? { on: m.is_memorial, guessed: m.guessed, honoree: m.honoree } : null,
       registry_id:             reg.id,
+      source_format:           tid ? formatOf.get(tid) ?? null : null,
       slate:                   tid ? (priorOf.get(tid) ? 'active' : 'new') : null,
       name:                    reg.name,
       date_start:              reg.date_start,
