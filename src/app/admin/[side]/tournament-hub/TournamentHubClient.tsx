@@ -821,6 +821,8 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
   const [filterType, setFilterType]   = useState<FilterType>('all')
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('all')
   const [filterMonth, setFilterMonth] = useState('all')
+  // past / present / future (Kyle 2026-12-13, boys hub): present = going on today (its start through its end date)
+  const [filterWhen, setFilterWhen]   = useState<'all' | 'past' | 'present' | 'future'>('all')
   const [filterSlate, setFilterSlate] = useState<FilterSlate>('all')
   const [notSetUp, setNotSetUp]       = useState<NotSetUp[]>([])
   const [notReturning, setNotReturning] = useState<NotSetUp[]>([])
@@ -928,7 +930,14 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
     rows.filter(r => r.date_start).map(r => r.date_start!.slice(0, 7))
   )].sort()
 
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })   // YYYY-MM-DD in New Jersey
+  const whenOf = (r: HubRow): 'past' | 'present' | 'future' | null => {
+    if (!r.date_start) return null
+    const end = r.date_end && r.date_end > r.date_start ? r.date_end : r.date_start
+    return end < today ? 'past' : r.date_start > today ? 'future' : 'present'
+  }
   const filtered = rows.filter(r => {
+    if (gender === 'M' && filterWhen !== 'all' && whenOf(r) !== filterWhen) return false
     if (gender === 'F' && filterType !== 'all' && r.event_type !== filterType) return false   // boys have no jamborees
     if (filterStatus === 'imported' && !r.imported && !r.in_season_tournament_id) return false
     if (filterStatus === 'pending'  && (r.imported || r.in_season_tournament_id)) return false
@@ -1051,6 +1060,20 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
             </button>
           ))}
         </div>
+        {gender === 'M' && <div className="flex border border-slate-300 overflow-hidden text-xs">
+          {(['all', 'past', 'present', 'future'] as const).map((t, i) => (
+            <button key={t} onClick={() => setFilterWhen(t)}
+              className={`px-3 py-1.5 font-medium transition-colors ${filterWhen === t ? 'bg-black text-white' : 'bg-white text-slate-600 hover:bg-slate-50'} ${i > 0 ? 'border-l border-slate-300' : ''}`}>
+              {t === 'all' ? 'Any time' : `${t === 'past' ? 'Past' : t === 'present' ? 'Today' : 'Future'} (${rows.filter(r => whenOf(r) === t).length})`}
+            </button>
+          ))}
+        </div>}
+        {gender === 'M' && <div className="flex border border-slate-300 overflow-hidden text-xs">
+          {([['date_start', 'By date'], ['name', 'A–Z']] as const).map(([c, l], i) => (
+            <button key={c} onClick={() => { setSort(c); setDir('asc') }}
+              className={`px-3 py-1.5 font-medium transition-colors ${sort === c ? 'bg-black text-white' : 'bg-white text-slate-600 hover:bg-slate-50'} ${i > 0 ? 'border-l border-slate-300' : ''}`}>{l}</button>
+          ))}
+        </div>}
         <select
           value={filterMonth}
           onChange={e => setFilterMonth(e.target.value)}

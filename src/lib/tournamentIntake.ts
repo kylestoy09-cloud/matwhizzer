@@ -85,9 +85,11 @@ async function seasonOf(db: Db, g: G, tid: string): Promise<Season | null> {
 /** a line's wrestler at its school: the season's roster, then anyone at the school with that name */
 // short: the bracket printed only the last name (a seed who enters in the second round): the one wrestler of that last
 // name at the school is the match, and the line takes that wrestler's full name
-export async function matchWrestlers(db: Db, g: G, seasonId: number | null, lines: { name: string; school_id: number | null; short?: boolean }[]) {
-  const schools = [...new Set(lines.map(l => l.school_id).filter((x): x is number => x != null))]
-  const bySchool = new Map<number, { id: string; full: string; last: string; first: string; name: string }[]>()
+type Pooled = { id: string; full: string; last: string; first: string; name: string }
+/** everyone who could be wrestling for each school: this season's roster, anyone in its duals this season or last, and
+ *  its rosters of the two seasons before */
+async function schoolPools(db: Db, g: G, seasonId: number | null, schools: number[]): Promise<Map<number, Pooled[]>> {
+  const bySchool = new Map<number, Pooled[]>()
   const add = (sid: number, w: { id: string; first_name: string | null; last_name: string | null }) => {
     const list = bySchool.get(sid) ?? []
     if (!list.some(x => x.id === w.id)) list.push({ id: w.id, full: norm(`${w.first_name ?? ''} ${w.last_name ?? ''}`), last: norm(w.last_name ?? ''), first: norm(w.first_name ?? ''), name: `${w.first_name ?? ''} ${w.last_name ?? ''}`.trim() })
@@ -138,6 +140,25 @@ export async function matchWrestlers(db: Db, g: G, seasonId: number | null, line
       }
     }
   }
+  return bySchool
+}
+
+/**
+ * Seeds printed by last name only, looked up before the draw is saved (Kyle 2026-12-13: "every seed it's asking me to
+ * confirm has this information ... it can't automatically be matched"): the one wrestler of that last name at the
+ * school is the answer (`name`); two or more are offered to pick from (`options`); none = not on file at that school.
+ */
+export async function lookUpLastNames(g: G, tid: string, lines: { key: string; name: string; school_id: number | null }[], db: Db = createSupabaseAdmin()) {
+  const season = await seasonOf(db, g, tid)
+  const pools = await schoolPools(db, g, season?.id ?? null, [...new Set(lines.map(l => l.school_id).filter((x): x is number => x != null))])
+  return { hits: Object.fromEntries(lines.map(l => {
+    const same = l.school_id == null ? [] : (pools.get(l.school_id) ?? []).filter(w => w.last === norm(l.name))
+    return [l.key, { name: same.length === 1 ? same[0].name : null, options: same.length > 1 ? same.map(w => w.name).sort() : [] }]
+  })) }
+}
+
+export async function matchWrestlers(db: Db, g: G, seasonId: number | null, lines: { name: string; school_id: number | null; short?: boolean }[]) {
+  const bySchool = await schoolPools(db, g, seasonId, [...new Set(lines.map(l => l.school_id).filter((x): x is number => x != null))])
   return lines.map(l => {
     if (l.school_id == null) return null
     const c = bySchool.get(l.school_id) ?? [], n = norm(l.name)

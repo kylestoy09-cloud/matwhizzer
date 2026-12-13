@@ -176,8 +176,22 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
   const [cutFix, setCutFix] = useState<Record<string, { name: string; school: number | null }>>({})
   // seeds who enter in the second round are printed by last name only: the list, then the school's roster, gives the
   // full name; one can also be typed here
-  const shorts = (draws ?? []).flatMap(d => d.lines.flatMap((l, i) => (l && l.short && l.code && !lineHit.has(`${d.weight}-${i}`) ? [{ key: `${d.weight}-${i}`, weight: d.weight, name: l.name, code: l.code, seed: l.seed }] : [])))
+  const shortAll = (draws ?? []).flatMap(d => d.lines.flatMap((l, i) => (l && l.short && l.code && !lineHit.has(`${d.weight}-${i}`) ? [{ key: `${d.weight}-${i}`, weight: d.weight, name: l.name, code: l.code, seed: l.seed, school_id: pick[l.code] ?? null }] : [])))
   const [shortFix, setShortFix] = useState<Record<string, string>>({})
+  // looked up as soon as their schools are known (Kyle 2026-12-13): the one wrestler of that last name at the school is
+  // taken without asking; only the ones with two to choose from, or nobody of that name, are listed
+  const [shortHit, setShortHit] = useState<Record<string, { name: string | null; options: string[] }>>({})
+  const shortAsk = JSON.stringify(shortAll.filter(x => x.school_id != null).map(x => ({ key: x.key, name: x.name, school_id: x.school_id })))
+  useEffect(() => {
+    const lines = JSON.parse(shortAsk) as unknown[]
+    if (!lines.length) return
+    let off = false
+    fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, action: 'last_names', lines }) })
+      .then(r => r.json()).then(d => { if (!off && d.hits) setShortHit(d.hits) }).catch(() => {})
+    return () => { off = true }
+  }, [shortAsk, gender, tid])
+  const shorts = shortAll.filter(x => !shortHit[x.key]?.name)
+  const shortFound = shortAll.length - shorts.length
   const wrestleIns = (draws ?? []).filter(d => d.wrestleIn).length
   const cutOpen = cut.filter(c => !cutFix[c.key]?.school || !cutFix[c.key]?.name.trim())
   const teamOptions = codes[0]?.options ?? []
@@ -193,7 +207,7 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
             // on the wrestler list: its school there is the line's school (and its full name, when the PDF cut it off)
             const h = lineHit.get(`${x.weight}-${i}`)
             if (h?.school != null) return { ...l, name: l.code && !l.short ? l.name : h.hit.entry.name, short: false, school_id: h.school }
-            if (l.short) { const typed = shortFix[`${x.weight}-${i}`]?.trim(); const full = typed && typed.split(/\s+/).length > l.name.trim().split(/\s+/).length ? typed : (h?.hit.entry.name ?? null); return full ? { ...l, name: full, short: false } : l }
+            if (l.short) { const typed = shortFix[`${x.weight}-${i}`]?.trim(); const full = typed && typed.split(/\s+/).length > l.name.trim().split(/\s+/).length ? typed : (h?.hit.entry.name ?? shortHit[`${x.weight}-${i}`]?.name ?? null); return full ? { ...l, name: full, short: false } : l }
             return l.code ? l : { ...l, name: cutFix[`${x.weight}-${i}`]?.name.trim() || l.name, code: `?${x.weight}-${i}` }
           }) })) }) })).json()
       if (d.error) setMsg(d.error)
@@ -322,11 +336,14 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
               <div className="border-b border-sky-200 px-3 py-1.5 text-xs font-semibold text-sky-900">Wrestle-in brackets ({wrestleIns} weight{wrestleIns === 1 ? '' : 's'}): the top seeds come in at the second round</div>
               <div className="space-y-1 p-3 text-xs">
                 <p className="text-slate-600">The first column holds only the wrestle-in bouts, so each of these was read at twice that size with the top seeds from the second column. The bracket prints those seeds by last name only: the wrestler list or the school&apos;s roster gives the full name, and the results file fills in any still missing.</p>
-                {shorts.length > 0 && <p className="font-semibold text-sky-900">{shorts.length} not on the wrestler list. Type a full name, or leave it for the roster and the results file:</p>}
+                {shortFound > 0 && <p className="text-emerald-800">{shortFound} of those seeds matched by last name and school: nothing to do for them.</p>}
+                {shorts.length > 0 && <p className="font-semibold text-sky-900">{shorts.length} couldn&apos;t be matched that way (two wrestlers of that last name at the school, nobody of that name on file there, or its school isn&apos;t picked yet). Pick or type the full name, or leave it and the results file fills it in:</p>}
                 {shorts.map(c => (
                   <div key={c.key} className="flex flex-wrap items-center gap-2">
                     <span className="w-40 text-slate-500">{c.weight}{c.seed ? ` · #${c.seed}` : ''} · {c.name} ({c.code})</span>
                     <input value={shortFix[c.key] ?? ''} placeholder={`First name ${c.name}`} onChange={e => setShortFix(f => ({ ...f, [c.key]: e.target.value }))} className="w-56 border border-slate-300 px-1 py-0.5" />
+                    {(shortHit[c.key]?.options ?? []).map(o => <button key={o} onClick={() => setShortFix(f => ({ ...f, [c.key]: o }))} className={`border px-2 py-0.5 ${shortFix[c.key] === o ? 'border-black bg-black text-white' : 'border-slate-300 bg-white hover:bg-sky-100'}`}>{o}</button>)}
+                    {c.school_id == null ? <span className="text-amber-700">school not picked yet</span> : shortHit[c.key] && !shortHit[c.key].options.length ? <span className="text-slate-500">nobody named {c.name} on file at that school</span> : null}
                   </div>
                 ))}
               </div>
