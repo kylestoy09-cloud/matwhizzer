@@ -195,12 +195,18 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
   }
   const entrants = preview?.entrants ? await loadTournamentEntrants(id, isGirls ? 'F' : 'M', wrestledMap.size ? wrestledMap : undefined) : null
   const wrestledQ = wrestledMap.size && entrants ? entrants.qualifiers.filter(q => q.wrestled) : []
-  const topQualifiers = wrestledMap.size > 0 && entrants ? (
-    <section className="-mt-4 mb-6">
-      <h3 className="text-sm font-semibold text-slate-800">Region Qualifiers <span className="font-normal text-slate-400">({wrestledQ.length})</span></h3>
-      <p className="text-xs text-slate-500 mb-2">{entrants.lastSeasonLabel} region qualifiers who wrestled in this tournament, at the weight they wrestled here</p>
-      {wrestledQ.length ? <RegionQualifierTable rows={wrestledQ} lastSeason={entrants.lastSeasonLabel} base={isGirls ? '/girls' : '/boys'} /> : <p className="text-xs text-slate-400">None.</p>}
-    </section>
+  const topQualifiers = wrestledMap.size > 0 && entrants && wrestledQ.length > 0 ? (
+    // closed when the page opens (Kyle 2026-12-13: "make that table collapsable and have it collapsed to open the page")
+    <details className="group -mt-4 mb-6 border border-slate-300 bg-white">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
+        <span className="text-sm font-semibold text-slate-800">Region Qualifiers <span className="font-normal text-slate-400">({wrestledQ.length})</span></span>
+        <span className="text-xs text-slate-500"><span className="group-open:hidden">Show ▾</span><span className="hidden group-open:inline">Hide ▴</span></span>
+      </summary>
+      <div className="border-t border-slate-200 px-3 py-2">
+        <p className="text-xs text-slate-500 mb-2">{entrants.lastSeasonLabel} region qualifiers who wrestled in this tournament, at the weight they wrestled here</p>
+        {wrestledQ.length ? <RegionQualifierTable rows={wrestledQ} lastSeason={entrants.lastSeasonLabel} base={isGirls ? '/girls' : '/boys'} /> : <p className="text-xs text-slate-400">None.</p>}
+      </div>
+    </details>
   ) : null
 
   return (

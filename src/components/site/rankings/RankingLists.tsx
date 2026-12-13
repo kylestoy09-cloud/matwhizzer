@@ -177,7 +177,7 @@ export function PreseasonLists({ gender, mobile, numberStyle, card }: { gender: 
 /** where a link opens the weekly rankings (a profile's News lines, Kyle 2026-12-09) */
 export type SeasonPick = { week: number | null; level: 'State' | 'Section' | 'Region' | 'District'; list: string; wt: number; kind?: 'team' | 'individual' }
 /** the weekly rankings, any published week */
-export function SeasonLists({ gender, numberStyle, initial }: { gender: 'M' | 'F'; numberStyle?: CSSProperties; initial?: SeasonPick | null }) {
+export function SeasonLists({ gender, numberStyle, initial, card }: { gender: 'M' | 'F'; numberStyle?: CSSProperties; initial?: SeasonPick | null; card?: boolean }) {
   const meta = useRankMeta(gender)
   const [weekPick, setWeek] = useState<number | null>(initial?.week ?? null)
   const [kind, setKind] = useState<'team' | 'individual'>(initial?.kind ?? 'individual')
@@ -209,7 +209,7 @@ export function SeasonLists({ gender, numberStyle, initial }: { gender: 'M' | 'F
               <Tabs small items={(meta?.lists.weights ?? []).map(w => ({ key: String(w), label: wl(w) }))} active={String(wt)} onPick={k => setWt(Number(k))} />
             </>}
       </div>
-      <RankLines key={url ?? ''} res={res} numberStyle={numberStyle} />
+      <RankLines key={url ?? ''} res={res} numberStyle={numberStyle} card={card} gender={gender} />
     </div>
   )
 }
