@@ -115,7 +115,7 @@ export async function SchoolProfileCore({
   gender: 'boys' | 'girls'
   activeTab: string
   // the Trophy Case tab (Kyle 2026-11-13; live 2026-11-14: the site routes pass it); tabs that switch in place (the Aesthetic Tool)
-  preview?: { trophyCase?: boolean; localTabs?: boolean; grads?: boolean; upcoming?: boolean; teamRank?: boolean; follow?: boolean; ranked?: boolean; allTimeLineup?: boolean; followRight?: boolean; frame?: boolean }
+  preview?: { trophyCase?: boolean; localTabs?: boolean; grads?: boolean; upcoming?: boolean; teamRank?: boolean; follow?: boolean; ranked?: boolean; allTimeLineup?: boolean; followRight?: boolean; frame?: boolean; mergedNote?: boolean }
 }) {
   const schoolId = parseInt(schoolParam, 10)
   if (!schoolId) notFound()
@@ -337,6 +337,22 @@ export async function SchoolProfileCore({
     enrollment = (rows.find(r => r.season_id === season) ?? rows.find(r => r.season_id < season) ?? rows[rows.length - 1])?.enrollment ?? null
   }
 
+  // merged into another school this season on this side (Kyle 2026-12-13, mock first: "a merge is a merge"): a line
+  // pointing to the program that carries it
+  let mergedInto: { id: number; name: string } | null = null
+  if (preview?.mergedNote) {
+    const adm = createSupabaseAdmin()
+    const { data: m } = await adm.from('inactive_school_seasons').select('merged_into_school_id').eq('school_id', schoolId).eq('season_id', season).eq('gender', genderCode).not('merged_into_school_id', 'is', null).maybeSingle()
+    const to = m?.merged_into_school_id as number | undefined
+    if (to) {
+      const [{ data: sn }, { data: own }] = await Promise.all([
+        adm.from('school_season_names').select('display_name').eq('school_id', to).eq('season_id', season).eq('gender', genderCode).maybeSingle(),
+        adm.from('schools').select('display_name').eq('id', to).maybeSingle(),
+      ])
+      mergedInto = { id: to, name: (sn?.display_name as string | undefined) ?? (own?.display_name as string | undefined) ?? '' }
+    }
+  }
+
   return (
     <>
       <SchoolHeader
@@ -434,6 +450,12 @@ export async function SchoolProfileCore({
           </div>
         )}
 
+        {mergedInto && (
+          <Link href={`/${gender}/schools/${mergedInto.id}`} className="mb-4 flex flex-wrap items-center justify-between gap-2 border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-slate-800 hover:bg-amber-100">
+            <span>In {season - 1}-{String(season).slice(2)}, {profile.display_name} {gender} wrestle as <b>{mergedInto.name}</b>. This season&apos;s results are on that page.</span>
+            <span className="shrink-0 font-semibold underline">Go to {mergedInto.name} →</span>
+          </Link>
+        )}
         <SchoolTabs
           school={schoolParam}
           gender={gender}
