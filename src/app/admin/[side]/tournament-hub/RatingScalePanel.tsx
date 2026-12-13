@@ -28,15 +28,19 @@ export function RatingScalePanel() {
   // the scale as edited, applied live in the table (Save keeps it)
   const cut = edit ?? d?.cutoffs
   const rateOf = (sq: number) => (!cut ? 1 : sq >= cut['20'] ? 20 : sq >= cut['15'] ? 15 : sq >= cut['10'] ? 10 : sq >= cut['5'] ? 5 : 1)
+  const ready = (r: RatingRow) => r.seeded || r.basis === 'wrestled'
   const rows = useMemo(() => {
     const list = (d?.rows ?? []).map(r => ({ ...r, scale: r.basis === 'teams' || r.basis === 'wrestled' ? rateOf(r.sq) : r.scale }))
-    const shown = show === 'all' ? list : list.filter(r => r.flags.some(f => f.tone !== 'grey') || (!r.oos && r.rated != null && r.rated !== r.scale))
+    // a tournament's point value is looked at once its seeds are in (Kyle 2026-12-13: "i don't even know who is 100% at
+    // the tournament yet"): until then it isn't listed here; it is reviewed on its own Seed step
+    const shown = show === 'all' ? list : list.filter(r => ready(r) && (r.flags.some(f => f.tone !== 'grey') || (!r.oos && r.rated != null && r.rated !== r.scale)))
     const v = (r: (typeof list)[number]) => sort.k === 'date' ? r.date ?? '' : sort.k === 'name' ? r.name : sort.k === 'rated' ? r.rated ?? -1 : sort.k === 'scale' ? r.scale : sort.k === 'sq' ? r.sq : r.teams
     return [...shown].sort((a, b) => { const x = v(a), y = v(b); return (x < y ? -1 : x > y ? 1 : 0) * sort.dir })
   }, [d, show, sort, cut]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!d) return <div className="mx-4 mt-3 border border-slate-200 bg-white p-3 text-sm text-slate-400">{msg ?? 'Loading the rating scale…'}</div>
   const unrated = d.rows.filter(r => !r.oos && r.rated == null && r.basis !== 'none')
-  const off = d.rows.filter(r => !r.oos && r.rated != null && r.rated !== rateOf(r.sq) && r.basis !== 'none' && r.basis !== 'last season')
+  const off = d.rows.filter(r => ready(r) && !r.oos && r.rated != null && r.rated !== rateOf(r.sq) && r.basis !== 'none' && r.basis !== 'last season')
+  const waiting = d.rows.filter(r => !ready(r)).length
   const dirty = !!edit && KEYS.some(k => edit[k] !== d.cutoffs[k])
   const H = ({ k, children, right }: { k: Sort; children: React.ReactNode; right?: boolean }) => (
     <th onClick={() => setSort(s => ({ k, dir: s.k === k ? (s.dir === 1 ? -1 : 1) : 1 }))} className={`cursor-pointer select-none px-2 py-1 ${right ? 'text-right' : 'text-left'} hover:text-slate-900`}>{children}{sort.k === k ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}</th>
@@ -45,7 +49,7 @@ export function RatingScalePanel() {
     <section className="mx-4 mt-3 border border-slate-200 bg-white text-sm">
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2">
         <button onClick={() => setOpen(o => !o)} className="font-semibold text-slate-800">{open ? '▾' : '▸'} Rating scale · {d.season}</button>
-        <span className="text-xs text-slate-500">{unrated.length} in-state not rated · {off.length} rated off the scale · {d.rows.filter(r => r.flags.some(f => f.tone === 'red')).length} red flags · {d.rows.filter(r => r.oos).length} out of state (by hand)</span>
+        <span className="text-xs text-slate-500">{unrated.length} in-state not rated · {off.length} rated off the scale · {d.rows.filter(r => ready(r) && r.flags.some(f => f.tone === 'red')).length} red flags · {waiting} not seeded yet (reviewed when their seeds go in) · {d.rows.filter(r => r.oos).length} out of state (by hand)</span>
         {/* Update ratings (Kyle 2026-12-04): re-rate from the newest rosters and teams; your own ratings stay */}
         <button disabled={busy} onClick={async () => {
           const r = await post({ action: 'refresh' })
@@ -103,7 +107,7 @@ export function RatingScalePanel() {
                   </tr>
                 </Fragment>
               ))}
-              {!rows.length && <tr><td colSpan={9} className="px-2 py-3 text-slate-400">Nothing needs a look.</td></tr>}
+              {!rows.length && <tr><td colSpan={9} className="px-2 py-3 text-slate-400">Nothing needs a look.{show === 'flags' && waiting > 0 ? ` ${waiting} tournament${waiting === 1 ? ' is' : 's are'} waiting on seeds: each one's point value is reviewed on its Seed step.` : ''}</td></tr>}
             </tbody>
           </table>
           <p className="text-[11px] text-slate-500">Exp. SQ = last season&apos;s state qualifiers on the teams entered (italic: projected; once wrestled, who wrestled). Last yr SQ = the same tournament last season. A big drop from last year often means last year&apos;s field was senior-heavy, or teams are still missing. Click a column to sort.</p>

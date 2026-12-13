@@ -72,6 +72,46 @@ function AddTeam({ gender, tid, code, start = '', onAdded, onClose }: { gender: 
 }
 
 // ── Seed ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** The point value, reviewed once the seeds are in (Kyle 2026-12-13: "let's have the tournament point designation
+ *  review happen when we import seeds"): what it is rated, what the scale says from the field that is actually seeded,
+ *  and a one-click change. */
+function PointReview({ gender, tid, at }: { gender: 'M' | 'F'; tid: string; at: number }) {
+  type Row = { registry_id: string; tid: string; oos: boolean; rated: number | null; scale: number; sq: number; teams: number; auto: boolean; basis: string; last: { sq: number; scale: number } | null; event_type: string }
+  const [row, setRow] = useState<Row | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  useEffect(() => {
+    let off = false
+    fetch(`/api/admin/tournament-rating?gender=${gender}`).then(r => r.json()).then(d => { if (!off) setRow(((d.rows ?? []) as Row[]).find(x => x.tid === tid) ?? null) }).catch(() => {})
+    return () => { off = true }
+  }, [gender, tid, at])
+  if (!row) return null
+  const set = async (v: number) => {
+    setBusy(true); setMsg(null)
+    try {
+      const r = await fetch('/api/admin/tournament-detail', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, registry_id: row.registry_id, in_season_tournament_id: tid, point_value: v }) })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok || d.error) setMsg(d.error ?? 'Couldn’t save'); else { setRow({ ...row, rated: v, auto: false }); setMsg(`Saved: ${v} points.`) }
+    } finally { setBusy(false) }
+  }
+  const differs = !row.oos && row.rated != null && row.rated !== row.scale
+  return (
+    <div className={`border px-3 py-2 text-xs ${row.rated == null || differs ? 'border-amber-300 bg-amber-50' : 'border-emerald-300 bg-emerald-50'}`}>
+      <p className="font-semibold text-slate-900">Point value: review it now that the seeds are in</p>
+      <p className="mt-0.5 text-slate-700">
+        Rated <b>{row.rated ?? 'nothing yet'}</b>{row.auto ? ' (set by the scale)' : ''}.{' '}
+        {row.oos ? 'Out of state: rated by hand.' : <>The scale says <b>{row.scale}</b>: {row.sq} returning state qualifiers on its {row.teams} teams.{row.last ? ` Last season it drew ${row.last.sq} (scale ${row.last.scale}).` : ''}</>}
+      </p>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        {[1, 5, 10, 15, 20].map(v => (
+          <button key={v} disabled={busy} onClick={() => set(v)} className={`border px-2.5 py-0.5 font-semibold disabled:opacity-40 ${row.rated === v ? 'border-black bg-black text-white' : 'border-slate-400 bg-white hover:bg-slate-100'}`}>{v}{!row.oos && row.scale === v ? ' · scale' : ''}</button>
+        ))}
+        {msg && <span className="ml-2 text-slate-700">{msg}</span>}
+      </div>
+    </div>
+  )
+}
+
 export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: string; onSaved: () => void }) {
   const [draws, setDraws] = useState<WeightDraw[] | null>(null)
   const [file, setFile] = useState('')
@@ -217,6 +257,7 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
   return (
     <div className="space-y-4 text-sm">
       <p className="text-slate-600">Drop the tournament&apos;s FloWrestling <b>bracket PDF</b> (all weights) before the event. Each weight&apos;s bracket is read line by line: seeds, wrestlers, schools.{saved && <span className="ml-1 font-semibold text-emerald-700">Seeded already: {saved.weights} weights, {saved.lines} wrestlers — loading again replaces it.</span>}</p>
+      {saved && <PointReview gender={gender} tid={tid} at={saved.lines} />}
       <div className="border border-slate-200">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
           <span className="font-semibold text-slate-700">Wrestler list</span>

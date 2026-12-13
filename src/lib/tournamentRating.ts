@@ -30,6 +30,7 @@ export type RatingRow = {
   oos: boolean; rated: number | null; teams: number; sq: number; dc: number; wrestlers: number; projected: boolean
   scale: number; last: { sq: number; scale: number } | null
   auto: boolean   // the rating came from the scale (point_value_auto)
+  seeded: boolean // its brackets are in (the Seed step): the point value is reviewed then, not before (Kyle 2026-12-13)
   basis: 'teams' | 'last season' | 'wrestled' | 'none'   // what the scale value is read from
   flags: { tone: 'red' | 'amber' | 'grey'; text: string }[]
 }
@@ -64,6 +65,11 @@ export async function ratingReport(g: 'M' | 'F', season: string, db: Db = create
   const { data: pst } = await db.rpc('tournament_strength_report', { p_season: prevSeason, p_postseason_season_id: s.id - 2, p_gender: g })
   const last = new Map(((pst ?? []) as St[]).map(r => [r.tournament_id, r]))
 
+  // seeded: a bracket draw is saved for it (its first lines are enough to tell)
+  const seededSet = new Set<string>()
+  const drawT = g === 'F' ? 'in_season_tournament_draws_girls' : 'in_season_tournament_draws'
+  for (let i = 0; i < tidsAll.length; i += 50) for (const d of (await db.from(drawT).select('in_season_tournament_id').in('in_season_tournament_id', tidsAll.slice(i, i + 50)).lte('line', 3).limit(20000)).data ?? []) seededSet.add(d.in_season_tournament_id)
+
   const rows: RatingRow[] = (reg ?? []).map(r => {
     const tid = r.in_season_tournament_id as string, m = meta.get(tid)
     const oos = r.state !== 'NJ' || m?.tournament_type === 'outside' || !!m?.is_oos
@@ -88,7 +94,7 @@ export async function ratingReport(g: 'M' | 'F', season: string, db: Db = create
       else if (rated !== scale) flags.push({ tone: 'amber', text: `Rated ${rated}, the scale says ${scale} (${line.sq} state qualifiers expected).` })
       if (basis === 'teams' && lastLine && lastLine.scale !== scale) flags.push({ tone: 'grey', text: `Last season it drew ${lastLine.sq} returning state qualifiers (scale ${lastLine.scale}); this year's teams bring ${line.sq}. ${lastLine.sq > line.sq ? 'A senior-heavy field last year, or teams still missing?' : 'A stronger field this year.'}` })
     }
-    return { registry_id: r.id, tid, name: r.name, date: r.date_start, event_type: r.event_type, oos, rated, ...line, scale, last: lastLine, basis, auto: !!(r as { point_value_auto?: boolean }).point_value_auto, flags }
+    return { registry_id: r.id, tid, name: r.name, date: r.date_start, event_type: r.event_type, oos, rated, ...line, scale, last: lastLine, basis, auto: !!(r as { point_value_auto?: boolean }).point_value_auto, seeded: seededSet.has(tid), flags }
   })
   rows.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.name.localeCompare(b.name))
   return { cutoffs, saved, rows }
