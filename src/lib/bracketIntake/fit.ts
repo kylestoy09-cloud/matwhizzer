@@ -32,6 +32,8 @@ export function fitWeight(draw: WeightDraw, results: ResultRow[], codeToSchool?:
     let hit = byName.get(norm(name)) ?? []
     // a line printed by last name only (a seed who enters in the second round): the file's name ends with it, whole words
     if (!hit.length) hit = draw.lines.flatMap((l, i) => (l && shortFor(l.name, name) ? [i] : []))
+    // a long name the page cut off (no school code after it: "Jason Javier Moreno Angele"): the file's name starts with it
+    if (!hit.length) hit = draw.lines.flatMap((l, i) => (l && !l.code && norm(l.name).length >= 12 && norm(name).startsWith(norm(l.name)) ? [i] : []))
     if (hit.length === 1) return hit[0]
     if (hit.length > 1) {
       // two wrestlers with this name at this weight: the school code decides

@@ -63,7 +63,32 @@ export function readFloDraws(pages: PageText[]): WeightDraw[] {
       }
       return { lines, tops }
     }
-    const { lines, tops } = column(cand)
+    let { lines, tops } = column(cand)
+    let x1 = x0
+    // a one-page bracket (Ronald Bond 2026: 8 wrestlers, the whole weight on one page): the first round sits in the
+    // middle of the page, the wrestlebacks fan out to its left and the later rounds to its right, so the left-most names
+    // are a place match, not the draw. The draw is then the column with the most lines: read each column further in on
+    // its own (so a long name doesn't run into the next one) and take it when it holds more than the left-most did
+    const isEntry = (p: Piece) => EMPTY.test(p.text) || (p.text.includes('(') && /\([^()]*\)?$/.test(p.text)) || cut(p.text)
+    const inner = rows(pg, { xMin: x0 + 60, xMax: W * 0.62 }).filter(p => p.top > 20 && isEntry(p) && !EMPTY.test(p.text))
+    const starts: number[] = []
+    for (const x of inner.map(p => p.x).sort((a, b) => a - b)) if (!starts.length || x - starts[starts.length - 1] > 40) starts.push(x)
+    // only when the left-most column is a lone pair (a place match), and only for clean entries: older scanned brackets
+    // (Beast of the East) have score text further in that must never be taken for wrestlers
+    for (const xc of lines.length === 2 ? starts : []) {
+      const col = rows(pg, { xMin: xc - 12, xMax: xc + 125 }).filter(p => p.top > 20 && isEntry(p) && p.x - xc <= 25)
+      const got = { lines: [] as DrawLine[], tops: [] as (number | null)[] }
+      for (const p of col) {
+        if (EMPTY.test(p.text)) { got.lines.push(null); got.tops.push(p.top); continue }
+        const m = ENTRY.exec(p.text) ?? (cut(p.text) ? /^(\d+)?\s*(\D.*?)()$/.exec(p.text) : null)
+        if (m) { got.lines.push({ seed: m[1] ? Number(m[1]) : null, name: m[2].trim(), code: m[3].trim() }); got.tops.push(p.top) }
+      }
+      // the draw prints full names (first and last); later rounds print last names only
+      const full = got.lines.filter(l => l && /\s/.test(l.name)).length, named = got.lines.filter(Boolean).length
+      const clean = got.lines.every(l => !l || (!/\d/.test(l.name) && /^[A-Za-z .'&-]{0,8}$/.test(l.code)))
+      if (clean && got.lines.length > lines.length && got.lines.length >= 4 && Number.isInteger(Math.log2(got.lines.length)) && full * 2 > named) { lines = got.lines; tops = got.tops; x1 = xc }
+    }
+    if (x1 !== x0) { found.push({ page: n + 1, event, weight, pool, paged: !!pageNo, lines, tops, x: x1 }); return }
     // a wrestle-in bracket: the second column read on its own (a long first-column name runs into it otherwise), and
     // the first column again without it
     const second = rows(pg, { xMin: x0 + 125, xMax: W * 0.32 })
