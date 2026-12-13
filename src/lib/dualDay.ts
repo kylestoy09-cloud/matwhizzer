@@ -4,6 +4,7 @@
 // that date by its two schools (either order). Server key: the schedule is service-role only.
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { classifyPlayoff, playoffDates, playoffGroups } from '@/lib/teamPlayoffs'
+import { matchSchoolNames } from '@/lib/matchSchools'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
 export type DayItem = {
@@ -13,18 +14,25 @@ export type DayItem = {
   result: { id: string; score: string; line: string; pts: string } | null   // the wrestled dual; line = "Collingswood over Audubon", pts = "42–21" (winner's first)
   results?: { id: string; label: string; line: string; pts: string }[]      // a dual tournament: the duals among its teams that day
   closed: 'didnt_happen' | null
+  emailed?: { id: string; received_at: string; status: string; after: boolean } | null   // its result came in by email (after: the email arrived after the result was already imported — a correction?)
 }
+// A result that came in by email (emailed_results), on the day's task (Kyle 2026-12-13: "we should automatically see
+// results that come via mail there at the top and then any match listed for the day that got its results via email
+// will show that they came in"). here: it is for this task's date; itemKey: the scheduled dual it belongs to;
+// imported: that dual already has its result
+export type DayEmail = { id: string; received_at: string; meet_date: string | null; team1: string | null; team2: string | null; team1_score: number | null; team2_score: number | null; bouts: number | null; gender: 'M' | 'F' | null; status: string; body: string; here: boolean; itemKey: string | null; imported: boolean; after: boolean }
+export type DayMail = { ready: boolean; hooked: boolean; duals: DayEmail[]; other: { id: string; received_at: string; from_addr: string | null; subject: string | null; body: string }[] }
 // extra: duals that came in but aren't on the schedule — a team playoff dual (Kyle 2026-12-03) says which, and whether
 // it's marked is_playoff yet (the task marks them itself)
 // disagreements: a live-scored dual whose TrackWrestling import differs (the live result stays official) — for review
-export type DayReport = { date: string; items: DayItem[]; extra: { id: string; label: string; score: string; line: string; pts: string; playoff: string | null; marked: boolean }[]; open: number; playoffDay: boolean; disagreements: { id: number; dual_meet_id: string; label: string; what: string; live: string | null; imported: string | null }[] }
+export type DayReport = { date: string; items: DayItem[]; extra: { id: string; label: string; score: string; line: string; pts: string; playoff: string | null; marked: boolean }[]; open: number; playoffDay: boolean; disagreements: { id: number; dual_meet_id: string; label: string; what: string; live: string | null; imported: string | null }[]; mail: DayMail }
 
 export async function dualDay(g: 'M' | 'F', date: string, db: Db = createSupabaseAdmin()): Promise<DayReport> {
   const side = g === 'F' ? 'girls' : 'boys'
   const [{ data: evs }, { data: dms }] = await Promise.all([
     db.from(`${side}_schedule_events`).select('id, kind, name, title, status, reason, teams, home_school_id, host_school_id')
       .eq('date_start', date).in('kind', ['dual', 'tri', 'quad', 'dual_tournament']).in('status', ['pushed', 'hidden']),
-    db.from(g === 'F' ? 'dual_meets_girls' : 'dual_meets').select('id, season_id, team1_school_id, team2_school_id, team1_score, team2_score, is_playoff').eq('meet_date', date),
+    db.from(g === 'F' ? 'dual_meets_girls' : 'dual_meets').select('id, season_id, team1_school_id, team2_school_id, team1_score, team2_score, is_playoff, created_at').eq('meet_date', date),
   ])
   // a dual marked "didn't happen" here is hidden with that reason; other hidden events aren't the day's
   const events = (evs ?? []).filter(e => e.status === 'pushed' || /^didn't happen/.test(e.reason ?? ''))
@@ -86,5 +94,41 @@ export async function dualDay(g: 'M' | 'F', date: string, db: Db = createSupabas
   })
   const { data: dis } = await db.from('dual_import_disagreements').select('id, dual_meet_id, what, live_value, import_value').eq('gender', g).eq('meet_date', date).is('resolved_at', null)
   const disagreements = (dis ?? []).map(x => { const d = (dms ?? []).find(m => m.id === x.dual_meet_id); return { id: x.id, dual_meet_id: x.dual_meet_id, label: d ? `${name(d.team1_school_id)} vs ${name(d.team2_school_id)}` : 'a dual', what: x.what, live: x.live_value, imported: x.import_value } })
-  return { date, items, extra, open: items.filter(i => !i.result && !i.closed).length + disagreements.length, playoffDay, disagreements }
+  const mail = await dayMail(g, date, items, dms ?? [], db)
+  return { date, items, extra, open: items.filter(i => !i.result && !i.closed).length + disagreements.length, playoffDay, disagreements, mail }
+}
+
+/**
+ * The emailed results for a day's task: every one for that date (handled or not), plus the ones still waiting from other
+ * days. Each is tied to its scheduled dual by its two schools. One that was waiting when its dual's result went in is
+ * marked done here, so the list empties as the imports are saved; one that arrived after the result stays (a correction).
+ */
+async function dayMail(g: 'M' | 'F', date: string, items: DayItem[], dms: { id: string; team1_school_id: number | null; team2_school_id: number | null; created_at?: string | null }[], db: Db): Promise<DayMail> {
+  const hooked = !!process.env.RESEND_WEBHOOK_SECRET
+  const { data, error } = await db.from('emailed_results').select('*').or(`status.eq.new,meet_date.eq.${date}`).order('received_at', { ascending: false }).limit(400)
+  if (error) return { ready: false, hooked, duals: [], other: [] }
+  const rows = (data ?? []).filter(r => r.kind !== 'dual' || r.gender == null || r.gender === g)
+  const school = new Map<string, number | null>()
+  for (const n of new Set(rows.filter(r => r.kind === 'dual' && r.meet_date === date).flatMap(r => [r.team1, r.team2]).filter((x): x is string => !!x))) {
+    const m = await matchSchoolNames(n, { gender: g }).catch(() => null)
+    school.set(n, m && m.schoolId != null && m.confidence !== 'low' && m.confidence !== 'none' ? m.schoolId : null)
+  }
+  const pair = (x: number | null, y: number | null, a: number | null, b: number | null) => x != null && y != null && ((x === a && y === b) || (x === b && y === a))
+  const duals: DayEmail[] = []
+  const done: string[] = []
+  for (const r of rows.filter(x => x.kind === 'dual')) {
+    const here = r.meet_date === date
+    const a = here ? school.get(r.team1 ?? '') ?? null : null, b = here ? school.get(r.team2 ?? '') ?? null : null
+    const item = items.find(i => pair(a, b, i.a, i.b)) ?? null
+    const dm = dms.find(d => pair(a, b, d.team1_school_id, d.team2_school_id)) ?? null
+    const after = !!dm?.created_at && r.received_at > dm.created_at
+    let status = r.status as string
+    if (status === 'new' && dm && !after) { status = 'done'; done.push(r.id) }
+    // the newest email for a dual is the one its row shows
+    if (item && !item.emailed) item.emailed = { id: r.id, received_at: r.received_at, status, after }
+    if (here || status === 'new') duals.push({ id: r.id, received_at: r.received_at, meet_date: r.meet_date, team1: r.team1, team2: r.team2, team1_score: r.team1_score, team2_score: r.team2_score, bouts: r.bouts, gender: r.gender, status, body: r.body ?? '', here, itemKey: item?.key ?? null, imported: !!dm, after })
+  }
+  if (done.length) await db.from('emailed_results').update({ status: 'done', handled_by: 'imported', handled_at: new Date().toISOString() }).in('id', done)
+  const other = rows.filter(r => r.kind === 'other' && r.status === 'new').map(r => ({ id: r.id, received_at: r.received_at, from_addr: r.from_addr, subject: r.subject, body: r.body ?? '' }))
+  return { ready: true, hooked, duals, other }
 }

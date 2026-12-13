@@ -66,14 +66,21 @@ function getSessionData(type: 'dual' | 'tournament'): { text: string; gender: 'M
   } catch { return { text: '', gender: 'M', seasonId: DEFAULT_SEASON } }
 }
 
-/** onImported: called after an import is saved (the Dual Result Import task refreshes its list of the day's duals) */
-export function ImportClient({ onImported }: { onImported?: () => void } = {}) {
+/** onImported: called after an import is saved (the Dual Result Import task refreshes its list of the day's duals)
+ *  feed: text put into the paste box from outside (a result that came in by email); n changes with each one */
+export function ImportClient({ onImported, feed }: { onImported?: () => void; feed?: { text: string; n: number } | null } = {}) {
   const { seasons } = useSeasons()
   const { gender } = useAdminGender()
   const [phase,              setPhase]              = useState<Phase>('idle')
   const [sessionData]                               = useState(() => getSessionData('dual'))
   const [seasonId,           setSeasonId]           = useState<number>(() => importSeasonId(seasons, gender, sessionData.seasonId))
   const [rawText,            setRawText]            = useState(sessionData.text)
+  const fedN = useRef(0)
+  useEffect(() => {
+    if (!feed || !feed.text || feed.n === fedN.current) return
+    fedN.current = feed.n
+    setRawText(cur => (cur.trim() ? `${cur.trimEnd()}\n\n${feed.text}` : feed.text))
+  }, [feed])
   const [meets,              setMeets]              = useState<ParsedMeet[]>([])
   const [schoolResolutions,  setSchoolResolutions]  = useState<Record<string, SchoolMatch>>({})
   const [schoolOverrides,    setSchoolOverrides]    = useState<Record<string, SchoolOverride>>({})

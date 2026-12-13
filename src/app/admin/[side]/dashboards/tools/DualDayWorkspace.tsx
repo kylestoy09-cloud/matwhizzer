@@ -2,11 +2,11 @@
 // Dual Result Import (Kyle 2026-12-03): the day's scheduled duals (duals, tri / quad pairings, dual tournaments) and the
 // TrackWrestling paste. Paste the day's results in the importer above; the list below shows each scheduled dual with its
 // result or open, plus duals that came in but aren't on the schedule. Clear the task when nothing is open.
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { ImportClient } from '@/app/admin/[side]/import/ImportClient'
 import type { Task } from '../GlobalTaskPanel'
-import type { DayReport, DayItem } from '@/lib/dualDay'
+import type { DayReport, DayItem, DayEmail } from '@/lib/dualDay'
 
 const dateOf = (k: string | null | undefined) => /(\d{4}-\d\d-\d\d)$/.exec(k ?? '')?.[1] ?? null
 
@@ -30,11 +30,69 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
       if (d.error) setMsg(d.error); else { setR(d); if (body.action === 'clear') setMsg('Task cleared') }
     } finally { setBusy(false) }
   }
+  // results that came in by email: Load puts one (or all of the day's) into the paste box below
+  const [feed, setFeed] = useState<{ text: string; n: number } | null>(null)
+  const [read, setRead] = useState<string | null>(null)
+  const pasteRef = useRef<HTMLElement>(null)
+  const loadMail = (es: DayEmail[]) => {
+    if (!es.length) return
+    setFeed(f => ({ text: es.map(e => e.body).join('\n\n'), n: (f?.n ?? 0) + 1 }))
+    setMsg(`${es.length === 1 ? 'That result is' : `${es.length} results are`} in the paste box below: Parse and import as usual.`)
+    pasteRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+  const markMail = async (id: string, status: string) => { await fetch('/api/admin/emailed-results', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, status }) }); load() }
   if (!date) return <p className="p-6 text-sm text-slate-500">This task has no date.</p>
+  const mail = r?.mail
+  const mailOf = (id: string | undefined) => mail?.duals.find(e => e.id === id)
+  const waiting = (mail?.duals ?? []).filter(e => e.status === 'new')
+  const today = waiting.filter(e => e.here), elsewhere = waiting.filter(e => !e.here)
+  const handled = (mail?.duals ?? []).filter(e => e.here && e.status !== 'new')
+  const md = (x: string | null) => (x ? `${Number(x.slice(5, 7))}/${Number(x.slice(8, 10))}` : '')
+  const at = (x: string) => new Date(x).toLocaleString('en-US', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  const mailRow = (e: DayEmail) => (
+    <div key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-200 px-3 py-1.5 text-[13px]">
+      {!e.here && <span className="w-10 tabular-nums text-slate-500">{md(e.meet_date)}</span>}
+      <span className="font-semibold">{e.team1} {e.team1_score} · {e.team2} {e.team2_score}</span>
+      <span className="text-xs text-slate-500">{e.bouts} bouts · received {at(e.received_at)}
+        {e.here && !e.itemKey ? ' · not on this day\u2019s schedule' : ''}{e.after ? ' · came in after this dual was imported (a correction?)' : ''}{e.gender == null ? ' · boys or girls not clear from the weights' : ''}</span>
+      <span className="ml-auto flex gap-2 text-xs">
+        <button onClick={() => loadMail([e])} className="bg-black px-2 py-0.5 font-semibold text-white">Load</button>
+        <button onClick={() => setRead(o => (o === e.id ? null : e.id))} className="border border-slate-400 px-2 py-0.5">{read === e.id ? 'Hide' : 'Read'}</button>
+        <button onClick={() => markMail(e.id, 'done')} className="border border-slate-400 px-2 py-0.5">Done</button>
+      </span>
+      {read === e.id && <pre className="w-full whitespace-pre-wrap border border-slate-200 bg-white p-2 font-mono text-[11px]">{e.body}</pre>}
+    </div>
+  )
 
   const done = (i: DayItem) => !!i.result || !!i.closed
   return (
     <div className="space-y-4 p-4 text-sm">
+      {mail && !mail.ready && <p className="border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">Results by email: run docs/migrations/20261212_emailed_results.sql to switch this on.</p>}
+      {mail?.ready && (
+        <section className="border border-black">
+          <div className="flex flex-wrap items-center gap-3 border-b border-black bg-slate-50 px-3 py-2">
+            <span className="font-semibold text-slate-800">Results by email · {date}</span>
+            <span className="text-xs text-slate-500">{today.length} waiting{handled.length ? ` · ${handled.length} already in` : ''}{elsewhere.length ? ` · ${elsewhere.length} from other days` : ''}</span>
+            {today.length > 1 && <button onClick={() => loadMail(today)} className="ml-auto bg-black px-3 py-1 text-xs font-semibold text-white">Load all {today.length}</button>}
+          </div>
+          {!waiting.length && <p className="px-3 py-2 text-xs text-slate-500">{handled.length ? 'Every emailed result for this day is in.' : 'Nothing has come in by email for this day yet.'}</p>}
+          {today.map(mailRow)}
+          {elsewhere.length > 0 && <div className="border-t border-slate-300 bg-slate-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-slate-600">Waiting from other days · {elsewhere.length}</div>}
+          {elsewhere.map(mailRow)}
+          {mail.other.length > 0 && (
+            <details className="border-t border-slate-200 px-3 py-1.5 text-xs">
+              <summary className="cursor-pointer text-slate-600">Other mail that came in, not read as a dual result ({mail.other.length})</summary>
+              {mail.other.map(o => (
+                <div key={o.id} className="mt-1 border border-slate-200 p-2">
+                  <div className="flex flex-wrap items-center gap-2"><b>{o.subject || '(no subject)'}</b><span className="text-slate-500">{o.from_addr} · {at(o.received_at)}</span>
+                    <button onClick={() => markMail(o.id, 'dismissed')} className="ml-auto border border-slate-400 px-2 py-0.5">Dismiss</button></div>
+                  <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap font-mono text-[11px]">{o.body}</pre>
+                </div>
+              ))}
+            </details>
+          )}
+        </section>
+      )}
       <section className="border border-slate-200">
         <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2">
           <span className="font-semibold text-slate-800">Scheduled duals · {date}</span>{r?.playoffDay && <span className="bg-emerald-100 px-1.5 text-xs font-semibold text-emerald-800">team playoff day</span>}
@@ -63,6 +121,7 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
                         {i.kind === 'dual_tournament' ? <span className="text-slate-600">{i.results?.length ? `${i.results.length} dual${i.results.length === 1 ? '' : 's'} among its teams` : 'every dual among its teams'}</span>
                           : i.result && !i.closed ? <a href={`/meets/${i.result.id}`} target="_blank" rel="noreferrer" className="font-semibold text-slate-900 hover:underline">{i.result.line}</a>
                           : <a href={`/meets/${i.key}`} target="_blank" rel="noreferrer" className="hover:underline">{i.label}</a>}
+                        {i.emailed && <span className={`ml-2 whitespace-nowrap px-1.5 text-[11px] font-semibold ${i.result ? 'bg-emerald-200 text-emerald-900' : 'bg-sky-200 text-sky-900'}`}>{i.result ? (i.emailed.after ? 'emailed again' : 'came by email') : 'result emailed'} · {at(i.emailed.received_at)}</span>}
                       </td>
                       <td className="px-3 py-1.5">
                         {i.results?.length ? i.results.map(x => <a key={x.id} href={`/meets/${x.id}`} target="_blank" rel="noreferrer" className="block text-slate-800 hover:underline"><b>{x.line}</b> <span className="tabular-nums text-emerald-800">{x.pts}</span></a>)
@@ -75,6 +134,7 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
                         {i.closed && i.result ? <button disabled={busy} onClick={() => act({ action: 'reopen', key: i.key })} className="font-semibold underline text-sky-800">put back on</button>
                           : i.closed ? <button disabled={busy} onClick={() => act({ action: 'reopen', key: i.key })} className="underline text-slate-500">undo</button>
                           : !i.result && <>
+                            {i.emailed && mailOf(i.emailed.id) && <button onClick={() => loadMail([mailOf(i.emailed!.id)!])} className="mr-2 bg-black px-2 py-0.5 font-semibold text-white">Load</button>}
                             <button disabled={busy} onClick={() => act({ action: 'didnt_happen', key: i.key })} className="underline text-slate-600">didn&apos;t happen</button>
                             {i.kind === 'dual' && <span className="ml-2"><input type="date" value={moveTo[i.key] ?? ''} onChange={e => setMoveTo(m => ({ ...m, [i.key]: e.target.value }))} className="border border-slate-300 bg-white px-1 text-xs" />
                               <button disabled={busy || !moveTo[i.key]} onClick={() => act({ action: 'postpone', key: i.key, to: moveTo[i.key] })} className="ml-1 underline text-slate-600 disabled:opacity-40">move</button></span>}
@@ -114,10 +174,10 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
         )}
         <p className="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-500">Open = on the schedule with no result yet. Each needs its result pasted below, or &ldquo;didn&apos;t happen&rdquo;, or a new date. The task clears when none are open.</p>
       </section>
-      <section className="border border-slate-200">
+      <section ref={pasteRef} className="border border-slate-200">
         <div className="border-b border-slate-200 bg-slate-50 px-3 py-2 font-semibold text-slate-800">Paste the day&apos;s results (TrackWrestling)</div>
         {/* the list above refreshes by itself once an import is saved (Kyle 2026-12-07: imported duals still showed no result) */}
-        <ImportClient onImported={load} />
+        <ImportClient onImported={load} feed={feed} />
       </section>
     </div>
   )
