@@ -291,6 +291,7 @@ export function tournamentPointsForPlace(place: number, tournamentPointValue: nu
       return 0
     case 10:
       if (place >= 1 && place <= 4) return 11 - place  // 10,9,8,7
+      if (place === 5) return 5                        // Kyle 2026-12-13: "give 5th 5 on 10 pointers"
       return 0
     case 5:
       if (place === 1) return 5
