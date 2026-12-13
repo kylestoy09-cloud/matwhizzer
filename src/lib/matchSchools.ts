@@ -240,9 +240,43 @@ async function loadGenderProgramSchoolIds(gender: 'M' | 'F', seasonId: number): 
 
 // ── Public API ─────────────────────────────────────────────────────────────────
 
+// ── This season's school names ────────────────────────────────────────────────
+// A school's name follows the season (school_season_names): Mendham is "Chatham/Mendham" for boys 2026-27. The
+// import must know those names without being told, and must show them (Kyle 2026-12-13: "if we knew it's a combo
+// school, why wasn't the combo an option on confirm and why did it make me confirm?").
+const seasonNameCache = new Map<string, { at: number; names: Map<number, string> }>()
+async function loadSeasonNames(gender: 'M' | 'F', seasonId: number): Promise<Map<number, string>> {
+  const key = `${gender}:${seasonId}`, hit = seasonNameCache.get(key)
+  if (hit && Date.now() - hit.at < 60_000) return hit.names
+  const { data } = await getClient().from('school_season_names').select('school_id, display_name').eq('gender', gender).eq('season_id', seasonId)
+  const names = new Map((data ?? []).map(r => [r.school_id as number, r.display_name as string]))
+  seasonNameCache.set(key, { at: Date.now(), names })
+  return names
+}
+/** "Mendham / Chatham" = "Chatham/Mendham": case, spacing and the order of a combined name's schools don't matter */
+function comboKey(name: string): string {
+  return name.toLowerCase().split('/').map(p => p.replace(/\s+/g, ' ').trim()).filter(Boolean).sort().join('/')
+}
+
 export async function matchSchoolNames(
   rawName: string,
   opts?: { gender?: 'M' | 'F'; seasonId?: number },
+): Promise<SchoolMatch> {
+  const seasonNames = opts?.gender && opts?.seasonId ? await loadSeasonNames(opts.gender, opts.seasonId).catch(() => new Map<number, string>()) : new Map<number, string>()
+  const m = await matchCore(rawName, opts, seasonNames)
+  if (!seasonNames.size) return m
+  // every name shown is the season's name
+  return {
+    ...m,
+    displayName: m.schoolId != null && m.confidence !== 'oos' && seasonNames.has(m.schoolId) ? seasonNames.get(m.schoolId)! : m.displayName,
+    alternates: m.alternates.map(a => (!a.isOos && seasonNames.has(a.schoolId) ? { ...a, displayName: seasonNames.get(a.schoolId)! } : a)),
+  }
+}
+
+async function matchCore(
+  rawName: string,
+  opts: { gender?: 'M' | 'F'; seasonId?: number } | undefined,
+  seasonNames: Map<number, string>,
 ): Promise<SchoolMatch> {
   const raw = rawName.trim()
 
@@ -283,6 +317,16 @@ export async function matchSchoolNames(
       a.notes === `gender:${opts.gender}`
     )
     if (genderAlias) return aliasResult(raw, genderAlias, njSchools, oosSchools)
+  }
+
+  // ── 0b. This season's name for a school ("Chatham/Mendham") ──────────────────
+  if (seasonNames.size) {
+    const want = [comboKey(raw), comboKey(stripSuffixes(raw))]
+    const ids = [...seasonNames].filter(([, n]) => want.includes(comboKey(n))).map(([id]) => id)
+    if (ids.length === 1) {
+      const sch = allNjSchools.find(x => x.id === ids[0])
+      if (sch) return njExactResult(raw, sch)
+    }
   }
 
   // ── 1. Exact NJ display_name ─────────────────────────────────────────────────
@@ -346,7 +390,7 @@ export async function matchSchoolNames(
   // NJ: trigram only — 400+ schools, token overlap would produce too many false positives
   // Use njFuzzyPool (active-season schools) when available to rank likely competitors first
   const njCandidates = njFuzzyPool
-    .map(s => ({ schoolId: s.id, displayName: s.display_name, score: trigramSimilarity(queryName, s.display_name), isOos: false as const }))
+    .map(s => ({ schoolId: s.id, displayName: s.display_name, score: Math.max(trigramSimilarity(queryName, s.display_name), seasonNames.has(s.id) ? trigramSimilarity(queryName, seasonNames.get(s.id)!) : 0), isOos: false as const }))
     .sort((a, b) => b.score - a.score)
     .slice(0, 4)
 
@@ -423,4 +467,5 @@ export function clearSchoolCache(): void {
   njSchoolCache  = null
   oosSchoolCache = null
   aliasCache     = null
+  seasonNameCache.clear()
 }

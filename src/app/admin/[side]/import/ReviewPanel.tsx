@@ -160,12 +160,12 @@ function SchoolFlagCard({
     const t = setTimeout(async () => {
       setSearching(true)
       try {
-        const res = await fetch(`/api/admin/search-schools?q=${encodeURIComponent(q)}`)
+        const res = await fetch(`/api/admin/search-schools?q=${encodeURIComponent(q)}&gender=${gender}${seasonId != null ? `&season=${seasonId}` : ''}`)
         setResults((await res.json()).schools ?? [])
       } finally { setSearching(false) }
     }, 250)
     return () => clearTimeout(t)
-  }, [])
+  }, [gender, seasonId])
 
   const searchOos = useCallback((q: string) => {
     setOosQuery(q)

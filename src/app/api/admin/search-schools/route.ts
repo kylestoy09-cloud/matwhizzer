@@ -57,6 +57,19 @@ export async function GET(req: NextRequest) {
     .filter(s => !aliasIdSet.has(s.id))
     .map(s => ({ ...s, source: 'name' }))
 
-  const schools = [...aliasSchools, ...nameSchools].slice(0, limit)
+  // With ?gender=&season= the list knows this season's names: "Chatham" finds Mendham and shows "Chatham/Mendham".
+  const g = params.get('gender'), season = Number(params.get('season'))
+  let seasonSchools: Array<{ id: number; display_name: string; source: string }> = []
+  const seasonName = new Map<number, string>()
+  if (!oos && (g === 'M' || g === 'F') && season > 0) {
+    const { data: sn } = await supabase.from('school_season_names').select('school_id, display_name').eq('gender', g).eq('season_id', season)
+    for (const r of sn ?? []) seasonName.set(r.school_id as number, r.display_name as string)
+    seasonSchools = [...seasonName].filter(([, n]) => n.toLowerCase().includes(q.toLowerCase())).map(([id, n]) => ({ id, display_name: n, source: 'season' }))
+  }
+  const seen = new Set<number>()
+  const schools = [...seasonSchools, ...aliasSchools, ...nameSchools]
+    .filter(x => (seen.has(x.id) ? false : (seen.add(x.id), true)))
+    .map(x => (seasonName.has(x.id) ? { ...x, display_name: seasonName.get(x.id)! } : x))
+    .slice(0, limit)
   return NextResponse.json({ schools })
 }
