@@ -971,7 +971,7 @@ function inferRoundsForReview(master: BoutForReview[]): void {
       homeSeq.get(hk)!.push(b)
     }
 
-    for (const [, wbouts] of homeSeq) {
+    for (const [hk, wbouts] of homeSeq) {
       // wbouts[0] = most recent match; wbouts[n-1] = first match
       const champAnchors = wbouts.filter(
         b => b.inference_confidence === 'explicit' && champSeq.includes(b.inferred_round),
@@ -1021,6 +1021,22 @@ function inferRoundsForReview(master: BoutForReview[]): void {
             ? "No labeled bouts in this wrestler's section; position-based guess"
             : 'No round labels at this weight; position-based guess'
         }
+      }
+      // A guess can't put a wrestler in a championship round after he has lost (Blue Devil Classic 2026 106: three
+      // unlabeled bouts were guessed quarterfinal, semifinal, final for a wrestler who lost the first two; Kyle
+      // 2026-12-13). In the order wrestled, once he has lost, or has a labeled consolation / place bout behind him,
+      // an unlabeled bout is a consolation bout, round unknown.
+      const home = hk.slice(hk.indexOf('|') + 1)
+      let out = false
+      for (let pos = n - 1; pos >= 0; pos--) {
+        const b = wbouts[pos]
+        if (b.inference_confidence !== 'explicit' && out && champSeq.includes(b.inferred_round)) {
+          b.inferred_round = 'Consolation 1'
+          b.inference_confidence = 'weak'
+          b.inference_note = 'No round label, and this wrestler had already lost: a consolation bout, round unknown'
+        }
+        const homeWon = b.wrestler1_name === home   // the winner is always listed first ("A over B")
+        if (!homeWon || (b.inference_confidence === 'explicit' && !champSeq.includes(b.inferred_round))) out = true
       }
     }
 
