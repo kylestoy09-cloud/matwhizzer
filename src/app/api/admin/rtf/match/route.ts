@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { dropOneSchoolDups } from '@/lib/rtfBoutDups'
 import { createClient } from '@supabase/supabase-js'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { getWorkingSeason, parseGender } from '@/lib/season-context'
@@ -190,8 +191,11 @@ export async function POST(req: NextRequest) {
       }
     } catch { /* non-fatal — existing_id will be null */ }
 
+    // one-school duplicates (a bout re-entered from one school's side with the weight or time changed) are left out
+    const dups = dropOneSchoolDups(t.bouts)
+    const keptSig = new Set(dups.bouts.map(b => `${b.weight_class}|${b.wrestler1_name}|${b.wrestler2_name}|${b.result_type}|${b.result_detail ?? ''}`))
     const seen = new Set<string>()
-    const dedupedBoutsAll = t.bouts.filter(b => {
+    const dedupedBoutsAll = dups.bouts.filter(b => {
       // Normalize round so "3rd Place Match" and "Third Place" don't produce two DB rows.
       // Include full result fingerprint so genuinely different bouts between the same pair
       // (different rounds or different outcomes) are both preserved.
@@ -312,6 +316,7 @@ export async function POST(req: NextRequest) {
       source_format: t.source_format,
       tournament_type,
       bout_count: dedupedBouts.length,
+      dropped_dups: dups.dropped,
       placement_count: new Set(t.placements.map(p => `${p.weight_class}|${p.place}|${p.bracket}`)).size,
       team_score_count: t.team_score_count,
       existing_id: existing.data?.id ?? null,
@@ -323,7 +328,7 @@ export async function POST(req: NextRequest) {
       school_flags: [...schoolFlagMap.values()],
       team_score_flags: [...teamScoreFlagMap.values()],
       wrestler_flags: [...wrestlerFlagMap.values()],
-      bouts_for_review: t.bouts_for_review ?? [],
+      bouts_for_review: (t.bouts_for_review ?? []).filter(b => keptSig.has(`${b.weight_class}|${b.wrestler1_name}|${b.wrestler2_name}|${b.result_type}|${b.result_detail ?? ''}`)),
     })
   }
 

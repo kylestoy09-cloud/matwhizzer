@@ -855,6 +855,7 @@ export function RtfImportClient() {
                   </div>
                   <div className="flex items-center gap-3 text-xs text-slate-500 shrink-0">
                     <span>{t.bout_count} bouts</span>
+                    {!!t.dropped_dups?.length && <span className="font-medium text-slate-700">{t.dropped_dups.length} duplicate{t.dropped_dups.length === 1 ? '' : 's'} left out</span>}
                     {t.placement_count > 0 && <span>{t.placement_count} places</span>}
                     {(unresolvedSchools.length + unresolvedTsSchools.length) > 0 && <span className="text-amber-700 font-medium">⚠ {unresolvedSchools.length + unresolvedTsSchools.length}</span>}
                     {t.wrestler_flags.length > 0 && <span className="text-blue-700">{t.wrestler_flags.length} wrestlers</span>}
@@ -865,6 +866,18 @@ export function RtfImportClient() {
 
                 {open && (
                   <div className="border-t border-slate-200 p-4 space-y-5">
+                    {/* one-school duplicates (Kyle 2026-12-13): a bout only one school lists, when both schools list
+                        another bout between the same two wrestlers, is left out; shown so nothing disappears unseen */}
+                    {!!t.dropped_dups?.length && (
+                      <details className="border border-slate-300 bg-slate-50 px-3 py-2 text-xs" open>
+                        <summary className="cursor-pointer font-semibold text-slate-800">{t.dropped_dups.length} duplicate bout{t.dropped_dups.length === 1 ? '' : 's'} left out: listed by one school only, while both schools list another bout between the same two wrestlers</summary>
+                        <ul className="mt-1.5 space-y-1.5">
+                          {t.dropped_dups.map((d, i) => (
+                            <li key={i}><span className="text-red-700 line-through">{d.text}</span><br /><span className="text-slate-600">kept: {d.kept}</span></li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
                     <div className="flex items-center gap-4 text-sm flex-wrap">
                       <label className="text-slate-500 text-xs">Start</label>
                       <input type="date" value={td.start_date}

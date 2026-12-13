@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { dropOneSchoolDups } from '@/lib/rtfBoutDups'
 import { applyImportGrades } from '@/lib/applyImportGrades'
 import type { GradeChoice } from '@/lib/rosterGradeSuggest'
 import { createClient } from '@supabase/supabase-js'
@@ -226,7 +227,8 @@ export async function POST(req: NextRequest) {
       // Dedup bouts before using them for any decision (hasOos, tournament type, etc.)
       // so that a deduped-away OOS bout can't mislabel the tournament as inside_outside.
       const seen = new Set<string>()
-      const dedupedBoutsAll = t.bouts.filter(b => {
+      // one-school duplicates are left out, the same as in the review (src/lib/rtfBoutDups.ts)
+      const dedupedBoutsAll = dropOneSchoolDups(t.bouts).bouts.filter(b => {
         const key = `${b.weight_class}|${normalizeRound(b.round)}|${b.result_type}|${b.result_detail ?? ''}|${[`${b.wrestler1_name}|${b.wrestler1_school}`, `${b.wrestler2_name}|${b.wrestler2_school}`].sort().join('|')}`
         if (seen.has(key)) return false
         seen.add(key); return true

@@ -108,6 +108,7 @@ export type ReviewedTournament = TournamentSummary & {
   team_score_flags: SchoolFlag[]
   wrestler_flags: WrestlerFlag[]
   bouts_for_review: BoutForReview[]
+  dropped_dups?: { weight: number; text: string; kept: string }[]   // one-school duplicates left out (src/lib/rtfBoutDups.ts)
 }
 
 export type SchoolOverride =
