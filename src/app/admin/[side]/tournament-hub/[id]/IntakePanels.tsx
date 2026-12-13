@@ -214,6 +214,14 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
   const covered = (code: string) => (draws ?? []).every(d => d.lines.every((l, i) => !l || l.code !== code || lineHit.get(`${d.weight}-${i}`)?.school != null))
   const allLines = (draws ?? []).flatMap(d => d.lines.flatMap((l, i) => (l ? [{ key: `${d.weight}-${i}`, weight: d.weight, name: l.name, code: l.code }] : [])))
   const offTheList = inPlay.length ? allLines.filter(l => !lineHit.has(l.key)) : []
+  // the closest name on the list to a bracket name it doesn't hold (a spelling a letter or two off, any weight)
+  const nearOnList = (name: string, weight: number) => {
+    const k = (x: string) => x.toLowerCase().replace(/[^a-z ]/g, '').trim()
+    const lev = (a: string, b: string) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length] }
+    const n = k(name); let best: { e: (typeof inPlay)[number]; d: number } | null = null
+    for (const e of inPlay) { const d = lev(n, k(e.name)) + (e.weight === weight ? 0 : 0.5); if (d <= 3 && (!best || d < best.d)) best = { e, d } }
+    return best?.e ?? null
+  }
   const otherWeight = allLines.flatMap(l => { const h = lineHit.get(l.key); return h?.hit.how === 'other weight' ? [{ ...l, listed: h.hit.entry.weight }] : [] })
   const usedEntries = new Set([...lineHit.values()].map(v => v.hit.entry))
   const notBracketed = draws ? inPlay.filter(e => !usedEntries.has(e)) : []
@@ -339,7 +347,25 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
             <div className="border border-slate-200 text-xs">
               <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700">Brackets against the wrestler list: <span className={offTheList.length ? 'text-amber-700' : 'text-emerald-700'}>{allLines.length - offTheList.length} of {allLines.length} bracket lines found on the list</span></div>
               <div className="space-y-1.5 px-3 py-2">
-                {offTheList.length > 0 && <p><b className="text-amber-900">On a bracket, not on the list ({offTheList.length}; school from the code below):</b> {offTheList.map(l => `${l.weight}: ${l.name}${l.code ? ` (${l.code})` : ''}`).join(' · ')}</p>}
+                {/* a bracket wrestler the pasted list doesn't have (a late entry, or his name spelled another way there):
+                    his school comes from the bracket's code instead. Said plainly per line: the school he gets, a
+                    close name on the list if there is one, and whether anything is left to do (Kyle 2026-12-13) */}
+                {offTheList.length > 0 && (
+                  <div>
+                    <p><b>On a bracket but not on the wrestler list ({offTheList.length}).</b> The list can&apos;t give these their school, so each takes the school of the code printed beside him on the bracket:</p>
+                    <ul className="mt-0.5 space-y-0.5">
+                      {offTheList.map(l => {
+                        const sc = l.code ? schoolName(pick[l.code]) : null, near = nearOnList(l.name, l.weight)
+                        return (
+                          <li key={l.key}>
+                            {l.weight}: <b>{l.name}</b>{l.code ? ` (${l.code})` : ''} → {sc ? <span className="text-emerald-700">{sc}. Nothing to do.</span> : <span className="font-semibold text-amber-800">{l.code ? `pick the school for ${l.code} below` : 'no code printed: pick his school below'}</span>}
+                            {near && <span className="text-slate-500"> · close name on the list: {near.name} ({near.school}, {near.weight})</span>}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                )}
                 {otherWeight.length > 0 && <p><b>Bracketed at another weight than listed ({otherWeight.length}):</b> {otherWeight.map(l => `${l.name}: bracket ${l.weight}, list ${l.listed}`).join(' · ')}</p>}
                 {[...codeFromList].filter(([, set]) => set.size > 1).length > 0 && <p><b>One code, two schools (each line goes to its own school):</b> {[...codeFromList].filter(([, set]) => set.size > 1).map(([code, set]) => `${code} = ${[...set].map(id => schoolName(id) ?? id).join(' / ')}`).join(' · ')}</p>}
                 {notBracketed.length > 0 && <details><summary className="cursor-pointer text-slate-600">On the list, not on a bracket ({notBracketed.length})</summary><p className="mt-1 text-slate-600">{notBracketed.map(e => `${e.weight}: ${e.name} (${e.school})`).join(' · ')}</p></details>}

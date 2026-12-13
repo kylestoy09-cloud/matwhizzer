@@ -6,7 +6,7 @@
 
 **What changed:** Kyle: "hold back everything until i confirm the bracket". The Results step's CSV no longer writes to the live tables. The placed bouts wait in a holding table and are drawn on the Hub tournament's Bracket tab; **Confirm** there runs the same save as before (bouts, placements, new profiles) and removes the held row; **Discard** removes it. Until confirmed nothing from the file is on the site. The by-team list import and the team-score paste are not held.
 
-**Tables affected:** new `tournament_results_pending` (primary key gender + in_season_tournament_id; bouts jsonb, file_name, saved_by, saved_at; RLS on, service role only). Migration: `docs/migrations/20261213_tournament_results_pending.sql`. **NOT APPLIED YET**: until it is run, the Results step says so and saves nothing.
+**Tables affected:** new `tournament_results_pending` (primary key gender + in_season_tournament_id; bouts jsonb, file_name, saved_by, saved_at; RLS on, service role only). Migration: `docs/migrations/20261213_tournament_results_pending.sql`. **APPLIED 2026-12-13** (Kyle ran it: `waiting: 0`).
 
 **Code:** `holdResults` / `pendingResults` / `confirmResults` / `discardResults` in `src/lib/tournamentIntake.ts`, `/api/admin/tournament-intake`, `BracketTabBody` in the Hub's `TournamentDetailClient.tsx`.
 
