@@ -12,8 +12,13 @@ const load = (g: 'M' | 'F', kind: TagKind, id: string, on?: { date: string; seas
 
 export async function GET(req: NextRequest) {
   const p = req.nextUrl.searchParams
-  const g = p.get('g') === 'F' ? 'F' : p.get('g') === 'M' ? 'M' : null
+  let g: 'M' | 'F' | null = p.get('g') === 'F' ? 'F' : p.get('g') === 'M' ? 'M' : null
   const ref = p.get('ref') ?? ''
+  // the site-wide hover knows only the wrestler: the side is the wrestler's own
+  if (!g && /^wrestler:[\w-]+$/i.test(ref)) {
+    const { data } = await createSupabaseAdmin().from('wrestlers').select('gender').eq('id', ref.slice(ref.indexOf(':') + 1)).maybeSingle()
+    g = data?.gender === 'F' ? 'F' : data?.gender === 'M' ? 'M' : null
+  }
   if (!g || !TAG_REF.test(ref)) return NextResponse.json({ error: 'g and ref required' }, { status: 400 })
   const date = p.get('date'), season = Number(p.get('season'))
   const on = date && /^\d{4}-\d\d-\d\d$/.test(date) && Number.isInteger(season) && season > 0 ? { date, seasonId: season } : undefined

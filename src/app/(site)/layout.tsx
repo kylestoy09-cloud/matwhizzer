@@ -7,6 +7,7 @@ import { StagingBanner } from '@/components/StagingBanner'
 import { SiteLookProvider } from '@/components/site/SiteLookProvider'
 import { getSiteLook } from '@/lib/siteLookServer'
 import { fontsCss } from '@/lib/siteLook'
+import { SiteRankHover } from '@/components/site/RankHover'
 
 // the saved look (Aesthetic Tool) frames every public page: its fonts load from Google Fonts in the
 // browser, the header follows its layout, and pages read it through SiteLookProvider
@@ -21,7 +22,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       <WinnerNotice />
       {/* message center (live 2026-12-11; src/lib/userMessages.ts) */}
       <MessagePopup />
-      <main className="flex-1 relative z-10">{children}</main>
+      <main className="flex-1 relative z-10"><SiteRankHover>{children}</SiteRankHover></main>
       <div className="bg-white flex justify-center py-6 mt-8">
         <Image
           src="/images/Mat Whizzer Logo Navy - No Outline.png"
