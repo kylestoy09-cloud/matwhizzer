@@ -531,7 +531,7 @@ setWrestlers(wrestlerRes.rows ?? [])
     </header>
     {/* the score ticker under the header on every page, no longer pinned (Kyle 2026-12-06: "it takes up too much
         screen space"); Top 25 shows each school's rank, the fan's schools first in their colors */}
-    <ScoreTicker key={isBoys ? 'M' : 'F'} gender={isBoys ? 'M' : 'F'} showRanks mine />
+    <ScoreTicker key={isBoys ? 'M' : 'F'} gender={isBoys ? 'M' : 'F'} showRanks mine tournaments />
     </>
   )
 }

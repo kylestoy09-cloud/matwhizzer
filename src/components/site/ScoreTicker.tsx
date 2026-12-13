@@ -18,7 +18,7 @@ const dayLabel = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('e
 // mine (Kyle 2026-12-06, mock first): the fan's schools — their school, followed schools, followed wrestlers' schools —
 // first and lit up (boys light blue, girls light rose) so they stand out
 // demoMine: the Aesthetic Tool's preview — these schools shown as if the fan follows them
-// tournaments (Kyle 2026-12-13, mock first): the day's tournaments, each a box the size of a dual's that opens its page,
+// tournaments (Kyle 2026-12-13; live the same day, "looks good, ship it"): the day's tournaments, each a box the size of a dual's that opens its page,
 // after the duals; "Tournaments" in the filter shows only them
 export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, demoMine, tournaments = false }: { gender?: 'M' | 'F'; showRanks?: boolean; mine?: boolean; demoMine?: number[]; tournaments?: boolean }) {
   const [fetchedMine, setMineIds] = useState<number[]>([])
