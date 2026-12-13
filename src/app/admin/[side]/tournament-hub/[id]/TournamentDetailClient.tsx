@@ -1,5 +1,8 @@
 'use client'
 
+import { TournamentBracketClient } from '@/app/(site)/tournaments/[id]/bracket/TournamentBracketClient'
+import type { WeightBracket } from '@/lib/boutBracket'
+import type { BracketLook } from '@/lib/bracketLook'
 import { US_STATES } from '@/lib/usStates'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { useState, useEffect, useCallback } from 'react'
@@ -1012,7 +1015,7 @@ function SeedsTab({ data, onRefresh }: { data: DetailData; onRefresh: () => void
 
 // ── Bracket Tab ───────────────────────────────────────────────────────────────
 
-function BracketTab({ data }: { data: DetailData }) {
+function BracketTab({ data, onRefresh }: { data: DetailData; onRefresh: () => void }) {
   const tid = data.registry.in_season_tournament_id
 
   if (!tid) {
@@ -1026,17 +1029,55 @@ function BracketTab({ data }: { data: DetailData }) {
     )
   }
 
-  return <BracketTabBody tid={tid} bouts={data.bout_count ?? 0} />
+  return <BracketTabBody tid={tid} bouts={data.bout_count ?? 0} gender={data.registry.gender === 'F' ? 'F' : 'M'} onChanged={onRefresh} />
 }
 
 /** The Bracket tab shows the bracket the site shows: built from the saved seeds and the results file, nothing made up
  *  (Kyle 2026-12-13: the old manual builder here made a 32-man template with a "Round 2" for a 16-man bracket whenever a
  *  weight had more than 8 seeds; it never read the draw or the CSV). The old builder stays behind a link, for a
  *  tournament entered by hand. */
-function BracketTabBody({ tid, bouts }: { tid: string; bouts: number }) {
+type PendingResults = { bouts: number; file: string | null; by: string | null; at: string; weights: number[]; brackets: Record<number, WeightBracket>; live: number }
+function BracketTabBody({ tid, bouts, gender, onChanged }: { tid: string; bouts: number; gender: 'M' | 'F'; onChanged: () => void }) {
   const [old, setOld] = useState(false)
+  // results held from the Results step: drawn here, live only after Confirm (Kyle 2026-12-13: "hold back everything
+  // until i confirm the bracket")
+  const [pend, setPend] = useState<{ pending: PendingResults | null; ready: boolean; look?: BracketLook } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const loadPending = useCallback(() => { fetch(`/api/admin/tournament-intake?gender=${gender}&tid=${tid}&pending=1`).then(r => r.json()).then(setPend).catch(() => setPend({ pending: null, ready: true })) }, [gender, tid])
+  useEffect(() => { loadPending() }, [loadPending])
+  const act = async (action: 'confirm_results' | 'discard_results') => {
+    const p = pend?.pending; if (!p) return
+    if (action === 'confirm_results' && !window.confirm(`Put these ${p.bouts} bouts on the site?${p.live ? `\n\nThis tournament already has ${p.live} bouts live: they are replaced by these (the old ones are kept in the activity log).` : ''}`)) return
+    if (action === 'discard_results' && !window.confirm(`Throw away the ${p.bouts} held bouts? Nothing on the site changes.`)) return
+    setBusy(true); setMsg(null)
+    try {
+      const d = await (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, action }) })).json()
+      if (d.error) setMsg(d.error)
+      else { setMsg(action === 'confirm_results' ? `Live: ${d.bouts} bouts · ${d.placements} placements${d.profilesMade ? ` · ${d.profilesMade} new profiles` : ''}.` : 'Discarded. Nothing on the site changed.'); loadPending(); onChanged() }
+    } finally { setBusy(false) }
+  }
+  const p = pend?.pending
+  if (p && !old) return (
+    <div className="space-y-3">
+      <div className="border border-amber-400 bg-amber-50 px-3 py-2 text-sm">
+        <p className="font-semibold text-amber-900">Not live yet: {p.bouts} bouts{p.file ? ` from ${p.file}` : ''} are waiting for you to confirm</p>
+        <p className="mt-0.5 text-xs text-slate-700">Held {new Date(p.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Check each weight below: this is the bracket as it will show. Nothing from this file is on the site, on profiles or in records until you confirm.{p.live ? ` The tournament has ${p.live} bouts live now; confirming replaces them.` : ''}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button disabled={busy} onClick={() => act('confirm_results')} className="bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{busy ? 'Working…' : 'Confirm: put it live'}</button>
+          <button disabled={busy} onClick={() => act('discard_results')} className="border border-slate-400 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 disabled:opacity-40">Discard</button>
+          {msg && <span className="text-xs text-red-700">{msg}</span>}
+        </div>
+      </div>
+      <div className="border border-slate-200 bg-white p-4">
+        <TournamentBracketClient tournamentName="Held results" weights={p.weights} brackets={p.brackets} look={pend?.look} />
+      </div>
+    </div>
+  )
   return (
     <div className="space-y-2">
+      {msg && <p className="border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-900">{msg}</p>}
+      {pend && !pend.ready && <p className="border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">Holding results until you confirm needs docs/migrations/20261213_tournament_results_pending.sql run in the Supabase SQL editor. Until then the Results step saves nothing.</p>}
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
         {old
           ? <span>Old manual builder: it makes its own template from the seed count and does not read the bracket PDF or the results CSV. Nothing here shows on the site.</span>
@@ -1589,7 +1630,7 @@ export function TournamentDetailClient({ registryId }: { registryId: string }) {
         {tab === 'seed'     && (tid ? (reg.event_type === 'dual_tournament' ? <TeamRankPanel gender={gender} tid={tid} onSaved={load} /> : <SeedPanel gender={gender} tid={tid} onSaved={load} />) : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
         {tab === 'results'  && (tid ? <ResultsTabs gender={gender} tid={tid} name={reg.name} date={reg.date_start ?? null} registryId={reg.id} byTeam={data.tournament?.source_format === 'school_tracking'} onSaved={load} /> : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
         {tab === 'seeds'    && <SeedsTab    data={data} onRefresh={load} />}
-        {tab === 'bracket'  && <BracketTab  data={data} />}
+        {tab === 'bracket'  && <BracketTab  data={data} onRefresh={load} />}
         {tab === 'scores'   && <ScoresTab   data={data} onRefresh={load} />}
         {tab === 'winners'  && <WinnersTab  data={data} onRefresh={load} />}
       </div>

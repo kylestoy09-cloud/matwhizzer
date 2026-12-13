@@ -7,10 +7,11 @@
 //   GET  ?gender&tid&team_seeds=1 / POST { action: 'team_seeds', order: [school ids] } → a dual tournament's team ranking
 //   POST { gender, tid, action: 'score' }                 → our calculation (not saved) — the preview
 //   POST { gender, tid, action: 'team_scores', rows, source } → saves standings ('official' pasted, or 'calculated')
+import { getSiteLook } from '@/lib/siteLookServer'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { lookUpLastNames, listSchools, guessCodes, loadDraws, saveDraw, saveResults, saveTeamScores, scoreTournament, teamSeeds, saveTeamSeeds, rememberListPick } from '@/lib/tournamentIntake'
+import { lookUpLastNames, listSchools, guessCodes, loadDraws, saveDraw, saveTeamScores, scoreTournament, teamSeeds, saveTeamSeeds, rememberListPick, holdResults, pendingResults, confirmResults, discardResults } from '@/lib/tournamentIntake'
 import { logAdmin } from '@/lib/adminLog'
 
 export const dynamic = 'force-dynamic'
@@ -22,6 +23,7 @@ export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams
   const g = sp.get('gender') === 'F' ? 'F' : 'M', tid = sp.get('tid') ?? ''
   if (!UUID.test(tid)) return NextResponse.json({ error: 'tid needed' }, { status: 400 })
+  if (sp.get('pending')) return NextResponse.json({ ...(await pendingResults(g, tid)), look: (await getSiteLook()).bracket })
   if (sp.get('draw')) return NextResponse.json(await loadDraws(g, tid))
   if (sp.get('team_seeds')) return NextResponse.json(await teamSeeds(g, tid))
   return NextResponse.json({ codes: await guessCodes(g, tid, (sp.get('codes') ?? '').split(',')) })
@@ -41,9 +43,11 @@ export async function POST(req: NextRequest) {
   let out: Record<string, unknown>
   if (b.action === 'seed') out = await saveDraw(g, tid, b.draws ?? [], b.codes ?? {}, who, db)
   else if (b.action === 'results') {
-    out = await saveResults(g, tid, b.bouts ?? [], who, db, { replace: b.replace === true })
-    if (out.error === 'confirm') return NextResponse.json(out, { status: 409 })
+    // held, not saved: nothing goes on the site until the bracket is confirmed on the Bracket tab (Kyle 2026-12-13)
+    out = await holdResults(g, tid, b.bouts ?? [], typeof b.file === 'string' ? b.file.slice(0, 200) : null, who, db)
   }
+  else if (b.action === 'confirm_results') out = await confirmResults(g, tid, who, db)
+  else if (b.action === 'discard_results') out = await discardResults(g, tid, db)
   else if (b.action === 'score') {
     const rows = await scoreTournament(g, tid, db)
     const { data: s } = rows.length ? await db.from('schools').select('id, display_name').in('id', rows.map(r => r.school_id)) : { data: [] }

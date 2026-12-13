@@ -6,6 +6,7 @@
 //            tournament_placements; a wrestler with no profile gets one at their first bout (Kyle 2026-12-02).
 //   team scores: the official standings when pasted (the truth); otherwise calculated (scoreTournament) and marked so.
 // Server key only. Raw names stay in the draw rows (admin); the site shows profiles and schools by id.
+import { buildWeightBracket, resultText, type BracketBout, type BracketPerson, type WeightBracket } from '@/lib/boutBracket'
 import { addOosAlias } from '@/lib/oosSchool'
 import { keepTournamentCodes, tournamentCodes } from './tournamentCodes'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -410,6 +411,66 @@ export async function saveResults(g: G, tid: string, bouts: PlacedBout[], who: s
   // then the old bouts out
   await undo(db, t.bouts, (oldBouts ?? []).map(b => b.id as string))
   return { bouts: boutRows.length, placements: pl.length, profilesMade: made, by: who }
+}
+
+// ── results held until the bracket is confirmed (Kyle 2026-12-13: "hold back everything until i confirm the bracket") ──
+// The Results step holds the placed bouts (tournament_results_pending); the Bracket tab draws them and Confirm writes
+// them with saveResults. Nothing public reads the held rows.
+const PENDING = 'tournament_results_pending'
+const noTable = (m: string) => /tournament_results_pending|schema cache/i.test(m)
+
+export async function holdResults(g: G, tid: string, bouts: PlacedBout[], fileName: string | null, who: string | null, db: Db = createSupabaseAdmin()) {
+  if (!bouts.length) return { error: 'No bouts to hold.' }
+  const { rows } = await loadDraws(g, tid, db)
+  if (!rows.length) return { error: 'Seed the tournament first (its bracket PDF).' }
+  const { error } = await db.from(PENDING).upsert({ gender: g, in_season_tournament_id: tid, bouts, file_name: fileName, saved_by: who, saved_at: new Date().toISOString() })
+  if (error) return { error: noTable(error.message) ? 'Run docs/migrations/20261213_tournament_results_pending.sql in the Supabase SQL editor first. Nothing was saved.' : error.message }
+  return { held: bouts.length }
+}
+
+/** what is waiting for a tournament, drawn as its brackets (from the saved seeds + the held bouts; nothing is written) */
+export async function pendingResults(g: G, tid: string, db: Db = createSupabaseAdmin()) {
+  const { data, error } = await db.from(PENDING).select('bouts, file_name, saved_by, saved_at').eq('gender', g).eq('in_season_tournament_id', tid).maybeSingle()
+  if (error) return { pending: null, ready: !noTable(error.message) }
+  if (!data) return { pending: null, ready: true }
+  const bouts = (data.bouts ?? []) as PlacedBout[]
+  const { rows } = await loadDraws(g, tid, db)
+  const at = new Map(rows.map(r => [`${r.weight}|${r.line}`, r]))
+  const sIds = [...new Set(rows.map(r => r.school_id).filter((x): x is number => x != null))]
+  const names = new Map<number, string>()
+  for (let i = 0; i < sIds.length; i += 200) for (const s of (await db.from('schools').select('id, display_name').in('id', sIds.slice(i, i + 200))).data ?? []) names.set(s.id as number, s.display_name as string)
+  const person = (b: PlacedBout, k: 0 | 1): BracketPerson | null => {
+    const r = at.get(`${b.weight}|${b.lines[k]}`); if (!r) return null
+    const full = b.names?.[k]
+    return { id: r.wrestler_id ?? `line:${r.weight}:${r.line}`, name: full && shortFor(r.name_raw, full) ? full : r.name_raw, school: r.school_id != null ? names.get(r.school_id) ?? null : null, schoolId: r.school_id, seed: r.seed }
+  }
+  const byW = new Map<number, BracketBout[]>()
+  bouts.forEach((b, i) => {
+    const size = at.get(`${b.weight}|${b.lines[0]}`)?.size ?? 16, res = resultOf(b.winType, b.result)
+    const bb: BracketBout = { id: `p${i}`, round: roundCode(b, size), top: person(b, 0), bottom: person(b, 1), winner: 'top', result: resultText(res.result_type, res.result_time_estimated ? null : res.fall_time_seconds, res.winner_score, res.loser_score) }
+    byW.set(b.weight, [...(byW.get(b.weight) ?? []), bb])
+  })
+  const weights = [...byW.keys()].sort((a, b) => a - b)
+  const brackets: Record<number, WeightBracket> = {}
+  for (const w of weights) brackets[w] = buildWeightBracket(byW.get(w)!)
+  const t = T(g)
+  const { count: live } = await db.from(t.bouts).select('id', { count: 'exact', head: true }).eq('in_season_tournament_id', tid)
+  return { ready: true, pending: { bouts: bouts.length, file: data.file_name as string | null, by: data.saved_by as string | null, at: data.saved_at as string, weights, brackets, live: live ?? 0 } }
+}
+
+export async function confirmResults(g: G, tid: string, who: string | null, db: Db = createSupabaseAdmin()) {
+  const { data, error } = await db.from(PENDING).select('bouts').eq('gender', g).eq('in_season_tournament_id', tid).maybeSingle()
+  if (error) return { error: error.message }
+  if (!data) return { error: 'Nothing is waiting for this tournament.' }
+  const out = await saveResults(g, tid, (data.bouts ?? []) as PlacedBout[], who, db, { replace: true })
+  if ('error' in out && out.error) return out
+  await db.from(PENDING).delete().eq('gender', g).eq('in_season_tournament_id', tid)
+  return out
+}
+
+export async function discardResults(g: G, tid: string, db: Db = createSupabaseAdmin()) {
+  const { error } = await db.from(PENDING).delete().eq('gender', g).eq('in_season_tournament_id', tid)
+  return error ? { error: error.message } : { discarded: true }
 }
 
 /** delete rows by id, in chunks */

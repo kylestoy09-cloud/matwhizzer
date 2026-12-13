@@ -451,11 +451,9 @@ export function ResultsPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid:
   const save = async () => {
     setBusy(true); setMsg(null)
     try {
-      const send = async (replace: boolean) => (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, action: 'results', bouts: placed, replace }) })).json()
-      let d = await send(false)
-      // it already has bouts / placements: replace only with a yes, the counts in front of you
-      if (d.error === 'confirm') { if (!window.confirm(d.confirm)) { setMsg('Nothing saved.'); return } d = await send(true) }
-      setMsg(d.error ?? `Saved: ${d.bouts} bouts · ${d.placements} placements${d.profilesMade ? ` · ${d.profilesMade} new profiles` : ''}. Now the team scores below.`)
+      // held, not live: the bracket is checked and confirmed on the Bracket tab before anything reaches the site
+      const d = await (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, action: 'results', bouts: placed, file }) })).json()
+      setMsg(d.error ?? `Held: ${d.held} bouts are waiting. Nothing is on the site yet. Open the Bracket tab, check the brackets and press Confirm to put them live.`)
       if (!d.error) onSaved()
     } finally { setBusy(false) }
   }
@@ -481,7 +479,7 @@ export function ResultsPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid:
               </div>
             </div>
           ))}
-          <button disabled={busy || open > 0 || !placed.length} onClick={save} className={btn}>Save the results ({placed.length} bouts)</button>
+          <button disabled={busy || open > 0 || !placed.length} onClick={save} className={btn}>Hold for the Bracket tab ({placed.length} bouts)</button>
           {open > 0 && <span className="ml-2 text-xs text-amber-700">Settle the {open} above first.</span>}
         </>
       )}

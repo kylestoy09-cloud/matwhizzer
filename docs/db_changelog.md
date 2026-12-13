@@ -2,6 +2,16 @@
 
 ---
 
+## 2026-12-13 — Tournament results held until the bracket is confirmed
+
+**What changed:** Kyle: "hold back everything until i confirm the bracket". The Results step's CSV no longer writes to the live tables. The placed bouts wait in a holding table and are drawn on the Hub tournament's Bracket tab; **Confirm** there runs the same save as before (bouts, placements, new profiles) and removes the held row; **Discard** removes it. Until confirmed nothing from the file is on the site. The by-team list import and the team-score paste are not held.
+
+**Tables affected:** new `tournament_results_pending` (primary key gender + in_season_tournament_id; bouts jsonb, file_name, saved_by, saved_at; RLS on, service role only). Migration: `docs/migrations/20261213_tournament_results_pending.sql`. **NOT APPLIED YET**: until it is run, the Results step says so and saves nothing.
+
+**Code:** `holdResults` / `pendingResults` / `confirmResults` / `discardResults` in `src/lib/tournamentIntake.ts`, `/api/admin/tournament-intake`, `BracketTabBody` in the Hub's `TournamentDetailClient.tsx`.
+
+**Reversible?** Yes (drop the table; point the Results step back at `saveResults`).
+
 ## 2026-12-13 — Tournament inactive for its season
 
 **What changed:** Kyle: "i need a way to mark a tournament inactive when it was already set up ... a check to mark inactive for this season with a confirm once checked". A checkbox on the Hub tournament's Overview (under the Season / Format / Tournament ID lines). While set, the tournament is off the public tournament list and the public schedule's day list, its schedule event is hidden (reason "inactive this season (Tournament Hub)") so no Seed / Results task is made, and the Hub list shows it dimmed with an Inactive badge. The record, its teams and settings stay; unchecking puts it back (and re-pushes the schedule event only if this is what hid it).
