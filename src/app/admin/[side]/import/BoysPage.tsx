@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { AdminBackButton } from '@/app/admin/AdminBackButton'
 import { ImportClientBoys } from './ImportClientBoys'
+import { SavedSchoolMatches } from './SavedSchoolMatches'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,6 +22,7 @@ export default async function ImportBoysPage() {
           Paste TrackWrestling dual meet results to review and import into the database.
         </p>
       </div>
+      <SavedSchoolMatches gender="M" />
       <ImportClientBoys />
     </div>
   )
