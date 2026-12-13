@@ -5,7 +5,8 @@ import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { BracketBuilderView } from '@/app/admin/[side]/bracket/BracketBuilderView'
-import { SeedPanel, ResultsPanel, TeamRankPanel } from './IntakePanels'
+import { SeedPanel, ResultsPanel, TeamRankPanel, TeamScores } from './IntakePanels'
+import { ResultsListPanel } from './ResultsListPanel'
 import { MemorialsClient } from '@/app/admin/[side]/memorials/MemorialsClient'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -128,6 +129,29 @@ function InactiveCheck({ gender, tid, name, season, at, onChanged }: { gender: '
       </label>
       {!at && <p className="mt-0.5 text-[11px] text-slate-500">For a tournament that was set up but isn&apos;t being held this season.</p>}
       {err && <p className="mt-1 text-xs text-red-600">{err}</p>}
+    </div>
+  )
+}
+
+/** Results (Kyle 2026-12-13: "make a new tab for Results list so i can load csv on one tab and paste lists in the
+ *  other"): the CSV for a tournament with a bracket, the pasted by-team list for one without. A tournament marked
+ *  By team on the Hub opens on the list. */
+function ResultsTabs({ gender, tid, name, date, registryId, byTeam, onSaved }: { gender: 'M' | 'F'; tid: string; name: string; date: string | null; registryId: string; byTeam: boolean; onSaved: () => void }) {
+  const [sub, setSub] = useState<'csv' | 'list'>(byTeam ? 'list' : 'csv')
+  return (
+    <div className="space-y-4">
+      <div className="flex border-b border-slate-300 text-sm">
+        {([['csv', 'Results CSV (bracket)'], ['list', 'Results list (by team)']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setSub(k)} className={`-mb-px border-b-2 px-4 py-1.5 ${sub === k ? 'border-black font-semibold' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
+        ))}
+        {byTeam && <span className="ml-auto self-center text-xs text-amber-700">Marked By team on the Hub: no bracket</span>}
+      </div>
+      {sub === 'csv' ? <ResultsPanel gender={gender} tid={tid} onSaved={onSaved} /> : (
+        <>
+          <ResultsListPanel gender={gender} tid={tid} name={name} date={date} registryId={registryId} onSaved={onSaved} />
+          <TeamScores gender={gender} tid={tid} />
+        </>
+      )}
     </div>
   )
 }
@@ -1514,7 +1538,7 @@ export function TournamentDetailClient({ registryId }: { registryId: string }) {
         {tab === 'schools'  && <SchoolsTab  data={data} onRefresh={load} />}
         {tab === 'memorial' && (tid ? <MemorialsClient gender={gender} tid={tid} /> : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
         {tab === 'seed'     && (tid ? (reg.event_type === 'dual_tournament' ? <TeamRankPanel gender={gender} tid={tid} onSaved={load} /> : <SeedPanel gender={gender} tid={tid} onSaved={load} />) : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
-        {tab === 'results'  && (tid ? <ResultsPanel gender={gender} tid={tid} onSaved={load} /> : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
+        {tab === 'results'  && (tid ? <ResultsTabs gender={gender} tid={tid} name={reg.name} date={reg.date_start ?? null} registryId={reg.id} byTeam={data.tournament?.source_format === 'school_tracking'} onSaved={load} /> : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
         {tab === 'seeds'    && <SeedsTab    data={data} onRefresh={load} />}
         {tab === 'bracket'  && <BracketTab  data={data} />}
         {tab === 'scores'   && <ScoresTab   data={data} onRefresh={load} />}

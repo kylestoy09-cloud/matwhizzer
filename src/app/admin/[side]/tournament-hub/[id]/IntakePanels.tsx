@@ -435,7 +435,7 @@ export function ResultsPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid:
 }
 
 // ── Team scores ───────────────────────────────────────────────────────────────────────────────────────────────────
-function TeamScores({ gender, tid }: { gender: 'M' | 'F'; tid: string }) {
+export function TeamScores({ gender, tid }: { gender: 'M' | 'F'; tid: string }) {
   const [text, setText] = useState('')
   const [calc, setCalc] = useState<{ school_id: number; school_name: string; score: number }[] | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
