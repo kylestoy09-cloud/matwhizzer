@@ -1026,12 +1026,33 @@ function BracketTab({ data }: { data: DetailData }) {
     )
   }
 
+  return <BracketTabBody tid={tid} bouts={data.bout_count ?? 0} />
+}
+
+/** The Bracket tab shows the bracket the site shows: built from the saved seeds and the results file, nothing made up
+ *  (Kyle 2026-12-13: the old manual builder here made a 32-man template with a "Round 2" for a 16-man bracket whenever a
+ *  weight had more than 8 seeds; it never read the draw or the CSV). The old builder stays behind a link, for a
+ *  tournament entered by hand. */
+function BracketTabBody({ tid, bouts }: { tid: string; bouts: number }) {
+  const [old, setOld] = useState(false)
   return (
-    <div
-      className="border border-slate-200 overflow-hidden"
-      style={{ height: 'calc(100vh - 280px)', minHeight: 520 }}
-    >
-      <BracketBuilderView tid={tid} />
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+        {old
+          ? <span>Old manual builder: it makes its own template from the seed count and does not read the bracket PDF or the results CSV. Nothing here shows on the site.</span>
+          : <span>This is the bracket as the site shows it: the seeds from the bracket PDF and every bout from the results file, in the rounds the file gives.</span>}
+        {!old && <a href={`/tournaments/${tid}/bracket`} target="_blank" rel="noreferrer" className="underline text-sky-700">Open on the site</a>}
+        <button onClick={() => setOld(o => !o)} className="ml-auto underline text-slate-500">{old ? 'Back to the bracket' : 'Old manual builder'}</button>
+      </div>
+      {old ? (
+        <div className="border border-slate-200 overflow-hidden" style={{ height: 'calc(100vh - 300px)', minHeight: 520 }}>
+          <BracketBuilderView tid={tid} />
+        </div>
+      ) : bouts > 0 ? (
+        <iframe key={tid} src={`/tournaments/${tid}/bracket`} title="Bracket" className="w-full border border-slate-200" style={{ height: 'calc(100vh - 300px)', minHeight: 620 }} />
+      ) : (
+        <div className="border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600">No results are in yet. Load the bracket PDF on <b>Seed</b>, then the results CSV on <b>Results</b>: the bracket is built from those two and shows here.</div>
+      )}
     </div>
   )
 }
