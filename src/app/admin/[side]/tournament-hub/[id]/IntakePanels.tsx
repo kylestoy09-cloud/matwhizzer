@@ -7,7 +7,8 @@
 import { US_STATES } from '@/lib/usStates'
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { pdfPages } from '@/lib/bracketIntake/pdfText'
-import { readFloDraws, type WeightDraw } from '@/lib/bracketIntake/flo'
+import { readFloDraws, RR_POOL, type WeightDraw } from '@/lib/bracketIntake/flo'
+import { rrOrder } from '@/lib/bracketIntake/fit'
 import { readFloResults, rowsForGender, type ResultRow } from '@/lib/bracketIntake/results'
 import { reviewIntake, type IntakeReport } from '@/lib/bracketIntake/review'
 import { readFloWrestlerList, findOnList, girlsDivision, type ListHit } from '@/lib/bracketIntake/floWrestlerList'
@@ -230,7 +231,7 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
   const usedEntries = new Set([...lineHit.values()].map(v => v.hit.entry))
   const notBracketed = draws ? inPlay.filter(e => !usedEntries.has(e)) : []
 
-  const bad = draws?.filter(d => !Number.isInteger(Math.log2(d.lines.length))) ?? []
+  const bad = draws?.filter(d => d.pool !== RR_POOL && !Number.isInteger(Math.log2(d.lines.length))) ?? []
   const unmatched = codes.filter(c => pick[c.code] == null && !covered(c.code))
   // codes to look into: not matched, or matched to a school that isn't one of the tournament's teams, with the
   // bracket lines they came from (Kyle 2026-12-12: "tell me the weight and wrestler in question")
@@ -345,7 +346,7 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
       {draws && (
         <>
           <div className="flex flex-wrap gap-2 text-xs">
-            {draws.map(d => <span key={d.weight} className={`border px-2 py-1 ${Number.isInteger(Math.log2(d.lines.length)) ? 'border-slate-300' : 'border-red-400 bg-red-50 text-red-800'}`}>{d.weight}{d.pool ? ` ${d.pool}` : ''}: {d.lines.filter(Boolean).length} on {d.lines.length} lines · {d.lines.filter(l => l?.seed).length} seeds</span>)}
+            {draws.map(d => <span key={d.weight} className={`border px-2 py-1 ${d.pool === RR_POOL || Number.isInteger(Math.log2(d.lines.length)) ? 'border-slate-300' : 'border-red-400 bg-red-50 text-red-800'}`}>{d.weight}{d.pool ? ` ${d.pool}` : ''}: {d.lines.filter(Boolean).length} on {d.lines.length} lines · {d.lines.filter(l => l?.seed).length} seeds</span>)}
           </div>
           {bad.length > 0 && <p className="text-xs text-red-700">{bad.map(d => d.weight).join(', ')} didn&apos;t read as a whole bracket (8 / 16 / 32 / 64 lines). Check the PDF has every page of those weights.</p>}
           {inPlay.length > 0 && (
@@ -483,11 +484,23 @@ export function ResultsPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid:
     else if (r.problems.length) setMsg(`${r.problems.length} row${r.problems.length === 1 ? '' : 's'} skipped: ${r.problems.slice(0, 3).join('; ')}`)
   }
   const placed: PlacedBout[] = report ? report.fits.flatMap(f => f.placed.map(p => ({ weight: f.weight, side: p.side, lines: p.lines, round: p.row.round, winType: p.row.winType, result: p.row.result, names: [p.row.winner, p.row.loser] as [string, string] }))) : []
+  // round-robin weights: the finishing order by record; a tie the record can't split is set by hand here
+  const [rrPick, setRrPick] = useState<Record<number, number[]>>({})
+  const rrWeights = [...new Set(placed.filter(b => b.side === 'rr').map(b => b.weight))].map(w => {
+    const mine = placed.filter(b => b.side === 'rr' && b.weight === w), d = draws?.find(x => x.weight === w)
+    const auto = rrOrder(mine), lines = (d?.lines ?? []).map((l, i) => (l ? i : -1)).filter(i => i >= 0)
+    const wins = (i: number) => mine.filter(b => b.lines[0] === i).length, losses = (i: number) => mine.filter(b => b.lines[1] === i).length
+    const start = auto.order ?? [...lines].sort((a, c) => wins(c) - wins(a) || a - c)
+    const order = rrPick[w]?.length === lines.length ? rrPick[w] : start
+    return { weight: w, order, tied: !auto.order, picked: rrPick[w]?.length === lines.length, name: (i: number) => `${d?.lines[i]?.name ?? '?'} (${wins(i)}-${losses(i)})` }
+  })
+  const rrOpen = rrWeights.filter(x => x.tied && !x.picked).length
+  const withPlaces: PlacedBout[] = placed.map(b => { const x = b.side === 'rr' ? rrWeights.find(r => r.weight === b.weight) : undefined; return x && (x.picked || !x.tied) ? { ...b, rrPlaces: x.order } : b })
   const save = async () => {
     setBusy(true); setMsg(null)
     try {
       // held, not live: the bracket is checked and confirmed on the Bracket tab before anything reaches the site
-      const d = await (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, action: 'results', bouts: placed, file }) })).json()
+      const d = await (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, action: 'results', bouts: withPlaces, file }) })).json()
       setMsg(d.error ?? `Held: ${d.held} bouts are waiting. Nothing is on the site yet. Open the Bracket tab, check the brackets and press Confirm to put them live.`)
       if (!d.error) onSaved()
     } finally { setBusy(false) }
@@ -514,7 +527,26 @@ export function ResultsPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid:
               </div>
             </div>
           ))}
-          <button disabled={busy || open > 0 || !placed.length} onClick={save} className={btn}>Hold for the Bracket tab ({placed.length} bouts)</button>
+          {rrWeights.length > 0 && (
+            <div className="border border-slate-200 px-3 py-2 text-xs">
+              <p className="font-semibold text-slate-800">Round-robin weights: the places</p>
+              {rrWeights.map(x => (
+                <div key={x.weight} className={`mt-1 ${x.tied && !x.picked ? 'text-amber-800' : ''}`}>
+                  <span className="mr-2 font-semibold">{x.weight}</span>
+                  {x.tied && !x.picked && <span className="mr-2">tied on record: put them in the order they finished</span>}
+                  {x.order.map((line, i) => (
+                    <label key={i} className="mr-3 inline-flex items-center gap-1">{i + 1}{i === 0 ? 'st' : i === 1 ? 'nd' : i === 2 ? 'rd' : 'th'}
+                      <select value={line} onChange={e => { const to = Number(e.target.value), o = [...x.order], j = o.indexOf(to); o[j] = o[i]; o[i] = to; setRrPick(p => ({ ...p, [x.weight]: o })) }} className="border border-slate-300 px-1 py-0.5">
+                        {x.order.map(l => <option key={l} value={l}>{x.name(l)}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                  {x.tied && !x.picked && <button onClick={() => setRrPick(p => ({ ...p, [x.weight]: x.order }))} className="underline">this order is right</button>}
+                </div>
+              ))}
+            </div>
+          )}
+          <button disabled={busy || open > 0 || rrOpen > 0 || !placed.length} onClick={save} className={btn}>Hold for the Bracket tab ({placed.length} bouts)</button>
           {open > 0 && <span className="ml-2 text-xs text-amber-700">Settle the {open} above first.</span>}
         </>
       )}

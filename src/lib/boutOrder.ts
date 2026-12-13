@@ -9,7 +9,7 @@
 const CHAMP: Record<string, number> = {
   R128: 1, R64: 2, R32: 3, R1: 3, 'Round 1': 3, '20th Round': 3,
   R16: 4, R2: 4, 'Round 2': 4, 'Round 16': 4, '16th Round': 4,
-  R3: 5, 'Round 3': 5, R4: 6, 'Round 4': 6, R5: 7, 'Round 8': 8,
+  R3: 5, 'Round 3': 5, R4: 6, 'Round 4': 6, R5: 7, 'Round 5': 7, 'Round 8': 8,
   QF: 8, SF: 9, F: 20, '2nd_Place_Match': 21,
 }
 // consolation side, after any championship bout

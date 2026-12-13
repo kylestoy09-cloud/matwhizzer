@@ -21,6 +21,9 @@ export type WeightDraw = {
   wrestleIn?: number[]
 }
 
+/** a weight wrestled as a round robin, not a bracket: its draw's `pool` */
+export const RR_POOL = 'Round Robin'
+
 const EMPTY = /^(\d+\s*)?(BYE|Forfeit)$/i   // a bye, or a withdrawn seed's line ("1 Forfeit")
 // "1 Killian Coluccio (CBA)"; a long name can push the closing parenthesis off the column, a nickname stays in the
 // name: "Michael VanderMeulen (JETW", "Richard John (RJ) Hunnewell ("
@@ -68,6 +71,25 @@ export function readFloDraws(pages: PageText[]): WeightDraw[] {
     if (weight == null) return
     const event = pool_.find(t => /^[A-Z][A-Za-z].*[A-Za-z0-9]$/.test(t) && !t.includes('(')) ?? ''
     const pool = (/lbs\s*-\s*(.+)$/.exec(pool_.join(' '))?.[1] ?? '').split(' Page')[0].trim()
+    // A round robin (Harry McLaughlin 2026 113: three wrestlers, columns headed "Round 1" "Round 2" "Round 3", one bout
+    // each): not a bracket. Every wrestler printed on the page is in it; the one who sits out the first round only
+    // shows from the second, by last name. Its lines are its wrestlers by seed, and its pool is 'Round Robin'.
+    if (!pool && !cont && all.filter(p => /^Round \d$/.test(p.text)).length >= 2 && !all.some(p => /^(Champ\. Round \d|Quarterfinal|Semifinal|Cons\. |1st Place|3rd Place)/.test(p.text))) {
+      const who = new Map<string, { seed: number | null; name: string; code: string; top: number; x: number }>()
+      for (const p of all) {
+        if (p.top < 60 || !p.text.includes('(')) continue
+        const m = ENTRY.exec(p.text); if (!m || !m[3]) continue
+        const name = m[2].trim(), code = m[3].trim(), last = sur(name.split(/\s+/).slice(-1)[0] ?? '')
+        const key = m[1] ? `s${m[1]}` : `${code}|${last}`
+        const cur = who.get(key)
+        if (!cur || (/\s/.test(name) && !/\s/.test(cur.name))) who.set(key, { seed: m[1] ? Number(m[1]) : null, name, code, top: p.top, x: p.x })
+      }
+      const list = [...who.values()].sort((a, b) => (a.seed ?? 99) - (b.seed ?? 99) || a.name.localeCompare(b.name))
+      if (list.length >= 3 && list.length <= 6) {
+        found.push({ page: n + 1, event, weight, pool: RR_POOL, paged: !!pageNo, lines: list.map(w => ({ seed: w.seed, name: w.name, code: w.code, ...(/\s/.test(w.name) ? {} : { short: true }) })), tops: list.map(w => w.top), x: Math.min(...list.map(w => w.x)) })
+        return
+      }
+    }
     // the first column: the left-most entry lines (later rounds' boxes sit further right)
     // (a 32-man TrackWrestling-on-Flo bracket starts its first line at ~38, under the round titles)
     const left = rows(pg, { xMax: W * 0.32 }).filter(p => p.top > 20)

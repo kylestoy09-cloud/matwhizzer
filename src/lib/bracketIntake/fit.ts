@@ -2,10 +2,10 @@
 // placed by its two wrestlers' lines: on the championship side two lines meet at exactly one round, so a bout fits
 // when its wrestlers' lines meet at the round it says (or at any round when the label is blank). Consolation bouts:
 // both wrestlers must be on the draw. Anything that doesn't fit is returned for review — never placed by guessing.
-import type { WeightDraw } from './flo'
+import { RR_POOL, type WeightDraw } from './flo'
 import { isPlaceholder, roundKind, type ResultRow, type RoundKind } from './results'
 
-export type Placed = { row: ResultRow; side: 'champ' | 'cons'; lines: [number, number]; round: RoundKind }
+export type Placed = { row: ResultRow; side: 'champ' | 'cons' | 'rr'; lines: [number, number]; round: RoundKind }
 // kind: what tripped the check (the review page explains each and offers its fixes)
 export type FlagKind = 'bad-size' | 'not-on-bracket' | 'unknown-round' | 'wrong-round' | 'off-path' | 'rematch'
 export type Flag = { row: ResultRow; kind: FlagKind; reason: string; lines?: [number | null, number | null] }
@@ -31,7 +31,8 @@ export function fitWeight(draw: WeightDraw, results: ResultRow[], codeToSchool?:
   const size = draw.lines.length, D = Math.log2(size)
   const placed: Placed[] = [], flags: Flag[] = []
   let skipped = 0
-  if (!Number.isInteger(D)) return { weight: draw.weight, placed, flags: results.map(row => ({ row, kind: 'bad-size' as const, reason: `The bracket read as ${size} lines (should be 8, 16, 32 or 64) — reload this weight.` })), skipped }
+  const rr = draw.pool === RR_POOL
+  if (!rr && !Number.isInteger(D)) return { weight: draw.weight, placed, flags: results.map(row => ({ row, kind: 'bad-size' as const, reason: `The bracket read as ${size} lines (should be 8, 16, 32 or 64) — reload this weight.` })), skipped }
   const byName = new Map<string, number[]>()
   draw.lines.forEach((l, i) => { if (l) { const k = norm(l.name); byName.set(k, [...(byName.get(k) ?? []), i]) } })
   const lineOf = (name: string, team: string): number | null => {
@@ -60,6 +61,16 @@ export function fitWeight(draw: WeightDraw, results: ResultRow[], codeToSchool?:
       return fit.length === 1 ? fit[0] : null
     }
     return null
+  }
+  // a round robin: no path to fit, every bout between two of its wrestlers is one of its bouts
+  if (rr) {
+    for (const row of results) {
+      if (/^bye$/i.test(row.winType) || !row.loser.trim() || isPlaceholder(row.winner) || isPlaceholder(row.loser)) { skipped++; continue }
+      const a = lineOf(row.winner, row.winnerTeam), c = lineOf(row.loser, row.loserTeam)
+      if (a == null || c == null) { flags.push({ row, kind: 'not-on-bracket', reason: `${a == null ? row.winner : row.loser} isn't in the ${draw.weight} round robin.`, lines: [a, c] }); continue }
+      placed.push({ row, side: 'rr', lines: [a, c], round: 'BLANK' })
+    }
+    return { weight: draw.weight, placed, flags, skipped }
   }
   // every real bout, with its wrestlers' lines
   const bouts: { row: ResultRow; a: number; c: number; kind: RoundKind }[] = []
@@ -138,3 +149,21 @@ export function fitWeight(draw: WeightDraw, results: ResultRow[], codeToSchool?:
   }
   return { weight: draw.weight, placed, flags, skipped }
 }
+
+/** a round robin's finishing order (its wrestlers' lines) by record: wins, then the bout between two who are level;
+ *  tied: the groups the record can't split (order is null then) */
+export function rrOrder(bouts: { lines: [number, number] }[]): { order: number[] | null; tied: number[][] } {
+  const wins = new Map<number, number>()
+  for (const b of bouts) { wins.set(b.lines[0], (wins.get(b.lines[0]) ?? 0) + 1); if (!wins.has(b.lines[1])) wins.set(b.lines[1], 0) }
+  const groups = new Map<number, number[]>()
+  for (const [l, n] of wins) groups.set(n, [...(groups.get(n) ?? []), l])
+  const order: number[] = [], tied: number[][] = []
+  for (const n of [...groups.keys()].sort((a, b) => b - a)) {
+    const g = groups.get(n)!
+    if (g.length === 1) { order.push(g[0]); continue }
+    const h2h = g.length === 2 ? bouts.find(b => g.includes(b.lines[0]) && g.includes(b.lines[1])) : undefined
+    if (h2h) order.push(h2h.lines[0], h2h.lines[1]); else tied.push(g)
+  }
+  return { order: tied.length ? null : order, tied }
+}
+

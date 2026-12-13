@@ -60,6 +60,12 @@ export function buildWeightBracket(bouts: BracketBout[]): WeightBracket {
     if (seen.has(k)) return false
     seen.add(k); return true
   })
+  // a round robin (every bout labelled "Round N", six wrestlers at most): each round is a column of its bouts, no tree
+  const people = new Set(list.flatMap(b => [personKey(b.top), personKey(b.bottom)]).filter(Boolean))
+  if (list.length && people.size <= 6 && list.every(b => /^Round \d+$/.test(b.round))) {
+    const rounds = [...new Set(list.map(b => b.round))].sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)))
+    return { champ: rounds.map(r => ({ label: r, cells: list.filter(b => b.round === r) })), cons: [], other: [], complete: false }
+  }
   const champ = list.filter(b => isChamp(b.round) && b.round !== '2nd_Place_Match')
   // Both semifinals decided and no final on file (not wrestled yet, or left out of the results: Dover Holiday 2026
   // 138): the final still shows, its two finalists with the result "TBD" (Kyle 2026-12-13)

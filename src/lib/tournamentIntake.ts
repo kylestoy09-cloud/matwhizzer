@@ -10,7 +10,7 @@ import { buildWeightBracket, resultText, type BracketBout, type BracketPerson, t
 import { addOosAlias } from '@/lib/oosSchool'
 import { keepTournamentCodes, tournamentCodes } from './tournamentCodes'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { norm, shortFor } from '@/lib/bracketIntake/fit'
+import { rrOrder, norm, shortFor } from '@/lib/bracketIntake/fit'
 import { schoolKey } from '@/lib/bracketIntake/floWrestlerList'
 import { matchSchoolNames } from '@/lib/matchSchools'
 import { seasonRosters } from '@/lib/rolledRoster'
@@ -293,11 +293,14 @@ export type DrawRow = { weight: number; size: number; line: number; seed: number
 
 // ── results ───────────────────────────────────────────────────────────────────────────────────────────────────────
 // names: the file's two names (winner, loser): a draw line printed by last name only takes its full name from them
-export type PlacedBout = { weight: number; side: 'champ' | 'cons'; lines: [number, number]; round: string; winType: string; result: string; names?: [string, string] }
+// side 'rr': a round-robin weight's bout. rrPlaces (on any one of a round-robin weight's bouts): its wrestlers' lines in
+// finishing order, set by hand when the record alone leaves a tie
+export type PlacedBout = { weight: number; side: 'champ' | 'cons' | 'rr'; lines: [number, number]; round: string; winType: string; result: string; names?: [string, string]; rrPlaces?: number[] }
 
 const meetCol = (a: number, c: number) => 31 - Math.clz32(a ^ c)
 /** the site's round codes: R1 / R2 / QF / SF / F on the championship side; C1… / CQF / CSF / 3rd/5th/7th_Place */
 export function roundCode(b: PlacedBout, size: number): string {
+  if (b.side === 'rr') return `Round ${/(\d+)/.exec(b.round)?.[1] ?? '1'}`
   const D = Math.log2(size)
   if (b.side === 'champ') {
     const lvl = meetCol(b.lines[0], b.lines[1])
@@ -410,10 +413,19 @@ export async function saveResults(g: G, tid: string, bouts: PlacedBout[], who: s
   }
   // placements from the place matches: the final → 1st / 2nd, 3rd / 5th / 7th place matches → the pair
   const place: Record<string, number> = { F: 1, '3rd_Place': 3, '5th_Place': 5, '7th_Place': 7 }
-  const pl = boutRows.filter(b => place[b.round]).flatMap(b => [
+  // a round-robin weight: its places by record (wins, then the head-to-head between two who are level), or the order
+  // set by hand; an unbroken tie with no order given gets no places
+  const rrPl: { in_season_tournament_id: string; weight_class: number; place: number; wrestler_id: string | null; wrestler_name_raw: string | null; school_id: number | null; school_name_raw: string | null; bracket: string }[] = []
+  for (const w of [...new Set(bouts.filter(b => b.side === 'rr').map(b => b.weight))]) {
+    const mine = bouts.filter(b => b.side === 'rr' && b.weight === w)
+    const order = mine.find(b => Array.isArray(b.rrPlaces) && b.rrPlaces.length)?.rrPlaces ?? rrOrder(mine).order
+    if (!order) continue
+    order.forEach((line, i) => { const r = at.get(`${w}|${line}`); if (r) rrPl.push({ in_season_tournament_id: tid, weight_class: w, place: i + 1, wrestler_id: r.wrestler_id, wrestler_name_raw: r.name_raw, school_id: r.school_id, school_name_raw: r.code, bracket: '' }) })
+  }
+  const pl = [...rrPl, ...boutRows.filter(b => place[b.round]).flatMap(b => [
     { in_season_tournament_id: tid, weight_class: b.weight_class, place: place[b.round], wrestler_id: b.wrestler1_id, wrestler_name_raw: b.wrestler1_name_raw, school_id: b.wrestler1_school_id, school_name_raw: b.wrestler1_school_raw, bracket: '' },
     { in_season_tournament_id: tid, weight_class: b.weight_class, place: place[b.round] + 1, wrestler_id: b.wrestler2_id, wrestler_name_raw: b.wrestler2_name_raw, school_id: b.wrestler2_school_id, school_name_raw: b.wrestler2_school_raw, bracket: '' },
-  ])
+  ])]
   // placements are unique per weight and place, so the old come out first; if the new ones fail, the old go back
   // (one placements table for both sides: tournament ids are unique across them)
   await undo(db, 'tournament_placements', (oldPl ?? []).map(p => p.id as string))
