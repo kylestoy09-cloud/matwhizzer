@@ -1223,7 +1223,7 @@ function ScoresTab({ data, onRefresh }: { data: DetailData; onRefresh: () => voi
       })
       const d = await res.json()
       if (d.error) throw new Error(d.error)
-      setMsg(`✓ Saved ${d.inserted} team scores`)
+      setMsg(`✓ Saved ${d.inserted} team scores${d.unmatched ? `: ${d.unmatched} not matched to a team (pick each one on the Results tab, Team scores box)` : ", every one matched to its team"}`)
       setPasteText(''); setParsed(null)
       onRefresh()
     } catch (e) {

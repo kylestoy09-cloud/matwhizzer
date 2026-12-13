@@ -530,6 +530,19 @@ export async function teamScoreSchools(g: G, tid: string, rows: { school_id: num
   const here = new Set((parts ?? []).map(p => p.school_id as number))
   const found = new Map((await listSchools(g, tid, rows.map(r => r.school_name), db)).schools.map(s => [s.name, s.school_id]))
   const out = rows.map(r => ({ ...r, school_id: found.get(r.school_name.trim()) ?? (r.school_id != null && (!here.size || here.has(r.school_id)) ? r.school_id : null) }))
+  // a typo in the posted standings ("East Brunwick"): one letter off one team that has no score yet, and no other
+  const open = out.filter(r => r.school_id == null)
+  if (open.length && here.size) {
+    const used = new Set(out.map(r => r.school_id).filter((x): x is number => x != null))
+    const { data: tn } = await db.from('schools').select('id, display_name').in('id', [...here].filter(id => !used.has(id)))
+    const key = (n: string) => n.replace(/(\s*\([^)]*\))+\s*$/, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+    const near = (a: string, b: string) => { if (a.length < b.length) [a, b] = [b, a]; if (a.length - b.length > 1) return false; let i = 0; while (i < b.length && a[i] === b[i]) i++; return a.length === b.length ? a.slice(i + 1) === b.slice(i + 1) : a.slice(i + 1) === b.slice(i) }
+    for (const r of open) {
+      const k = key(r.school_name); if (k.length < 8) continue
+      const fit = (tn ?? []).filter(t => near(key(t.display_name as string), k))
+      if (fit.length === 1 && open.filter(o => near(key(o.school_name), key(fit[0].display_name as string))).length === 1) r.school_id = fit[0].id as number
+    }
+  }
   // two names on one team: neither is trusted
   const n = new Map<number, number>(); for (const r of out) if (r.school_id != null) n.set(r.school_id, (n.get(r.school_id) ?? 0) + 1)
   return out.map(r => (r.school_id != null && n.get(r.school_id)! > 1 ? { ...r, school_id: null } : r))
