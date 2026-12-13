@@ -343,8 +343,14 @@ export function ConsTree({ bracket, look: given, mixed, avail = 0, maxW }: { bra
     node.kids.forEach(k => linkAll(k, me))
   }
   sides.forEach(sd => linkAll(sd, { x: centerX, mid: rootMid }))
-  const under = [fifth && { b: fifth, label: '5th Place' }, seventh && { b: seventh, label: '7th Place' }].filter(Boolean) as { b: BracketBout; label: string }[]
-  const reached = new Set([third.id, ...under.map(u => u.b.id), ...placed.map(p => p.b.id)])
+  // a 5th-place bracket of its own (Wendy Pandy-Leh 2026: the quarterfinal losers wrestle once, winners for 5th and
+  // losers for 7th; the 3rd place bout is the two semifinal losers): the two bouts that feed the 5th place bout are
+  // drawn into it, with the 7th place bout under it, instead of being listed as not linked
+  const placedIds = new Set(placed.map(p => p.b.id))
+  const feed = fifth ? [fifth.top, fifth.bottom].map(p => before(p, fifth)).filter((x): x is { b: BracketBout; label: string } => !!x && !placedIds.has(x.b.id)) : []
+  const feed5 = fifth && feed.length === 2 && feed[0].b.id !== feed[1].b.id ? feed : null
+  const under = (feed5 ? [] : [fifth && { b: fifth, label: '5th Place' }, seventh && { b: seventh, label: '7th Place' }]).filter(Boolean) as { b: BracketBout; label: string }[]
+  const reached = new Set([third.id, ...under.map(u => u.b.id), ...placed.map(p => p.b.id), ...(feed5 ? [...feed5.map(f => f.b.id), fifth!.id, ...(seventh ? [seventh.id] : [])] : [])])
   const unlinked = backs.filter(x => !reached.has(x.b.id))
   const tall = Math.max(H + lift, rootMid + CHp / 2 + 8 + under.length * (CHp + 18) + 10)
   return (
@@ -364,6 +370,31 @@ export function ConsTree({ bracket, look: given, mixed, avail = 0, maxW }: { bra
           </div>
         ))}
       </div>
+      {feed5 && (() => {
+        const y1 = CH / 2, y2 = CH + look.gap + CH / 2, pad = Math.max(0, CHp / 2 - (y1 + y2) / 2), mid = (y1 + y2) / 2 + pad, ex = CW + KW / 2
+        const h = Math.max(y2 + CH / 2 + pad, mid + CHp / 2 + (seventh ? 22 + CHp : 0)) + 6
+        return (
+          <div className="mt-4">
+            <div className="relative" style={{ width: 2 * CW + KW, height: 14 }}>
+              <div className="absolute text-[9px] font-bold uppercase tracking-wide text-slate-400 truncate" style={{ left: 0, width: CW }}>{feed5[0].label}</div>
+              <div className="absolute text-[9px] font-bold uppercase tracking-wide text-slate-400 truncate" style={{ left: STEP, width: CW }}>5th Place</div>
+            </div>
+            <div className="relative" style={{ width: 2 * CW + KW, height: h }}>
+              {[y1, y2].map((y, i) => <div key={i} className="absolute bg-slate-300" style={{ left: CW, top: y + pad, width: KW / 2, height: 1 }} />)}
+              <div className="absolute bg-slate-300" style={{ left: ex, top: y1 + pad, width: 1, height: y2 - y1 }} />
+              <div className="absolute bg-slate-300" style={{ left: ex, top: mid, width: KW / 2, height: 1 }} />
+              {feed5.map((f, i) => <div key={f.b.id} className="absolute" style={{ left: 0, top: (i ? y2 : y1) + pad - CH / 2 }}><Card b={f.b} look={look} mark={mixed} label={f.label} tagOf={tagFor(f.b)} /></div>)}
+              <div className="absolute" style={{ left: STEP, top: mid - CHp / 2 }}><Card b={fifth!} look={pLook} mark={mixed} label="5th Place" podium /></div>
+              {seventh && (
+                <div className="absolute" style={{ left: STEP, top: mid + CHp / 2 + 8 }}>
+                  <div className="text-[9px] font-bold uppercase tracking-wide text-slate-400">7th Place</div>
+                  <Card b={seventh} look={pLook} mark={mixed} label="7th Place" podium />
+                </div>
+              )}
+            </div>
+          </div>
+        )
+      })()}
       {unlinked.length > 0 && <Unlinked bouts={unlinked} look={look} mixed={mixed} title="Consolation bouts not linked to the bracket" />}
     </div>
   )

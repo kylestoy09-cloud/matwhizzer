@@ -10,7 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { lookUpLastNames, listSchools, guessCodes, loadDraws, saveDraw, saveResults, saveTeamScores, scoreTournament, teamSeeds, saveTeamSeeds } from '@/lib/tournamentIntake'
+import { lookUpLastNames, listSchools, guessCodes, loadDraws, saveDraw, saveResults, saveTeamScores, scoreTournament, teamSeeds, saveTeamSeeds, rememberListPick } from '@/lib/tournamentIntake'
 import { logAdmin } from '@/lib/adminLog'
 
 export const dynamic = 'force-dynamic'
@@ -36,6 +36,7 @@ export async function POST(req: NextRequest) {
   const db = createSupabaseAdmin(), who = user.email ?? null
   // the school names on a pasted wrestler list → the tournament's teams (nothing saved)
   if (b.action === 'last_names') return NextResponse.json(await lookUpLastNames(g, tid, (Array.isArray(b.lines) ? b.lines : []).slice(0, 2000).map((l: { key?: unknown; name?: unknown; school_id?: unknown }) => ({ key: String(l.key ?? ''), name: String(l.name ?? ''), school_id: Number.isInteger(l.school_id) ? l.school_id as number : null })), db))
+  if (b.action === 'list_pick') return NextResponse.json(await rememberListPick(String(b.name ?? ''), Number(b.school_id), db))
   if (b.action === 'list_schools') return NextResponse.json(await listSchools(g, tid, Array.isArray(b.names) ? b.names : [], db))
   let out: Record<string, unknown>
   if (b.action === 'seed') out = await saveDraw(g, tid, b.draws ?? [], b.codes ?? {}, who, db)

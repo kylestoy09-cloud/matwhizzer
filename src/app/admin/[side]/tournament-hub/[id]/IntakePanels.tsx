@@ -175,6 +175,20 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
     }, 600)
     return () => clearTimeout(t)
   }, [namesKey, gender, tid]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [lq, setLq] = useState<Record<string, string>>({})
+  // a pick is kept on the school (an out-of-state school's saved name), so the same name isn't asked again
+  const pickList = (n: string, id: number) => {
+    setLpick(p => ({ ...p, [n]: id }))
+    fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, action: 'list_pick', name: n, school_id: id }) }).catch(() => {})
+  }
+  // the pick list: what was typed narrows it; with nothing typed, teams sharing a word with the name come first
+  const nearTeams = (n: string, q: string) => {
+    const t = q.trim().toLowerCase()
+    if (t) return lteams.filter(o => o.name.toLowerCase().includes(t))
+    const words = n.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !/^(high|school|academy|regional|area|central|north|south|east|west|saint)$/.test(w))
+    const near = lteams.filter(o => words.some(w => o.name.toLowerCase().includes(w)))
+    return [...near, ...lteams.filter(o => !near.includes(o))]
+  }
   const schoolOfList = (name: string): number | null => (name in lpick ? lpick[name] : lguess[name]?.school_id ?? lguess[name]?.file?.id ?? null)
   // matched on its own to a school on file that isn't on the team list yet: shown, to be checked
   const fromFile = listSchoolNames.filter(n => !(n in lpick) && lguess[n]?.school_id == null && lguess[n]?.file)
@@ -282,10 +296,11 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
             {listOpenSchools.map(n => (
               <div key={n} className="flex flex-wrap items-center gap-2">
                 <span className="w-56 truncate" title={n}>{n} <span className="text-slate-400">({inPlay.filter(e => e.school === n).length})</span></span>
-                <select value="" onChange={e => { if (e.target.value) setLpick(p => ({ ...p, [n]: Number(e.target.value) })) }} className="w-64 border border-slate-300 px-1 py-0.5">
+<input value={lq[n] ?? ''} onChange={e => setLq(q => ({ ...q, [n]: e.target.value }))} placeholder="type to narrow" className="w-28 border border-slate-300 px-1 py-0.5" />
+                <select value="" onChange={e => { if (e.target.value) pickList(n, Number(e.target.value)) }} className="w-64 border border-slate-300 px-1 py-0.5">
                   <option value="">— pick the school —</option>
                   {[lguess[n]?.suggest, lguess[n]?.file, ...(lguess[n]?.others ?? [])].filter((x): x is { id: number; name: string } => !!x).map(x => <option key={`f${x.id}`} value={x.id}>{x.name} (on file, not a team here yet)</option>)}
-                  {lteams.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                  {nearTeams(n, lq[n] ?? '').map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
                 </select>
                 <button type="button" onClick={() => setAddingL(a => (a === n ? null : n))} className="border border-slate-300 px-1.5 py-0.5 text-slate-600 hover:bg-slate-100">+ school</button>
                 {n in lpick && lguess[n]?.file && <button onClick={() => setLpick(p => { const q = { ...p }; delete q[n]; return q })} className="underline text-slate-500">back to {lguess[n]!.file!.name}</button>}
@@ -294,7 +309,7 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
                   onAdded={sc => {
                     setLteams(ts => (ts.some(t => t.id === sc.id) ? ts : [...ts, sc].sort((a, b) => a.name.localeCompare(b.name))))
                     setCodes(cs => cs.map(c => (c.options.some(o => o.id === sc.id) ? c : { ...c, options: [...c.options, sc].sort((a, b) => a.name.localeCompare(b.name)) })))
-                    setLpick(p => ({ ...p, [n]: sc.id })); setAddingL(null)
+                    pickList(n, sc.id); setAddingL(null)
                   }} />}
               </div>
             ))}

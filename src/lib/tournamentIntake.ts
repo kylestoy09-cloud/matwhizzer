@@ -6,6 +6,7 @@
 //            tournament_placements; a wrestler with no profile gets one at their first bout (Kyle 2026-12-02).
 //   team scores: the official standings when pasted (the truth); otherwise calculated (scoreTournament) and marked so.
 // Server key only. Raw names stay in the draw rows (admin); the site shows profiles and schools by id.
+import { addOosAlias } from '@/lib/oosSchool'
 import { keepTournamentCodes, tournamentCodes } from './tournamentCodes'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { norm, shortFor } from '@/lib/bracketIntake/fit'
@@ -198,9 +199,25 @@ export async function listSchools(g: G, tid: string, names: string[], db: Db = c
     if ((data ?? []).length < 1000) break
   }
   const schools: { name: string; school_id: number | null; file: { id: number; name: string } | null; suggest: { id: number; name: string } | null; others?: { id: number; name: string }[] }[] = []
+  // every name each team is already known by (Kyle 2026-12-13: "why can't you match what already has been matched?"):
+  // the names saved when its team list was confirmed (the Teams page's printed names) and any pick made here before
+  const aliasKeys = new Map<string, Set<number>>()
+  for (let i = 0; i < ids.length; i += 200) for (const a of (await db.from('school_aliases').select('school_id, alias').in('school_id', ids.slice(i, i + 200)).limit(20000)).data ?? []) {
+    const k = loose(String(a.alias).replace(/\s*,\s*[A-Za-z]{2}\s*$/, ''))
+    if (k.length >= 4) aliasKeys.set(k, (aliasKeys.get(k) ?? new Set<number>()).add(a.school_id as number))
+  }
+  const teamOf = new Map(teams.map(t => [t.id, t]))
   for (const name of [...new Set(names.map(n => String(n).trim()).filter(Boolean))].slice(0, 600)) {
     let hit = teams.filter(t => schoolKey(t.name) === schoolKey(name))
     if (hit.length !== 1) { const l = teams.filter(t => loose(t.name) === loose(name)); if (l.length === 1 && !hit.length) hit = l }
+    if (hit.length !== 1) { const a = [...(aliasKeys.get(loose(name)) ?? [])]; if (a.length === 1) hit = [teamOf.get(a[0])!] }
+    // a name the page cut short ("Christian Brothers Academ"), or printed longer than ours: one team only begins that way
+    if (hit.length !== 1 && loose(name).length >= 8) {
+      const k = loose(name)
+      const cut = new Set<number>([...teams.filter(t => { const x = loose(t.name); return x.length >= 8 && (x.startsWith(k) || k.startsWith(x)) }).map(t => t.id),
+        ...[...aliasKeys].filter(([x]) => x.length >= 8 && (x.startsWith(k) || k.startsWith(x))).flatMap(([, s]) => [...s])])
+      if (cut.size === 1) hit = [teamOf.get([...cut][0])!]
+    }
     if (hit.length === 1) { schools.push({ name, school_id: hit[0].id, file: null, suggest: null }); continue }
     // not a team here by name: the one out-of-state school on file with this name (`file`: taken, shown to be checked,
     // since the list carries no state); an NJSIAA school of this name is only offered (`suggest`)
@@ -214,6 +231,15 @@ export async function listSchools(g: G, tid: string, names: string[], db: Db = c
     schools.push({ name, school_id: null, file: null, suggest: sug, others: same.length > 1 ? same.map(t => ({ id: t.id, name: t.name })) : [] })
   }
   return { teams, schools }
+}
+
+/** a pick made on the Seed step's wrestler list is remembered as a name of that school, so it is asked once: an
+ *  out-of-state school keeps it as an alias (never one that reads like an NJ school: those stay a pick) */
+export async function rememberListPick(name: string, schoolId: number, db: Db = createSupabaseAdmin()) {
+  const { data: s } = await db.from('schools').select('id, display_name, is_nj').eq('id', schoolId).maybeSingle()
+  if (!s || s.is_nj || !name.trim()) return { kept: false }
+  await addOosAlias(db, name.trim(), s.id as number, s.display_name as string)
+  return { kept: true }
 }
 
 // opts.dryRun (the rehearsal on a throwaway tournament): no new school codes kept, no new profiles made
