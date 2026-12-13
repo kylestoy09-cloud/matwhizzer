@@ -106,6 +106,26 @@ function Spinner() {
 
 // ── Overview Tab ──────────────────────────────────────────────────────────────
 
+/** the saved director under the tournament's name, with a link to email them (Kyle 2026-12-13: "once a director is
+ *  saved - list that under the tournament name and provide a link to email") */
+function DirectorLine({ gender, tid }: { gender: 'M' | 'F'; tid: string | null }) {
+  const [c, setC] = useState<{ director_name: string | null; director_email: string | null } | null>(null)
+  useEffect(() => {
+    if (!tid) return
+    const load = () => fetch(`/api/admin/tournament-contacts?gender=${gender}&tid=${tid}`, { cache: 'no-store' }).then(r => r.json()).then(d => setC(d.contact ?? null)).catch(() => {})
+    load()
+    window.addEventListener('tournament-director-saved', load)
+    return () => window.removeEventListener('tournament-director-saved', load)
+  }, [gender, tid])
+  if (!c || (!c.director_name && !c.director_email)) return null
+  return (
+    <p className="text-xs text-slate-700 mt-1">
+      <span className="font-semibold">Director:</span> {c.director_name ?? <i className="text-slate-400">no name</i>}
+      {c.director_email && <> · <a href={`mailto:${c.director_email}`} className="text-sky-700 underline">{c.director_email}</a></>}
+    </p>
+  )
+}
+
 /** the tournament's director (Kyle 2026-12-13): name and email, kept in tournament_contacts (admin only) and listed on
  *  School Contacts → Tournament contacts, where every director is emailed */
 function DirectorFields({ gender, tid }: { gender: 'M' | 'F'; tid: string | null }) {
@@ -131,6 +151,7 @@ function DirectorFields({ gender, tid }: { gender: 'M' | 'F'; tid: string | null
       const n = d.contact?.director_name ?? '', e = d.contact?.director_email ?? ''
       if (e !== was.email) setEmailedAt(null)
       setName(n); setEmail(e); setWas({ name: n, email: e }); setMsg('Saved')
+      window.dispatchEvent(new Event('tournament-director-saved'))
     } finally { setBusy(false) }
   }
   const field = 'block text-sm w-full border border-slate-300 px-3 py-2 focus:outline-none focus:ring-1 focus:ring-black disabled:bg-slate-50'
@@ -351,8 +372,6 @@ function OverviewTab({ data, onRefresh }: { data: DetailData; onRefresh: () => v
         </div>
       </div>
 
-      <DirectorFields gender={gender} tid={reg.in_season_tournament_id ?? null} />
-
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       <div className="flex items-center gap-3">
@@ -376,6 +395,9 @@ function OverviewTab({ data, onRefresh }: { data: DetailData; onRefresh: () => v
           <p><span className="font-semibold">Tournament ID:</span> <code className="bg-slate-100 px-1">{reg.in_season_tournament_id}</code></p>
         )}
       </div>
+
+      {/* add / edit the director, at the bottom (Kyle 2026-12-13); once saved it shows under the tournament's name */}
+      <DirectorFields gender={gender} tid={reg.in_season_tournament_id ?? null} />
     </div>
   )
 }
@@ -1399,6 +1421,7 @@ export function TournamentDetailClient({ registryId }: { registryId: string }) {
       <div className="flex items-start justify-between gap-4 mb-6">
         <div>
           <h1 className="text-lg font-bold text-slate-900">{reg.name}</h1>
+          <DirectorLine gender={reg.gender === 'F' ? 'F' : 'M'} tid={reg.in_season_tournament_id ?? null} />
           <p className="text-xs text-slate-500 mt-0.5">
             {reg.date_start ? fmtDate(reg.date_start) : '—'}
             {reg.date_end && reg.date_end !== reg.date_start ? ` – ${fmtDate(reg.date_end)}` : ''}
