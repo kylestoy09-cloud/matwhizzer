@@ -4,6 +4,7 @@ import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { AdminBackButton } from '@/app/admin/AdminBackButton'
 import { SchoolDirectoryLink } from './SchoolDirectoryLink'
 import { SchoolEnrollmentPanel } from './SchoolEnrollmentPanel'
+import { SchoolMergerTool } from './SchoolMergerTool'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,6 +38,8 @@ export default async function SchoolsPage() {
         </div>
         <SchoolDirectoryLink schools={schools} />
       </div>
+
+      <SchoolMergerTool schools={schools} />
 
       {currentSeason && (
         <div>
