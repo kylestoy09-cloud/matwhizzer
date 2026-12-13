@@ -557,6 +557,22 @@ export async function setTeamScoreSchool(tid: string, name: string, schoolId: nu
   return { set: data?.length ?? 0 }
 }
 
+/**
+ * No standings posted: score the tournament from its saved bouts and post that, in one step (Kyle 2026-12-13: "give
+ * me a button to click to run scores to post if they didn't post"). Saved as calculated; real official standings are
+ * never replaced (rows of all 0 are a blank paste, not standings: those are replaced).
+ */
+export async function scoreAndPost(g: G, tid: string, db: Db = createSupabaseAdmin()) {
+  const { data: off } = await db.from('in_season_tournament_team_scores').select('score').eq('tournament_id', tid).eq('source', 'official')
+  if ((off ?? []).some(r => Number(r.score) !== 0)) return { error: `The tournament's official standings are saved (${off!.length} teams). Our calculation never replaces them.` }
+  const rows = await scoreTournament(g, tid, db)
+  if (!rows.length) return { error: 'Nothing to score: no results are live for this tournament yet (confirm the bracket first).' }
+  const { data: s } = await db.from('schools').select('id, display_name').in('id', rows.map(r => r.school_id))
+  const nm = new Map((s ?? []).map(x => [x.id as number, x.display_name as string]))
+  if (off?.length) { const { error } = await db.from('in_season_tournament_team_scores').delete().eq('tournament_id', tid).eq('source', 'official').eq('score', 0); if (error) return { error: error.message } }
+  return saveTeamScores(tid, rows.map(r => ({ school_id: r.school_id, school_name: nm.get(r.school_id) ?? '', score: r.score })), 'calculated', db)
+}
+
 /** undo a team match: the score goes back to name-only, to be picked again (Kyle 2026-12-13: "i can't figure out how to go back") */
 export async function clearTeamScoreSchool(tid: string, name: string, db: Db = createSupabaseAdmin()) {
   const { data, error } = await db.from('in_season_tournament_team_scores').update({ school_id: null }).eq('tournament_id', tid).eq('school_name', name).select('id')

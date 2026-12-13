@@ -8,7 +8,7 @@ import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { BracketBuilderView } from '@/app/admin/[side]/bracket/BracketBuilderView'
-import { SeedPanel, ResultsPanel, TeamRankPanel, TeamScores } from './IntakePanels'
+import { SeedPanel, ResultsPanel, TeamRankPanel, TeamScores, ScoreAndPostButton } from './IntakePanels'
 import { ResultsListPanel } from './ResultsListPanel'
 import { MemorialsClient } from '@/app/admin/[side]/memorials/MemorialsClient'
 
@@ -1278,6 +1278,15 @@ function ScoresTab({ data, onRefresh }: { data: DetailData; onRefresh: () => voi
           </div>
         )
       })()}
+
+      {/* no standings posted: our own scoring of the saved bouts, posted in one click (Kyle 2026-12-13) */}
+      {!isJamboree && tid && data.bout_count > 0 && (data.team_scores.length === 0 || data.team_scores.every(s => Number(s.score) === 0) || data.team_scores.every(s => (s as { source?: string }).source === 'calculated')) && (
+        <div className="border border-slate-200 p-4 space-y-2">
+          <h3 className="text-sm font-semibold text-slate-800">No standings posted?</h3>
+          <p className="text-xs text-slate-500">Scores the tournament from its saved bouts (advancement, bonus and placement points) and posts it, marked as calculated. Pasting the official standings later replaces it.</p>
+          <ScoreAndPostButton gender={gender} tid={tid} onDone={onRefresh} />
+        </div>
+      )}
 
       {/* Jamboree: compute scores from bouts */}
       {isJamboree && data.bout_count > 0 && (

@@ -524,6 +524,26 @@ export function ResultsPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid:
 }
 
 // ── Team scores ───────────────────────────────────────────────────────────────────────────────────────────────────
+/** one click: score the tournament from its saved bouts and post it (when the tournament posted no standings) */
+export function ScoreAndPostButton({ gender, tid, onDone }: { gender: 'M' | 'F'; tid: string; onDone?: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const run = async () => {
+    setBusy(true); setMsg(null)
+    try {
+      const d = await (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, action: 'score_and_post' }) })).json()
+      setMsg(d.error ?? `Posted our scores for ${d.saved} teams (shown on the site as calculated).`)
+      if (!d.error) onDone?.()
+    } catch { setMsg('Couldn’t run the scores') } finally { setBusy(false) }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button onClick={run} disabled={busy} className="bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">{busy ? 'Scoring…' : 'No standings posted: score it ourselves and post'}</button>
+      {msg && <span className="text-xs text-slate-700">{msg}</span>}
+    </div>
+  )
+}
+
 export function TeamScores({ gender, tid }: { gender: 'M' | 'F'; tid: string }) {
   const [text, setText] = useState('')
   const [calc, setCalc] = useState<{ school_id: number; school_name: string; score: number }[] | null>(null)
@@ -536,7 +556,7 @@ export function TeamScores({ gender, tid }: { gender: 'M' | 'F'; tid: string }) 
   useEffect(() => { fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, action: 'score' }) }).then(r => r.json()).then(d => setOurs(d.rows ?? [])).catch(() => setOurs([])) }, [gender, tid])
   const loadSaved = useCallback(() => { fetch(`/api/admin/tournament-intake?gender=${gender}&tid=${tid}&team_scores=1`, { cache: 'no-store' }).then(r => r.json()).then(d => { setSaved(d.scores ?? []); setTeams(d.teams ?? []) }).catch(() => setSaved([])) }, [gender, tid])
   useEffect(() => { loadSaved() }, [loadSaved])
-  const post = async (body: Record<string, unknown>) => { const d = await (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, ...body }) })).json(); if (body.action === 'team_scores' || body.action === 'team_score_school' || body.action === 'team_score_unlink') loadSaved(); return d }
+  const post = async (body: Record<string, unknown>) => { const d = await (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, ...body }) })).json(); if (body.action === 'team_scores' || body.action === 'score_and_post' || body.action === 'team_score_school' || body.action === 'team_score_unlink') loadSaved(); return d }
   // "1 Bergen Catholic 212.5" / "1. Bergen Catholic   212.5" / tab-separated
   const parsed = text.split('\n').map(l => /^\s*(\d+)?[.)]?\s*(.+?)\s+(-?\d+(?:\.\d+)?)\s*$/.exec(l.replace(/\t/g, ' '))).filter((m): m is RegExpExecArray => !!m).map(m => ({ school_name: m[2].trim(), score: Number(m[3]) }))
   return (
@@ -596,6 +616,7 @@ export function TeamScores({ gender, tid }: { gender: 'M' | 'F'; tid: string }) 
         </div>
         <div className="space-y-2">
           <p className="text-xs text-slate-600">None posted? Our calculation from the saved bouts (NJSIAA scoring: advancement, bonus, placement points). Shown on the site as calculated.</p>
+          {saved && (!saved.length || saved[0].source === 'calculated' || saved.every(r => r.score === 0)) && <ScoreAndPostButton gender={gender} tid={tid} onDone={loadSaved} />}
           <button className="border border-slate-400 px-3 py-1.5 text-xs font-semibold" onClick={async () => { const d = await post({ action: 'score' }); setCalc(d.rows ?? []) }}>Calculate</button>
           {calc && <ol className="max-h-48 overflow-auto text-xs">{calc.map((r, i) => <li key={r.school_id}>{i + 1}. {r.school_name} <span className="tabular-nums text-slate-500">{r.score}</span></li>)}</ol>}
           {calc && calc.length > 0 && <button className={btn} onClick={async () => { const d = await post({ action: 'team_scores', source: 'calculated', rows: calc }); setMsg(d.error ?? `Saved ${d.saved} calculated team scores`) }}>Save the calculation</button>}
