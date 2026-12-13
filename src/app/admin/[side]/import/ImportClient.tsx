@@ -5,6 +5,7 @@ import type { GradeChoice } from '@/lib/rosterGradeSuggest'
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
+import { SavedSchoolMatches } from './SavedSchoolMatches'
 import { parseDualMeetText } from '@/lib/parseDualMeet'
 import type { ParsedMeet } from '@/lib/parseDualMeet'
 import { parseDualMeetGirlsText } from '@/lib/parseDualMeetGirls'
@@ -626,6 +627,7 @@ export function ImportClient({ onImported, feed }: { onImported?: () => void; fe
 
   return (
     <div>
+      <SavedSchoolMatches gender={gender} />
       {/* ── Step 1: Paste area ─────────────────────────────────────────────── */}
       {phase === 'idle' && (
         <div className="space-y-4">
