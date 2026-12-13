@@ -233,7 +233,7 @@ export function ImportClientGirls() {
     // A match list with no "vs." header (Kyle 2026-12-13: some girls programs enter a couple of matches as an event,
     // "Round 1 - A (Keyport) over B (Shore Regional) (Fall 0:53)"): not a dual, but it goes on the schedule the same
     // way: one meet per pair of schools, team score added up from the bouts, date typed in here.
-    if (parsed.length === 0 && /\sover\s/i.test(text) && !/\svs\.\s/i.test(text)) {
+    if (parsed.length === 0 && /\sover\s/i.test(text)) {   // the page's own title can read "Keyport vs. Shore": no test on "vs."
       setListMode(true)
       const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(listDate)
       if (!d) { setError('This is a match list with no "Team A vs. Team B (date)" line. Enter the date it was wrestled below, then press the button again.'); return }
