@@ -15,6 +15,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { createClient } from '@supabase/supabase-js'
+import { getWorkingSeason } from '@/lib/season-context'
 
 export type SchoolMatch = {
   rawName: string
@@ -258,18 +259,48 @@ function comboKey(name: string): string {
   return name.toLowerCase().split('/').map(p => p.replace(/\s+/g, ' ').trim()).filter(Boolean).sort().join('/')
 }
 
+// A school merged into another this season (Kyle 2026-12-13: "why even merge if this is the result of a merge?"): on that
+// side and season it IS the school that carries the program. Whatever name found it (its own name, a saved name, a close
+// spelling), the answer is the carrier. school → carrier, for one side and season.
+const mergedCache = new Map<string, { at: number; into: Map<number, number> }>()
+export async function loadMerged(gender: 'M' | 'F', seasonId: number): Promise<Map<number, number>> {
+  const key = `${gender}:${seasonId}`, hit = mergedCache.get(key)
+  if (hit && Date.now() - hit.at < 60_000) return hit.into
+  const { data } = await getClient().from('inactive_school_seasons').select('school_id, merged_into_school_id').eq('gender', gender).eq('season_id', seasonId).not('merged_into_school_id', 'is', null)
+  const raw = new Map((data ?? []).map(r => [r.school_id as number, r.merged_into_school_id as number]))
+  const into = new Map<number, number>()
+  for (const id of raw.keys()) { let to = raw.get(id)!; for (let n = 0; n < 4 && raw.has(to) && raw.get(to) !== to; n++) to = raw.get(to)!; if (to !== id) into.set(id, to) }
+  mergedCache.set(key, { at: Date.now(), into })
+  return into
+}
+
 export async function matchSchoolNames(
   rawName: string,
   opts?: { gender?: 'M' | 'F'; seasonId?: number },
 ): Promise<SchoolMatch> {
-  const seasonNames = opts?.gender && opts?.seasonId ? await loadSeasonNames(opts.gender, opts.seasonId).catch(() => new Map<number, string>()) : new Map<number, string>()
-  const m = await matchCore(rawName, opts, seasonNames)
-  if (!seasonNames.size) return m
-  // every name shown is the season's name
+  // the season's names and merges: the season given, else the side's working season (callers that pass only a side)
+  const nameSeason = opts?.gender ? opts.seasonId ?? (await getWorkingSeason(opts.gender).then(x => x.id).catch(() => undefined)) : undefined
+  const none = new Map<number, never>()
+  const [seasonNames, merged] = opts?.gender && nameSeason
+    ? await Promise.all([loadSeasonNames(opts.gender, nameSeason).catch(() => new Map<number, string>()), loadMerged(opts.gender, nameSeason).catch(() => new Map<number, number>())])
+    : [none as Map<number, string>, none as Map<number, number>]
+  const m = await matchCore(rawName, opts, seasonNames, merged)
+  if (!seasonNames.size && !merged.size) return m
+  const nj = merged.size ? await loadNjSchools() : []
+  const shown = (id: number, own: string) => seasonNames.get(id) ?? own
+  // a merged school is its carrier; every name shown is the season's name
+  const carry = (id: number, own: string): { id: number; name: string } => {
+    const to = merged.get(id)
+    return to == null ? { id, name: shown(id, own) } : { id: to, name: shown(to, nj.find(x => x.id === to)?.display_name ?? own) }
+  }
+  const top = m.schoolId != null && m.confidence !== 'oos' ? carry(m.schoolId, m.displayName ?? '') : null
+  const seen = new Set<number>()
   return {
     ...m,
-    displayName: m.schoolId != null && m.confidence !== 'oos' && seasonNames.has(m.schoolId) ? seasonNames.get(m.schoolId)! : m.displayName,
-    alternates: m.alternates.map(a => (!a.isOos && seasonNames.has(a.schoolId) ? { ...a, displayName: seasonNames.get(a.schoolId)! } : a)),
+    schoolId: top ? top.id : m.schoolId,
+    displayName: top ? top.name : m.displayName,
+    alternates: m.alternates.map(a => { if (a.isOos) return a; const c = carry(a.schoolId, a.displayName); return { ...a, schoolId: c.id, displayName: c.name } })
+      .filter(a => (a.isOos ? true : seen.has(a.schoolId) ? false : (seen.add(a.schoolId), true))),
   }
 }
 
@@ -277,6 +308,7 @@ async function matchCore(
   rawName: string,
   opts: { gender?: 'M' | 'F'; seasonId?: number } | undefined,
   seasonNames: Map<number, string>,
+  merged: Map<number, number> = new Map(),
 ): Promise<SchoolMatch> {
   const raw = rawName.trim()
 
@@ -327,6 +359,14 @@ async function matchCore(
       const sch = allNjSchools.find(x => x.id === ids[0])
       if (sch) return njExactResult(raw, sch)
     }
+  }
+
+  // ── 0c. A school merged into another this season, by its own name: found here (it is off the season's list), and
+  //        matchSchoolNames then answers with the school that carries it
+  if (merged.size) {
+    const want = [raw.toLowerCase(), stripSuffixes(raw).toLowerCase()]
+    const part = allNjSchools.filter(x => merged.has(x.id) && want.includes(x.display_name.toLowerCase()))
+    if (part.length === 1) return njExactResult(raw, part[0])
   }
 
   // ── 1. Exact NJ display_name ─────────────────────────────────────────────────
@@ -468,4 +508,5 @@ export function clearSchoolCache(): void {
   oosSchoolCache = null
   aliasCache     = null
   seasonNameCache.clear()
+  mergedCache.clear()
 }

@@ -39,7 +39,7 @@ function SchoolPicker({ row, onPick }: { row: RowState; onPick: (id: number, nam
   useEffect(() => {
     if (query.trim().length < 2) return
     let cancelled = false
-    fetch(`/api/admin/search-schools?q=${encodeURIComponent(query.trim())}`)
+    fetch(`/api/admin/search-schools?all=1&q=${encodeURIComponent(query.trim())}`)
       .then(r => r.json())
       .then(d => { if (!cancelled) setResults(d.schools ?? []) })
       .catch(() => { if (!cancelled) setResults([]) })

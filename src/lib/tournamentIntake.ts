@@ -12,7 +12,8 @@ import { keepTournamentCodes, tournamentCodes } from './tournamentCodes'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { rrOrder, norm, shortFor } from '@/lib/bracketIntake/fit'
 import { schoolKey } from '@/lib/bracketIntake/floWrestlerList'
-import { matchSchoolNames } from '@/lib/matchSchools'
+import { matchSchoolNames, loadMerged } from '@/lib/matchSchools'
+import { getWorkingSeason } from '@/lib/season-context'
 import { seasonRosters } from '@/lib/rolledRoster'
 import { logAdmin } from '@/lib/adminLog'
 import { rateTournament } from '@/lib/tournamentRating'
@@ -195,11 +196,24 @@ export async function listSchools(g: G, tid: string, names: string[], db: Db = c
   const { data: rows } = ids.length ? await db.from('schools').select('id, display_name').in('id', ids) : { data: [] }
   const teams = (rows ?? []).map(s => ({ id: s.id as number, name: s.display_name as string })).sort((a, b) => a.name.localeCompare(b.name))
   const loose = (n: string) => schoolKey(n.replace(/(\s*\([A-Za-z]{2}\))+\s*$/, '').replace(/\s+(school|academy|area)\s*$/i, ''))
-  const onFile: { id: number; name: string; nj: boolean }[] = []
+  const onFile: { id: number; name: string; nj: boolean; label?: string }[] = []
   for (let from = 0; ; from += 1000) {
     const { data } = await db.from('schools').select('id, display_name, is_nj').order('id').range(from, from + 999)
     for (const r of data ?? []) onFile.push({ id: r.id as number, name: r.display_name as string, nj: !!r.is_nj })
     if ((data ?? []).length < 1000) break
+  }
+  // a school merged into another this season is that school here (Kyle 2026-12-13: "a merge is a merge is a merge"):
+  // its own name still finds it, and what it finds is the school that carries the program
+  {
+    const sid = (await getWorkingSeason(g)).id
+    const merged = await loadMerged(g, sid).catch(() => new Map<number, number>())
+    // shown under this season's name ("Fair Lawn/Elmwood Park")
+    const sn = new Map(((await db.from('school_season_names').select('school_id, display_name').eq('season_id', sid).eq('gender', g)).data ?? []).map(r => [r.school_id as number, r.display_name as string]))
+    if (merged.size || sn.size) {
+      const byId = new Map(onFile.map(x => [x.id, x]))
+      const out = onFile.flatMap(x => { const to = merged.get(x.id); if (to == null) return [sn.has(x.id) ? { ...x, label: sn.get(x.id) } : x]; const c = byId.get(to); return c ? [{ id: c.id, name: x.name, nj: c.nj, label: sn.get(c.id) ?? c.name }] : [] })
+      onFile.splice(0, onFile.length, ...out)
+    }
   }
   const schools: { name: string; school_id: number | null; file: { id: number; name: string } | null; suggest: { id: number; name: string } | null; others?: { id: number; name: string }[] }[] = []
   // every name each team is already known by (Kyle 2026-12-13: "why can't you match what already has been matched?"):
@@ -227,11 +241,11 @@ export async function listSchools(g: G, tid: string, names: string[], db: Db = c
     let same = onFile.filter(t => schoolKey(t.name) === schoolKey(name))
     if (!same.length) same = onFile.filter(t => loose(t.name) === loose(name))   // "Northampton" = "Northampton Area (PA)"
     const away = same.filter(t => !t.nj)
-    if (same.length === 1 && away.length === 1) { schools.push({ name, school_id: null, file: { id: away[0].id, name: away[0].name }, suggest: null }); continue }
+    if (same.length === 1 && away.length === 1) { schools.push({ name, school_id: null, file: { id: away[0].id, name: away[0].label ?? away[0].name }, suggest: null }); continue }
     const m = same.length ? null : await matchSchoolNames(name, { gender: g }).catch(() => null)
     const ok = m && m.schoolId != null && (m.confidence === 'exact' || m.confidence === 'high') && !ids.includes(m.schoolId)
-    const sug = same.length === 1 ? { id: same[0].id, name: same[0].name } : ok ? { id: m!.schoolId as number, name: m!.displayName ?? '' } : null
-    schools.push({ name, school_id: null, file: null, suggest: sug, others: same.length > 1 ? same.map(t => ({ id: t.id, name: t.name })) : [] })
+    const sug = same.length === 1 ? { id: same[0].id, name: same[0].label ?? same[0].name } : ok ? { id: m!.schoolId as number, name: m!.displayName ?? '' } : null
+    schools.push({ name, school_id: null, file: null, suggest: sug, others: same.length > 1 ? same.map(t => ({ id: t.id, name: t.label ?? t.name })) : [] })
   }
   return { teams, schools }
 }

@@ -58,7 +58,7 @@ function SchoolPicker({
   useEffect(() => {
     if (!query.trim() || query === schoolName) { setResults([]); return }
     const t = setTimeout(async () => {
-      const r = await fetch(`/api/admin/search-schools?q=${encodeURIComponent(query)}&limit=10`)
+      const r = await fetch(`/api/admin/search-schools?all=1&q=${encodeURIComponent(query)}&limit=10`)
       const d = await r.json()
       setResults(d.schools ?? [])
       setOpen(true)

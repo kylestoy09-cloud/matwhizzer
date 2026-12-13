@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { createClient } from '@supabase/supabase-js'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
+import { loadMerged } from '@/lib/matchSchools'
+import { getWorkingSeason } from '@/lib/season-context'
 
 export const dynamic = 'force-dynamic'
 
@@ -58,7 +60,12 @@ export async function GET(req: NextRequest) {
     .map(s => ({ ...s, source: 'name' }))
 
   // With ?gender=&season= the list knows this season's names: "Chatham" finds Mendham and shows "Chatham/Mendham".
-  const g = params.get('gender'), season = Number(params.get('season'))
+  // the side: given, else the admin page asking (/admin/girls/… or /admin/boys/…); the season: given, else that side's
+  // working season. So every school search box on a side's pages knows that side's names and merges.
+  const ref = /\/admin\/(boys|girls)(?:\/|$)/.exec(req.headers.get('referer') ?? '')?.[1]
+  const g = params.get('gender') ?? (ref === 'girls' ? 'F' : ref === 'boys' ? 'M' : null)
+  const all = params.get('all') === '1'   // the Merger / co-op forms: every school as it is on file
+  const season = all ? 0 : Number(params.get('season')) || (g === 'M' || g === 'F' ? (await getWorkingSeason(g).catch(() => null))?.id ?? 0 : 0)
   let seasonSchools: Array<{ id: number; display_name: string; source: string }> = []
   const seasonName = new Map<number, string>()
   if (!oos && (g === 'M' || g === 'F') && season > 0) {
@@ -66,8 +73,14 @@ export async function GET(req: NextRequest) {
     for (const r of sn ?? []) seasonName.set(r.school_id as number, r.display_name as string)
     seasonSchools = [...seasonName].filter(([, n]) => n.toLowerCase().includes(q.toLowerCase())).map(([id, n]) => ({ id, display_name: n, source: 'season' }))
   }
+  // a school merged into another this season is its carrier here too (src/lib/matchSchools.ts loadMerged)
+  const merged = !oos && (g === 'M' || g === 'F') && season > 0 ? await loadMerged(g, season).catch(() => new Map<number, number>()) : new Map<number, number>()
+  const carrierIds = [...new Set([...seasonSchools, ...aliasSchools, ...nameSchools].map(x => merged.get(x.id)).filter((x): x is number => x != null))]
+  const carrierName = new Map<number, string>()
+  if (carrierIds.length) for (const c of (await supabase.from('schools').select('id, display_name').in('id', carrierIds)).data ?? []) carrierName.set(c.id as number, c.display_name as string)
   const seen = new Set<number>()
   const schools = [...seasonSchools, ...aliasSchools, ...nameSchools]
+    .map(x => { const to = merged.get(x.id); return to == null ? x : { ...x, id: to, display_name: carrierName.get(to) ?? x.display_name } })
     .filter(x => (seen.has(x.id) ? false : (seen.add(x.id), true)))
     .map(x => (seasonName.has(x.id) ? { ...x, display_name: seasonName.get(x.id)! } : x))
     .slice(0, limit)

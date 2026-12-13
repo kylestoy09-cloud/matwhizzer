@@ -42,7 +42,7 @@ function SchoolPick({ placeholder, onPick }: { placeholder: string; onPick: (s: 
   const run = (v: string) => {
     setQ(v)
     if (v.trim().length < 2) { setRes([]); return }
-    fetch(`/api/admin/search-schools?q=${encodeURIComponent(v)}`).then(r => r.json()).then(d => setRes(d.schools ?? [])).catch(() => {})
+    fetch(`/api/admin/search-schools?q=${encodeURIComponent(v)}&all=1`).then(r => r.json()).then(d => setRes(d.schools ?? [])).catch(() => {})
   }
   return (
     <div className="relative">

@@ -98,7 +98,7 @@ export function SchoolReviewClient({ schools: initialSchools, seasonId, gender }
     }
     if (searchTimer.current) clearTimeout(searchTimer.current)
     searchTimer.current = setTimeout(async () => {
-      const r = await fetch(`/api/admin/search-schools?q=${encodeURIComponent(merging.query)}&limit=8`)
+      const r = await fetch(`/api/admin/search-schools?all=1&q=${encodeURIComponent(merging.query)}&limit=8`)
       const d = await r.json()
       setMerging(m => m ? { ...m, results: d.schools ?? [] } : null)
     }, 250)

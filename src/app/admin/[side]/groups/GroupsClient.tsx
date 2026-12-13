@@ -159,7 +159,7 @@ function BulkImportPanel({ gender, onDone }: { gender: 'M' | 'F'; onDone: () => 
 
     await Promise.all(uniqueNames.map(async name => {
       try {
-        const res = await fetch(`/api/admin/search-schools?q=${encodeURIComponent(name)}&limit=5`)
+        const res = await fetch(`/api/admin/search-schools?all=1&q=${encodeURIComponent(name)}&limit=5`)
         const d = await res.json()
         const results: SearchResult[] = d.schools ?? []
         // Pick exact match first, then starts-with, then first result
@@ -415,7 +415,7 @@ export function GroupsClient() {
     debounceRef.current = setTimeout(async () => {
       setSearching(true)
       try {
-        const res = await fetch(`/api/admin/search-schools?q=${encodeURIComponent(val)}&limit=10`)
+        const res = await fetch(`/api/admin/search-schools?all=1&q=${encodeURIComponent(val)}&limit=10`)
         const d = await res.json()
         const memberIds = new Set(schools.map(s => s.id))
         setSearchRes((d.schools ?? []).filter((s: SearchResult) => !memberIds.has(s.id)))
