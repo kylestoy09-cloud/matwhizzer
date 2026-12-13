@@ -981,8 +981,8 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
     return end < today ? 'past' : r.date_start > today ? 'future' : 'present'
   }
   const filtered = rows.filter(r => {
-    if (gender === 'M' && filterWhen !== 'all' && whenOf(r) !== filterWhen) return false
-    if (gender === 'M' && filterWhen === 'past' && filterDone !== 'all' && (!!r.complete !== (filterDone === 'complete') || (filterDone === 'incomplete' && r.inactive))) return false
+    if (filterWhen !== 'all' && whenOf(r) !== filterWhen) return false
+    if (filterWhen === 'past' && filterDone !== 'all' && (!!r.complete !== (filterDone === 'complete') || (filterDone === 'incomplete' && r.inactive))) return false
     if (gender === 'F' && filterType !== 'all' && r.event_type !== filterType) return false   // boys have no jamborees
     if (filterStatus === 'imported' && !r.imported && !r.in_season_tournament_id) return false
     if (filterStatus === 'pending'  && (r.imported || r.in_season_tournament_id)) return false
@@ -1107,7 +1107,7 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
             </button>
           ))}
         </div>
-        {gender === 'M' && <div className="flex border border-slate-300 overflow-hidden text-xs">
+        {<div className="flex border border-slate-300 overflow-hidden text-xs">
           {(['all', 'past', 'present', 'future'] as const).map((t, i) => (
             <button key={t} onClick={() => setFilterWhen(t)}
               className={`px-3 py-1.5 font-medium transition-colors ${filterWhen === t ? 'bg-black text-white' : 'bg-white text-slate-600 hover:bg-slate-50'} ${i > 0 ? 'border-l border-slate-300' : ''}`}>
@@ -1115,7 +1115,7 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
             </button>
           ))}
         </div>}
-        {gender === 'M' && filterWhen === 'past' && <div className="flex border border-slate-300 overflow-hidden text-xs">
+        {filterWhen === 'past' && <div className="flex border border-slate-300 overflow-hidden text-xs">
           {(['all', 'complete', 'incomplete'] as const).map((t, i) => {
             const past = rows.filter(r => whenOf(r) === 'past')
             return (
@@ -1126,7 +1126,7 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
             )
           })}
         </div>}
-        {gender === 'M' && <div className="flex border border-slate-300 overflow-hidden text-xs">
+        {<div className="flex border border-slate-300 overflow-hidden text-xs">
           {([['date_start', 'By date'], ['name', 'A–Z']] as const).map(([c, l], i) => (
             <button key={c} onClick={() => { setSort(c); setDir('asc') }}
               className={`px-3 py-1.5 font-medium transition-colors ${sort === c ? 'bg-black text-white' : 'bg-white text-slate-600 hover:bg-slate-50'} ${i > 0 ? 'border-l border-slate-300' : ''}`}>{l}</button>
