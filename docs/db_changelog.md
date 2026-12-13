@@ -4,7 +4,7 @@
 
 ## 2026-12-12 — Results by email
 
-**Tables affected:** new `emailed_results` (one row per email received: sender, subject, text, and for a TrackWrestling dual its date, teams, score, bout count, side from the weights, Track dual id; status new / done / dismissed; RLS on, service role only). Migration: `docs/migrations/20261212_emailed_results.sql`. **NOT APPLIED YET** (Kyle runs it; until then the Dual Result Import shows a notice and the webhook answers with an error, so Resend sends the email again later).
+**Tables affected:** new `emailed_results` (one row per email received: sender, subject, text, and for a TrackWrestling dual its date, teams, score, bout count, side from the weights, Track dual id; status new / done / dismissed; RLS on, service role only). Migration: `docs/migrations/20261212_emailed_results.sql`. **APPLIED 2026-12-13** (Kyle ran it; table read confirmed, first emails stored the same day).
 
 **Why:** Kyle: schools have started sending Track match results to info@matwhizzer.com; "any emails from track automatically import the results into the system". A Zoho filter forwards mail from noreply@trackwrestling.com to the site's Resend receiving address; Resend calls `/api/inbound/track-email` (signature checked with `RESEND_WEBHOOK_SECRET`), which stores the email. The Dual Result Import lists what came in (`EmailedResults.tsx`): Load puts it in the paste box, read by `src/lib/parseTrackEmail.ts`. Nothing is saved to dual meets from this table on its own.
 
