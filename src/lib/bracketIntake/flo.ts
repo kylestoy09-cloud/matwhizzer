@@ -36,6 +36,27 @@ export function readFloDraws(pages: PageText[]): WeightDraw[] {
     // a weight's first page holds the first round; a 64-man bracket (Ironman 2026) prints it over two pages, the
     // second also headed "Champ. Round 1": its lines carry on from the first page's
     const cont = !!pageNo && pageNo[1] !== '1'
+    // a bracket drawn right to left on the weight's LAST page (Ironman 2026 165: pages 1-3 are the wrestlebacks, page 4
+    // of 4 has "Champ. Round 1" on the right and the final on the left), printed by last name only
+    const mirrorTitle = pageNo ? all.find(p => p.top < 150 && p.x > W * 0.5 && /^Champ\. Round 1$/.test(p.text)) : undefined
+    if (mirrorTitle) {
+      let weightM: number | null = null
+      for (const p of all.filter(q => q.top < 150 && q.x > W * 0.7 && q.top > 40)) { const m = /^(\d{2,3})(?:\s*lbs\b.*)?$/.exec(p.text); if (m) { weightM = Number(m[1]); break } }
+      const ents = all.filter(p => p.top > mirrorTitle.top && p.x > W * 0.45 && (EMPTY.test(p.text) || (p.text.includes('(') && /\([^()]*\)?$/.test(p.text))))
+      const named = ents.filter(p => !EMPTY.test(p.text))
+      if (weightM != null && named.length) {
+        const xr = Math.max(...named.map(p => p.x))
+        const lines: DrawLine[] = [], tops: (number | null)[] = []
+        for (const p of ents) {
+          if (Math.abs(p.x - xr) > 12) continue
+          if (EMPTY.test(p.text)) { lines.push(null); tops.push(p.top); continue }
+          const m = ENTRY.exec(p.text)
+          if (m) { const name = m[2].trim(); lines.push({ seed: m[1] ? Number(m[1]) : null, name, code: m[3].trim(), ...(/\s/.test(name) ? {} : { short: true }) }); tops.push(p.top) }
+        }
+        if (lines.length >= 4 && Number.isInteger(Math.log2(lines.length))) found.push({ page: n + 1, event: '', weight: weightM, pool: '', paged: true, lines, tops, x: xr })
+      }
+      return
+    }
     if (cont && !(pageNo![1] === '2' && all.some(p => p.top < 70 && p.x < W * 0.32 && /^Champ\. Round 1$/.test(p.text)))) return
     // the event and weight: top right (newer PDFs), else the first lines (2013: no page numbers, top left)
     const head = all.filter(p => p.top < 150 && !p.text.includes('Page'))
