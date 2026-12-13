@@ -36,6 +36,7 @@ type Tournament = {
   gender: 'M' | 'F'
   source_format: string | null
   tournament_type: string | null
+  is_oos?: boolean | null
   inactive_at?: string | null
 }
 
@@ -107,6 +108,31 @@ function Spinner() {
 }
 
 // ── Overview Tab ──────────────────────────────────────────────────────────────
+
+/** In state / out of state, set by hand (Kyle 2026-12-13). Out of state = rated by hand, not by the scale. */
+function OosCheck({ gender, tid, name, on, onChanged }: { gender: 'M' | 'F'; tid: string; name: string; on: boolean; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const set = async (v: boolean) => {
+    if (!window.confirm(v ? `Mark ${name} out of state?\n\nIts point value is then set by hand, not by the scale.` : `Mark ${name} in state (New Jersey)?\n\nIts point value can then be set by the scale.`)) return
+    setBusy(true); setErr(null)
+    try {
+      const r = await fetch('/api/admin/tournament-detail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, action: 'set_oos', in_season_tournament_id: tid, on: v }) })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok || d.error) setErr(d.error ?? 'Couldn’t save'); else onChanged()
+    } finally { setBusy(false) }
+  }
+  return (
+    <div className="border border-slate-200 px-3 py-2">
+      <label className="flex items-center gap-2 text-sm font-medium text-slate-800">
+        <input type="checkbox" checked={on} disabled={busy} onChange={e => set(e.target.checked)} />
+        Out of state
+        <span className="text-xs font-normal text-slate-500">{on ? 'listed as out of state · uncheck if it is held in New Jersey' : 'listed as in state (New Jersey)'}</span>
+      </label>
+      {err && <p className="mt-1 text-xs text-red-600">{err}</p>}
+    </div>
+  )
+}
 
 function InactiveCheck({ gender, tid, name, season, at, onChanged }: { gender: 'M' | 'F'; tid: string; name: string; season: string; at: string | null; onChanged: () => void }) {
   const [busy, setBusy] = useState(false)
@@ -445,6 +471,8 @@ function OverviewTab({ data, onRefresh }: { data: DetailData; onRefresh: () => v
           <p><span className="font-semibold">Tournament ID:</span> <code className="bg-slate-100 px-1">{reg.in_season_tournament_id}</code></p>
         )}
       </div>
+
+      {tour && reg.in_season_tournament_id && <OosCheck gender={gender} tid={reg.in_season_tournament_id} name={reg.name} on={!!tour.is_oos || tour.tournament_type === 'outside' || (!!(reg as { state?: string | null }).state && (reg as { state?: string | null }).state !== 'NJ')} onChanged={onRefresh} />}
 
       {/* inactive for this season (Kyle 2026-12-13): a check with a confirm; the record stays and can be put back */}
       {tour && reg.in_season_tournament_id && <InactiveCheck gender={gender} tid={reg.in_season_tournament_id} name={reg.name} season={reg.season} at={tour.inactive_at ?? null} onChanged={onRefresh} />}

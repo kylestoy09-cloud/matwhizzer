@@ -183,6 +183,25 @@ export async function POST(req: NextRequest) {
 
   // ── Create a new in_season_tournament and link it to the registry row ──
   // ── Inactive for this season (Kyle 2026-12-13): the record stays; off the public list and schedule, no tasks ──
+  // in state / out of state, set by hand on the Overview (Kyle 2026-12-13: one was listed out of state with a NJ
+  // address). The three places that say it are set together: the tournament's is_oos and type, and the registry's state
+  if (action === 'set_oos') {
+    if (!in_season_tournament_id) return NextResponse.json({ error: 'in_season_tournament_id required' }, { status: 400 })
+    const girls = postGender === 'F', T = girls ? 'in_season_tournaments_girls' : 'in_season_tournaments'
+    const on = body.on === true
+    const { error } = await db.from(T).update({ is_oos: on, tournament_type: on ? 'outside' : 'inside' }).eq('id', in_season_tournament_id)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    const { data: regs } = await db.from('tournament_registry').select('id, state').eq('in_season_tournament_id', in_season_tournament_id)
+    for (const r of regs ?? []) {
+      const state = on ? (r.state && r.state !== 'NJ' ? r.state : 'OOS') : 'NJ'
+      const e = (await db.from('tournament_registry').update({ state }).eq('id', r.id)).error
+      if (e) return NextResponse.json({ error: e.message }, { status: 500 })
+    }
+    await ensureTournamentEvent(db, girls ? 'girls' : 'boys', in_season_tournament_id).catch(() => {})
+    await logAdmin(db, { admin_email: user.email ?? null, action: on ? 'tournament_marked_out_of_state' : 'tournament_marked_in_state', entity_type: T, entity_id: in_season_tournament_id })
+    return NextResponse.json({ ok: true })
+  }
+
   if (action === 'set_inactive') {
     if (!in_season_tournament_id) return NextResponse.json({ error: 'in_season_tournament_id required' }, { status: 400 })
     const girls = postGender === 'F'
