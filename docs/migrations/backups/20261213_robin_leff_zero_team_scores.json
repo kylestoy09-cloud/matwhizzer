@@ -1,0 +1,232 @@
+[
+  {
+    "id": "f095a8b9-e212-445a-8e71-698678fc6c4e",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Camden Catholic",
+    "school_id": 278,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "382a1e61-f90f-4eca-8d4a-fcc4b64268a1",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Delsea",
+    "school_id": 290,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "6948dbec-7d20-4177-84c1-41d03977c496",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Donovan Catholic",
+    "school_id": 248,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "62d5bfac-3695-4edb-8a2b-ca9006df21ed",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Egg Harbor",
+    "school_id": 279,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "1c47ac11-81e0-490c-9ef2-738c0b137fe1",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Hopewell Valley Hs",
+    "school_id": 170,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "ce73d556-1460-46f8-bff8-a788771248e2",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Jackson Township H.S.",
+    "school_id": 370,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "1bf887b4-1dee-49d5-9ece-5a1cba5b4e18",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Lacey Township",
+    "school_id": 249,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "8d940ab1-9dde-41ca-b3b1-75cdfc541f18",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Blair Academy",
+    "school_id": 522,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "3bd21351-f22e-42e9-a213-eea7f5c500a1",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Monroe Township",
+    "school_id": 172,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "51e8f43d-59db-4d54-b3ac-11bfa29be035",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Morris Hills",
+    "school_id": 76,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "233591bf-0f37-488f-963e-c9af65e4dfa5",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Mt. Olive",
+    "school_id": 56,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "d494bbca-4238-4aba-b4ad-9df8b709e34d",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "North Hunterdon",
+    "school_id": 135,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "206387c4-c48f-4426-ac5d-7b517717f227",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Oakcrest",
+    "school_id": 284,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "721746a4-33df-404f-9326-a8ac6d3f3a27",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Ocean City",
+    "school_id": 285,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "292cc76b-079e-433e-a93f-9f9b10ccbc8f",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Paramus Catholic",
+    "school_id": 153,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "ffb42631-2b1f-4544-ab50-f110e4398647",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Parsippany Hills",
+    "school_id": 78,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "b01bed92-f0c7-4a5b-bbab-147ae2b282b6",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Phillipsburg",
+    "school_id": 7,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "34d8072d-a1b8-4405-ac74-4c2a09cc62ca",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Red Bank Catholic Hs",
+    "school_id": 264,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "0c64632b-fe9f-4cbd-a719-e55b7174ef42",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Seton Hall Prep School",
+    "school_id": 127,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "b99ab611-5bb8-4f3d-9d99-6d201bac6179",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "Southern Regional",
+    "school_id": 252,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "cdb5b761-b77b-4b02-aa63-89d721dcf67a",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "St. Augustine Prep School",
+    "school_id": 313,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "7e3111a7-3ebf-4146-9a7d-f1fbe4a81ec3",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "St. Peter`s Preparatory School",
+    "school_id": 167,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  },
+  {
+    "id": "c49dedc5-f1ff-4f48-bfeb-7d7e064bf482",
+    "tournament_id": "289daccf-b631-40f4-a86d-cbaf63500748",
+    "place": 1,
+    "school_name": "West Essex Regional",
+    "school_id": 39,
+    "score": 0,
+    "created_at": "2026-12-13T20:49:35.13059+00:00",
+    "source": "official"
+  }
+]
