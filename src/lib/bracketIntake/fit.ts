@@ -11,6 +11,12 @@ export type FlagKind = 'bad-size' | 'not-on-bracket' | 'unknown-round' | 'wrong-
 export type Flag = { row: ResultRow; kind: FlagKind; reason: string; lines?: [number | null, number | null] }
 export type WeightFit = { weight: number; placed: Placed[]; flags: Flag[]; skipped: number }
 
+/** is `short` the last word(s) of `full`? ("Franco" of "Kendall Franco"; "Santamaria Barbosa" of "Gabriel Santamaria Barbosa") */
+export function shortFor(short: string, full: string): boolean {
+  const w = (x: string) => x.replace(/`/g, "'").normalize('NFD').toLowerCase().split(/\s+/).map(t => t.replace(/[^a-z]/g, '')).filter(Boolean)
+  const a = w(short), b = w(full)
+  return a.length > 0 && a.length < b.length && a.every((t, i) => t === b[b.length - a.length + i])
+}
 export const norm = (s: string) => s.replace(/`/g, "'").replace(/\([^)]*\)/g, ' ').normalize('NFD').toLowerCase().replace(/[^a-z]/g, '')
 
 /** codeToSchool: Kyle's Flo code → school name list (before the season); until then the code is matched by its
@@ -23,7 +29,9 @@ export function fitWeight(draw: WeightDraw, results: ResultRow[], codeToSchool?:
   const byName = new Map<string, number[]>()
   draw.lines.forEach((l, i) => { if (l) { const k = norm(l.name); byName.set(k, [...(byName.get(k) ?? []), i]) } })
   const lineOf = (name: string, team: string): number | null => {
-    const hit = byName.get(norm(name)) ?? []
+    let hit = byName.get(norm(name)) ?? []
+    // a line printed by last name only (a seed who enters in the second round): the file's name ends with it, whole words
+    if (!hit.length) hit = draw.lines.flatMap((l, i) => (l && shortFor(l.name, name) ? [i] : []))
     if (hit.length === 1) return hit[0]
     if (hit.length > 1) {
       // two wrestlers with this name at this weight: the school code decides

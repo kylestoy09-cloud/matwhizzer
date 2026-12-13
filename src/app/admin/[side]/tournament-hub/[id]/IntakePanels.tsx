@@ -144,7 +144,7 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
   const lineHit = useMemo(() => {
     const m = new Map<string, { hit: ListHit; school: number | null }>()
     if (!draws || !inPlay.length) return m
-    for (const d of draws) d.lines.forEach((l, i) => { if (!l) return; const hit = findOnList(inPlay, d.weight, l.name, !l.code); if (hit) m.set(`${d.weight}-${i}`, { hit, school: schoolOfList(hit.entry.school) }) })
+    for (const d of draws) d.lines.forEach((l, i) => { if (!l) return; const hit = findOnList(inPlay, d.weight, l.name, !l.code, l.short === true); if (hit) m.set(`${d.weight}-${i}`, { hit, school: schoolOfList(hit.entry.school) }) })
     return m
   }, [draws, inPlay, lpick, lguess]) // eslint-disable-line react-hooks/exhaustive-deps
   // a code whose every listed line is one school is that school (Flo's codes are no longer guessed at); a code the
@@ -174,6 +174,11 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
   // are needed here, or the wrestler would be saved with no school and no profile (code review 2026-12-03)
   const cut = (draws ?? []).flatMap(d => d.lines.flatMap((l, i) => (l && !l.code && lineHit.get(`${d.weight}-${i}`)?.school == null ? [{ key: `${d.weight}-${i}`, weight: d.weight, line: i, name: l.name, seed: l.seed }] : [])))
   const [cutFix, setCutFix] = useState<Record<string, { name: string; school: number | null }>>({})
+  // seeds who enter in the second round are printed by last name only: the list, then the school's roster, gives the
+  // full name; one can also be typed here
+  const shorts = (draws ?? []).flatMap(d => d.lines.flatMap((l, i) => (l && l.short && l.code && !lineHit.has(`${d.weight}-${i}`) ? [{ key: `${d.weight}-${i}`, weight: d.weight, name: l.name, code: l.code, seed: l.seed }] : [])))
+  const [shortFix, setShortFix] = useState<Record<string, string>>({})
+  const wrestleIns = (draws ?? []).filter(d => d.wrestleIn).length
   const cutOpen = cut.filter(c => !cutFix[c.key]?.school || !cutFix[c.key]?.name.trim())
   const teamOptions = codes[0]?.options ?? []
   const save = async () => {
@@ -187,11 +192,12 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
             if (!l) return l
             // on the wrestler list: its school there is the line's school (and its full name, when the PDF cut it off)
             const h = lineHit.get(`${x.weight}-${i}`)
-            if (h?.school != null) return { ...l, name: l.code ? l.name : h.hit.entry.name, school_id: h.school }
+            if (h?.school != null) return { ...l, name: l.code && !l.short ? l.name : h.hit.entry.name, short: false, school_id: h.school }
+            if (l.short) { const typed = shortFix[`${x.weight}-${i}`]?.trim(); const full = typed && typed.split(/\s+/).length > l.name.trim().split(/\s+/).length ? typed : (h?.hit.entry.name ?? null); return full ? { ...l, name: full, short: false } : l }
             return l.code ? l : { ...l, name: cutFix[`${x.weight}-${i}`]?.name.trim() || l.name, code: `?${x.weight}-${i}` }
           }) })) }) })).json()
       if (d.error) setMsg(d.error)
-      else { setMsg(`Seeded: ${d.lines} wrestlers on ${draws!.length} brackets · ${d.seeds} seeds · ${d.matched} matched to profiles, ${d.newWrestlers} new (profiles made at their first bout) · ${d.schools} schools${d.teamsAdded ? ` (${d.teamsAdded} added to the teams)` : ''}`); setSaved({ weights: draws!.length, lines: d.lines }); onSaved() }
+      else { setMsg(`Seeded: ${d.lines} wrestlers on ${draws!.length} brackets · ${d.seeds} seeds · ${d.matched} matched to profiles, ${d.newWrestlers} new (profiles made at their first bout)${d.lastNameOnly ? ` · ${d.lastNameOnly} still by last name only (the results file fills in their full names)` : ''} · ${d.schools} schools${d.teamsAdded ? ` (${d.teamsAdded} added to the teams)` : ''}`); setSaved({ weights: draws!.length, lines: d.lines }); onSaved() }
     } finally { setBusy(false) }
   }
   return (
@@ -311,6 +317,21 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
             )}
             {codes.some(c => !c.options.length) && <p className="px-3 pb-2 text-[11px] text-slate-500">The pick lists are the tournament&apos;s teams (Schools tab): or add a missing school right here with + school (out-of-state schools too).</p>}
           </div>
+          {wrestleIns > 0 && (
+            <div className="border border-sky-300 bg-sky-50">
+              <div className="border-b border-sky-200 px-3 py-1.5 text-xs font-semibold text-sky-900">Wrestle-in brackets ({wrestleIns} weight{wrestleIns === 1 ? '' : 's'}): the top seeds come in at the second round</div>
+              <div className="space-y-1 p-3 text-xs">
+                <p className="text-slate-600">The first column holds only the wrestle-in bouts, so each of these was read at twice that size with the top seeds from the second column. The bracket prints those seeds by last name only: the wrestler list or the school&apos;s roster gives the full name, and the results file fills in any still missing.</p>
+                {shorts.length > 0 && <p className="font-semibold text-sky-900">{shorts.length} not on the wrestler list. Type a full name, or leave it for the roster and the results file:</p>}
+                {shorts.map(c => (
+                  <div key={c.key} className="flex flex-wrap items-center gap-2">
+                    <span className="w-40 text-slate-500">{c.weight}{c.seed ? ` · #${c.seed}` : ''} · {c.name} ({c.code})</span>
+                    <input value={shortFix[c.key] ?? ''} placeholder={`First name ${c.name}`} onChange={e => setShortFix(f => ({ ...f, [c.key]: e.target.value }))} className="w-56 border border-slate-300 px-1 py-0.5" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {cut.length > 0 && (
             <div className="border border-amber-300 bg-amber-50">
               <div className="border-b border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-900">Names cut off before their school ({cut.length}): give each its full name and school</div>
@@ -353,7 +374,7 @@ export function ResultsPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid:
     if (r.problems.length && !r.rows.length) { setMsg(r.problems.join(' ')); setRows(null); return }
     setRows(r.rows); if (r.problems.length) setMsg(`${r.problems.length} row${r.problems.length === 1 ? '' : 's'} skipped: ${r.problems.slice(0, 3).join('; ')}`)
   }
-  const placed: PlacedBout[] = report ? report.fits.flatMap(f => f.placed.map(p => ({ weight: f.weight, side: p.side, lines: p.lines, round: p.row.round, winType: p.row.winType, result: p.row.result }))) : []
+  const placed: PlacedBout[] = report ? report.fits.flatMap(f => f.placed.map(p => ({ weight: f.weight, side: p.side, lines: p.lines, round: p.row.round, winType: p.row.winType, result: p.row.result, names: [p.row.winner, p.row.loser] as [string, string] }))) : []
   const save = async () => {
     setBusy(true); setMsg(null)
     try {

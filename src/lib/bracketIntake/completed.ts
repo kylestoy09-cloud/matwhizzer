@@ -39,7 +39,8 @@ export function readFloCompleted(pages: PageText[], draws: WeightDraw[], complet
     if (!Number.isInteger(D)) { fail(`The ${cd.weight} bracket has ${size} lines.`); continue }
     if (cd.lines.length !== size) { fail(`The completed ${cd.weight} bracket has ${cd.lines.length} lines; the loaded bracket has ${size}.`); continue }
     const pg = pages[cd.page - 1]
-    const pieces = rows(pg).filter(p => p.top > 40 && p.x < pg.width * 0.95)
+    // (a wrestle-in bracket: the first column read apart from the rest, so a long name there doesn't run into the second)
+    const pieces = (cd.wrestleIn ? [...rows(pg, { xMax: cd.x + 125 }), ...rows(pg, { xMin: cd.x + 125 })] : rows(pg)).filter(p => p.top > 40 && p.x < pg.width * 0.95)
     const entries = pieces.filter(p => EMPTY.test(p.text) || (p.text.includes('(') && ENTRY.test(p.text)))
     // column 0 is the draw (byes included); later columns: the names only — a bye box prints a second "BYE" between
     // the columns (Region 7 2024), which isn't anyone advancing. Grouped by x: a gap of more than 50pt starts a column
@@ -58,6 +59,20 @@ export function readFloCompleted(pages: PageText[], draws: WeightDraw[], complet
     for (let k = 0; k < D; k++) {
       const col = byCol[k] ?? []
       const want = size >> k
+      // a wrestle-in bracket's first column is half the draw: each pair is one wrestle-in bout, at the lines the reader gave it
+      if (k === 0 && cd.wrestleIn) {
+        const starts = cd.wrestleIn.filter(s => s >= 0)
+        if (col.length !== starts.length * 2) { problem = `Round 1 of the completed ${cd.weight} bracket read as ${col.length} names (should be ${starts.length * 2}).`; break }
+        starts.forEach((from, j) => {
+          const e0 = col[2 * j], e1 = col[2 * j + 1]
+          const la = !EMPTY.test(e0.text) && draw.lines[from] ? from : null, lb = !EMPTY.test(e1.text) && draw.lines[from + 1] ? from + 1 : null
+          const winner = la != null && lb != null && e0.w !== e1.w ? (e0.w > e1.w ? la : lb) : null
+          const res = pieces.find(p => p.top > e1.top + 3 && p.top < e1.top + 18 && p.x > cd.x + 30 && p.x < cd.x + 160 && RESULT.test(p.text))
+          const num = pieces.find(p => p.top > e0.top && p.top < e1.top && p.x > cd.x + 50 && p.x < cd.x + 140 && /^\d+$/.test(p.text))
+          bouts.push({ level: 0, block: from >> 1, lines: [la, lb], names: [e0.text, e1.text], winner, result: res?.text ?? '', bout: num?.text ?? '', page: cd.page, tops: [e0.top, e1.top], x: cd.x })
+        })
+        continue
+      }
       if (col.length === 0) break                                        // not wrestled yet
       if (col.length !== want) { problem = `Round ${k + 1} of the completed ${cd.weight} bracket read as ${col.length} names (should be ${want}).`; break }
       for (let j = 0; j < want / 2; j++) {

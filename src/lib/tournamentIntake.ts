@@ -8,7 +8,7 @@
 // Server key only. Raw names stay in the draw rows (admin); the site shows profiles and schools by id.
 import { keepTournamentCodes, tournamentCodes } from './tournamentCodes'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { norm } from '@/lib/bracketIntake/fit'
+import { norm, shortFor } from '@/lib/bracketIntake/fit'
 import { schoolKey } from '@/lib/bracketIntake/floWrestlerList'
 import { matchSchoolNames } from '@/lib/matchSchools'
 import { seasonRosters } from '@/lib/rolledRoster'
@@ -83,12 +83,14 @@ async function seasonOf(db: Db, g: G, tid: string): Promise<Season | null> {
 }
 
 /** a line's wrestler at its school: the season's roster, then anyone at the school with that name */
-export async function matchWrestlers(db: Db, g: G, seasonId: number | null, lines: { name: string; school_id: number | null }[]) {
+// short: the bracket printed only the last name (a seed who enters in the second round): the one wrestler of that last
+// name at the school is the match, and the line takes that wrestler's full name
+export async function matchWrestlers(db: Db, g: G, seasonId: number | null, lines: { name: string; school_id: number | null; short?: boolean }[]) {
   const schools = [...new Set(lines.map(l => l.school_id).filter((x): x is number => x != null))]
-  const bySchool = new Map<number, { id: string; full: string; last: string; first: string }[]>()
+  const bySchool = new Map<number, { id: string; full: string; last: string; first: string; name: string }[]>()
   const add = (sid: number, w: { id: string; first_name: string | null; last_name: string | null }) => {
     const list = bySchool.get(sid) ?? []
-    if (!list.some(x => x.id === w.id)) list.push({ id: w.id, full: norm(`${w.first_name ?? ''} ${w.last_name ?? ''}`), last: norm(w.last_name ?? ''), first: norm(w.first_name ?? '') })
+    if (!list.some(x => x.id === w.id)) list.push({ id: w.id, full: norm(`${w.first_name ?? ''} ${w.last_name ?? ''}`), last: norm(w.last_name ?? ''), first: norm(w.first_name ?? ''), name: `${w.first_name ?? ''} ${w.last_name ?? ''}`.trim() })
     bySchool.set(sid, list)
   }
   if (schools.length) {
@@ -141,6 +143,12 @@ export async function matchWrestlers(db: Db, g: G, seasonId: number | null, line
     const c = bySchool.get(l.school_id) ?? [], n = norm(l.name)
     const exact = c.filter(w => w.full === n)
     if (exact.length === 1) return exact[0].id
+    if (l.short) {
+      const sameLast = c.filter(w => w.last === n)
+      if (sameLast.length !== 1) return null
+      l.name = sameLast[0].name; l.short = false
+      return sameLast[0].id
+    }
     // "Mike Smith" vs "Michael Smith": the same last name and first initial, only one at the school
     const parts = l.name.trim().split(/\s+/), last = norm(parts.slice(1).join(' ')), fi = norm(parts[0] ?? '').slice(0, 1)
     const loose = c.filter(w => w.last === last && w.first.slice(0, 1) === fi)
@@ -149,7 +157,7 @@ export async function matchWrestlers(db: Db, g: G, seasonId: number | null, line
 }
 
 // a line's school_id, when given, is the wrestler list's word on its school and comes ahead of its code (Kyle 2026-12-12)
-export type SeedInput = { weight: number; pool: string; lines: ({ seed: number | null; name: string; code: string; school_id?: number | null } | null)[] }[]
+export type SeedInput = { weight: number; pool: string; lines: ({ seed: number | null; name: string; code: string; school_id?: number | null; short?: boolean } | null)[] }[]
 
 /**
  * The school names on a pasted Flo wrestler list → schools: one of the tournament's teams by name (state tag and
@@ -190,7 +198,7 @@ export async function listSchools(g: G, tid: string, names: string[], db: Db = c
 // opts.dryRun (the rehearsal on a throwaway tournament): no new school codes kept, no new profiles made
 export async function saveDraw(g: G, tid: string, draws: SeedInput, codeSchool: Record<string, number | null>, who: string | null, db: Db = createSupabaseAdmin(), opts: { dryRun?: boolean } = {}) {
   const season = await seasonOf(db, g, tid)
-  const flat = draws.flatMap(d => d.lines.map((l, line) => (l ? { weight: d.weight, size: d.lines.length, line, pool: d.pool, seed: l.seed, name: l.name, code: l.code, school_id: (Number.isInteger(l.school_id) ? l.school_id as number : null) ?? codeSchool[l.code] ?? null } : null)).filter((x): x is NonNullable<typeof x> => !!x))
+  const flat = draws.flatMap(d => d.lines.map((l, line) => (l ? { weight: d.weight, size: d.lines.length, line, pool: d.pool, seed: l.seed, name: l.name, code: l.code, short: l.short === true, school_id: (Number.isInteger(l.school_id) ? l.school_id as number : null) ?? codeSchool[l.code] ?? null } : null)).filter((x): x is NonNullable<typeof x> => !!x))
   const wid = await matchWrestlers(db, g, season?.id ?? null, flat)
   const t = T(g)
   // seeding again keeps the profiles this tournament already linked (made at a first bout): same weight, name and
@@ -214,7 +222,7 @@ export async function saveDraw(g: G, tid: string, draws: SeedInput, codeSchool: 
   if (add.length) { await db.from(t.parts).insert(add); if (!opts.dryRun) await rateTournament(g, tid, db) }
   // a confirmed code is kept for this tournament only (dropping the PDF again remembers the picks), never as an alias
   if (!opts.dryRun) await keepTournamentCodes(db, g, tid, Object.entries(codeSchool).filter(([c, sc]) => sc != null && !c.startsWith('?')).map(([code, school_id]) => ({ code, school_id: school_id as number })), { replace: true })
-  return { lines: rows.length, seeds: seeds.length, matched: rows.filter(r => r.wrestler_id).length, newWrestlers: rows.filter(r => !r.wrestler_id).length, schools: schoolIds.length, teamsAdded: add.length }
+  return { lines: rows.length, seeds: seeds.length, lastNameOnly: flat.filter(r => r.short).length, matched: rows.filter(r => r.wrestler_id).length, newWrestlers: rows.filter(r => !r.wrestler_id).length, schools: schoolIds.length, teamsAdded: add.length }
 }
 
 /** the saved draw, as the fit reads it (a missing line = a bye) */
@@ -234,7 +242,8 @@ export async function loadDraws(g: G, tid: string, db: Db = createSupabaseAdmin(
 export type DrawRow = { weight: number; size: number; line: number; seed: number | null; name_raw: string; code: string | null; school_id: number | null; wrestler_id: string | null; pool: string }
 
 // ── results ───────────────────────────────────────────────────────────────────────────────────────────────────────
-export type PlacedBout = { weight: number; side: 'champ' | 'cons'; lines: [number, number]; round: string; winType: string; result: string }
+// names: the file's two names (winner, loser): a draw line printed by last name only takes its full name from them
+export type PlacedBout = { weight: number; side: 'champ' | 'cons'; lines: [number, number]; round: string; winType: string; result: string; names?: [string, string] }
 
 const meetCol = (a: number, c: number) => 31 - Math.clz32(a ^ c)
 /** the site's round codes: R1 / R2 / QF / SF / F on the championship side; C1… / CQF / CSF / 3rd/5th/7th_Place */
@@ -289,6 +298,22 @@ export async function saveResults(g: G, tid: string, bouts: PlacedBout[], who: s
   }
   if (oldBouts?.length || oldPl?.length) await logAdmin(db, { admin_email: who, action: 'tournament_results_replaced_backup', entity_type: t.bouts, entity_id: tid, details: { bouts: oldBouts, placements: oldPl } })
   const at = new Map(rows.map(r => [`${r.weight}|${r.line}`, r]))
+  // a line the bracket printed by last name only ("Franco"): the results file has the full name ("Kendall Franco")
+  const named = new Map<string, DrawRow>()
+  for (const b of bouts) (b.names ?? []).forEach((full, k) => {
+    const r = at.get(`${b.weight}|${b.lines[k]}`)
+    if (r && typeof full === 'string' && shortFor(r.name_raw, full)) { r.name_raw = full.trim().replace(/\s+/g, ' '); named.set(`${r.weight}|${r.line}`, r) }
+  })
+  if (named.size) {
+    const list = [...named.values()], open = list.filter(r => !r.wrestler_id)
+    const season = open.length ? await seasonOf(db, g, tid) : null
+    const ids = open.length ? await matchWrestlers(db, g, season?.id ?? null, open.map(r => ({ name: r.name_raw, school_id: r.school_id }))) : []
+    open.forEach((r, i) => { r.wrestler_id = ids[i] })
+    if (!opts.dryRun) for (const r of list) {
+      await db.from(t.draws).update({ name_raw: r.name_raw, wrestler_id: r.wrestler_id }).eq('in_season_tournament_id', tid).eq('weight', r.weight).eq('line', r.line)
+      if (r.seed != null) await db.from(t.seeds).update({ wrestler_name_raw: r.name_raw, wrestler_id: r.wrestler_id }).eq('in_season_tournament_id', tid).eq('weight_class', r.weight).eq('seed', r.seed)
+    }
+  }
   // profiles for wrestlers with none yet: made now, at their first bout (Kyle 2026-12-02)
   const need = new Map<string, DrawRow>()
   for (const b of bouts) for (const l of b.lines) { const r = at.get(`${b.weight}|${l}`); if (r && !r.wrestler_id && r.school_id != null) need.set(`${r.weight}|${r.line}`, r) }

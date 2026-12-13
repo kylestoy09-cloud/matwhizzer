@@ -2,9 +2,10 @@
 // 2026-27. One PDF holds a whole tournament; a weight's first page holds its first round: boxes of `seed Name (CODE)`
 // or `BYE`, top to bottom. Rehearsed on 2013–2024 (every championship bout fit the draw): see
 // docs/reviews/bracket_source_quirks.md §6 and scripts/bracket_intake/.
-import { rows, type PageText } from './rows'
+import { rows, type PageText, type Piece } from './rows'
 
-export type DrawLine = { seed: number | null; name: string; code: string } | null   // null = a bye / empty line
+// short: printed by last name only (a seed who enters in the second round: see wrestleIn)
+export type DrawLine = { seed: number | null; name: string; code: string; short?: boolean } | null   // null = a bye / empty line
 export type WeightDraw = {
   page: number            // 1-based page in the PDF (for the zoomed review crop)
   event: string
@@ -14,6 +15,10 @@ export type WeightDraw = {
   lines: DrawLine[]
   tops: (number | null)[] // each line's y on its page (for cropping the PDF beside a review item)
   x: number               // the first column's x
+  // a wrestle-in bracket (Dover Holiday 2026): the first column prints only the wrestle-in bouts and the top seeds
+  // first appear in the second column. The draw is then twice the first column: each block of four lines = a seed who
+  // came in at the second round (with a bye beside it) and one first-column pair. Each first-column pair's first line:
+  wrestleIn?: number[]
 }
 
 const EMPTY = /^(\d+\s*)?(BYE|Forfeit)$/i   // a bye, or a withdrawn seed's line ("1 Forfeit")
@@ -48,12 +53,25 @@ export function readFloDraws(pages: PageText[]): WeightDraw[] {
     const cand = left.filter(p => EMPTY.test(p.text) || (p.text.includes('(') && /\([^()]*\)?$/.test(p.text)) || cut(p.text))
     if (!cand.length) return
     const x0 = Math.min(...cand.map(p => p.x))
-    const lines: DrawLine[] = [], tops: (number | null)[] = []
-    for (const p of cand) {
-      if (Math.abs(p.x - x0) > 25) continue
-      if (EMPTY.test(p.text)) { lines.push(null); tops.push(p.top); continue }
-      const m = ENTRY.exec(p.text) ?? (cut(p.text) ? /^(\d+)?\s*(\D.*?)()$/.exec(p.text) : null)
-      if (m) { lines.push({ seed: m[1] ? Number(m[1]) : null, name: m[2].trim(), code: m[3].trim() }); tops.push(p.top) }
+    const column = (from: Piece[]) => {
+      const lines: DrawLine[] = [], tops: (number | null)[] = []
+      for (const p of from) {
+        if (Math.abs(p.x - x0) > 25) continue
+        if (EMPTY.test(p.text)) { lines.push(null); tops.push(p.top); continue }
+        const m = ENTRY.exec(p.text) ?? (cut(p.text) ? /^(\d+)?\s*(\D.*?)()$/.exec(p.text) : null)
+        if (m) { lines.push({ seed: m[1] ? Number(m[1]) : null, name: m[2].trim(), code: m[3].trim() }); tops.push(p.top) }
+      }
+      return { lines, tops }
+    }
+    const { lines, tops } = column(cand)
+    // a wrestle-in bracket: the second column read on its own (a long first-column name runs into it otherwise), and
+    // the first column again without it
+    const second = rows(pg, { xMin: x0 + 125, xMax: W * 0.32 })
+    if (isWrestleIn(second, tops)) {
+      const first = column(rows(pg, { xMax: x0 + 125 }).filter(p => p.top > 20 && (EMPTY.test(p.text) || (p.text.includes('(') && /\([^()]*\)?$/.test(p.text)) || cut(p.text))))
+      const wide = wrestleIn(second, first.lines, first.tops)
+      found.push({ page: n + 1, event, weight, pool, paged: !!pageNo, lines: wide.lines, tops: wide.tops, x: x0, wrestleIn: wide.starts })
+      return
     }
     found.push({ page: n + 1, event, weight, pool, paged: !!pageNo, lines, tops, x: x0 })
   })
@@ -65,4 +83,54 @@ export function readFloDraws(pages: PageText[]): WeightDraw[] {
     if (!cur || (d.paged && !cur.paged) || (d.paged === cur.paged && d.lines.length > cur.lines.length)) best.set(d.weight, d)
   }
   return [...best.values()].sort((a, b) => a.weight - b.weight)
+}
+
+const sur = (t: string) => t.replace(/\([^)]*\)/g, ' ').normalize('NFD').toLowerCase().replace(/[^a-z]/g, '')
+
+const entryLike = (p: Piece) => EMPTY.test(p.text) || (p.text.includes('(') && ENTRY.test(p.text))
+/**
+ * Is this a wrestle-in bracket? On a plain bracket the second column's names sit between the first column's pairs;
+ * here they sit on the same rows as the first column, because the second round has as many boxes as the first: each
+ * one = a seed who comes in there against the winner of the wrestle-in bout beside it.
+ */
+function isWrestleIn(second: Piece[], tops: (number | null)[]): boolean {
+  const named = second.filter(p => entryLike(p) && !EMPTY.test(p.text))
+  // (a round-robin page also lines its rounds up row for row: its first column isn't 4, 8, 16 … lines — Powerade 2018 180)
+  return tops.length >= 4 && Number.isInteger(Math.log2(tops.length)) && named.length >= 2 && named.every(p => tops.some(t => t != null && Math.abs(t - p.top) <= 3))
+}
+
+/** the draw of a wrestle-in bracket, at twice the first column: the seeds from the second column put in beside each pair */
+function wrestleIn(second: Piece[], lines: DrawLine[], tops: (number | null)[]): { lines: DrawLine[]; tops: (number | null)[]; starts: number[] } {
+  const col2 = second.filter(entryLike)
+  const at = (top: number | null) => (top == null ? undefined : col2.find(p => Math.abs(p.top - top) <= 3))
+  const out: DrawLine[] = [], outTops: (number | null)[] = [], starts: number[] = []
+  for (let j = 0; j < lines.length / 2; j++) {
+    const pair = [lines[2 * j], lines[2 * j + 1]]
+    const q = [at(tops[2 * j]), at(tops[2 * j + 1])].map(p => {
+      if (!p || EMPTY.test(p.text)) return null
+      const m = ENTRY.exec(p.text)
+      return m ? { line: { seed: m[1] ? Number(m[1]) : null, name: m[2].trim(), code: (m[3] ?? '').trim(), short: true } as NonNullable<DrawLine>, top: p.top } : null
+    })
+    // which of the two is the wrestle-in winner (already on the first column): the same seed and school, or the same
+    // last name and school (a long name's code can be cut short in the first column: "(SUM" for SUMM)
+    const sameCode = (a: string, b: string) => !!a && !!b && (a.startsWith(b) || b.startsWith(a))
+    const mate = (e: (typeof q)[number]) => (e ? pair.findIndex(l => !!l && sameCode(l.code, e.line.code) && ((l.seed != null && l.seed === e.line.seed) || sur(l.name).endsWith(sur(e.line.name)))) : -1)
+    const anyone = pair.some(Boolean)
+    let slot = mate(q[0]) >= 0 ? 0 : mate(q[1]) >= 0 ? 1 : -1
+    if (slot >= 0) {
+      const e = q[slot]!, i = mate(e), l = pair[i]!
+      if (l.code.length < e.line.code.length) pair[i] = { ...l, code: e.line.code }
+      // the same seed and school under another last name, past a bye: the wrestler was replaced after the draw was
+      // printed, and the second round has who wrestled (Dover 2026 106: "6 Adam Asmar" → "6 Eustic")
+      if (!sur(l.name).endsWith(sur(e.line.name)) && pair.filter(Boolean).length === 1) pair[i] = { ...e.line, code: pair[i]!.code }
+    } else if (!q[0] !== !q[1]) slot = q[0] ? 1 : 0                          // one box filled: the pair feeds the empty one
+    else if (!q[0] && !q[1]) slot = 1
+    else if (anyone) slot = (q[0]!.line.seed ?? 99) > (q[1]!.line.seed ?? 99) ? 0 : 1   // both filled, no match: the worse seed wrestled in
+    for (const s of [0, 1]) {
+      if (s === slot) { starts.push(out.length); out.push(pair[0], pair[1]); outTops.push(tops[2 * j], tops[2 * j + 1]) }
+      else { const e = q[s]; out.push(e ? e.line : null, null); outTops.push(e ? e.top : null, null) }
+    }
+    if (slot < 0) starts.push(-1)                                            // two seeds, no wrestle-in bout here
+  }
+  return { lines: out, tops: outTops, starts }
 }

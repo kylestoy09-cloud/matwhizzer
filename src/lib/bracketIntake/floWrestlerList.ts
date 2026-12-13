@@ -39,18 +39,20 @@ export function readFloWrestlerList(text: string): ListEntry[] {
 /** a division for girls ("Women`s Ironman 2026", "Girls Varsity") */
 export const girlsDivision = (d: string) => /\b(wom[ae]n|girl|female)/i.test(d)
 
-export type ListHit = { entry: ListEntry; how: 'name' | 'close' | 'cut' | 'other weight' }
+export type ListHit = { entry: ListEntry; how: 'name' | 'close' | 'cut' | 'last' | 'other weight' }
 
 /**
  * A bracket line's wrestler on the list: the same name at the bracket's weight; then the same last name and first
  * initial, when only one fits; a name the PDF cut off, by how it starts; and last, the exact name at another weight
  * (entered at one weight, bracketed at another) when the list has it once. Two that fit = no match.
  */
-export function findOnList(list: ListEntry[], weight: number, name: string, cutOff = false): ListHit | null {
+export function findOnList(list: ListEntry[], weight: number, name: string, cutOff = false, lastOnly = false): ListHit | null {
   const n = norm(name)
   if (!n) return null
   const here = list.filter(e => e.weight === weight)
   const one = (xs: ListEntry[], how: ListHit['how']): ListHit | null => (xs.length === 1 ? { entry: xs[0], how } : null)
+  // a seed the bracket prints by last name only: the one wrestler of that last name at the weight
+  if (lastOnly) return one(here.filter(e => norm(e.last) === n || e.keys.some(k => k.endsWith(n) && norm(e.last).length && n.endsWith(norm(e.last)))), 'last')
   const exact = here.filter(e => e.keys.includes(n))
   if (exact.length) return one(exact, 'name')
   const words = name.trim().split(/\s+/), fi = norm(words[0] ?? '').slice(0, 1), rest = norm(words.slice(1).join(' '))
