@@ -148,6 +148,9 @@ export async function GET(req: NextRequest) {
   for (let i = 0; i < tournamentIds.length; i += 200) for (const t of (await db.from(tournamentTable(gender)).select('id, source_format').in('id', tournamentIds.slice(i, i + 200))).data ?? []) formatOf.set(t.id, t.source_format)
 
   // inactive this season (before docs/migrations/20261213_tournament_inactive.sql the column isn't there: none)
+  // marked complete (before docs/migrations/20261213_tournament_completed.sql the column isn't there: none)
+  const complete = new Set<string>()
+  for (let i = 0; i < tournamentIds.length; i += 200) for (const t of (await db.from(tournamentTable(gender)).select('id').in('id', tournamentIds.slice(i, i + 200)).not('completed_at', 'is', null)).data ?? []) complete.add(t.id as string)
   const inactive = new Set<string>()
   for (let i = 0; i < tournamentIds.length; i += 200) for (const t of (await db.from(tournamentTable(gender)).select('id').in('id', tournamentIds.slice(i, i + 200)).not('inactive_at', 'is', null)).data ?? []) inactive.add(t.id)
 
@@ -161,6 +164,7 @@ export async function GET(req: NextRequest) {
       memorial:                m ? { on: m.is_memorial, guessed: m.guessed, honoree: m.honoree } : null,
       registry_id:             reg.id,
       inactive:                !!tid && inactive.has(tid),
+      complete:                !!tid && complete.has(tid),
       source_format:           tid ? formatOf.get(tid) ?? null : null,
       slate:                   tid ? (priorOf.get(tid) ? 'active' : 'new') : null,
       name:                    reg.name,

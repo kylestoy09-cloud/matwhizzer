@@ -202,6 +202,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true })
   }
 
+  // complete: marked by hand when everything for the tournament is in (Kyle 2026-12-13)
+  if (action === 'set_complete') {
+    if (!in_season_tournament_id) return NextResponse.json({ error: 'in_season_tournament_id required' }, { status: 400 })
+    const T = postGender === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments'
+    const on = body.on !== false, now = new Date().toISOString()
+    const { error } = await db.from(T).update({ completed_at: on ? now : null, completed_by: on ? user.email ?? null : null }).eq('id', in_season_tournament_id)
+    if (error) return NextResponse.json({ error: /completed_/.test(error.message) ? 'Run docs/migrations/20261213_tournament_completed.sql in the Supabase SQL editor first.' : error.message }, { status: 500 })
+    await logAdmin(db, { admin_email: user.email ?? null, action: on ? 'tournament_marked_complete' : 'tournament_marked_incomplete', entity_type: T, entity_id: in_season_tournament_id })
+    return NextResponse.json({ ok: true, completed_at: on ? now : null })
+  }
+
   if (action === 'set_inactive') {
     if (!in_season_tournament_id) return NextResponse.json({ error: 'in_season_tournament_id required' }, { status: 400 })
     const girls = postGender === 'F'

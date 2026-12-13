@@ -40,6 +40,7 @@ type Tournament = {
   source_format: string | null
   tournament_type: string | null
   is_oos?: boolean | null
+  completed_at?: string | null
   inactive_at?: string | null
 }
 
@@ -133,6 +134,28 @@ function OosCheck({ gender, tid, name, on, onChanged }: { gender: 'M' | 'F'; tid
         <span className="text-xs font-normal text-slate-500">{on ? 'listed as out of state · uncheck if it is held in New Jersey' : 'listed as in state (New Jersey)'}</span>
       </label>
       {err && <p className="mt-1 text-xs text-red-600">{err}</p>}
+    </div>
+  )
+}
+
+/** Complete: marked by hand when everything for the tournament is in (Kyle 2026-12-13); the same mark as on the Hub list */
+function CompleteButton({ gender, tid, at, onChanged }: { gender: 'M' | 'F'; tid: string; at: string | null; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const set = async (on: boolean) => {
+    setBusy(true); setErr(null)
+    try {
+      const r = await fetch('/api/admin/tournament-detail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, action: 'set_complete', in_season_tournament_id: tid, on }) })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok || d.error) setErr(d.error ?? 'Couldn’t save'); else onChanged()
+    } finally { setBusy(false) }
+  }
+  return (
+    <div className={`flex flex-wrap items-center gap-3 border px-3 py-2 ${at ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200'}`}>
+      {at
+        ? <><span className="text-sm font-semibold text-emerald-800">✓ Tournament complete</span><span className="text-xs text-slate-500">marked {new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><button onClick={() => set(false)} disabled={busy} className="ml-auto text-xs text-slate-500 underline disabled:opacity-40">Mark not complete</button></>
+        : <><button onClick={() => set(true)} disabled={busy} className="bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{busy ? 'Saving…' : 'Complete tournament'}</button><span className="text-xs text-slate-500">Press when everything for this tournament is in.</span></>}
+      {err && <span className="text-xs text-red-600">{err}</span>}
     </div>
   )
 }
@@ -487,6 +510,8 @@ function OverviewTab({ data, onRefresh }: { data: DetailData; onRefresh: () => v
           <p><span className="font-semibold">Tournament ID:</span> <code className="bg-slate-100 px-1">{reg.in_season_tournament_id}</code></p>
         )}
       </div>
+
+      {tour && reg.in_season_tournament_id && <CompleteButton gender={gender} tid={reg.in_season_tournament_id} at={tour.completed_at ?? null} onChanged={onRefresh} />}
 
       {tour && reg.in_season_tournament_id && <OosCheck gender={gender} tid={reg.in_season_tournament_id} name={reg.name} on={!!tour.is_oos || tour.tournament_type === 'outside' || (!!(reg as { state?: string | null }).state && (reg as { state?: string | null }).state !== 'NJ')} onChanged={onRefresh} />}
 

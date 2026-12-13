@@ -11,6 +11,7 @@ import { useAdminGender } from '@/components/admin/AdminGenderContext'
 
 export type HubRow = {
   registry_id:             string
+  complete?:               boolean                   // marked complete by hand (its Overview or this list)
   inactive?:               boolean                   // marked inactive for this season (its Overview)
   source_format:           string | null             // 'school_tracking' = no bracket, its results are listed by team
   slate:                   'active' | 'new' | null   // back from last season / first season (src/lib/tournamentSlate.ts)
@@ -213,6 +214,22 @@ function BracketChips({ row }: { row: HubRow }) {
 
 /** Bracket, or no bracket: the results are listed by team only (Kyle 2026-12-13). Saved as the tournament's
  *  source_format ('full_bracket' / 'school_tracking'), which its public page already reads. */
+/** Complete / not, set by hand on the list (Kyle 2026-12-13); the same mark as on the tournament's Overview */
+function CompleteToggle({ row, gender, onSaved }: { row: HubRow; gender: 'M' | 'F'; onSaved: (on: boolean) => void }) {
+  const [busy, setBusy] = useState(false)
+  if (!row.in_season_tournament_id) return null
+  const set = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const r = await fetch('/api/admin/tournament-detail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, action: 'set_complete', in_season_tournament_id: row.in_season_tournament_id, on: !row.complete }) })
+      const d = await r.json().catch(() => ({}))
+      if (r.ok && !d.error) onSaved(!row.complete); else alert(d.error ?? 'Couldn’t save')
+    } finally { setBusy(false) }
+  }
+  return <button onClick={set} disabled={busy} title={row.complete ? 'Marked complete: click to undo' : 'Mark this tournament complete'} className={`ml-1.5 border px-1.5 py-0.5 text-[10px] font-semibold disabled:opacity-50 ${row.complete ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-300 bg-white text-slate-500 hover:bg-slate-50'}`}>{row.complete ? '✓ Complete' : 'Complete'}</button>
+}
+
 function FormatToggle({ row, gender, onSaved }: { row: HubRow; gender: 'M' | 'F'; onSaved: (f: string) => void }) {
   const [busy, setBusy] = useState(false)
   if (!row.in_season_tournament_id || row.event_type !== 'tournament') return null
@@ -849,6 +866,7 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
   const [filterMonth, setFilterMonth] = useState('all')
   // past / present / future (Kyle 2026-12-13, boys hub): present = going on today (its start through its end date)
   const [filterWhen, setFilterWhen]   = useState<'all' | 'past' | 'present' | 'future'>('all')
+  const [filterDone, setFilterDone]   = useState<'all' | 'complete' | 'incomplete'>('all')   // with Past: complete or not
   const [filterSlate, setFilterSlate] = useState<FilterSlate>('all')
   const [notSetUp, setNotSetUp]       = useState<NotSetUp[]>([])
   const [notReturning, setNotReturning] = useState<NotSetUp[]>([])
@@ -964,6 +982,7 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
   }
   const filtered = rows.filter(r => {
     if (gender === 'M' && filterWhen !== 'all' && whenOf(r) !== filterWhen) return false
+    if (gender === 'M' && filterWhen === 'past' && filterDone !== 'all' && (!!r.complete !== (filterDone === 'complete') || (filterDone === 'incomplete' && r.inactive))) return false
     if (gender === 'F' && filterType !== 'all' && r.event_type !== filterType) return false   // boys have no jamborees
     if (filterStatus === 'imported' && !r.imported && !r.in_season_tournament_id) return false
     if (filterStatus === 'pending'  && (r.imported || r.in_season_tournament_id)) return false
@@ -1096,6 +1115,17 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
             </button>
           ))}
         </div>}
+        {gender === 'M' && filterWhen === 'past' && <div className="flex border border-slate-300 overflow-hidden text-xs">
+          {(['all', 'complete', 'incomplete'] as const).map((t, i) => {
+            const past = rows.filter(r => whenOf(r) === 'past')
+            return (
+              <button key={t} onClick={() => setFilterDone(t)}
+                className={`px-3 py-1.5 font-medium transition-colors ${filterDone === t ? 'bg-black text-white' : 'bg-white text-slate-600 hover:bg-slate-50'} ${i > 0 ? 'border-l border-slate-300' : ''}`}>
+                {t === 'all' ? 'All past' : t === 'complete' ? `Complete (${past.filter(r => r.complete).length})` : `Incomplete (${past.filter(r => !r.complete && !r.inactive).length})`}
+              </button>
+            )
+          })}
+        </div>}
         {gender === 'M' && <div className="flex border border-slate-300 overflow-hidden text-xs">
           {([['date_start', 'By date'], ['name', 'A–Z']] as const).map(([c, l], i) => (
             <button key={c} onClick={() => { setSort(c); setDir('asc') }}
@@ -1180,6 +1210,7 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
                       <td className="px-3 py-2">
                         <div className="flex flex-col items-start gap-1">
                           <FormatToggle row={r} gender={gender} onSaved={f => setRows(rs => rs.map(x => (x.registry_id === r.registry_id ? { ...x, source_format: f } : x)))} />
+                          <CompleteToggle row={r} gender={gender} onSaved={on => setRows(rs => rs.map(x => (x.registry_id === r.registry_id ? { ...x, complete: on } : x)))} />
                           <BracketChips row={r} />
                         </div>
                       </td>

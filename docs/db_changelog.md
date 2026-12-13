@@ -2,6 +2,14 @@
 
 ---
 
+## 2026-12-13 — Tournament marked complete
+
+**What changed:** Kyle: "add a complete tournament button on the tournament overview page as well as the tournament hub list. then let me sort past by complete or incomplete". A Complete button on the Hub tournament's Overview and on each row of the Hub list (click again to undo), and a Complete / Incomplete filter that shows with Past. Set by hand; nothing public reads it.
+
+**Tables affected:** `in_season_tournaments`, `in_season_tournaments_girls`: new `completed_at timestamptz`, `completed_by text`. Migration: `docs/migrations/20261213_tournament_completed.sql`. **NOT APPLIED YET**: until it is run the button says so and nothing is marked.
+
+**Reversible?** Yes (drop the two columns on each table).
+
 ## 2026-12-13 — Tournament results held until the bracket is confirmed
 
 **What changed:** Kyle: "hold back everything until i confirm the bracket". The Results step's CSV no longer writes to the live tables. The placed bouts wait in a holding table and are drawn on the Hub tournament's Bracket tab; **Confirm** there runs the same save as before (bouts, placements, new profiles) and removes the held row; **Discard** removes it. Until confirmed nothing from the file is on the site. The by-team list import and the team-score paste are not held.
