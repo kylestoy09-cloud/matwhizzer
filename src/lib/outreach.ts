@@ -2,7 +2,8 @@
 // admin's own Gmail with the address, subject and body filled from a template; review and send there. Templates live
 // in outreach_templates ('coach', 'ad'); until one is saved the defaults below are used.
 
-export type TemplateKey = 'coach' | 'ad'
+// 'tournament' (Kyle 2026-12-13): a tournament's director, from School Contacts → Tournament contacts
+export type TemplateKey = 'coach' | 'ad' | 'tournament'
 export type Template = { subject: string; body: string }
 
 // first drafts for Kyle to edit on the page (Email templates)
@@ -37,9 +38,23 @@ Thank you,
 Kyle Stoy
 Mat Whizzer`,
   },
+  tournament: {
+    subject: '{tournament} on Mat Whizzer',
+    body: `I'm Kyle Stoy, founder of Mat Whizzer (matwhizzer.com), covering New Jersey high school wrestling: rankings, results, head-to-heads and program history. The {tournament} has its own page on the site, with its brackets, results and team scores.
+
+Three quick asks:
+1. Add this address to your media contact list, so the brackets and results reach us as soon as they are ready.
+2. If you have this year's brackets, results or team scores on hand, reply with them and I'll get the page up to date.
+3. If the tournament is named for someone, send a short blurb about them (and a photo if you have one) and I'll add it to the page.
+
+Thank you, and good luck with the tournament.
+
+Kyle Stoy
+Mat Whizzer`,
+  },
 }
 
-export type Fill = { name: string | null; school: string; program: 'M' | 'F' | null }
+export type Fill = { name: string | null; school: string; program: 'M' | 'F' | null; tournament?: string }
 
 const titles = /^(dr|mr|mrs|ms|coach)\.?\s+/i
 export function fillTemplate(t: string, f: Fill): string {
@@ -49,8 +64,9 @@ export function fillTemplate(t: string, f: Fill): string {
   const vals: Record<string, string> = {
     name: name || 'Hello', first: parts[0] ?? '', last: parts[parts.length - 1] ?? '', school: f.school, team,
     program: f.program === 'F' ? 'girls wrestling' : f.program === 'M' ? 'boys wrestling' : 'wrestling',
+    tournament: f.tournament ?? '',
   }
-  return t.replace(/\{(name|first|last|school|team|program)\}/g, (_, k) => vals[k])
+  return t.replace(/\{(name|first|last|school|team|program|tournament)\}/g, (_, k) => vals[k])
 }
 
 /** a Gmail compose window in the sender's own account, everything filled in */
@@ -62,7 +78,7 @@ export function gmailDraft(o: { from: string | null; to: string; subject: string
 
 // the greeting goes on by itself (Kyle 2026-12-11: "coaches get 'Hey Coach [last name],' and the ads get 'Hello [full
 // name],'"); a template holds what comes after it. A template saved with its own greeting line has it taken off.
-export const GREETING: Record<TemplateKey, string> = { coach: 'Hey Coach {last},', ad: 'Hello {first},  (a doctor: Hello Dr. {last},)' }
+export const GREETING: Record<TemplateKey, string> = { coach: 'Hey Coach {last},', ad: 'Hello {first},  (a doctor: Hello Dr. {last},)', tournament: 'Hello {first},  (a doctor: Hello Dr. {last},)' }
 const GREETING_LINE = /^\s*(hey|hello|hi|dear|good (morning|afternoon))?[^\n]{0,40}(\{(name|first|last)\}|coach)[^\n]{0,20},\s*\n+/i
 export const stripGreeting = (body: string) => body.replace(GREETING_LINE, '')
 
@@ -85,6 +101,6 @@ export const linkify = (body: string) =>
 
 /** the email for one contact: the greeting (no name on file: "Hey Coach," / "Hello,") then the template */
 export function composeEmail(key: TemplateKey, t: Template, f: Fill): { subject: string; body: string } {
-  const greet = key === 'ad' && (f.name ?? '').trim() ? adGreeting(f.name!) : (f.name ?? '').trim() ? fillTemplate(GREETING[key], f) : key === 'coach' ? 'Hey Coach,' : 'Hello,'
+  const greet = key !== 'coach' && (f.name ?? '').trim() ? adGreeting(f.name!) : (f.name ?? '').trim() ? fillTemplate(GREETING[key], f) : key === 'coach' ? 'Hey Coach,' : 'Hello,'
   return { subject: fillTemplate(t.subject, f), body: linkify(`${greet}\n\n${fillTemplate(stripGreeting(t.body), f)}`) }
 }

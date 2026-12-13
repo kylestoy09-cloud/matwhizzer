@@ -106,6 +106,63 @@ function Spinner() {
 
 // ── Overview Tab ──────────────────────────────────────────────────────────────
 
+/** the tournament's director (Kyle 2026-12-13): name and email, kept in tournament_contacts (admin only) and listed on
+ *  School Contacts → Tournament contacts, where every director is emailed */
+function DirectorFields({ gender, tid }: { gender: 'M' | 'F'; tid: string | null }) {
+  const [name, setName] = useState(''), [email, setEmail] = useState('')
+  const [was, setWas] = useState({ name: '', email: '' })
+  const [emailedAt, setEmailedAt] = useState<string | null>(null)
+  const [needs, setNeeds] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!tid) return
+    fetch(`/api/admin/tournament-contacts?gender=${gender}&tid=${tid}`, { cache: 'no-store' }).then(r => r.json()).then(d => {
+      const n = d.contact?.director_name ?? '', e = d.contact?.director_email ?? ''
+      setName(n); setEmail(e); setWas({ name: n, email: e }); setEmailedAt(d.contact?.emailed_at ?? null); setNeeds(!!d.needsMigration)
+    }).catch(() => {})
+  }, [gender, tid])
+  const save = async () => {
+    setBusy(true); setMsg(null)
+    try {
+      const r = await fetch('/api/admin/tournament-contacts', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, tid, name, email }) })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) { setMsg(d.error ?? 'Couldn’t save'); return }
+      const n = d.contact?.director_name ?? '', e = d.contact?.director_email ?? ''
+      if (e !== was.email) setEmailedAt(null)
+      setName(n); setEmail(e); setWas({ name: n, email: e }); setMsg('Saved')
+    } finally { setBusy(false) }
+  }
+  const field = 'block text-sm w-full border border-slate-300 px-3 py-2 focus:outline-none focus:ring-1 focus:ring-black disabled:bg-slate-50'
+  const off = !tid || needs
+  return (
+    <div className="border border-slate-200 p-3 space-y-3">
+      <div className="flex items-baseline gap-2">
+        <span className="text-xs font-bold uppercase tracking-wide text-slate-700">Tournament director</span>
+        <a href="/admin/school-contacts?tab=tournaments" target="_blank" rel="noreferrer" className="text-[11px] text-sky-700 underline">all tournament contacts</a>
+        {emailedAt && <span className="ml-auto text-[11px] text-green-700">emailed {new Date(emailedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>}
+      </div>
+      {needs && <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1">Run docs/migrations/20261213_tournament_contacts.sql in the Supabase SQL editor to turn this on.</p>}
+      {!tid && <p className="text-[11px] text-slate-400">Available after creating a tournament record</p>}
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1">Name</label>
+          <input className={field} value={name} onChange={e => setName(e.target.value)} disabled={off} placeholder="e.g. Pat Smith" />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1">Email</label>
+          <input type="email" className={field} value={email} onChange={e => setEmail(e.target.value)} disabled={off} placeholder="name@school.org"
+            onKeyDown={e => { if (e.key === 'Enter') save() }} />
+        </div>
+      </div>
+      <div className="flex items-center gap-3">
+        <button onClick={save} disabled={off || busy || (name.trim() === was.name && email.trim().toLowerCase() === was.email)} className="px-3 py-1.5 text-xs font-medium bg-black text-white hover:bg-slate-800 disabled:opacity-40">{busy ? 'Saving…' : 'Save director'}</button>
+        {msg && <span className={`text-xs ${msg === 'Saved' ? 'text-green-700' : 'text-red-600'}`}>{msg}</span>}
+      </div>
+    </div>
+  )
+}
+
 function OverviewTab({ data, onRefresh }: { data: DetailData; onRefresh: () => void }) {
   const { gender } = useAdminGender()
   const reg = data.registry
@@ -293,6 +350,8 @@ function OverviewTab({ data, onRefresh }: { data: DetailData; onRefresh: () => v
           <textarea className={`${field} h-20 resize-y`} value={notes} onChange={e => setNotes(e.target.value)} />
         </div>
       </div>
+
+      <DirectorFields gender={gender} tid={reg.in_season_tournament_id ?? null} />
 
       {error && <p className="text-sm text-red-600">{error}</p>}
 

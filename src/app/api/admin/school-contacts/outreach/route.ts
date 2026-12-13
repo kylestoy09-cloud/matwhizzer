@@ -12,7 +12,7 @@ import { logAdmin } from '@/lib/adminLog'
 
 export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
-const KEYS: TemplateKey[] = ['coach', 'ad']
+const KEYS: TemplateKey[] = ['coach', 'ad', 'tournament']
 
 export async function GET() {
   const user = await getAdminUser()
@@ -37,7 +37,7 @@ export async function PUT(req: NextRequest) {
   if (!subject || !body) return bad('A template needs a subject and a body')
   const db = createSupabaseAdmin()
   const { error } = await db.from('outreach_templates').upsert({ key: b.key, subject, body, updated_by: user.email ?? null, updated_at: new Date().toISOString() }, { onConflict: 'key' })
-  if (error) return bad(error.message, 500)
+  if (error) return bad(/key_check/.test(error.message) ? 'Run docs/migrations/20261213_tournament_contacts.sql in the Supabase SQL editor first.' : error.message, 500)
   await logAdmin(db, { admin_email: user.email ?? null, action: 'outreach_template_saved', details: { key: b.key } })
   return NextResponse.json({ ok: true })
 }

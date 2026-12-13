@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ContactRow, Program, ProgramSlot, Source } from '@/lib/schoolContacts'
 import { OutreachTodo } from './OutreachTodo'
+import { TournamentContacts } from './TournamentContacts'
 import { composeEmail, DEFAULT_TEMPLATES, GREETING, gmailDraft, stripGreeting, type Template, type TemplateKey } from '@/lib/outreach'
 
 const PROG_LABEL: Record<Program, string> = { M: 'Boys', F: 'Girls' }
@@ -99,7 +100,9 @@ export function SchoolContactsClient() {
   const [log, setLog] = useState<LogRow[]>([])
   const [outreachReady, setOutreachReady] = useState(true)
   // Contacts (the table) or To do (Kyle 2026-12-11: the scroll-down email list)
-  const [view, setView] = useState<'contacts' | 'todo'>('contacts')
+  const [view, setView] = useState<'contacts' | 'todo' | 'tournaments'>('contacts')
+  // ?tab=tournaments (the link on a tournament's Overview) opens that tab
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get('tab'); if (t === 'tournaments' || t === 'todo') setView(t) }, [])
   const [showTemplates, setShowTemplates] = useState(false)
   useEffect(() => {
     fetch('/api/admin/school-contacts/outreach', { cache: 'no-store' }).then(r => r.json()).then(d => {
@@ -261,11 +264,25 @@ export function SchoolContactsClient() {
   const pct = (a: number, b: number) => `${a} of ${b}`
   const sticky = 'sticky left-0 z-10 bg-white'
   // To do (Kyle 2026-12-11): the scroll-down email list, with To do / Completed
+  // Tournament contacts (Kyle 2026-12-13): each tournament's director, and the email to all of them
+  if (view === 'tournaments') return (
+    <div className="p-6">
+      <h1 className="text-2xl font-bold">School Contacts</h1>
+      <div className="mt-3 flex border-b border-slate-300 text-sm">
+        {([['contacts', 'Contacts'], ['todo', 'To do'], ['tournaments', 'Tournament contacts']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setView(k)} className={`-mb-px border-b-2 px-4 py-1.5 ${view === k ? 'border-black font-semibold' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
+        ))}
+      </div>
+      {showTemplates && <Templates start="tournament" templates={templates} sample={rows.find(r => r.programs.M?.coach && r.adName) ?? rows[0]} canSave={outreachReady}
+        onSaved={(k, t) => { setTemplates(x => ({ ...x, [k]: t })); setShowTemplates(false) }} />}
+      <TournamentContacts me={me} templates={templates} onTemplates={() => setShowTemplates(v => !v)} />
+    </div>
+  )
   if (view === 'todo') return (
     <div className="p-6">
       <h1 className="text-2xl font-bold">School Contacts</h1>
       <div className="mt-3 flex border-b border-slate-300 text-sm">
-        {([['contacts', 'Contacts'], ['todo', 'To do']] as const).map(([k, l]) => (
+        {([['contacts', 'Contacts'], ['todo', 'To do'], ['tournaments', 'Tournament contacts']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setView(k)} className={`-mb-px border-b-2 px-4 py-1.5 ${view === k ? 'border-black font-semibold' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
         ))}
       </div>
@@ -279,7 +296,7 @@ export function SchoolContactsClient() {
     <div className="p-6">
       <h1 className="text-2xl font-bold">School Contacts</h1>
       <div className="mt-3 flex border-b border-slate-300 text-sm">
-        {([['contacts', 'Contacts'], ['todo', 'To do']] as const).map(([k, l]) => (
+        {([['contacts', 'Contacts'], ['todo', 'To do'], ['tournaments', 'Tournament contacts']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setView(k)} className={`-mb-px border-b-2 px-4 py-1.5 ${view === k ? 'border-black font-semibold' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
         ))}
       </div>
@@ -380,15 +397,15 @@ export function SchoolContactsClient() {
 }
 
 /** the two email templates (Kyle 2026-12-11), each with a live preview on a real school */
-function Templates({ templates, sample, canSave, onSaved }: {
-  templates: Record<TemplateKey, Template>; sample: ContactRow; canSave: boolean; onSaved: (k: TemplateKey, t: Template) => void
+function Templates({ templates, sample, canSave, onSaved, start = 'coach' }: {
+  templates: Record<TemplateKey, Template>; sample: ContactRow; canSave: boolean; onSaved: (k: TemplateKey, t: Template) => void; start?: TemplateKey
 }) {
-  const [key, setKey] = useState<TemplateKey>('coach')
-  const [draft, setDraft] = useState<Template>({ ...templates.coach, body: stripGreeting(templates.coach.body) })
+  const [key, setKey] = useState<TemplateKey>(start)
+  const [draft, setDraft] = useState<Template>({ ...templates[start], body: stripGreeting(templates[start].body) })
   const [msg, setMsg] = useState<string | null>(null)
   // the greeting is automatic (Kyle 2026-12-11), so the editor holds what comes after it
   const pick = (k: TemplateKey) => { setKey(k); setDraft({ ...templates[k], body: stripGreeting(templates[k].body) }); setMsg(null) }
-  const f = key === 'coach' ? { name: sample.programs.M?.coach ?? null, school: sample.name, program: 'M' as const } : { name: sample.adName, school: sample.name, program: null }
+  const f = key === 'coach' ? { name: sample.programs.M?.coach ?? null, school: sample.name, program: 'M' as const } : key === 'tournament' ? { name: 'Pat Director', school: sample.name, program: null, tournament: 'Sample Holiday Tournament' } : { name: sample.adName, school: sample.name, program: null }
   const save = async () => {
     const r = await fetch('/api/admin/school-contacts/outreach', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, ...draft }) })
     const d = await r.json().catch(() => ({}))
@@ -398,10 +415,10 @@ function Templates({ templates, sample, canSave, onSaved }: {
   return (
     <div className="mt-4 border border-slate-300 p-4">
       <div className="flex items-center gap-2">
-        {(['coach', 'ad'] as const).map(k => (
-          <button key={k} onClick={() => pick(k)} className={`border px-3 py-1 text-sm ${key === k ? 'border-black bg-black text-white' : 'border-slate-300'}`}>{k === 'coach' ? 'Coach email' : 'AD email'}</button>
+        {(['coach', 'ad', 'tournament'] as const).map(k => (
+          <button key={k} onClick={() => pick(k)} className={`border px-3 py-1 text-sm ${key === k ? 'border-black bg-black text-white' : 'border-slate-300'}`}>{k === 'coach' ? 'Coach email' : k === 'ad' ? 'AD email' : 'Tournament director email'}</button>
         ))}
-        <span className="text-xs text-slate-500">Fills in: {'{name}'} {'{first}'} {'{last}'} {'{school}'} {'{team}'} (e.g. Collingswood Girls Wrestling) {'{program}'}</span>
+        <span className="text-xs text-slate-500">{key === 'tournament' ? <>Fills in: {'{tournament}'} (its name) {'{first}'} {'{last}'} {'{name}'}</> : <>Fills in: {'{name}'} {'{first}'} {'{last}'} {'{school}'} {'{team}'} (e.g. Collingswood Girls Wrestling) {'{program}'}</>}</span>
       </div>
       <div className="mt-3 grid gap-4 md:grid-cols-2">
         <div>
@@ -414,7 +431,7 @@ function Templates({ templates, sample, canSave, onSaved }: {
           </div>
         </div>
         <div className="border border-slate-200 bg-slate-50 p-3 text-sm">
-          <div className="text-xs text-slate-500">Preview: {sample.name}</div>
+          <div className="text-xs text-slate-500">Preview: {key === 'tournament' ? 'a sample tournament' : sample.name}</div>
           <div className="mt-1 font-semibold">{composeEmail(key, draft, f).subject}</div>
           <div className="mt-2 whitespace-pre-wrap">{composeEmail(key, draft, f).body}</div>
         </div>
