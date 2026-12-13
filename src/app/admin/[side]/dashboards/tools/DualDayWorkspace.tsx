@@ -33,6 +33,7 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
   // results that came in by email: Load puts one (or all of the day's) into the paste box below
   const [feed, setFeed] = useState<{ text: string; n: number } | null>(null)
   const [read, setRead] = useState<string | null>(null)
+  const [tab, setTab] = useState<'day' | 'all'>('day')
   const pasteRef = useRef<HTMLElement>(null)
   const loadMail = (es: DayEmail[]) => {
     if (!es.length) return
@@ -49,17 +50,26 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
   const handled = (mail?.duals ?? []).filter(e => e.here && e.status !== 'new')
   const md = (x: string | null) => (x ? `${Number(x.slice(5, 7))}/${Number(x.slice(8, 10))}` : '')
   const at = (x: string) => new Date(x).toLocaleString('en-US', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-  const mailRow = (e: DayEmail) => (
+  // why each one is still on the list, in words
+  const WHY: Record<DayEmail['why'], { tag: string; cls: string; note: (e: DayEmail) => string }> = {
+    waiting: { tag: 'Not imported yet', cls: 'bg-amber-200 text-amber-900', note: () => 'Load it and import.' },
+    changed: { tag: 'Score differs from what is imported', cls: 'bg-red-200 text-red-900', note: e => `On the site: ${e.onFile ?? '—'}. This email came in after that import: check which is right, re-import if this one is.` },
+    again: { tag: 'Sent again, same score', cls: 'bg-slate-200 text-slate-700', note: () => 'Already imported with this score and it came in again. A bout may have changed: Read it, or mark it Done.' },
+    untied: { tag: 'Schools not recognized', cls: 'bg-violet-200 text-violet-900', note: () => 'Its two schools couldn\u2019t be told, so it isn\u2019t known whether this dual is in. Load it: the import asks which schools they are and remembers.' },
+  }
+  const mailRow = (e: DayEmail, full = false) => (
     <div key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-200 px-3 py-1.5 text-[13px]">
-      {!e.here && <span className="w-10 tabular-nums text-slate-500">{md(e.meet_date)}</span>}
+      {(full || !e.here) && <span className="w-10 tabular-nums text-slate-500">{md(e.meet_date)}</span>}
       <span className="font-semibold">{e.team1} {e.team1_score} · {e.team2} {e.team2_score}</span>
-      <span className="text-xs text-slate-500">{e.bouts} bouts · received {at(e.received_at)}
-        {e.here && !e.itemKey ? ' · not on this day\u2019s schedule' : ''}{e.after ? ' · came in after this dual was imported (a correction?)' : ''}{e.gender == null ? ' · boys or girls not clear from the weights' : ''}</span>
+      <span className={`whitespace-nowrap px-1.5 text-[11px] font-semibold ${WHY[e.why].cls}`}>{WHY[e.why].tag}</span>
+      <span className="text-xs text-slate-500">{e.bouts} bouts · received {at(e.received_at)}{e.here && !e.itemKey && e.why !== 'untied' ? ' · not on this day\u2019s schedule' : ''}{e.gender == null ? ' · boys or girls not clear from the weights' : ''}</span>
       <span className="ml-auto flex gap-2 text-xs">
+        {e.dualId && <a href={`/meets/${e.dualId}`} target="_blank" rel="noreferrer" className="border border-slate-400 px-2 py-0.5">On the site</a>}
         <button onClick={() => loadMail([e])} className="bg-black px-2 py-0.5 font-semibold text-white">Load</button>
         <button onClick={() => setRead(o => (o === e.id ? null : e.id))} className="border border-slate-400 px-2 py-0.5">{read === e.id ? 'Hide' : 'Read'}</button>
         <button onClick={() => markMail(e.id, 'done')} className="border border-slate-400 px-2 py-0.5">Done</button>
       </span>
+      <p className="w-full text-xs text-slate-600">{WHY[e.why].note(e)}</p>
       {read === e.id && <pre className="w-full whitespace-pre-wrap border border-slate-200 bg-white p-2 font-mono text-[11px]">{e.body}</pre>}
     </div>
   )
@@ -67,8 +77,24 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
   const done = (i: DayItem) => !!i.result || !!i.closed
   return (
     <div className="space-y-4 p-4 text-sm">
+      {/* Kyle 2026-12-13: every emailed result still to be looked at, from any day, on every day's task */}
+      <div className="flex border-b border-black text-xs font-bold">
+        <button onClick={() => setTab('day')} className={`px-4 py-1.5 ${tab === 'day' ? 'bg-black text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{date}</button>
+        <button onClick={() => setTab('all')} className={`border-l border-black px-4 py-1.5 ${tab === 'all' ? 'bg-black text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>Outstanding emailed results{mail?.ready ? ` (${waiting.length})` : ''}</button>
+      </div>
+      {tab === 'all' && mail?.ready && (
+        <section className="border border-black">
+          <div className="border-b border-black bg-slate-50 px-3 py-2"><span className="font-semibold text-slate-800">Every emailed result still to be looked at, any day</span> <span className="text-xs text-slate-500">{waiting.length} · one leaves the list when its dual is imported, or when you mark it Done</span></div>
+          {!waiting.length && <p className="px-3 py-2 text-xs text-slate-500">Nothing outstanding.</p>}
+          {(['changed', 'untied', 'waiting', 'again'] as const).map(w => { const list = waiting.filter(e => e.why === w).sort((x, y) => (x.meet_date ?? '').localeCompare(y.meet_date ?? '')); return list.length ? (
+            <Fragment key={w}>
+              <div className={`border-t border-slate-300 px-3 py-1 text-xs font-bold uppercase tracking-wide ${WHY[w].cls}`}>{WHY[w].tag} · {list.length}{w === 'waiting' && list.length > 1 && <button onClick={() => loadMail(list)} className="ml-3 underline">load all {list.length}</button>}</div>
+              {list.map(e => mailRow(e, true))}
+            </Fragment>) : null })}
+        </section>
+      )}
       {mail && !mail.ready && <p className="border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">Results by email: run docs/migrations/20261212_emailed_results.sql to switch this on.</p>}
-      {mail?.ready && (
+      {tab === 'day' && mail?.ready && (
         <section className="border border-black">
           <div className="flex flex-wrap items-center gap-3 border-b border-black bg-slate-50 px-3 py-2">
             <span className="font-semibold text-slate-800">Results by email · {date}</span>
@@ -76,9 +102,8 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
             {today.length > 1 && <button onClick={() => loadMail(today)} className="ml-auto bg-black px-3 py-1 text-xs font-semibold text-white">Load all {today.length}</button>}
           </div>
           {!waiting.length && <p className="px-3 py-2 text-xs text-slate-500">{handled.length ? 'Every emailed result for this day is in.' : 'Nothing has come in by email for this day yet.'}</p>}
-          {today.map(mailRow)}
-          {elsewhere.length > 0 && <div className="border-t border-slate-300 bg-slate-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-slate-600">Waiting from other days · {elsewhere.length}</div>}
-          {elsewhere.map(mailRow)}
+          {today.map(e => mailRow(e))}
+          {elsewhere.length > 0 && <button onClick={() => setTab('all')} className="block w-full border-t border-slate-300 bg-amber-50 px-3 py-1.5 text-left text-xs font-semibold text-amber-900 underline">{elsewhere.length} more from other days still to be looked at: see Outstanding emailed results</button>}
           {mail.other.length > 0 && (
             <details className="border-t border-slate-200 px-3 py-1.5 text-xs">
               <summary className="cursor-pointer text-slate-600">Other mail that came in, not read as a dual result ({mail.other.length})</summary>
@@ -93,7 +118,7 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
           )}
         </section>
       )}
-      <section className="border border-slate-200">
+      <section className={`border border-slate-200 ${tab === 'day' ? '' : 'hidden'}`}>
         <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2">
           <span className="font-semibold text-slate-800">Scheduled duals · {date}</span>{r?.playoffDay && <span className="bg-emerald-100 px-1.5 text-xs font-semibold text-emerald-800">team playoff day</span>}
           {r && <span className="text-xs text-slate-500">{r.items.length - r.open} of {r.items.length} done · {r.open} open{r.extra.length ? ` · ${r.extra.length} not on the schedule` : ''}</span>}
