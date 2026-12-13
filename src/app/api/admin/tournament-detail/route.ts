@@ -1,3 +1,4 @@
+import { logAdmin } from '@/lib/adminLog'
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
