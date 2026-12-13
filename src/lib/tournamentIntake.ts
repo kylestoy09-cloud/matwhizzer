@@ -71,7 +71,9 @@ export async function guessCodes(g: G, tid: string, codes: string[], db: Db = cr
     if (hits.length > 1 && here.length > 1) return { code, school_id: null, name: null, options: teams }
     // a team here comes first: by its saved code, then by its name. A code saved for a school that isn't here (BECA is
     // Bergen Catholic's, and Bethlehem Catholic's at the Ironman) only counts when no team fits (Kyle 2026-12-12)
-    const id = pick ?? byName(code, teams) ?? (hits.length === 1 ? hits[0] : null) ?? byName(code, nj)
+    // a tournament whose teams are set up: a code is only ever read as one of its teams, never as some other school
+    // on file (Ironman 2026: NORT fit four teams there, so it fell through to North Star Academy; Kyle 2026-12-13)
+    const id = pick ?? byName(code, teams) ?? (teamIds.size ? null : (hits.length === 1 ? hits[0] : null) ?? byName(code, nj))
     return { code, school_id: id, name: id != null ? nm.get(id) ?? [...teams, ...nj].find(t => t.id === id)?.name ?? null : null, options: teams }
   })
 }

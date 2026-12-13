@@ -210,8 +210,11 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
     return by
   }, [draws, lineHit])
   useEffect(() => {
-    setPick(p => { let n = p; for (const [code, set] of codeFromList) if (set.size === 1) { const id = [...set][0]; if (n[code] !== id) n = { ...n, [code]: id } } return n })
-  }, [codeFromList])
+    // the wrestler list always wins over a guess, whichever loads first: the code guesses come back from the server
+    // after the PDF is read and used to overwrite these (Kyle 2026-12-13: Ironman NORT "read as North Star Academy").
+    // A code the list splits between two schools has no one school: left blank, each line takes its own from the list
+    setPick(p => { let n = p; for (const [code, set] of codeFromList) { const id = set.size === 1 ? [...set][0] : null; if (n[code] !== id) n = { ...n, [code]: id } } return n })
+  }, [codeFromList, codes])
   const covered = (code: string) => (draws ?? []).every(d => d.lines.every((l, i) => !l || l.code !== code || lineHit.get(`${d.weight}-${i}`)?.school != null))
   const allLines = (draws ?? []).flatMap(d => d.lines.flatMap((l, i) => (l ? [{ key: `${d.weight}-${i}`, weight: d.weight, name: l.name, code: l.code }] : [])))
   const offTheList = inPlay.length ? allLines.filter(l => !lineHit.has(l.key)) : []
@@ -231,7 +234,8 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
   const unmatched = codes.filter(c => pick[c.code] == null && !covered(c.code))
   // codes to look into: not matched, or matched to a school that isn't one of the tournament's teams, with the
   // bracket lines they came from (Kyle 2026-12-12: "tell me the weight and wrestler in question")
-  const offList = codes.filter(c => (pick[c.code] == null && !covered(c.code)) || (pick[c.code] != null && c.options.length > 0 && !c.options.some(o => o.id === pick[c.code])))
+  // (a code whose every line is on the wrestler list needs no look: each line has its school from the list)
+  const offList = codes.filter(c => !covered(c.code) && (pick[c.code] == null || (c.options.length > 0 && !c.options.some(o => o.id === pick[c.code]))))
   const linesOf = (code: string) => (draws ?? []).flatMap(d => d.lines.flatMap(l => (l && l.code === code ? [{ weight: d.weight, name: l.name, seed: l.seed }] : [])))
   // a line cut off before its school code (TrackWrestling events on Flo cut long names): its school and full name
   // are needed here, or the wrestler would be saved with no school and no profile (code review 2026-12-03)
