@@ -61,6 +61,13 @@ export function buildWeightBracket(bouts: BracketBout[]): WeightBracket {
     seen.add(k); return true
   })
   const champ = list.filter(b => isChamp(b.round) && b.round !== '2nd_Place_Match')
+  // Both semifinals decided and no final on file (not wrestled yet, or left out of the results: Dover Holiday 2026
+  // 138): the final still shows, its two finalists with the result "TBD" (Kyle 2026-12-13)
+  const semis = champ.filter(b => b.round === 'SF')
+  if (semis.length === 2 && semis.every(b => b.winner) && !champ.some(b => roundStep(b.round) > roundStep('SF'))) {
+    const won = (b: BracketBout) => (b.winner === 'top' ? b.top : b.bottom)
+    champ.push({ id: `tbd-final-${semis[0].id}`, round: 'F', top: won(semis[0]), bottom: won(semis[1]), winner: null, result: 'TBD' })
+  }
   const cons = list.filter(b => !isChamp(b.round))
 
   // each wrestler's championship bouts, earliest first
