@@ -36,6 +36,14 @@ export function readFloWrestlerList(text: string): ListEntry[] {
   return out
 }
 
+/** the two differ by one letter (changed, added or dropped) */
+function oneApart(a: string, b: string): boolean {
+  if (a === b) return true
+  if (a.length < b.length) [a, b] = [b, a]
+  let i = 0; while (i < b.length && a[i] === b[i]) i++
+  return a.length === b.length ? a.slice(i + 1) === b.slice(i + 1) : a.slice(i + 1) === b.slice(i)
+}
+
 /** a division for girls ("Women`s Ironman 2026", "Girls Varsity") */
 export const girlsDivision = (d: string) => /\b(wom[ae]n|girl|female)/i.test(d)
 
@@ -50,7 +58,8 @@ export function findOnList(list: ListEntry[], weight: number, name: string, cutO
   const n = norm(name)
   if (!n) return null
   const here = list.filter(e => e.weight === weight)
-  const one = (xs: ListEntry[], how: ListHit['how']): ListHit | null => (xs.length === 1 ? { entry: xs[0], how } : null)
+  // one wrestler listed twice (entered in two divisions, or a doubled line: same name, same school) is one wrestler
+  const one = (xs: ListEntry[], how: ListHit['how']): ListHit | null => (xs.length === 1 || (xs.length > 1 && xs.every(e => e.school === xs[0].school && e.keys[0] === xs[0].keys[0])) ? { entry: xs.find(e => e.weight === weight) ?? xs[0], how } : null)
   // a seed the bracket prints by last name only: the one wrestler of that last name at the weight
   if (lastOnly) return one(here.filter(e => norm(e.last) === n || e.keys.some(k => k.endsWith(n) && norm(e.last).length && n.endsWith(norm(e.last)))), 'last')
   const exact = here.filter(e => e.keys.includes(n))
@@ -59,7 +68,14 @@ export function findOnList(list: ListEntry[], weight: number, name: string, cutO
   const close = rest ? here.filter(e => norm(e.last) === rest && norm(e.first).slice(0, 1) === fi) : []
   if (close.length) return one(close, 'close')
   if (cutOff && n.length >= 5) { const cut = here.filter(e => e.keys.some(k => k.startsWith(n))); if (cut.length) return one(cut, 'cut') }
-  return one(list.filter(e => e.keys.includes(n)), 'other weight')
+  const other = list.filter(e => e.keys.includes(n))
+  if (other.length) return one(other, 'other weight')
+  // a suffix on one side only ("Catanon Jr"), or one letter apart ("Castanon"): at this weight, when only one fits
+  const bare = (k: string) => k.replace(/(jr|sr|ii|iii|iv)$/, '')
+  const sfx = here.filter(e => e.keys.some(k => bare(k) === bare(n)))
+  if (sfx.length) return one(sfx, 'close')
+  if (n.length >= 8) { const off = here.filter(e => e.keys.some(k => Math.abs(k.length - n.length) <= 1 && oneApart(k, n))); if (off.length) return one(off, 'close') }
+  return null
 }
 
 /** a school name with the parts that differ from one listing to the next taken off: "(PA)", "High School", "HS" */

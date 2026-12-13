@@ -198,9 +198,10 @@ export function SeedPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid: st
   const lineHit = useMemo(() => {
     const m = new Map<string, { hit: ListHit; school: number | null }>()
     if (!draws || !inPlay.length) return m
-    for (const d of draws) d.lines.forEach((l, i) => { if (!l) return; const hit = findOnList(inPlay, d.weight, l.name, !l.code, l.short === true); if (hit) m.set(`${d.weight}-${i}`, { hit, school: schoolOfList(hit.entry.school) }) })
+    for (const d of draws) d.lines.forEach((l, i) => { if (!l) return; // not in the divisions ticked: the rest of the paste is tried too (a line with no division, or one left unticked)
+      const hit = findOnList(inPlay, d.weight, l.name, !l.code, l.short === true) ?? (entries.length > inPlay.length ? findOnList(entries.filter(e => !onDivs.has(e.division) && girlsDivision(e.division) === (gender === 'F')), d.weight, l.name, !l.code, l.short === true) : null); if (hit) m.set(`${d.weight}-${i}`, { hit, school: schoolOfList(hit.entry.school) }) })
     return m
-  }, [draws, inPlay, lpick, lguess]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [draws, inPlay, entries, onDivs, lpick, lguess]) // eslint-disable-line react-hooks/exhaustive-deps
   // a code whose every listed line is one school is that school (Flo's codes are no longer guessed at); a code the
   // list splits between two schools needs no pick as long as each of its lines is on the list
   const codeFromList = useMemo(() => {
