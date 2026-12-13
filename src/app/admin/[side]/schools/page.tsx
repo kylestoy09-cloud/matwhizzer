@@ -27,6 +27,9 @@ export default async function SchoolsPage() {
     <div className="max-w-5xl mx-auto px-4 pt-4 pb-16 space-y-8">
       <AdminBackButton />
 
+      {/* first on the page: under the 600-px school list nobody found it (Kyle 2026-12-13) */}
+      <SchoolMergerTool schools={schools} />
+
       <div>
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-sm font-semibold text-slate-700">School Profiles</h2>
@@ -38,8 +41,6 @@ export default async function SchoolsPage() {
         </div>
         <SchoolDirectoryLink schools={schools} />
       </div>
-
-      <SchoolMergerTool schools={schools} />
 
       {currentSeason && (
         <div>
