@@ -11,7 +11,7 @@ import { getSiteLook } from '@/lib/siteLookServer'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { lookUpLastNames, listSchools, guessCodes, loadDraws, saveDraw, saveTeamScores, teamScoreSchools, setTeamScoreSchool, scoreTournament, teamSeeds, saveTeamSeeds, rememberListPick, holdResults, savedTeamScores, pendingResults, confirmResults, discardResults } from '@/lib/tournamentIntake'
+import { lookUpLastNames, listSchools, guessCodes, loadDraws, saveDraw, saveTeamScores, teamScoreSchools, setTeamScoreSchool, clearTeamScoreSchool, scoreTournament, teamSeeds, saveTeamSeeds, rememberListPick, holdResults, savedTeamScores, pendingResults, confirmResults, discardResults } from '@/lib/tournamentIntake'
 import { logAdmin } from '@/lib/adminLog'
 
 export const dynamic = 'force-dynamic'
@@ -64,7 +64,8 @@ export async function POST(req: NextRequest) {
     const rows = b.source === 'calculated' ? b.rows ?? [] : await teamScoreSchools(g, tid, b.rows ?? [], db)
     out = await saveTeamScores(tid, rows, b.source === 'calculated' ? 'calculated' : 'official', db)
     if (!out.error) out = { ...out, unmatched: rows.filter((r: { school_id: number | null }) => r.school_id == null).length }
-  } else if (b.action === 'team_score_school') out = await setTeamScoreSchool(tid, String(b.name ?? ''), Number(b.school_id), db)
+  } else if (b.action === 'team_score_unlink') out = await clearTeamScoreSchool(tid, String(b.name ?? ''), db)
+  else if (b.action === 'team_score_school') out = await setTeamScoreSchool(tid, String(b.name ?? ''), Number(b.school_id), db)
   else return NextResponse.json({ error: 'unknown action' }, { status: 400 })
   if (out.error) return NextResponse.json(out, { status: 500 })
   await logAdmin(db, { admin_email: who, action: `tournament_${b.action}`, entity_type: g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments', entity_id: tid, details: out })

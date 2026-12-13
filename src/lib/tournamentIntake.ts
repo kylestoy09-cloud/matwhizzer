@@ -544,6 +544,12 @@ export async function setTeamScoreSchool(tid: string, name: string, schoolId: nu
   return { set: data?.length ?? 0 }
 }
 
+/** undo a team match: the score goes back to name-only, to be picked again (Kyle 2026-12-13: "i can't figure out how to go back") */
+export async function clearTeamScoreSchool(tid: string, name: string, db: Db = createSupabaseAdmin()) {
+  const { data, error } = await db.from('in_season_tournament_team_scores').update({ school_id: null }).eq('tournament_id', tid).eq('school_name', name).select('id')
+  return error ? { error: error.message } : { cleared: data?.length ?? 0 }
+}
+
 export async function savedTeamScores(tid: string, db: Db = createSupabaseAdmin()) {
   const { data, error } = await db.from('in_season_tournament_team_scores').select('place, school_id, school_name, score, source, schools(display_name)').eq('tournament_id', tid).order('place').limit(1000)
   if (error) return { scores: [] }
