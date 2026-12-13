@@ -233,6 +233,13 @@ export async function POST(req: NextRequest) {
       })
 
       let tournamentType = tournamentTypes[tkey] ?? 'inside'
+      // nothing read under the tournament's name (2026-12-13: Lancer Kickoff, a paste that held only the name and date
+      // line, made an empty tournament and reported "imported"): no record is made and it is reported as not entered
+      if (!t.bouts.length && !t.placements.length && !t.team_scores.length) {
+        results.push({ tournament: t.name, bouts_inserted: 0, placements_upserted: 0, team_scores_inserted: 0, wrestlers_created: 0, skipped: false,
+          error: 'Nothing was entered: no bouts, placements or team scores were read from the paste (only the tournament name and date). Paste the full results and run it again.' })
+        continue
+      }
       // If venue is NJ (inside) but the deduplicated bout list has confirmed OOS schools → inside_outside
       if (tournamentType === 'inside') {
         const hasOos = dedupedBoutsAll.some(b =>

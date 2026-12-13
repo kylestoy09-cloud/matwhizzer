@@ -1140,6 +1140,8 @@ export function RtfImportClient() {
                         ? <span className="text-xs text-red-700">{r.error}</span>
                         : r.skipped
                         ? <span className="text-xs text-amber-700">skipped (bouts existed)</span>
+                        : !r.bouts_inserted && !r.placements_upserted && !r.team_scores_inserted
+                        ? <span className="text-xs font-semibold text-red-700">Nothing entered: 0 bouts were saved</span>
                         : <span className="text-xs text-green-700 font-medium">✓ imported</span>}
                       {r.pl_error && <div className="text-xs text-red-600 mt-1">placement error: {r.pl_error}</div>}
                       {r.ts_error && <div className="text-xs text-red-600 mt-1">team score error: {r.ts_error}</div>}
