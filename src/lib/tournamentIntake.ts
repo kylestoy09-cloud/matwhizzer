@@ -388,10 +388,23 @@ export async function saveResults(g: G, tid: string, bouts: PlacedBout[], who: s
       source_format: 'csv', ...resultOf(b.winType, b.result),
     }
   })
+  // A bout that is already live, the same one (same weight, round, wrestlers and score): it stays where it is and takes
+  // the new file's result details. Inserting it again broke the table's one-row-per-bout rule ("tb_unique_bout"), so
+  // confirming a file that had been confirmed before could never go through (Robin Leff, Kyle 2026-12-13).
+  const keyOf = (b: { weight_class: unknown; round: unknown; wrestler1_id: unknown; wrestler2_id: unknown; winner_score: unknown; loser_score: unknown }) =>
+    b.wrestler1_id == null || b.wrestler2_id == null || b.winner_score == null || b.loser_score == null ? null : [b.weight_class, b.round, b.wrestler1_id, b.wrestler2_id, b.winner_score, b.loser_score].join('|')
+  const liveByKey = new Map<string, string>()
+  for (const o of oldBouts ?? []) { const k = keyOf(o as never); if (k) liveByKey.set(k, o.id as string) }
+  const kept = new Set<string>(), fresh: typeof boutRows = [], same: (typeof boutRows[number] & { id: string })[] = []
+  for (const b of boutRows) { const k = keyOf(b), id = k ? liveByKey.get(k) : undefined; if (id && !kept.has(id)) { kept.add(id); same.push({ ...b, id }) } else fresh.push(b) }
   // the new bouts in first; any failure takes back what went in and leaves the old ones untouched
   const newIds: string[] = []
-  for (let i = 0; i < boutRows.length; i += 500) {
-    const r = await db.from(t.bouts).insert(boutRows.slice(i, i + 500)).select('id')
+  for (let i = 0; i < same.length; i += 500) {
+    const r = await db.from(t.bouts).upsert(same.slice(i, i + 500), { onConflict: 'id' })
+    if (r.error) return { error: r.error.message }
+  }
+  for (let i = 0; i < fresh.length; i += 500) {
+    const r = await db.from(t.bouts).insert(fresh.slice(i, i + 500)).select('id')
     if (r.error) { await undo(db, t.bouts, newIds); return { error: r.error.message } }
     newIds.push(...(r.data ?? []).map(x => x.id as string))
   }
@@ -411,7 +424,7 @@ export async function saveResults(g: G, tid: string, bouts: PlacedBout[], who: s
     return { error: plIns.error.message }
   }
   // then the old bouts out
-  await undo(db, t.bouts, (oldBouts ?? []).map(b => b.id as string))
+  await undo(db, t.bouts, (oldBouts ?? []).map(b => b.id as string).filter(id => !kept.has(id)))
   return { bouts: boutRows.length, placements: pl.length, profilesMade: made, by: who }
 }
 
