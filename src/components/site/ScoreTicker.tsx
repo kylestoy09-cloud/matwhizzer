@@ -18,7 +18,9 @@ const dayLabel = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('e
 // mine (Kyle 2026-12-06, mock first): the fan's schools — their school, followed schools, followed wrestlers' schools —
 // first and lit up (boys light blue, girls light rose) so they stand out
 // demoMine: the Aesthetic Tool's preview — these schools shown as if the fan follows them
-export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, demoMine }: { gender?: 'M' | 'F'; showRanks?: boolean; mine?: boolean; demoMine?: number[] }) {
+// tournaments (Kyle 2026-12-13, mock first): the day's tournaments, each a box the size of a dual's that opens its page,
+// after the duals; "Tournaments" in the filter shows only them
+export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, demoMine, tournaments = false }: { gender?: 'M' | 'F'; showRanks?: boolean; mine?: boolean; demoMine?: number[]; tournaments?: boolean }) {
   const [fetchedMine, setMineIds] = useState<number[]>([])
   const mineIds = demoMine ?? fetchedMine
   // each of the fan's schools in its own colors (Kyle 2026-12-06): the lighter school color fills the box, the darker
@@ -72,7 +74,7 @@ export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, dem
     if (!filter) return
     let off = false
     const pins = mine && mineIds.length ? mineIds : pin
-    const url = `/api/scoreboard?gender=${gender}&filter=${encodeURIComponent(filter)}${date ? `&date=${date}` : ''}${pins.length ? `&pin=${pins.join(',')}` : ''}`
+    const url = `/api/scoreboard?gender=${gender}&filter=${encodeURIComponent(filter)}${date ? `&date=${date}` : ''}${pins.length ? `&pin=${pins.join(',')}` : ''}${tournaments ? '&tournaments=1' : ''}`
     // live (Kyle 2026-12-06): refreshes itself — every 15 s while a dual on it is being scored, else every minute;
     // not while the tab is hidden
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -84,7 +86,7 @@ export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, dem
     const tick = () => { if (off) return; if (document.hidden) { timer = setTimeout(tick, 15_000); return } load() }
     load()
     return () => { off = true; if (timer) clearTimeout(timer) }
-  }, [filter, date, gender, pin, mine, mineIds.join(',')])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [filter, date, gender, pin, mine, mineIds.join(','), tournaments])   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="bg-[#0c1729] border-b border-[#1e2d48]">
@@ -93,10 +95,11 @@ export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, dem
           <select value={filter ?? 'top25'} onChange={e => { picked.current = true; setFilter(e.target.value as ScoreFilter) }}
             className="bg-[#111f36] text-[10px] font-semibold text-slate-200 border border-[#1e2d48] rounded px-1 py-0.5 focus:outline-none cursor-pointer">
             {OPTIONS.map(o => <option key={o.v} value={o.v}>{o.label}</option>)}
+            {tournaments && <option value="tournaments">Tournaments</option>}
           </select>
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-black uppercase tracking-widest text-[#d4192a]">SCORES</span>
-            <span className="text-[10px] text-slate-500">{sb ? `${sb.tiles.length} dual${sb.tiles.length === 1 ? '' : 's'}` : '…'}</span>
+            <span className="text-[10px] text-slate-500 whitespace-nowrap">{!sb ? '…' : sb.filter === 'tournaments' ? `${sb.events?.length ?? 0} tournament${sb.events?.length === 1 ? '' : 's'}` : `${sb.tiles.length} dual${sb.tiles.length === 1 ? '' : 's'}${sb.events?.length ? ` · ${sb.events.length} tourn.` : ''}`}</span>
           </div>
           <div className="flex items-center justify-between gap-1 text-[10px] text-slate-400">
             <button disabled={!sb?.prev} onClick={() => sb?.prev && setDate(sb.prev)} className="px-1 hover:text-white disabled:opacity-25" aria-label="Day before">‹</button>
@@ -104,7 +107,7 @@ export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, dem
             <button disabled={!sb?.next} onClick={() => sb?.next && setDate(sb.next)} className="px-1 hover:text-white disabled:opacity-25" aria-label="Day after">›</button>
           </div>
         </div>
-        {sb && !sb.tiles.length && (
+        {sb && !sb.tiles.length && sb.filter !== 'tournaments' && !sb.events?.length && (
           <div className="flex items-center px-4 text-[11px] text-slate-500">{sb.total ? `No ${OPTIONS.find(o => o.v === sb.filter)?.label} duals this day (${sb.total} in all).` : 'No duals this day.'}</div>
         )}
         {sb?.tiles.map(m => {
@@ -129,6 +132,14 @@ export function ScoreTicker({ gender = 'M', showRanks = false, mine = false, dem
             </Link>
           )
         })}
+        {sb?.filter === 'tournaments' && !sb.events?.length && <div className="flex items-center px-4 text-[11px] text-slate-500">No tournaments this day.</div>}
+        {sb?.events?.map(t => (
+          <Link key={t.id} href={t.href} prefetch={false} title={t.name}
+            className="shrink-0 flex flex-col justify-center px-3 py-1.5 w-[150px] border-r border-[#1a2540] hover:bg-[#111f36] transition-colors">
+            <span className="text-[11px] font-semibold leading-[1.25] text-white line-clamp-2">{t.name}</span>
+            <span className="text-[9px] mt-0.5 text-slate-500 truncate">Tournament{t.days ? ` · ${t.days}` : ''}</span>
+          </Link>
+        ))}
       </div>
     </div>
   )

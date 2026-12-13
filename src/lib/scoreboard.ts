@@ -13,12 +13,15 @@ import { seasonRosters } from '@/lib/rolledRoster'
 type Db = ReturnType<typeof createSupabaseAdmin>
 // all (Kyle 2026-12-08): every dual of the day — ranked teams' duals first (best rank), then the rest by the two teams'
 // WRR added together
-export const FILTERS = ['all', 'top25', 'North I', 'North II', 'Central', 'South'] as const
+// tournaments (Kyle 2026-12-13, mock first): only the day's tournaments
+export const FILTERS = ['all', 'top25', 'North I', 'North II', 'Central', 'South', 'tournaments'] as const
 export type ScoreFilter = (typeof FILTERS)[number]
 export type Tile = { id: string; href: string; away: { id: number | null; name: string; score: number | null }; home: { id: number | null; name: string; score: number | null }; status: string; section: string | null; final: boolean; live?: boolean }
 // ranks: the place in front of each school's name — All / Top 25: its State rank (Kyle 2026-12-06); a section: its
 // sectional rank (Kyle 2026-12-10). tags: a school from outside the picked section carries its own section after its name.
-export type Scoreboard = { date: string; prev: string | null; next: string | null; filter: ScoreFilter; total: number; tiles: Tile[]; ranks?: Record<number, number>; tags?: Record<number, string> }
+// events: the day's tournaments, each a box that opens its page (Kyle 2026-12-13: "add tournament links in the score ticker")
+export type EventTile = { id: string; name: string; href: string; days: string | null }
+export type Scoreboard = { date: string; prev: string | null; next: string | null; filter: ScoreFilter; total: number; tiles: Tile[]; ranks?: Record<number, number>; tags?: Record<number, string>; events?: EventTile[] }
 
 const easternNow = () => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]))
@@ -37,6 +40,14 @@ async function dualDates(g: 'M' | 'F', db: Db): Promise<string[]> {
   ])
   return [...new Set([...(ev ?? []).map(e => e.date_start as string), ...((dm ?? []) as { meet_date: string }[]).map(d => d.meet_date)])].sort()
 }
+
+/** this season's tournaments on the Hub (not the ones turned off), each with every day it runs */
+async function seasonTournaments(g: 'M' | 'F', db: Db): Promise<{ id: string; name: string; start: string; end: string }[]> {
+  const season = await getWorkingSeason(g)
+  const { data } = await db.from(g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments').select('id, name, start_date, end_date').eq('season', season.label).is('inactive_at', null).not('start_date', 'is', null).limit(1000)
+  return (data ?? []).map(t => ({ id: t.id as string, name: t.name as string, start: t.start_date as string, end: ((t.end_date as string | null) ?? (t.start_date as string)) })).map(t => (t.end < t.start || t.end > addDays(t.start, 6) ? { ...t, end: t.start } : t))
+}
+const daysOf = (t: { start: string; end: string }) => { const out: string[] = []; for (let d = t.start; d <= t.end; d = addDays(d, 1)) out.push(d); return out }
 
 /** the day to open on (Kyle's 3 PM rule), else the next day with duals, else the last one */
 export function defaultDay(dates: string[]) {
@@ -89,9 +100,14 @@ export async function teamStanding(g: 'M' | 'F'): Promise<{ rank: Record<number,
 }
 
 // pin: the fan's schools (favorite first, then followed): their duals always show, first (Kyle 2026-12-04)
-export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string | null, db: Db = createSupabaseAdmin(), pin: number[] = []): Promise<Scoreboard> {
+// withTournaments: the day's tournaments ride along (events), their days count as days to stop on, and the
+// 'tournaments' filter shows only them
+export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string | null, db: Db = createSupabaseAdmin(), pin: number[] = [], withTournaments = false): Promise<Scoreboard> {
   const side = g === 'F' ? 'girls' : 'boys'
-  const dates = await dualDates(g, db)
+  if (!withTournaments && filter === 'tournaments') filter = 'top25'
+  const tourns = withTournaments ? await seasonTournaments(g, db) : []
+  const tDays = [...new Set(tourns.flatMap(daysOf))]
+  const dates = filter === 'tournaments' ? tDays.sort() : [...new Set([...(await dualDates(g, db)), ...tDays])].sort()
   const day = date && /^\d{4}-\d\d-\d\d$/.test(date) ? date : defaultDay(dates)
   const prev = [...dates].reverse().find(d => d < day) ?? null, next = dates.find(d => d > day) ?? null
   const [{ data: evs }, { data: dms }] = await Promise.all([
@@ -156,6 +172,11 @@ export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string
   }
   const total = tiles.length
   let shown = tiles
+  const fmt = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  const events: EventTile[] | undefined = withTournaments
+    ? tourns.filter(t => t.start <= day && day <= t.end).sort((a, b) => a.name.localeCompare(b.name)).map(t => ({ id: t.id, name: t.name, href: `/tournaments/${t.id}`, days: t.end > t.start ? `${fmt(t.start)} – ${fmt(t.end)}` : null }))
+    : undefined
+  if (filter === 'tournaments') return { date: day, prev, next, filter, total, tiles: [], events }
   const pinRank = (x: Tile) => { const r = [x.away.id, x.home.id].map(id => (id == null ? -1 : pin.indexOf(id))).filter(i => i >= 0); return r.length ? Math.min(...r) : Infinity }
   let ranks: Record<number, number> | undefined
   if (filter === 'top25') { const list = await top25(g); ranks = Object.fromEntries(list.map((id, i) => [id, i + 1])); const t = new Set(list); shown = tiles.filter(x => pinRank(x) < Infinity || (x.away.id != null && t.has(x.away.id)) || (x.home.id != null && t.has(x.home.id))) }
@@ -186,5 +207,5 @@ export async function scoreboard(g: 'M' | 'F', filter: ScoreFilter, date: string
     const sum = (x: Tile) => (x.away.id != null ? st[x.away.id] ?? 0 : 0) + (x.home.id != null ? st[x.home.id] ?? 0 : 0)
     shown = [...tiles].sort((a, b) => pinRank(a) - pinRank(b) || best(a) - best(b) || sum(b) - sum(a) || a.home.name.localeCompare(b.home.name))
   } else shown.sort((a, b) => pinRank(a) - pinRank(b) || Number(!!b.live) - Number(!!a.live) || Number(b.final) - Number(a.final) || mins(a.status) - mins(b.status) || a.home.name.localeCompare(b.home.name))
-  return { date: day, prev, next, filter, total, tiles: shown, ...(ranks ? { ranks } : {}), ...(tags ? { tags } : {}) }
+  return { date: day, prev, next, filter, total, tiles: shown, ...(ranks ? { ranks } : {}), ...(tags ? { tags } : {}), ...(events ? { events } : {}) }
 }
