@@ -6,7 +6,7 @@
 
 **What changed:** Kyle: "add a complete tournament button on the tournament overview page as well as the tournament hub list. then let me sort past by complete or incomplete". A Complete button on the Hub tournament's Overview and on each row of the Hub list (click again to undo), and a Complete / Incomplete filter that shows with Past. Set by hand; nothing public reads it.
 
-**Tables affected:** `in_season_tournaments`, `in_season_tournaments_girls`: new `completed_at timestamptz`, `completed_by text`. Migration: `docs/migrations/20261213_tournament_completed.sql`. **NOT APPLIED YET**: until it is run the button says so and nothing is marked.
+**Tables affected:** `in_season_tournaments`, `in_season_tournaments_girls`: new `completed_at timestamptz`, `completed_by text`. Migration: `docs/migrations/20261213_tournament_completed.sql`. **APPLIED 2026-12-13** (Kyle ran it: 0, 0).
 
 **Reversible?** Yes (drop the two columns on each table).
 

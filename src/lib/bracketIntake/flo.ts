@@ -33,7 +33,10 @@ export function readFloDraws(pages: PageText[]): WeightDraw[] {
     const all = rows(pg)
     const topRight = all.filter(p => p.x > W * 0.6 && p.top < 150).map(p => p.text).join(' ')
     const pageNo = /Page (\d+) of (\d+)/.exec(topRight)
-    if (pageNo && pageNo[1] !== '1') return                       // a weight's first page holds the first round
+    // a weight's first page holds the first round; a 64-man bracket (Ironman 2026) prints it over two pages, the
+    // second also headed "Champ. Round 1": its lines carry on from the first page's
+    const cont = !!pageNo && pageNo[1] !== '1'
+    if (cont && !(pageNo![1] === '2' && all.some(p => p.top < 70 && p.x < W * 0.32 && /^Champ\. Round 1$/.test(p.text)))) return
     // the event and weight: top right (newer PDFs), else the first lines (2013: no page numbers, top left)
     const head = all.filter(p => p.top < 150 && !p.text.includes('Page'))
     // the weight sits top right: x > 0.75W on Flo's own brackets, ~0.74W on a TrackWrestling event shown on Flo
@@ -64,6 +67,11 @@ export function readFloDraws(pages: PageText[]): WeightDraw[] {
       return { lines, tops }
     }
     let { lines, tops } = column(cand)
+    if (cont) {
+      const prev = found[found.length - 1]
+      if (prev && prev.weight === weight && prev.pool === pool && prev.page === n && !prev.wrestleIn && lines.length === prev.lines.length) { prev.lines.push(...lines); prev.tops.push(...lines.map(() => null)) }
+      return
+    }
     let x1 = x0
     // a one-page bracket (Ronald Bond 2026: 8 wrestlers, the whole weight on one page): the first round sits in the
     // middle of the page, the wrestlebacks fan out to its left and the later rounds to its right, so the left-most names

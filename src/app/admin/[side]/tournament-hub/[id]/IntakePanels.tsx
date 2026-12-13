@@ -8,7 +8,7 @@ import { US_STATES } from '@/lib/usStates'
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { pdfPages } from '@/lib/bracketIntake/pdfText'
 import { readFloDraws, type WeightDraw } from '@/lib/bracketIntake/flo'
-import { readFloResults, type ResultRow } from '@/lib/bracketIntake/results'
+import { readFloResults, rowsForGender, type ResultRow } from '@/lib/bracketIntake/results'
 import { reviewIntake, type IntakeReport } from '@/lib/bracketIntake/review'
 import { readFloWrestlerList, findOnList, girlsDivision, type ListHit } from '@/lib/bracketIntake/floWrestlerList'
 import type { CodeGuess, PlacedBout } from '@/lib/tournamentIntake'
@@ -472,7 +472,11 @@ export function ResultsPanel({ gender, tid, onSaved }: { gender: 'M' | 'F'; tid:
     setMsg(null); setFile(f.name); setSkip(new Set())
     const r = readFloResults(await f.text())
     if (r.problems.length && !r.rows.length) { setMsg(r.problems.join(' ')); setRows(null); return }
-    setRows(r.rows); if (r.problems.length) setMsg(`${r.problems.length} row${r.problems.length === 1 ? '' : 's'} skipped: ${r.problems.slice(0, 3).join('; ')}`)
+    // a file with the boys and the girls event in it: this side's rows only
+    const side = rowsForGender(r.rows, gender)
+    setRows(side.rows)
+    if (side.dropped) setMsg(`${side.dropped} bouts from ${side.events.join(' / ')} left out (the ${gender === 'F' ? 'boys' : 'girls'} event in the same file).`)
+    else if (r.problems.length) setMsg(`${r.problems.length} row${r.problems.length === 1 ? '' : 's'} skipped: ${r.problems.slice(0, 3).join('; ')}`)
   }
   const placed: PlacedBout[] = report ? report.fits.flatMap(f => f.placed.map(p => ({ weight: f.weight, side: p.side, lines: p.lines, round: p.row.round, winType: p.row.winType, result: p.row.result, names: [p.row.winner, p.row.loser] as [string, string] }))) : []
   const save = async () => {
@@ -521,7 +525,10 @@ export function TeamScores({ gender, tid }: { gender: 'M' | 'F'; tid: string }) 
   const [calc, setCalc] = useState<{ school_id: number; school_name: string; score: number }[] | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   // what is saved now, listed on the tab (Kyle 2026-12-13: "show them on that tab so we know they are entered")
-  const [saved, setSaved] = useState<{ place: number; name: string; matched: boolean; score: number; source: string }[] | null>(null)
+  const [saved, setSaved] = useState<{ school_id: number | null; place: number; name: string; matched: boolean; score: number; source: string }[] | null>(null)
+  // our own scoring of the saved bouts, beside the official figures (Kyle 2026-12-13: "score the event with our logic and start trying to do this on our own as well"); a comparison only, never saved over the official standings
+  const [ours, setOurs] = useState<{ school_id: number; school_name: string; score: number }[] | null>(null)
+  useEffect(() => { fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, action: 'score' }) }).then(r => r.json()).then(d => setOurs(d.rows ?? [])).catch(() => setOurs([])) }, [gender, tid])
   const loadSaved = useCallback(() => { fetch(`/api/admin/tournament-intake?gender=${gender}&tid=${tid}&team_scores=1`, { cache: 'no-store' }).then(r => r.json()).then(d => setSaved(d.scores ?? [])).catch(() => setSaved([])) }, [gender, tid])
   useEffect(() => { loadSaved() }, [loadSaved])
   const post = async (body: Record<string, unknown>) => { const d = await (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, ...body }) })).json(); if (body.action === 'team_scores') loadSaved(); return d }
@@ -532,10 +539,28 @@ export function TeamScores({ gender, tid }: { gender: 'M' | 'F'; tid: string }) 
       <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">Team scores{saved && (saved.length ? <span className="ml-2 font-semibold text-emerald-700">Entered: {saved.length} teams ({saved[0].source === 'calculated' ? 'our calculation' : 'official standings'})</span> : <span className="ml-2 font-normal text-amber-700">None entered yet</span>)}</div>
       {saved && saved.length > 0 && (
         <div className="border-b border-slate-200 px-3 py-2">
-          <ol className="columns-2 gap-6 text-xs md:columns-3">
-            {saved.map((r, i) => <li key={i} className="flex justify-between gap-2 break-inside-avoid"><span className="truncate">{r.place}. {r.name}{!r.matched && <span className="ml-1 text-amber-700" title="This name isn't matched to a school on file">(name only)</span>}</span><span className="tabular-nums text-slate-600">{r.score}</span></li>)}
-          </ol>
+          {(() => {
+            const mine = new Map((ours ?? []).map(o => [o.school_id, o.score]))
+            const official = saved[0].source !== 'calculated' && mine.size > 0
+            const both = saved.filter(r => r.school_id != null && mine.has(r.school_id))
+            const same = both.filter(r => Math.abs(mine.get(r.school_id!)! - r.score) < 0.01).length
+            return (<>
+              {official && <p className="mb-1 text-[11px] text-slate-600">Our scoring of the saved bouts beside the official figure: {same} of {both.length} teams match exactly.</p>}
+              <ol className={`gap-6 text-xs ${official ? 'columns-1 md:columns-2' : 'columns-2 md:columns-3'}`}>
+                {saved.map((r, i) => {
+                  const o = r.school_id != null ? mine.get(r.school_id) : undefined, d = o != null ? Math.round((o - r.score) * 100) / 100 : null
+                  return <li key={i} className="flex justify-between gap-2 break-inside-avoid"><span className="truncate">{r.place}. {r.name}{!r.matched && <span className="ml-1 text-amber-700" title="This name isn't matched to a school on file">(name only)</span>}</span><span className="whitespace-nowrap tabular-nums text-slate-600">{r.score}{official && <span className={`ml-2 ${d == null ? 'text-slate-400' : d === 0 ? 'text-emerald-700' : 'text-amber-700'}`}>{d == null ? 'ours: none' : d === 0 ? 'ours: same' : `ours: ${o} (${d > 0 ? '+' : ''}${d})`}</span>}</span></li>
+                })}
+              </ol>
+            </>)
+          })()}
           <p className="mt-1 text-[11px] text-slate-500">Saving again below replaces these.</p>
+        </div>
+      )}
+      {saved && !saved.length && ours && ours.length > 0 && (
+        <div className="border-b border-slate-200 px-3 py-2">
+          <p className="mb-1 text-[11px] text-slate-600">Our scoring of the saved bouts (not saved, not on the site):</p>
+          <ol className="columns-2 gap-6 text-xs md:columns-3">{ours.map((r, i) => <li key={r.school_id} className="flex justify-between gap-2 break-inside-avoid"><span className="truncate">{i + 1}. {r.school_name}</span><span className="tabular-nums text-slate-600">{r.score}</span></li>)}</ol>
         </div>
       )}
       <div className="grid gap-4 p-3 md:grid-cols-2">

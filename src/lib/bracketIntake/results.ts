@@ -26,6 +26,16 @@ function parseCsv(text: string): string[][] {
 // ="106" → 106 (Excel-safe wrapping)
 const unwrap = (s: string) => s.replace(/^﻿/, '').replace(/^=?"?/, '').replace(/"?$/, '').trim()
 
+/** the rows for one side of a file that holds a boys and a girls event (Ironman 2026: "Ironman 2026" + "Women`s Ironman
+ *  2026", sharing 120 and 190): only when the file names more than one event and at least one is the other side's */
+export function rowsForGender(rows: ResultRow[], gender: 'M' | 'F'): { rows: ResultRow[]; dropped: number; events: string[] } {
+  const girls = (e: string) => /\b(women|girls?|ladies|female)/i.test(e)
+  const events = [...new Set(rows.map(r => r.event))]
+  if (events.length < 2 || !events.some(girls) || events.every(girls)) return { rows, dropped: 0, events: [] }
+  const keep = rows.filter(r => girls(r.event) === (gender === 'F'))
+  return { rows: keep, dropped: rows.length - keep.length, events: events.filter(e => girls(e) !== (gender === 'F')) }
+}
+
 export function readFloResults(text: string): { rows: ResultRow[]; problems: string[] } {
   const cells = parseCsv(text)
   if (!cells.length) return { rows: [], problems: ['The file is empty.'] }
@@ -51,11 +61,12 @@ export function readFloResults(text: string): { rows: ResultRow[]; problems: str
 // ── rounds ───────────────────────────────────────────────────────────────────────────────────────────────────────
 // ~50 names for the same rounds across 2013–2025 (quirks doc §4, §6). Championship rounds are counted back from the
 // final; EARLY1/EARLY2 are the rounds before the quarterfinals. A blank label is fine: the draw gives the round.
-export type RoundKind = 'F' | 'SF' | 'QF' | 'EARLY1' | 'EARLY2' | 'CONS' | 'BLANK' | 'UNKNOWN'
+export type RoundKind = 'F' | 'SF' | 'QF' | 'EARLY1' | 'EARLY2' | 'EARLY3' | 'CONS' | 'BLANK' | 'UNKNOWN'
 const CHAMP: [RegExp, RoundKind][] = [
   [/^(finals?|first place|championship( finals)?|1st place match)$/i, 'F'],
   [/^(semis|semifinals?|semi-finals|semis-finals|champ semis)$/i, 'SF'],
   [/^(quarters|quarterfinals?|quarter-finals)$/i, 'QF'],
+  [/^(champ\.? round 3|round 3)$/i, 'EARLY3'],   // a 64-man bracket (Ironman 2026): the round before the quarterfinals
   [/^(champ\.? round 2|pre-quart?erfinals|round 2|round of 16)$/i, 'EARLY2'],
   [/^(champ\.? round 1|round 1|preliminar(y round|ies)|prelims|perlim round 1|round of 32)$/i, 'EARLY1'],
 ]

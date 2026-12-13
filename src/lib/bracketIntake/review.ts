@@ -52,19 +52,19 @@ function lev(a: string, b: string) {
 }
 const similar = (a: string, b: string) => { const x = norm(a), y = norm(b); return 1 - lev(x, y) / Math.max(x.length, y.length, 1) }
 const linesOf = (draw: WeightDraw, name: string) => draw.lines.flatMap((l, i) => (l && norm(l.name) === norm(name) ? [i] : []))
-const RANK: Record<string, number> = { EARLY1: 0, EARLY2: 1, QF: 2, SF: 3, F: 4 }
+const RANK: Record<string, number> = { EARLY1: 0, EARLY2: 1, EARLY3: 2, QF: 3, SF: 4, F: 5 }
 const rank = (r: ResultRow) => RANK[roundKind(r.round)] ?? -1
 const isChamp = (r: ResultRow) => rank(r) >= 0
 const hasWrestler = (r: ResultRow, n: string) => norm(r.winner) === norm(n) || norm(r.loser) === norm(n)
 const meet = (a: number, c: number) => 31 - Math.clz32(a ^ c)
 /** the round's name for a championship level of a bracket with 2^D lines */
 export function levelName(lvl: number, D: number) {
-  return lvl === D - 1 ? 'Final' : lvl === D - 2 ? 'Semifinal' : lvl === D - 3 ? 'Quarterfinal' : lvl === 0 ? 'Champ. Round 1' : 'Champ. Round 2'
+  return lvl === D - 1 ? 'Final' : lvl === D - 2 ? 'Semifinal' : lvl === D - 3 ? 'Quarterfinal' : lvl === 0 ? 'Champ. Round 1' : lvl === 1 ? 'Champ. Round 2' : 'Champ. Round 3'
 }
 /** a labeled championship round → its level on a bracket with 2^D lines (null: not a championship label) */
 function labelLevel(r: ResultRow, D: number): number | null {
   const k = roundKind(r.round)
-  return k === 'F' ? D - 1 : k === 'SF' ? D - 2 : k === 'QF' ? D - 3 : k === 'EARLY2' ? (D === 5 ? 1 : 0) : k === 'EARLY1' ? 0 : null
+  return k === 'F' ? D - 1 : k === 'SF' ? D - 2 : k === 'QF' ? D - 3 : k === 'EARLY3' ? (D >= 6 ? 2 : null) : k === 'EARLY2' ? (D >= 5 ? 1 : 0) : k === 'EARLY1' ? 0 : null
 }
 const sameRow = (a: ResultRow, b: ResultRow) => a.row === b.row
 const byRow = (rows: ResultRow[], r: ResultRow) => rows.find(x => sameRow(x, r))!

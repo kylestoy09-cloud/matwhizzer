@@ -520,7 +520,7 @@ export async function saveTeamScores(tid: string, rows: { school_id: number | nu
 export async function savedTeamScores(tid: string, db: Db = createSupabaseAdmin()) {
   const { data, error } = await db.from('in_season_tournament_team_scores').select('place, school_id, school_name, score, source, schools(display_name)').eq('tournament_id', tid).order('place').limit(1000)
   if (error) return { scores: [] }
-  return { scores: (data ?? []).map(r => ({ place: r.place as number, name: ((r as { schools?: { display_name?: string } | null }).schools?.display_name ?? r.school_name) as string, matched: r.school_id != null, score: Number(r.score), source: (r.source ?? 'official') as string })) }
+  return { scores: (data ?? []).map(r => ({ school_id: (r.school_id ?? null) as number | null, place: r.place as number, name: ((r as { schools?: { display_name?: string } | null }).schools?.display_name ?? r.school_name) as string, matched: r.school_id != null, score: Number(r.score), source: (r.source ?? 'official') as string })) }
 }
 
 // ── dual tournaments: the teams ranked (Kyle 2026-12-03) ──────────────────────────────────────────────────────────

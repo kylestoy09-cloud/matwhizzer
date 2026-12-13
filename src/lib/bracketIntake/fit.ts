@@ -19,6 +19,12 @@ export function shortFor(short: string, full: string): boolean {
 }
 export const norm = (s: string) => s.replace(/`/g, "'").replace(/\([^)]*\)/g, ' ').normalize('NFD').toLowerCase().replace(/[^a-z]/g, '')
 
+function oneApart(a: string, b: string): boolean {
+  if (a.length < b.length) [a, b] = [b, a]
+  let i = 0; while (i < b.length && a[i] === b[i]) i++
+  return a.length === b.length ? a.slice(i + 1) === b.slice(i + 1) : a.slice(i + 1) === b.slice(i)
+}
+
 /** codeToSchool: Kyle's Flo code → school name list (before the season); until then the code is matched by its
  *  letters against the CSV's team name — only needed when two wrestlers share a name at one weight */
 export function fitWeight(draw: WeightDraw, results: ResultRow[], codeToSchool?: Map<string, string>): WeightFit {
@@ -34,6 +40,13 @@ export function fitWeight(draw: WeightDraw, results: ResultRow[], codeToSchool?:
     if (!hit.length) hit = draw.lines.flatMap((l, i) => (l && shortFor(l.name, name) ? [i] : []))
     // a long name the page cut off (no school code after it: "Jason Javier Moreno Angele"): the file's name starts with it
     if (!hit.length) hit = draw.lines.flatMap((l, i) => (l && !l.code && norm(l.name).length >= 12 && norm(name).startsWith(norm(l.name)) ? [i] : []))
+    // one letter apart, the first name the same (the bracket prints "Elijah Catanon", the results "Elijah Castanon":
+    // Ironman 2026), when only one line fits
+    if (!hit.length) {
+      const n = norm(name), first = norm(name.trim().split(/\s+/)[0] ?? '')
+      if (n.length >= 7) hit = draw.lines.flatMap((l, i) => { if (!l) return []; const k = norm(l.name); return Math.abs(k.length - n.length) <= 1 && first.length >= 2 && k.startsWith(first) && oneApart(k, n) ? [i] : [] })
+      if (hit.length !== 1) hit = []
+    }
     if (hit.length === 1) return hit[0]
     if (hit.length > 1) {
       // two wrestlers with this name at this weight: the school code decides
@@ -104,8 +117,8 @@ export function fitWeight(draw: WeightDraw, results: ResultRow[], codeToSchool?:
     return b.a
   }
   advance(D - 1, 0)
-  const COL: Partial<Record<RoundKind, number>> = { F: D - 1, SF: D - 2, QF: D - 3, ...(D === 5 ? { EARLY1: 0, EARLY2: 1 } : { EARLY1: 0, EARLY2: 0 }) }
-  const KIND = (lvl: number): RoundKind => (lvl === D - 1 ? 'F' : lvl === D - 2 ? 'SF' : lvl === D - 3 ? 'QF' : lvl === 0 ? 'EARLY1' : 'EARLY2')
+  const COL: Partial<Record<RoundKind, number>> = { F: D - 1, SF: D - 2, QF: D - 3, ...(D >= 6 ? { EARLY1: 0, EARLY2: 1, EARLY3: 2 } : D === 5 ? { EARLY1: 0, EARLY2: 1 } : { EARLY1: 0, EARLY2: 0 }) }
+  const KIND = (lvl: number): RoundKind => (lvl === D - 1 ? 'F' : lvl === D - 2 ? 'SF' : lvl === D - 3 ? 'QF' : lvl === 0 ? 'EARLY1' : lvl === 1 ? 'EARLY2' : 'EARLY3')
   // wrestlers who lost on the championship path: a bout between two of them is a placement / wrestleback bout,
   // whatever its label says (2013: Flo's "Finals" round holds the 1st and the 3rd place bouts)
   const lostOnPath = new Set<number>()
