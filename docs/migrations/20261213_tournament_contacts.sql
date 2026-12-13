@@ -7,7 +7,7 @@
 --   1. tournament_contacts: one row per tournament (boys and girls tournaments are separate records), its director's
 --      name and email, and when the outreach email was opened for it. Kept in its own table, service role only, so a
 --      director's email is never readable from the public tournament tables.
---   2. outreach_templates: a third template, 'tournament'.
+--   2. outreach_templates: one more template, 'tournament' (beside 'coach', 'ad' and the coach 'invite').
 -- Run in the Supabase SQL editor.
 
 BEGIN;
@@ -27,10 +27,10 @@ ALTER TABLE public.tournament_contacts ENABLE ROW LEVEL SECURITY;
 GRANT ALL ON public.tournament_contacts TO service_role;
 
 ALTER TABLE public.outreach_templates DROP CONSTRAINT IF EXISTS outreach_templates_key_check;
-ALTER TABLE public.outreach_templates ADD CONSTRAINT outreach_templates_key_check CHECK (key IN ('coach', 'ad', 'tournament'));
+ALTER TABLE public.outreach_templates ADD CONSTRAINT outreach_templates_key_check CHECK (key IN ('coach', 'ad', 'invite', 'tournament'));
 
 COMMIT;
 
--- Verify: 0 rows, and the three template keys allowed
+-- Verify: 0 rows, and the four template keys allowed
 SELECT (SELECT count(*) FROM tournament_contacts) AS contacts,
        (SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'outreach_templates_key_check') AS template_keys;
