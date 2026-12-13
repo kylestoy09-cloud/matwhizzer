@@ -44,7 +44,9 @@ function pickTextColor(bg: string, candidates: (string | null | undefined)[]): s
 // only when the tournament is marked a memorial AND has something to show; with nothing entered the page stays the
 // standard format
 // preview.entrants (Kyle 2026-12-02 season turnover, mock first): the teams coming and last season's region qualifiers on them
-export type TournamentPreview = { memorial?: boolean; entrants?: boolean }
+// preview.qualifiersTop (Kyle 2026-12-13, mock first): once the tournament has bouts, last season's region qualifiers who
+// actually wrestled in it are listed at the top (under the banner), at the weight they wrestled; the "potential" list goes
+export type TournamentPreview = { memorial?: boolean; entrants?: boolean; qualifiersTop?: boolean }
 
 export async function TournamentPageCore({ id, preview }: { id: string; preview?: TournamentPreview }) {
   // edit links only for admins (fans have accounts too): worked out in the browser (src/components/useIsAdmin.ts), so the
@@ -185,7 +187,21 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
     if (row?.is_memorial && (preview?.memorial || row.live) && (row.story?.trim() || row.photo_url)) memorial = { honoree: row.honoree, story: row.story, photo_url: row.photo_url }
   }
 
-  const entrants = preview?.entrants ? await loadTournamentEntrants(id, isGirls ? 'F' : 'M') : null
+  // who wrestled here: wrestler → school and weight in this tournament
+  const wrestledMap = new Map<string, { school_id: number; weight: number | null }>()
+  if (preview?.qualifiersTop) for (const b of boutsData as unknown as { weight_class: number | null; wrestler1_id: string | null; wrestler2_id: string | null; wrestler1_school?: { id: number } | null; wrestler2_school?: { id: number } | null }[]) {
+    if (b.wrestler1_id && b.wrestler1_school?.id && !wrestledMap.has(b.wrestler1_id)) wrestledMap.set(b.wrestler1_id, { school_id: b.wrestler1_school.id, weight: b.weight_class })
+    if (b.wrestler2_id && b.wrestler2_school?.id && !wrestledMap.has(b.wrestler2_id)) wrestledMap.set(b.wrestler2_id, { school_id: b.wrestler2_school.id, weight: b.weight_class })
+  }
+  const entrants = preview?.entrants ? await loadTournamentEntrants(id, isGirls ? 'F' : 'M', wrestledMap.size ? wrestledMap : undefined) : null
+  const wrestledQ = wrestledMap.size && entrants ? entrants.qualifiers.filter(q => q.wrestled) : []
+  const topQualifiers = wrestledMap.size > 0 && entrants ? (
+    <section className="-mt-4 mb-6">
+      <h3 className="text-sm font-semibold text-slate-800">Region Qualifiers <span className="font-normal text-slate-400">({wrestledQ.length})</span></h3>
+      <p className="text-xs text-slate-500 mb-2">{entrants.lastSeasonLabel} region qualifiers who wrestled in this tournament, at the weight they wrestled here</p>
+      {wrestledQ.length ? <RegionQualifierTable rows={wrestledQ} lastSeason={entrants.lastSeasonLabel} base={isGirls ? '/girls' : '/boys'} /> : <p className="text-xs text-slate-400">None.</p>}
+    </section>
+  ) : null
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-10">
@@ -215,10 +231,10 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
         // loaded from NJ teams' results holds only our wrestlers' bouts (Kyle 2026-11-21)
         hasBracket={fullBracket(bouts as never, !!(tournData as { is_oos?: boolean | null } | null)?.is_oos || (tournData as { tournament_type?: string | null } | null)?.tournament_type === 'outside')}
         streamUrl={streamUrl}
-        underBanner={memorial ? <MemorialSection m={memorial} /> : null}
+        underBanner={memorial || topQualifiers ? <>{memorial && <MemorialSection m={memorial} />}{topQualifiers}</> : null}
         tournamentGender={isGirls ? 'F' : 'M'}
       />
-      {entrants && entrants.teams.length > 0 && <EntrantsSection e={entrants} base={isGirls ? '/girls' : '/boys'} />}
+      {entrants && entrants.teams.length > 0 && <EntrantsSection e={topQualifiers ? { ...entrants, qualifiers: [] } : entrants} base={isGirls ? '/girls' : '/boys'} />}
     </div>
   )
 }

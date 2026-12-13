@@ -19,12 +19,15 @@ export type RegionQualifier = {
   region: string                 // "Region 5" (girls: the region's name)
   regionPlace: number | null
   statePlace: number | null; stateQualifier: boolean
+  wrestled?: boolean             // has a bout in this tournament (weight is then the weight wrestled here)
 }
 export type TournamentEntrants = { teams: EntrantSchool[]; qualifiers: RegionQualifier[]; lastSeasonLabel: string }
 
 const chunk = <T,>(a: T[], n = 300) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n))
 
-export async function loadTournamentEntrants(tid: string, g: 'M' | 'F'): Promise<TournamentEntrants | null> {
+// wrestled: who has a bout in this tournament (wrestler → school and weight here). They count whether or not their team
+// or roster is on file, at the weight they wrestled (Kyle 2026-12-13: "the list of region qualifiers that actually participated").
+export async function loadTournamentEntrants(tid: string, g: 'M' | 'F', wrestled?: Map<string, { school_id: number; weight: number | null }>): Promise<TournamentEntrants | null> {
   const db = createSupabaseAdmin()
   const side = g === 'F' ? 'girls' : 'boys'
   const { data: t } = await db.from(g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments').select('season').eq('id', tid).maybeSingle()
@@ -44,7 +47,12 @@ export async function loadTournamentEntrants(tid: string, g: 'M' | 'F'): Promise
     for (const s of data ?? []) schools.set(s.id, s as EntrantSchool)
   }
   const teams = [...schools.values()].sort((a, b) => a.display_name.localeCompare(b.display_name))
-  if (!teams.length || !prev) return { teams, qualifiers: [], lastSeasonLabel: prev?.label ?? '' }
+  const extra = [...new Set([...(wrestled?.values() ?? [])].map(w => w.school_id))].filter(i => !schools.has(i))
+  for (const c of chunk(extra)) {
+    const { data } = await db.from('schools').select('id, display_name, logo_url, header_background').in('id', c)
+    for (const s of data ?? []) schools.set(s.id, s as EntrantSchool)
+  }
+  if ((!teams.length && !wrestled?.size) || !prev) return { teams, qualifiers: [], lastSeasonLabel: prev?.label ?? '' }
 
   // this season's rosters at those teams (linked wrestlers only)
   const roster = new Map<string, { school_id: number; weight: number | null; last_weight: number | null }>()
@@ -60,6 +68,8 @@ export async function loadTournamentEntrants(tid: string, g: 'M' | 'F'): Promise
   const withRoster = new Set([...roster.values()].map(r => r.school_id))
   const missing = teamIds.filter(t => !withRoster.has(t))
   if (missing.length) for (const [school_id, r] of await seasonRosters(g, season.id, missing, db)) for (const w of r.wrestlers) if (!roster.has(w)) roster.set(w, { school_id, weight: null, last_weight: null })
+  // who wrestled here wins over the roster: their school and weight in this tournament
+  for (const [w, r] of wrestled ?? []) roster.set(w, { school_id: r.school_id, weight: r.weight, last_weight: null })
   if (!roster.size) return { teams, qualifiers: [], lastSeasonLabel: prev.label }
 
   // last season's region and state tournaments
@@ -120,6 +130,7 @@ export async function loadTournamentEntrants(tid: string, g: 'M' | 'F'): Promise
       region: rl.label(n),
       regionPlace: regionPlace.get(e.wrestler_id) ?? null,
       statePlace: statePlace.get(e.wrestler_id) ?? null, stateQualifier: stateEntered.has(e.wrestler_id),
+      wrestled: wrestled?.has(e.wrestler_id) ?? false,
     })
   }
   qualifiers.sort((a, b) => (a.weight ?? 999) - (b.weight ?? 999) || (a.statePlace ?? 99) - (b.statePlace ?? 99) || (a.regionPlace ?? 99) - (b.regionPlace ?? 99) || a.name.localeCompare(b.name))

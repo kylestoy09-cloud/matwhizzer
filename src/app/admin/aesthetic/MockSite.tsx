@@ -552,6 +552,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
         <span className="font-semibold text-amber-900">Not live yet:</span>
         <button onClick={() => { setPage('about'); setInsightTab('Rankings') }} className="underline">Preseason rankings · wrestler drop-down (phone)</button>
+        <a href="/admin/aesthetic?page=tournament&mt=bf4fb62d-b910-4f39-a841-b1f92d778eb8" className="underline">Tournament page · region qualifiers who wrestled, at the top (Iron Man)</a>
         <a href={`/admin/${girls ? 'girls' : 'boys'}/content/article-hub`} target="_blank" rel="noreferrer" className="underline">7 Things Hub · Email button (preview, Send me a test)</a>
       </div>
       {/* who's looking (Kyle 2026-12-11): a parent scorer gets the Live Scoring tab, first */}
