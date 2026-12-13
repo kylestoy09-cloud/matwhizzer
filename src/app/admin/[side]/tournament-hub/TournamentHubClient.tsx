@@ -11,6 +11,7 @@ import { useAdminGender } from '@/components/admin/AdminGenderContext'
 
 export type HubRow = {
   registry_id:             string
+  inactive?:               boolean                   // marked inactive for this season (its Overview)
   source_format:           string | null             // 'school_tracking' = no bracket, its results are listed by team
   slate:                   'active' | 'new' | null   // back from last season / first season (src/lib/tournamentSlate.ts)
   name:                    string
@@ -1153,7 +1154,7 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
                   <>
                     <tr
                       key={r.registry_id}
-                      className={`group ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/40'} hover:bg-blue-50/30 transition-colors ${isExpanded ? 'bg-blue-50/40' : ''}`}
+                      className={`group ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/40'} hover:bg-blue-50/30 transition-colors ${isExpanded ? 'bg-blue-50/40' : ''} ${r.inactive ? 'opacity-50' : ''}`}
                     >
                       <td className="px-3 py-2 tabular-nums text-slate-500 whitespace-nowrap">
                         {fmtDate(r.date_start)}{r.date_end && r.date_end !== r.date_start ? `–${fmtDate(r.date_end)}` : ''}
@@ -1166,7 +1167,7 @@ export function TournamentHubClient({ seasonM, seasonF }: { seasonM: string; sea
                           {r.name}
                         </Link>
                       </td>
-                      <td className="px-3 py-2"><SlateBadge slate={r.slate} onNew={r.in_season_tournament_id ? () => setMerging(r) : undefined} /></td>
+                      <td className="px-3 py-2">{r.inactive ? <span className="bg-slate-700 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white" title="Marked inactive for this season on its Overview">Inactive</span> : <SlateBadge slate={r.slate} onNew={r.in_season_tournament_id ? () => setMerging(r) : undefined} />}</td>
                       <td className="px-3 py-2"><TypeBadge type={r.event_type} /></td>
                       <td className="px-3 py-2 whitespace-nowrap"><ScheduleCell s={r.schedule} /></td>
                       <td className="px-3 py-2"><MemorialMark row={r} gender={gender} onSaved={m => setRows(rs => rs.map(x => (x.registry_id === r.registry_id ? { ...x, memorial: m } : x)))} /></td>

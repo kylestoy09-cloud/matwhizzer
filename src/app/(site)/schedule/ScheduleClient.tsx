@@ -294,12 +294,16 @@ export function ScheduleClient({ gender = 'M', preview }: { gender?: 'M' | 'F'; 
       }
 
       const [multiDayRes, singleDayRes] = await Promise.all([multiDayQuery, singleDayQuery])
+      // marked inactive for the season (Tournament Hub): not shown. Asked apart so the day still loads before the column exists
+      const dayIds = [...(multiDayRes.data ?? []), ...(singleDayRes.data ?? [])].map(t => (t as Tournament).id)
+      const { data: offRows } = dayIds.length ? await supabase.from(tournTable).select('id').in('id', dayIds).not('inactive_at', 'is', null) : { data: null }
+      const off = new Set((offRows ?? []).map(r => r.id as string))
 
       const seen = new Set<string>()
       const merged: Tournament[] = []
       for (const t of [...(multiDayRes.data ?? []), ...(singleDayRes.data ?? [])]) {
         const row = t as Tournament
-        if (!seen.has(row.id)) { seen.add(row.id); merged.push(row) }
+        if (!seen.has(row.id) && !off.has(row.id)) { seen.add(row.id); merged.push(row) }
       }
       merged.sort((a, b) => a.name.localeCompare(b.name))
       setTournaments(merged)

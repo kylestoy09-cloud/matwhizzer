@@ -35,6 +35,7 @@ type Tournament = {
   gender: 'M' | 'F'
   source_format: string | null
   tournament_type: string | null
+  inactive_at?: string | null
 }
 
 type Participant = {
@@ -105,6 +106,31 @@ function Spinner() {
 }
 
 // ── Overview Tab ──────────────────────────────────────────────────────────────
+
+function InactiveCheck({ gender, tid, name, season, at, onChanged }: { gender: 'M' | 'F'; tid: string; name: string; season: string; at: string | null; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const set = async (on: boolean) => {
+    if (on && !window.confirm(`Mark ${name} inactive for ${season}?\n\nIt comes off the public tournament list and the schedule, and no Seed or Results task is made for it. Its record, teams and settings stay, and unchecking puts it back.`)) return
+    setBusy(true); setErr(null)
+    try {
+      const r = await fetch('/api/admin/tournament-detail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, action: 'set_inactive', in_season_tournament_id: tid, on }) })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok || d.error) setErr(d.error ?? 'Couldn’t save'); else onChanged()
+    } finally { setBusy(false) }
+  }
+  return (
+    <div className={`border px-3 py-2 ${at ? 'border-slate-700 bg-slate-100' : 'border-slate-200'}`}>
+      <label className="flex items-center gap-2 text-sm font-medium text-slate-800">
+        <input type="checkbox" checked={!!at} disabled={busy} onChange={e => set(e.target.checked)} />
+        Inactive for {season}
+        {at && <span className="text-xs font-normal text-slate-500">since {new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · uncheck to put it back</span>}
+      </label>
+      {!at && <p className="mt-0.5 text-[11px] text-slate-500">For a tournament that was set up but isn&apos;t being held this season.</p>}
+      {err && <p className="mt-1 text-xs text-red-600">{err}</p>}
+    </div>
+  )
+}
 
 /** the saved director under the tournament's name, with a link to email them (Kyle 2026-12-13: "once a director is
  *  saved - list that under the tournament name and provide a link to email") */
@@ -395,6 +421,9 @@ function OverviewTab({ data, onRefresh }: { data: DetailData; onRefresh: () => v
           <p><span className="font-semibold">Tournament ID:</span> <code className="bg-slate-100 px-1">{reg.in_season_tournament_id}</code></p>
         )}
       </div>
+
+      {/* inactive for this season (Kyle 2026-12-13): a check with a confirm; the record stays and can be put back */}
+      {tour && reg.in_season_tournament_id && <InactiveCheck gender={gender} tid={reg.in_season_tournament_id} name={reg.name} season={reg.season} at={tour.inactive_at ?? null} onChanged={onRefresh} />}
 
       {/* add / edit the director, at the bottom (Kyle 2026-12-13); once saved it shows under the tournament's name */}
       <DirectorFields gender={gender} tid={reg.in_season_tournament_id ?? null} />
@@ -1420,7 +1449,7 @@ export function TournamentDetailClient({ registryId }: { registryId: string }) {
 
       <div className="flex items-start justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-lg font-bold text-slate-900">{reg.name}</h1>
+          <h1 className="text-lg font-bold text-slate-900">{reg.name}{data.tournament?.inactive_at && <span className="ml-2 align-middle bg-slate-700 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Inactive this season</span>}</h1>
           <DirectorLine gender={reg.gender === 'F' ? 'F' : 'M'} tid={reg.in_season_tournament_id ?? null} />
           <p className="text-xs text-slate-500 mt-0.5">
             {reg.date_start ? fmtDate(reg.date_start) : '—'}

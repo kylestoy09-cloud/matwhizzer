@@ -147,6 +147,10 @@ export async function GET(req: NextRequest) {
   const formatOf = new Map<string, string | null>()
   for (let i = 0; i < tournamentIds.length; i += 200) for (const t of (await db.from(tournamentTable(gender)).select('id, source_format').in('id', tournamentIds.slice(i, i + 200))).data ?? []) formatOf.set(t.id, t.source_format)
 
+  // inactive this season (before docs/migrations/20261213_tournament_inactive.sql the column isn't there: none)
+  const inactive = new Set<string>()
+  for (let i = 0; i < tournamentIds.length; i += 200) for (const t of (await db.from(tournamentTable(gender)).select('id').in('id', tournamentIds.slice(i, i + 200)).not('inactive_at', 'is', null)).data ?? []) inactive.add(t.id)
+
   const rows = (registryRes.data ?? []).map(reg => {
     const s   = reg.in_season_tournament_id ? (strengthMap.get(reg.in_season_tournament_id) ?? null) : null
     const tid = reg.in_season_tournament_id ?? null
@@ -156,6 +160,7 @@ export async function GET(req: NextRequest) {
       projection:              pj,
       memorial:                m ? { on: m.is_memorial, guessed: m.guessed, honoree: m.honoree } : null,
       registry_id:             reg.id,
+      inactive:                !!tid && inactive.has(tid),
       source_format:           tid ? formatOf.get(tid) ?? null : null,
       slate:                   tid ? (priorOf.get(tid) ? 'active' : 'new') : null,
       name:                    reg.name,

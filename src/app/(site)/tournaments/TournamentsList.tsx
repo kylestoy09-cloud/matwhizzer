@@ -59,7 +59,10 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
     ? await supabase.from('jamborees_girls')
         .select('id, name, start_date, end_date').eq('season', label ?? '').order('start_date', { ascending: false })
     : { data: null }
-  const rows = (isJam ? jamsData ?? [] : tournsData ?? []) as { id: string; name: string; start_date: string; end_date: string | null; tournament_type?: string | null; point_value?: number | null; kind?: string | null }[]
+  // marked inactive for the season (Tournament Hub): not listed. Asked apart so the list still loads before the column exists
+  const { data: off } = isJam ? { data: null } : await supabase.from(gender === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments').select('id').eq('season', label ?? '').not('inactive_at', 'is', null)
+  const offIds = new Set((off ?? []).map(r => r.id as string))
+  const rows = (isJam ? jamsData ?? [] : (tournsData ?? []).filter(t => !offIds.has(t.id))) as { id: string; name: string; start_date: string; end_date: string | null; tournament_type?: string | null; point_value?: number | null; kind?: string | null }[]
   type Winner = { tournament_id: string; place: number; score: number; school: { id: number; display_name: string; logo_url: string | null; header_background: string | null; is_nj: boolean } | null }
   const winnersMap = new Map<string, Winner>()
   for (const w of (winnersData ?? []) as unknown as Winner[]) {

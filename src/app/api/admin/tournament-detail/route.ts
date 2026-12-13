@@ -181,6 +181,23 @@ export async function POST(req: NextRequest) {
   const db = createSupabaseAdmin()
 
   // ── Create a new in_season_tournament and link it to the registry row ──
+  // ── Inactive for this season (Kyle 2026-12-13): the record stays; off the public list and schedule, no tasks ──
+  if (action === 'set_inactive') {
+    if (!in_season_tournament_id) return NextResponse.json({ error: 'in_season_tournament_id required' }, { status: 400 })
+    const girls = postGender === 'F'
+    const T = girls ? 'in_season_tournaments_girls' : 'in_season_tournaments', evT = `${girls ? 'girls' : 'boys'}_schedule_events`
+    const on = body.on !== false, now = new Date().toISOString()
+    const { error } = await db.from(T).update({ inactive_at: on ? now : null, inactive_by: on ? user.email ?? null : null }).eq('id', in_season_tournament_id)
+    if (error) return NextResponse.json({ error: /inactive_/.test(error.message) ? 'Run docs/migrations/20261213_tournament_inactive.sql in the Supabase SQL editor first.' : error.message }, { status: 500 })
+    // its schedule event: hidden while inactive (so it is off the schedule and no Seed / Results task is made); back on
+    // only if this is what hid it
+    const REASON = 'inactive this season (Tournament Hub)'
+    if (on) await db.from(evT).update({ status: 'hidden', reason: REASON, decided_by: user.email ?? null, decided_at: now, updated_at: now }).eq('tournament_id', in_season_tournament_id).eq('status', 'pushed')
+    else await db.from(evT).update({ status: 'pushed', reason: null, pushed_at: now, decided_by: user.email ?? null, decided_at: now, updated_at: now }).eq('tournament_id', in_season_tournament_id).eq('status', 'hidden').eq('reason', REASON)
+    await logAdmin(db, { admin_email: user.email ?? null, action: on ? 'tournament_marked_inactive' : 'tournament_marked_active', entity_type: T, entity_id: in_season_tournament_id })
+    return NextResponse.json({ ok: true, inactive_at: on ? now : null })
+  }
+
   if (action === 'create_and_link') {
     const { registry_id } = body
     if (!registry_id) return NextResponse.json({ error: 'registry_id required' }, { status: 400 })
