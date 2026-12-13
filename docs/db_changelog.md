@@ -6,7 +6,7 @@
 
 **What changed:** Kyle: "i need a way to mark a tournament inactive when it was already set up ... a check to mark inactive for this season with a confirm once checked". A checkbox on the Hub tournament's Overview (under the Season / Format / Tournament ID lines). While set, the tournament is off the public tournament list and the public schedule's day list, its schedule event is hidden (reason "inactive this season (Tournament Hub)") so no Seed / Results task is made, and the Hub list shows it dimmed with an Inactive badge. The record, its teams and settings stay; unchecking puts it back (and re-pushes the schedule event only if this is what hid it).
 
-**Tables affected:** `in_season_tournaments`, `in_season_tournaments_girls`: new `inactive_at timestamptz`, `inactive_by text`. Migration: `docs/migrations/20261213_tournament_inactive.sql`. **NOT APPLIED YET** (Kyle runs it; until then the checkbox answers with a notice and every list loads as before).
+**Tables affected:** `in_season_tournaments`, `in_season_tournaments_girls`: new `inactive_at timestamptz`, `inactive_by text`. Migration: `docs/migrations/20261213_tournament_inactive.sql`. **APPLIED 2026-12-13** (Kyle ran it).
 
 ## 2026-12-13 — Tournament contacts (directors)
 
