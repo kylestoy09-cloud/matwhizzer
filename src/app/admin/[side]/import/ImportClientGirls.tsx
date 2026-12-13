@@ -6,6 +6,7 @@ import type { GradeChoice } from '@/lib/rosterGradeSuggest'
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { parseDualMeetGirlsText } from '@/lib/parseDualMeetGirls'
+import { parseJamboreeGirlsText } from '@/lib/parseJamboreeGirls'
 import type { ParsedMeet } from '@/lib/parseDualMeet'
 import type { SchoolMatch } from '@/lib/matchSchools'
 import type { WrestlerMatch } from '@/lib/matchWrestlers'
@@ -208,6 +209,10 @@ export function ImportClientGirls() {
     })
   }, [])
 
+  // a pasted match list has no date line: the date is typed in
+  const [listMode, setListMode] = useState(false)
+  const [listDate, setListDate] = useState('')
+
   // ── Main process function ────────────────────────────────────────────────────
 
   async function handleProcess(
@@ -223,7 +228,18 @@ export function ImportClientGirls() {
     if (!text) return
     if (textOverride) setRawText(textOverride)
 
-    const parsed = parseDualMeetGirlsText(text) as unknown as ParsedMeet[]
+    let parsed = parseDualMeetGirlsText(text) as unknown as ParsedMeet[]
+
+    // A match list with no "vs." header (Kyle 2026-12-13: some girls programs enter a couple of matches as an event,
+    // "Round 1 - A (Keyport) over B (Shore Regional) (Fall 0:53)"): not a dual, but it goes on the schedule the same
+    // way: one meet per pair of schools, team score added up from the bouts, date typed in here.
+    if (parsed.length === 0 && /\sover\s/i.test(text) && !/\svs\.\s/i.test(text)) {
+      setListMode(true)
+      const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(listDate)
+      if (!d) { setError('This is a match list with no "Team A vs. Team B (date)" line. Enter the date it was wrestled below, then press the button again.'); return }
+      parsed = parseJamboreeGirlsText(text, `${d[2]}/${d[3]}/${d[1]}`) as unknown as ParsedMeet[]
+      if (parsed.length === 0) { setError('No matches between two schools were found in this list.'); return }
+    }
 
     if (parsed.length === 0) {
       setError('No meets found. Make sure the text includes a "Team A vs. Team B (MM/DD/YYYY)" header.')
@@ -661,6 +677,13 @@ export function ImportClientGirls() {
               className="w-full font-mono text-xs border border-black px-3 py-2 outline-none focus:ring-1 focus:ring-black resize-y bg-white"
             />
           </div>
+          {listMode && (
+            <label className="flex flex-wrap items-center gap-2 border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-slate-800">
+              <span className="font-semibold">Match list, no date line.</span> Date wrestled:
+              <input type="date" value={listDate} onChange={e => setListDate(e.target.value)} className="border border-slate-400 bg-white px-2 py-0.5" />
+              <span className="text-slate-500">Each pair of schools becomes one meet; the team score is added up from the bouts.</span>
+            </label>
+          )}
           {error && (
             <p className="text-sm text-red-600 border border-red-300 bg-red-50 px-3 py-2">{error}</p>
           )}
