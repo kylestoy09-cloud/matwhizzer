@@ -233,6 +233,16 @@ function DirectorFields({ gender, tid }: { gender: 'M' | 'F'; tid: string | null
       window.dispatchEvent(new Event('tournament-director-saved'))
     } finally { setBusy(false) }
   }
+  // Typed but not saved used to vanish: the Overview's own "Save changes" (and the checks under it) reload the page's
+  // data, which cleared these boxes, and only "Save director" saved them (Kyle 2026-12-13: "tournament director info
+  // keeps disappearing"). Now it saves itself when you leave a box, and "Save changes" saves it first too.
+  const dirty = !!tid && !needs && (name.trim() !== was.name || email.trim().toLowerCase() !== was.email)
+  const okEmail = !email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+  const saveIfDirty = async () => { if (dirty && okEmail && !busy) await save() }
+  useEffect(() => {
+    (window as unknown as { __saveDirector?: () => Promise<void> }).__saveDirector = saveIfDirty
+    return () => { delete (window as unknown as { __saveDirector?: () => Promise<void> }).__saveDirector }
+  })
   const field = 'block text-sm w-full border border-slate-300 px-3 py-2 focus:outline-none focus:ring-1 focus:ring-black disabled:bg-slate-50'
   const off = !tid || needs
   return (
@@ -247,17 +257,18 @@ function DirectorFields({ gender, tid }: { gender: 'M' | 'F'; tid: string | null
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="block text-xs font-semibold text-slate-600 mb-1">Name</label>
-          <input className={field} value={name} onChange={e => setName(e.target.value)} disabled={off} placeholder="e.g. Pat Smith" />
+          <input className={field} value={name} onChange={e => setName(e.target.value)} onBlur={() => { if (email.trim()) saveIfDirty() }} disabled={off} placeholder="e.g. Pat Smith" />
         </div>
         <div>
           <label className="block text-xs font-semibold text-slate-600 mb-1">Email</label>
-          <input type="email" className={field} value={email} onChange={e => setEmail(e.target.value)} disabled={off} placeholder="name@school.org"
+          <input type="email" className={field} value={email} onChange={e => setEmail(e.target.value)} onBlur={() => saveIfDirty()} disabled={off} placeholder="name@school.org"
             onKeyDown={e => { if (e.key === 'Enter') save() }} />
         </div>
       </div>
       <div className="flex items-center gap-3">
         <button onClick={save} disabled={off || busy || (name.trim() === was.name && email.trim().toLowerCase() === was.email)} className="px-3 py-1.5 text-xs font-medium bg-black text-white hover:bg-slate-800 disabled:opacity-40">{busy ? 'Saving…' : 'Save director'}</button>
         {msg && <span className={`text-xs ${msg === 'Saved' ? 'text-green-700' : 'text-red-600'}`}>{msg}</span>}
+        {dirty && !busy && <span className="text-xs font-semibold text-amber-700">{okEmail ? 'Not saved yet' : 'That email address isn’t complete'}</span>}
       </div>
     </div>
   )
@@ -322,6 +333,8 @@ function OverviewTab({ data, onRefresh }: { data: DetailData; onRefresh: () => v
   async function handleSave() {
     setSaving(true); setError(null)
     try {
+      // the director boxes at the bottom are saved by this button too (they used to be cleared by its reload)
+      await (window as unknown as { __saveDirector?: () => Promise<void> }).__saveDirector?.()
       const res = await fetch('/api/admin/tournament-detail', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },

@@ -5,7 +5,7 @@
 // (never saved by guessing); save → bouts and placements. Team scores: paste the tournament's standings (the truth), or
 // use our calculation when it posts none.
 import { US_STATES } from '@/lib/usStates'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useCallback } from 'react'
 import { pdfPages } from '@/lib/bracketIntake/pdfText'
 import { readFloDraws, type WeightDraw } from '@/lib/bracketIntake/flo'
 import { readFloResults, type ResultRow } from '@/lib/bracketIntake/results'
@@ -520,12 +520,24 @@ export function TeamScores({ gender, tid }: { gender: 'M' | 'F'; tid: string }) 
   const [text, setText] = useState('')
   const [calc, setCalc] = useState<{ school_id: number; school_name: string; score: number }[] | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
-  const post = async (body: Record<string, unknown>) => (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, ...body }) })).json()
+  // what is saved now, listed on the tab (Kyle 2026-12-13: "show them on that tab so we know they are entered")
+  const [saved, setSaved] = useState<{ place: number; name: string; matched: boolean; score: number; source: string }[] | null>(null)
+  const loadSaved = useCallback(() => { fetch(`/api/admin/tournament-intake?gender=${gender}&tid=${tid}&team_scores=1`, { cache: 'no-store' }).then(r => r.json()).then(d => setSaved(d.scores ?? [])).catch(() => setSaved([])) }, [gender, tid])
+  useEffect(() => { loadSaved() }, [loadSaved])
+  const post = async (body: Record<string, unknown>) => { const d = await (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, ...body }) })).json(); if (body.action === 'team_scores') loadSaved(); return d }
   // "1 Bergen Catholic 212.5" / "1. Bergen Catholic   212.5" / tab-separated
   const parsed = text.split('\n').map(l => /^\s*(\d+)?[.)]?\s*(.+?)\s+(-?\d+(?:\.\d+)?)\s*$/.exec(l.replace(/\t/g, ' '))).filter((m): m is RegExpExecArray => !!m).map(m => ({ school_name: m[2].trim(), score: Number(m[3]) }))
   return (
     <div className="border border-slate-200">
-      <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">Team scores</div>
+      <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">Team scores{saved && (saved.length ? <span className="ml-2 font-semibold text-emerald-700">Entered: {saved.length} teams ({saved[0].source === 'calculated' ? 'our calculation' : 'official standings'})</span> : <span className="ml-2 font-normal text-amber-700">None entered yet</span>)}</div>
+      {saved && saved.length > 0 && (
+        <div className="border-b border-slate-200 px-3 py-2">
+          <ol className="columns-2 gap-6 text-xs md:columns-3">
+            {saved.map((r, i) => <li key={i} className="flex justify-between gap-2 break-inside-avoid"><span className="truncate">{r.place}. {r.name}{!r.matched && <span className="ml-1 text-amber-700" title="This name isn't matched to a school on file">(name only)</span>}</span><span className="tabular-nums text-slate-600">{r.score}</span></li>)}
+          </ol>
+          <p className="mt-1 text-[11px] text-slate-500">Saving again below replaces these.</p>
+        </div>
+      )}
       <div className="grid gap-4 p-3 md:grid-cols-2">
         <div className="space-y-2">
           <p className="text-xs text-slate-600">The tournament&apos;s own standings (deductions included) are the truth: paste them, one team per line.</p>

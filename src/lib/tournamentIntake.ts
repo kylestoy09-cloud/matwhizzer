@@ -516,6 +516,13 @@ export async function saveTeamScores(tid: string, rows: { school_id: number | nu
   return e ? { error: e.message } : { saved: out.length }
 }
 
+/** the team scores saved for a tournament, as the site shows them (the Results tab lists them so it's plain they're in) */
+export async function savedTeamScores(tid: string, db: Db = createSupabaseAdmin()) {
+  const { data, error } = await db.from('in_season_tournament_team_scores').select('place, school_id, school_name, score, source, schools(display_name)').eq('tournament_id', tid).order('place').limit(1000)
+  if (error) return { scores: [] }
+  return { scores: (data ?? []).map(r => ({ place: r.place as number, name: ((r as { schools?: { display_name?: string } | null }).schools?.display_name ?? r.school_name) as string, matched: r.school_id != null, score: Number(r.score), source: (r.source ?? 'official') as string })) }
+}
+
 // ── dual tournaments: the teams ranked (Kyle 2026-12-03) ──────────────────────────────────────────────────────────
 export async function teamSeeds(g: G, tid: string, db: Db = createSupabaseAdmin()) {
   const { data, error } = await db.from(T(g).parts).select('school_id, team_seed').eq('in_season_tournament_id', tid)

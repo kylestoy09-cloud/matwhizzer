@@ -11,7 +11,7 @@ import { getSiteLook } from '@/lib/siteLookServer'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { lookUpLastNames, listSchools, guessCodes, loadDraws, saveDraw, saveTeamScores, scoreTournament, teamSeeds, saveTeamSeeds, rememberListPick, holdResults, pendingResults, confirmResults, discardResults } from '@/lib/tournamentIntake'
+import { lookUpLastNames, listSchools, guessCodes, loadDraws, saveDraw, saveTeamScores, scoreTournament, teamSeeds, saveTeamSeeds, rememberListPick, holdResults, savedTeamScores, pendingResults, confirmResults, discardResults } from '@/lib/tournamentIntake'
 import { logAdmin } from '@/lib/adminLog'
 
 export const dynamic = 'force-dynamic'
@@ -24,6 +24,7 @@ export async function GET(req: NextRequest) {
   const g = sp.get('gender') === 'F' ? 'F' : 'M', tid = sp.get('tid') ?? ''
   if (!UUID.test(tid)) return NextResponse.json({ error: 'tid needed' }, { status: 400 })
   if (sp.get('pending')) return NextResponse.json({ ...(await pendingResults(g, tid)), look: (await getSiteLook()).bracket })
+  if (sp.get('team_scores')) return NextResponse.json(await savedTeamScores(tid))
   if (sp.get('draw')) return NextResponse.json(await loadDraws(g, tid))
   if (sp.get('team_seeds')) return NextResponse.json(await teamSeeds(g, tid))
   return NextResponse.json({ codes: await guessCodes(g, tid, (sp.get('codes') ?? '').split(',')) })
