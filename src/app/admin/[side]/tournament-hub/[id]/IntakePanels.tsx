@@ -529,13 +529,14 @@ export function TeamScores({ gender, tid }: { gender: 'M' | 'F'; tid: string }) 
   const [calc, setCalc] = useState<{ school_id: number; school_name: string; score: number }[] | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   // what is saved now, listed on the tab (Kyle 2026-12-13: "show them on that tab so we know they are entered")
-  const [saved, setSaved] = useState<{ school_id: number | null; place: number; name: string; matched: boolean; score: number; source: string }[] | null>(null)
+  const [saved, setSaved] = useState<{ raw: string; school_id: number | null; place: number; name: string; matched: boolean; score: number; source: string }[] | null>(null)
+  const [teams, setTeams] = useState<{ id: number; name: string }[]>([])
   // our own scoring of the saved bouts, beside the official figures (Kyle 2026-12-13: "score the event with our logic and start trying to do this on our own as well"); a comparison only, never saved over the official standings
   const [ours, setOurs] = useState<{ school_id: number; school_name: string; score: number }[] | null>(null)
   useEffect(() => { fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, action: 'score' }) }).then(r => r.json()).then(d => setOurs(d.rows ?? [])).catch(() => setOurs([])) }, [gender, tid])
-  const loadSaved = useCallback(() => { fetch(`/api/admin/tournament-intake?gender=${gender}&tid=${tid}&team_scores=1`, { cache: 'no-store' }).then(r => r.json()).then(d => setSaved(d.scores ?? [])).catch(() => setSaved([])) }, [gender, tid])
+  const loadSaved = useCallback(() => { fetch(`/api/admin/tournament-intake?gender=${gender}&tid=${tid}&team_scores=1`, { cache: 'no-store' }).then(r => r.json()).then(d => { setSaved(d.scores ?? []); setTeams(d.teams ?? []) }).catch(() => setSaved([])) }, [gender, tid])
   useEffect(() => { loadSaved() }, [loadSaved])
-  const post = async (body: Record<string, unknown>) => { const d = await (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, ...body }) })).json(); if (body.action === 'team_scores') loadSaved(); return d }
+  const post = async (body: Record<string, unknown>) => { const d = await (await fetch('/api/admin/tournament-intake', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gender, tid, ...body }) })).json(); if (body.action === 'team_scores' || body.action === 'team_score_school') loadSaved(); return d }
   // "1 Bergen Catholic 212.5" / "1. Bergen Catholic   212.5" / tab-separated
   const parsed = text.split('\n').map(l => /^\s*(\d+)?[.)]?\s*(.+?)\s+(-?\d+(?:\.\d+)?)\s*$/.exec(l.replace(/\t/g, ' '))).filter((m): m is RegExpExecArray => !!m).map(m => ({ school_name: m[2].trim(), score: Number(m[3]) }))
   return (
@@ -558,6 +559,20 @@ export function TeamScores({ gender, tid }: { gender: 'M' | 'F'; tid: string }) 
               </ol>
             </>)
           })()}
+          {saved.some(r => !r.matched) && (
+            <div className="mt-2 border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs">
+              <p className="font-semibold text-amber-900">{saved.filter(r => !r.matched).length} not matched to a team (these don&apos;t show on the site until they are): pick each one&apos;s team</p>
+              {saved.filter(r => !r.matched).map(r => (
+                <label key={r.raw} className="mt-1 flex items-center gap-2">
+                  <span className="w-56 truncate">{r.place}. {r.raw} <span className="tabular-nums text-slate-500">{r.score}</span></span>
+                  <select value="" onChange={async e => { if (!e.target.value) return; const d = await post({ action: 'team_score_school', name: r.raw, school_id: Number(e.target.value) }); if (d.error) setMsg(d.error) }} className="flex-1 border border-slate-300 px-1 py-0.5">
+                    <option value="">— pick the team —</option>
+                    {teams.filter(t => !saved.some(s => s.school_id === t.id)).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+          )}
           <p className="mt-1 text-[11px] text-slate-500">Saving again below replaces these.</p>
         </div>
       )}
@@ -576,7 +591,7 @@ export function TeamScores({ gender, tid }: { gender: 'M' | 'F'; tid: string }) 
             const m = await (await fetch('/api/admin/match-schools', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ names, gender }) })).json().catch(() => null)
             const ids: (number | null)[] = names.map(n => { const r = (m?.results ?? []).find((x: { rawName: string }) => x.rawName === n.trim()); return r && (r.confidence === 'exact' || r.confidence === 'high') ? r.schoolId : null })
             const d = await post({ action: 'team_scores', source: 'official', rows: parsed.map((p, i) => ({ ...p, school_id: ids[i] })) })
-            setMsg(d.error ?? `Saved ${d.saved} official team scores${ids.some(x => x == null) ? ` (${ids.filter(x => x == null).length} school name${ids.filter(x => x == null).length === 1 ? '' : 's'} not matched — kept by name)` : ''}`)
+            setMsg(d.error ?? `Saved ${d.saved} official team scores${d.unmatched ? `: ${d.unmatched} not matched to a team, pick each one's team in the list above` : ', every one matched to its team'}`)
           }}>Save official standings ({parsed.length})</button>
         </div>
         <div className="space-y-2">

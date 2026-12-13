@@ -519,10 +519,35 @@ export async function saveTeamScores(tid: string, rows: { school_id: number | nu
 }
 
 /** the team scores saved for a tournament, as the site shows them (the Results tab lists them so it's plain they're in) */
+/**
+ * A pasted standings name → its school: one of the tournament's own teams first (the same name rules as the wrestler
+ * list: state tag ignored, the names its team list was confirmed under, cut-off names), and only then the general
+ * matcher's school when that school is a team here or the tournament has no teams yet (Kyle 2026-12-13: Ironman's 99
+ * scores all saved by name only, because "Blair Academy" was never tried against "Blair Academy (NJ)").
+ */
+export async function teamScoreSchools(g: G, tid: string, rows: { school_id: number | null; school_name: string; score: number }[], db: Db = createSupabaseAdmin()) {
+  const { data: parts } = await db.from(T(g).parts).select('school_id').eq('in_season_tournament_id', tid)
+  const here = new Set((parts ?? []).map(p => p.school_id as number))
+  const found = new Map((await listSchools(g, tid, rows.map(r => r.school_name), db)).schools.map(s => [s.name, s.school_id]))
+  const out = rows.map(r => ({ ...r, school_id: found.get(r.school_name.trim()) ?? (r.school_id != null && (!here.size || here.has(r.school_id)) ? r.school_id : null) }))
+  // two names on one team: neither is trusted
+  const n = new Map<number, number>(); for (const r of out) if (r.school_id != null) n.set(r.school_id, (n.get(r.school_id) ?? 0) + 1)
+  return out.map(r => (r.school_id != null && n.get(r.school_id)! > 1 ? { ...r, school_id: null } : r))
+}
+/** one saved name-only score tied to its team by hand (and the name remembered for an out-of-state school) */
+export async function setTeamScoreSchool(tid: string, name: string, schoolId: number, db: Db = createSupabaseAdmin()) {
+  const { data: dup } = await db.from('in_season_tournament_team_scores').select('school_name').eq('tournament_id', tid).eq('school_id', schoolId).limit(1)
+  if (dup?.length) return { error: `That team already has a score here (${dup[0].school_name}).` }
+  const { data, error } = await db.from('in_season_tournament_team_scores').update({ school_id: schoolId }).eq('tournament_id', tid).eq('school_name', name).is('school_id', null).select('id')
+  if (error) return { error: error.message }
+  if (data?.length) await rememberListPick(name, schoolId, db)
+  return { set: data?.length ?? 0 }
+}
+
 export async function savedTeamScores(tid: string, db: Db = createSupabaseAdmin()) {
   const { data, error } = await db.from('in_season_tournament_team_scores').select('place, school_id, school_name, score, source, schools(display_name)').eq('tournament_id', tid).order('place').limit(1000)
   if (error) return { scores: [] }
-  return { scores: (data ?? []).map(r => ({ school_id: (r.school_id ?? null) as number | null, place: r.place as number, name: ((r as { schools?: { display_name?: string } | null }).schools?.display_name ?? r.school_name) as string, matched: r.school_id != null, score: Number(r.score), source: (r.source ?? 'official') as string })) }
+  return { scores: (data ?? []).map(r => ({ raw: r.school_name as string, school_id: (r.school_id ?? null) as number | null, place: r.place as number, name: ((r as { schools?: { display_name?: string } | null }).schools?.display_name ?? r.school_name) as string, matched: r.school_id != null, score: Number(r.score), source: (r.source ?? 'official') as string })) }
 }
 
 // ── dual tournaments: the teams ranked (Kyle 2026-12-03) ──────────────────────────────────────────────────────────

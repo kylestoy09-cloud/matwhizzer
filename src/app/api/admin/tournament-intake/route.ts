@@ -11,7 +11,7 @@ import { getSiteLook } from '@/lib/siteLookServer'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { lookUpLastNames, listSchools, guessCodes, loadDraws, saveDraw, saveTeamScores, scoreTournament, teamSeeds, saveTeamSeeds, rememberListPick, holdResults, savedTeamScores, pendingResults, confirmResults, discardResults } from '@/lib/tournamentIntake'
+import { lookUpLastNames, listSchools, guessCodes, loadDraws, saveDraw, saveTeamScores, teamScoreSchools, setTeamScoreSchool, scoreTournament, teamSeeds, saveTeamSeeds, rememberListPick, holdResults, savedTeamScores, pendingResults, confirmResults, discardResults } from '@/lib/tournamentIntake'
 import { logAdmin } from '@/lib/adminLog'
 
 export const dynamic = 'force-dynamic'
@@ -24,7 +24,12 @@ export async function GET(req: NextRequest) {
   const g = sp.get('gender') === 'F' ? 'F' : 'M', tid = sp.get('tid') ?? ''
   if (!UUID.test(tid)) return NextResponse.json({ error: 'tid needed' }, { status: 400 })
   if (sp.get('pending')) return NextResponse.json({ ...(await pendingResults(g, tid)), look: (await getSiteLook()).bracket })
-  if (sp.get('team_scores')) return NextResponse.json(await savedTeamScores(tid))
+  if (sp.get('team_scores')) {
+    const db = createSupabaseAdmin(), P = g === 'F' ? 'in_season_tournament_participants_girls' : 'in_season_tournament_participants'
+    const { data: parts } = await db.from(P).select('school_id, schools(display_name)').eq('in_season_tournament_id', tid).limit(2000)
+    const teams = (parts ?? []).map(p => ({ id: p.school_id as number, name: ((p as { schools?: { display_name?: string } | null }).schools?.display_name ?? '') as string })).sort((a, b) => a.name.localeCompare(b.name))
+    return NextResponse.json({ ...(await savedTeamScores(tid, db)), teams })
+  }
   if (sp.get('draw')) return NextResponse.json(await loadDraws(g, tid))
   if (sp.get('team_seeds')) return NextResponse.json(await teamSeeds(g, tid))
   return NextResponse.json({ codes: await guessCodes(g, tid, (sp.get('codes') ?? '').split(',')) })
@@ -55,7 +60,11 @@ export async function POST(req: NextRequest) {
     const nm = new Map((s ?? []).map(x => [x.id, x.display_name]))
     return NextResponse.json({ rows: rows.map(r => ({ ...r, school_name: nm.get(r.school_id) ?? '' })) })
   } else if (b.action === 'team_seeds') out = await saveTeamSeeds(g, tid, Array.isArray(b.order) ? b.order.map(Number) : [], db)
-  else if (b.action === 'team_scores') out = await saveTeamScores(tid, b.rows ?? [], b.source === 'calculated' ? 'calculated' : 'official', db)
+  else if (b.action === 'team_scores') {
+    const rows = b.source === 'calculated' ? b.rows ?? [] : await teamScoreSchools(g, tid, b.rows ?? [], db)
+    out = await saveTeamScores(tid, rows, b.source === 'calculated' ? 'calculated' : 'official', db)
+    if (!out.error) out = { ...out, unmatched: rows.filter((r: { school_id: number | null }) => r.school_id == null).length }
+  } else if (b.action === 'team_score_school') out = await setTeamScoreSchool(tid, String(b.name ?? ''), Number(b.school_id), db)
   else return NextResponse.json({ error: 'unknown action' }, { status: 400 })
   if (out.error) return NextResponse.json(out, { status: 500 })
   await logAdmin(db, { admin_email: who, action: `tournament_${b.action}`, entity_type: g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments', entity_id: tid, details: out })
