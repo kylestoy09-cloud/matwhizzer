@@ -5,8 +5,7 @@ import { scoreOff } from '@/lib/dualMeetCheck'
 import type { GradeChoice } from '@/lib/rosterGradeSuggest'
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
-import { parseDualMeetGirlsText } from '@/lib/parseDualMeetGirls'
-import { parseJamboreeGirlsText } from '@/lib/parseJamboreeGirls'
+import { parseDualMeetGirlsText, needsMatchListDate, withMatchListDate } from '@/lib/parseDualMeetGirls'
 import type { ParsedMeet } from '@/lib/parseDualMeet'
 import type { SchoolMatch } from '@/lib/matchSchools'
 import type { WrestlerMatch } from '@/lib/matchWrestlers'
@@ -224,22 +223,17 @@ export function ImportClientGirls() {
     }
   ) {
     setError(null)
-    const text = (textOverride ?? rawText).trim()
+    let text = (textOverride ?? rawText).trim()
     if (!text) return
     if (textOverride) setRawText(textOverride)
 
-    let parsed = parseDualMeetGirlsText(text) as unknown as ParsedMeet[]
-
-    // A match list with no "vs." header (Kyle 2026-12-13: some girls programs enter a couple of matches as an event,
-    // "Round 1 - A (Keyport) over B (Shore Regional) (Fall 0:53)"): not a dual, but it goes on the schedule the same
-    // way: one meet per pair of schools, team score added up from the bouts, date typed in here.
-    if (parsed.length === 0 && /\sover\s/i.test(text)) {   // the page's own title can read "Keyport vs. Shore": no test on "vs."
+    // a match list has no date line: ask for the date, then write it into the text (src/lib/parseDualMeetGirls.ts)
+    if (needsMatchListDate(text)) {
       setListMode(true)
-      const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(listDate)
-      if (!d) { setError('This is a match list with no "Team A vs. Team B (date)" line. Enter the date it was wrestled below, then press the button again.'); return }
-      parsed = parseJamboreeGirlsText(text, `${d[2]}/${d[3]}/${d[1]}`) as unknown as ParsedMeet[]
-      if (parsed.length === 0) { setError('No matches between two schools were found in this list.'); return }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(listDate)) { setError('This is a match list with no "Team A vs. Team B (date)" line. Enter the date it was wrestled below, then press the button again.'); return }
+      text = withMatchListDate(text, listDate); setRawText(text)
     }
+    const parsed = parseDualMeetGirlsText(text) as unknown as ParsedMeet[]
 
     if (parsed.length === 0) {
       setError('No meets found. Make sure the text includes a "Team A vs. Team B (MM/DD/YYYY)" header.')

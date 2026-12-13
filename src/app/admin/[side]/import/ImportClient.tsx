@@ -7,7 +7,7 @@ import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { parseDualMeetText } from '@/lib/parseDualMeet'
 import type { ParsedMeet } from '@/lib/parseDualMeet'
-import { parseDualMeetGirlsText } from '@/lib/parseDualMeetGirls'
+import { parseDualMeetGirlsText, needsMatchListDate, withMatchListDate } from '@/lib/parseDualMeetGirls'
 import type { SchoolMatch } from '@/lib/matchSchools'
 import type { WrestlerMatch } from '@/lib/matchWrestlers'
 import {
@@ -221,6 +221,10 @@ export function ImportClient({ onImported, feed }: { onImported?: () => void; fe
 
   // ── Main process function ────────────────────────────────────────────────────
 
+  // a pasted girls match list has no date line: the date is typed in
+  const [listMode, setListMode] = useState(false)
+  const [listDate, setListDate] = useState('')
+
   async function handleProcess(
     textOverride?: string,
     initialOverrides?: {
@@ -230,10 +234,16 @@ export function ImportClient({ onImported, feed }: { onImported?: () => void; fe
     }
   ) {
     setError(null)
-    const text = (textOverride ?? rawText).trim()
+    let text = (textOverride ?? rawText).trim()
     if (!text) return
     if (textOverride) setRawText(textOverride)
 
+    // a girls match list has no date line: ask for the date, then write it into the text (src/lib/parseDualMeetGirls.ts)
+    if (gender === 'F' && needsMatchListDate(text)) {
+      setListMode(true)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(listDate)) { setError('This is a match list with no "Team A vs. Team B (date)" line. Enter the date it was wrestled below, then press the button again.'); return }
+      text = withMatchListDate(text, listDate); setRawText(text)
+    }
     // Step 1: parse (synchronous) — use gender-specific parser
     const parsed = gender === 'F'
       ? parseDualMeetGirlsText(text) as unknown as ParsedMeet[]
@@ -699,6 +709,13 @@ export function ImportClient({ onImported, feed }: { onImported?: () => void; fe
               className="w-full font-mono text-xs border border-black px-3 py-2 outline-none focus:ring-1 focus:ring-black resize-y bg-white"
             />
           </div>
+          {listMode && (
+            <label className="flex flex-wrap items-center gap-2 border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-slate-800">
+              <span className="font-semibold">Match list, no date line.</span> Date wrestled:
+              <input type="date" value={listDate} onChange={e => setListDate(e.target.value)} className="border border-slate-400 bg-white px-2 py-0.5" />
+              <span className="text-slate-500">Each pair of schools becomes one meet; the team score is added up from the bouts.</span>
+            </label>
+          )}
           {error && (
             <p className="text-sm text-red-600 border border-red-300 bg-red-50 px-3 py-2">{error}</p>
           )}

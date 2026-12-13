@@ -15,6 +15,23 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { parseTrackEmail } from './parseTrackEmail'
+import { parseJamboreeGirlsText } from './parseJamboreeGirls'
+
+// A match list (Kyle 2026-12-13): some girls programs enter a couple of matches as an event, so the page has no
+// "Team A vs. Team B (date)" line and no team points ("Round 1 - A (Keyport) over B (Shore Regional) (Fall 0:53)").
+// Not a dual, but it goes in like one: one meet per pair of schools, the team score added up from the bouts. The page
+// carries no date, so the import screen asks for it and writes it as the text's first line ("Match list date:
+// 12/12/2026"): the text then reads the same everywhere it is read again (a saved draft, the server at import).
+const MATCH_LIST_DATE = /^\s*Match list date:\s*(\d{2}\/\d{2}\/\d{4})\s*$/mi
+/** bout lines but nothing the dual reader can use, and no date line yet: the screen should ask for the date */
+export function needsMatchListDate(text: string): boolean {
+  return !MATCH_LIST_DATE.test(text) && /\sover\s/i.test(text) && parseDualMeetGirlsText(text).length === 0
+}
+/** the text with its date line (isoDate: YYYY-MM-DD, as a date box gives it) */
+export function withMatchListDate(text: string, isoDate: string): string {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate)
+  return d ? `Match list date: ${d[2]}/${d[3]}/${d[1]}\n${text.replace(new RegExp(MATCH_LIST_DATE.source, 'gmi'), '').trimStart()}` : text
+}
 
 export type ParsedMatchGirls = {
   weightClass: number
@@ -484,6 +501,13 @@ export function parseDualMeetGirlsText(raw: string): ParsedMeetGirls[] {
     if (isDuplicate) meet.isDuplicate = true
 
     results.push(meet)
+  }
+
+  // nothing read as a dual, and the text carries a match list's date line
+  const listDate = MATCH_LIST_DATE.exec(raw)?.[1]
+  if (!results.some(r => r.matches.length) && listDate) {
+    const list = parseJamboreeGirlsText(raw.replace(new RegExp(MATCH_LIST_DATE.source, 'gmi'), ''), listDate)
+    if (list.length) return list
   }
 
   return results
