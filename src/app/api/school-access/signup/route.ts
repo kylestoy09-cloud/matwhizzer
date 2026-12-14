@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
     try {
       await new Resend(process.env.RESEND_API_KEY).emails.send({
         from: 'Mat Whizzer <noreply@matwhizzer.com>', to: ALERT_TO, subject,
-        html: `<p><b>${esc(subject)}</b></p><p>${esc(email)}${row.phone ? ` · ${esc(row.phone)}` : ''}</p>${row.note ? `<p>“${esc(row.note)}”</p>` : ''}<p>Not on School Contacts with that name.${ins.error ? ' (Not saved: run docs/migrations/20261211_account_requests.sql.)' : ''}</p><p><a href="${SITE}/admin/school-requests">Open School Requests</a></p>`,
+        html: `<p><b>${esc(subject)}</b></p><p>${esc(email)}${row.phone ? ` · ${esc(row.phone)}` : ''}</p>${row.note ? `<p>“${esc(row.note)}”</p>` : ''}<p>Not on School Contacts with that name.${ins.error ? ' (Not saved: run docs/migrations/20261211_account_requests.sql.)' : ''}</p><p><a href="${SITE}/admin/school-requests?tab=access">Open the Approval Center</a></p>`,
       })
     } catch (e) { console.error('[account request alert]', e) }
   }

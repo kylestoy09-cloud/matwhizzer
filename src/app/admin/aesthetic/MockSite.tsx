@@ -548,7 +548,6 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
         <span className="font-semibold text-amber-900">Not live yet:</span>
         <a href={`/admin/${girls ? 'girls' : 'boys'}/content/article-hub`} target="_blank" rel="noreferrer" className="underline">7 Things Hub · Email button (preview, Send me a test)</a>
-        <a href="/how-to-score" target="_blank" rel="noreferrer" className="underline">How to score course (5 lessons + practice bout; link on the score tool and the "once before scoring" rule are off until you OK it)</a>
       </div>
       {/* who's looking (Kyle 2026-12-11): a parent scorer gets the Live Scoring tab, first */}
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-slate-50 px-4 py-1.5 text-xs text-slate-700">

@@ -5,6 +5,8 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { ImportClient } from '@/app/admin/[side]/import/ImportClient'
+import { ParentDuals } from '@/app/admin/[side]/import/ParentDuals'
+import { ParentDualMonitor } from '@/app/admin/[side]/import/ParentDualMonitor'
 import type { Task } from '../GlobalTaskPanel'
 import type { DayReport, DayItem, DayEmail } from '@/lib/dualDay'
 
@@ -77,6 +79,8 @@ export function DualDayWorkspace({ task }: { task?: Task | null }) {
   const done = (i: DayItem) => !!i.result || !!i.closed
   return (
     <div className="space-y-4 p-4 text-sm">
+      {/* Kyle 2026-12-14: parent duals are a check on the dual import, so they are confirmed here: this day's, and any other day's still waiting */}
+      <div className="space-y-4 border border-black p-3"><ParentDuals gender={gender} date={date} /><ParentDualMonitor gender={gender} date={date} /></div>
       {/* Kyle 2026-12-13: every emailed result still to be looked at, from any day, on every day's task */}
       <div className="flex border-b border-black text-xs font-bold">
         <button onClick={() => setTab('day')} className={`px-4 py-1.5 ${tab === 'day' ? 'bg-black text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{date}</button>

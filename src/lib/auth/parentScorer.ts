@@ -26,6 +26,8 @@ export async function requireScorer(schoolId: number, program: Program | null): 
   const { data: { user } } = await (await createSupabaseServer()).auth.getUser()
   if (!user) return null
   if (!(await parentScoring(user.id)).some(a => a.school_id === schoolId && a.program === program)) return null
+  // Whizzer Scoring 101 first (Kyle 2026-12-14): an approved parent scores only once the course is done and accepted
+  if (!user.user_metadata?.score_course_done) return null
   const m = user.user_metadata?.scoring_mode
   return { userId: user.id, email: user.email ?? null, isAdmin: false, access: [], scoringMode: asScoreMode(m), parent: true }
 }

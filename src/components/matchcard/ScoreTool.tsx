@@ -43,7 +43,7 @@ export function ScoreModeBar({ mode, onMode, dark, user, noHelp }: { mode: Score
         <span className={dark ? 'text-zinc-400' : 'text-slate-500'}>Score bouts with:</span>
         {SCORE_MODE_INFO.map(([m, l]) => <button key={m} onClick={() => onMode(m)} className={`px-2 py-0.5 ${mode === m ? on : off}`}>{l}</button>)}
         <span className="ml-auto flex items-center gap-3">
-          {COURSE_LIVE && <a href={COURSE_PATH} target="_blank" rel="noreferrer" className={link}>How to score</a>}
+          {COURSE_LIVE && <a href={COURSE_PATH} target="_blank" rel="noreferrer" className={link}>How to score (Scoring 101)</a>}
           {!noHelp && user?.signedIn && <button onClick={() => { setHelpOpen(o => !o); setSent(null) }} className={link}>Help</button>}
         </span>
       </div>

@@ -1,0 +1,80 @@
+'use client'
+// Approval Center → each tab's message center (Kyle 2026-12-14: "each tab should have a message center ... instead of
+// auto sending - it populates the message box for that tab and you can edit or just send from there"). Approving (or
+// turning off, declining) fills the box with that reply and who it goes to; nothing is sent until Send is pressed.
+// People can also be added from the tab's lists, and any reply's words can be saved as the template.
+import { useEffect, useRef, useState } from 'react'
+import { fillTemplate, type ApprovalTab, type Recipient, type Template, type TemplateKey } from '@/lib/approvalTemplates'
+
+export type Draft = { to: Recipient[]; key: TemplateKey | null; subject: string; body: string; why?: string }
+export const EMPTY_DRAFT: Draft = { to: [], key: null, subject: '', body: '' }
+/** the draft a reply starts as, for these people */
+export const draftFrom = (templates: Template[], key: TemplateKey, to: Recipient[], why?: string): Draft => {
+  const t = templates.find(x => x.key === key)
+  return { to, key, subject: t?.subject ?? '', body: t?.body ?? '', why }
+}
+export const sameWho = (a: Recipient, b: Recipient) => (a.user_id && a.user_id === b.user_id) || (!!a.email && a.email === b.email)
+const input = 'w-full border border-slate-300 bg-white px-2 py-1 text-sm'
+
+export function MessageCenter({ tab, templates, draft, setDraft, reloadTemplates }: { tab: ApprovalTab; templates: Template[]; draft: Draft; setDraft: (d: Draft) => void; reloadTemplates: () => void }) {
+  const mine = templates.filter(t => t.tab === tab && !t.popupOnly)
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  // a reply just filled in (an approval): bring the box into view
+  useEffect(() => { if (draft.why) { box.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); setNote(null) } }, [draft.why, draft.to.length])
+  const pick = (key: string) => { const t = mine.find(x => x.key === key); setDraft(t ? { ...draft, key: t.key, subject: t.subject, body: t.body } : { ...draft, key: null }) }
+  const send = async () => {
+    if (!draft.to.length || !draft.subject.trim() || !draft.body.trim()) return
+    if (!window.confirm(`Send this message to ${draft.to.length === 1 ? (draft.to[0].name ?? draft.to[0].email ?? '1 person') : `${draft.to.length} people`}?`)) return
+    setBusy(true); setNote(null)
+    const r = await fetch('/api/admin/approval-center', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: draft.key, subject: draft.subject, body: draft.body, recipients: draft.to }) }).then(x => x.json()).catch(() => ({ error: 'Couldn’t send it' }))
+    setBusy(false)
+    if (r.error) return setNote({ ok: false, text: r.error })
+    setNote({ ok: !r.failed?.length, text: `Sent to ${r.sent}: ${r.emailed} by email${r.popups ? `, ${r.popups} as a pop-up on the site` : ''}.${r.failed?.length ? ` Not sent: ${r.failed.join('; ')}` : ''}` })
+    if (!r.failed?.length) setDraft(EMPTY_DRAFT)
+  }
+  const saveWords = async () => {
+    if (!draft.key) return
+    if (!window.confirm('Save these words as the template for this reply? Every future one starts from them.')) return
+    const r = await fetch('/api/admin/approval-center', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: draft.key, subject: draft.subject, body: draft.body }) }).then(x => x.json()).catch(() => ({ error: 'Couldn’t save it' }))
+    setNote(r.error ? { ok: false, text: r.error } : { ok: true, text: 'Saved as the template.' })
+    if (!r.error) reloadTemplates()
+  }
+  const first = draft.to[0]
+  return (
+    <section ref={box} className="mt-8 border-2 border-slate-300 bg-white p-4">
+      <h2 className="text-lg font-bold text-slate-900">Message center</h2>
+      <p className="text-sm text-slate-500">Approving someone fills this in for you. Edit it or just press Send. To write to anyone else, press Message next to their name above. It goes by email, and as a pop-up on the site for people with an account.</p>
+      {draft.why && <p className="mt-2 border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-sm text-emerald-900">{draft.why}</p>}
+      <div className="mt-3 space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+          <b>To:</b>
+          {!draft.to.length && <span className="text-slate-400">nobody yet</span>}
+          {draft.to.map((r, i) => (
+            <span key={i} className="inline-flex items-center gap-1 border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs">
+              {r.name ?? r.email ?? 'someone'}{r.school ? ` · ${r.school}` : ''}
+              <button onClick={() => setDraft({ ...draft, to: draft.to.filter((_, j) => j !== i) })} aria-label="Remove" className="text-slate-400 hover:text-red-600">✕</button>
+            </span>
+          ))}
+          {draft.to.length > 1 && <button onClick={() => setDraft({ ...draft, to: [] })} className="text-xs text-slate-500 underline">clear</button>}
+        </div>
+        <label className="flex flex-wrap items-center gap-2 text-sm"><b>Reply:</b>
+          <select value={draft.key ?? ''} onChange={e => pick(e.target.value)} className="border border-slate-300 bg-white px-2 py-1 text-sm">
+            <option value="">Blank message</option>
+            {mine.map(t => <option key={t.key} value={t.key}>{t.label}{t.saved ? '' : ' (starting draft)'}</option>)}
+          </select>
+        </label>
+        <input className={input} value={draft.subject} onChange={e => setDraft({ ...draft, subject: e.target.value })} placeholder="Subject" aria-label="Subject" />
+        <textarea className={`${input} h-64`} value={draft.body} onChange={e => setDraft({ ...draft, body: e.target.value })} placeholder="Message" aria-label="Message" />
+        <p className="text-xs text-slate-500">{'{name}'} {'{school}'} {'{team}'} are filled in for each person when it sends.{first && draft.body ? <> For {first.name ?? first.email}: “{fillTemplate(draft.subject, first)}”.</> : null}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <button disabled={busy || !draft.to.length || !draft.subject.trim() || !draft.body.trim()} onClick={send} className="bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{busy ? 'Sending…' : `Send${draft.to.length > 1 ? ` to ${draft.to.length}` : ''}`}</button>
+          {draft.key && <button onClick={saveWords} className="border border-slate-300 px-3 py-1.5 text-sm">Save these words as the template</button>}
+          {(draft.to.length > 0 || draft.body) && <button onClick={() => { setDraft(EMPTY_DRAFT); setNote(null) }} className="text-sm text-slate-500 underline">Clear</button>}
+        </div>
+        {note && <p className={`text-sm ${note.ok ? 'text-green-700' : 'text-red-700'}`}>{note.text}</p>}
+      </div>
+    </section>
+  )
+}

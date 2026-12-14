@@ -54,5 +54,5 @@ export async function POST(req: NextRequest) {
   if ('error' in g) return bad(g.error!, 500)
   await db.from('account_requests').update(done).eq('id', r.id)
   await logAdmin(db, { admin_email: me.email ?? null, action: 'account_request_approved', entity_type: 'account_request', entity_id: String(r.id), details: { email: r.email, school_id: schoolId, programs, access: b.access, invited: acct.invited } })
-  return NextResponse.json({ ok: true, invited: acct.invited })
+  return NextResponse.json({ ok: true, invited: acct.invited, user_id: acct.userId })
 }

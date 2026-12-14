@@ -4,6 +4,7 @@
 // trophy case, all-time lineup or postseason history says what's wrong; fix it, then Resolve with a note.
 import { useCallback, useEffect, useState } from 'react'
 import { KIND_LABEL, type ChangeRequest } from '@/lib/schoolRequests'
+import type { Recipient, TemplateKey } from '@/lib/approvalTemplates'
 
 type School = { id: number; display_name: string; logo_url: string | null; color_primary: string | null; color_secondary: string | null; color_tertiary: string | null; header_background: string | null }
 const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -21,7 +22,7 @@ function Look({ v }: { v: Partial<Record<string, string | number | null>> }) {
   )
 }
 
-export function SchoolRequestsClient() {
+export function SchoolRequestsClient({ onReply, onMessage }: { onReply: (key: TemplateKey, to: Recipient, why: string) => void; onMessage: (to: Recipient) => void }) {
   const [rows, setRows] = useState<ChangeRequest[]>([])
   const [schools, setSchools] = useState<Map<number, School>>(new Map())
   const [notes, setNotes] = useState<Record<number, string>>({})
@@ -34,18 +35,22 @@ export function SchoolRequestsClient() {
   const close = async (id: number, status: string, take_off = false) => {
     const r = await fetch('/api/admin/school-requests', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status, admin_note: notes[id], take_off }) })
     const d = await r.json().catch(() => ({}))
-    if (!r.ok) setErr(d.error ?? 'Couldn’t save'); else { setErr(null); load() }
+    if (!r.ok) return setErr(d.error ?? 'Couldn’t save')
+    setErr(null)
+    // the reply waits in the message box (never sent by itself)
+    const q = rows.find(x => x.id === id)
+    if (q?.created_by_email) onReply(status === 'declined' ? 'request_declined' : 'request_done', { email: q.created_by_email, name: 'Coach', school: schools.get(q.school_id)?.display_name ?? null, team: q.program === 'F' ? 'girls' : 'boys' }, `Saved. A reply to ${q.created_by_email} is ready below: edit it or press Send.`)
+    load()
   }
   const open = rows.filter(r => r.status === 'open')
   const done = rows.filter(r => r.status !== 'open')
   const name = (r: ChangeRequest) => `${schools.get(r.school_id)?.display_name ?? `School ${r.school_id}`} · ${r.program === 'F' ? 'Girls' : 'Boys'}`
   return (
-    <div className="max-w-5xl p-6">
-      <h1 className="text-2xl font-bold">School Requests</h1>
-      <p className="mt-1 text-sm text-slate-600">What coaches asked for: new logos and colors to approve, history they say is wrong, schedule events another school added that they dispute, and tournaments to add. Each new one also emails you.</p>
+    <div>
+      <p className="text-sm text-slate-600">What coaches asked for: new logos and colors to approve, history they say is wrong, schedule events another school added that they dispute, and tournaments to add. Each new one also emails you.</p>
       {needsMigration && <div className="mt-3 border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">Run <code>docs/migrations/20261211_coach_portal_2.sql</code> first.</div>}
       {err && <div className="mt-3 border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</div>}
-      <h2 className="mt-6 font-semibold">Open ({open.length})</h2>
+      <h2 className="mt-5 text-lg font-bold text-slate-900">Coach requests ({open.length})</h2>
       {open.length === 0 && <p className="text-sm text-slate-400">Nothing waiting.</p>}
       <div className="mt-2 space-y-3">
         {open.map(r => (
@@ -54,6 +59,7 @@ export function SchoolRequestsClient() {
               <b>{name(r)}</b>
               <span className={`rounded px-1.5 text-xs ${r.action === 'dispute' ? 'bg-red-100 text-red-800' : 'bg-sky-100 text-sky-800'}`}>{r.kind === 'schedule' && r.action === 'change' ? `Tournament to add: ${r.proposed?.tournament ?? ''}` : r.kind === 'schedule' ? `Disputes a schedule event: ${r.proposed?.event ?? ''} (${r.proposed?.date ?? ''})` : r.action === 'dispute' ? `Disputes ${KIND_LABEL[r.kind].toLowerCase()}` : 'New logo / colors'}</span>
               <span className="text-xs text-slate-500">{r.created_by_email} · {when(r.created_at)}</span>
+              {r.created_by_email && <button onClick={() => onMessage({ email: r.created_by_email, name: 'Coach', school: schools.get(r.school_id)?.display_name ?? null, team: r.program === 'F' ? 'girls' : 'boys' })} className="text-xs text-slate-600 underline">Message</button>}
             </div>
             {r.kind === 'look' && (
               <div className="mt-3 flex flex-wrap items-center gap-6 text-xs text-slate-500">
@@ -79,7 +85,7 @@ export function SchoolRequestsClient() {
           </div>
         ))}
       </div>
-      <h2 className="mt-8 font-semibold">Closed</h2>
+      <details className="mt-6"><summary className="cursor-pointer text-sm font-semibold text-slate-600">Closed ({done.length})</summary>
       <table className="mt-2 w-full text-sm">
         <tbody className="divide-y divide-slate-100">
           {done.map(r => (
@@ -92,7 +98,7 @@ export function SchoolRequestsClient() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></details>
     </div>
   )
 }

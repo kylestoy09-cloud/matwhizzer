@@ -3,12 +3,14 @@
 // didn't match School Contacts. Approve = the account is made with access to the school's program(s) (a new one gets
 // the set-your-password email); Decline closes it. /api/admin/account-requests.
 import { useCallback, useEffect, useState } from 'react'
+import type { Recipient, TemplateKey } from '@/lib/approvalTemplates'
 
 type Req = { id: number; name: string; email: string; role: string; program: 'M' | 'F' | 'MF' | null; school_id: number | null; school_name: string | null; org_name: string | null; phone: string | null; note: string | null; status: string; created_at: string; resolved_at: string | null }
 const ROLE: Record<string, string> = { head_coach: 'Head coach', ad: 'Athletic director', assistant: 'Assistant coach', youth: 'Youth / club program' }
 const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const asWho = (r: Req): Recipient => ({ email: r.email, name: r.name, school: r.school_name ?? r.org_name, team: r.program === 'MF' ? 'boys and girls' : r.program === 'F' ? 'girls' : r.program === 'M' ? 'boys' : '' })
 
-function Approve({ r, schools, onDone }: { r: Req; schools: { id: number; name: string }[]; onDone: () => void }) {
+function Approve({ r, schools, onDone }: { r: Req; schools: { id: number; name: string }[]; onDone: (to: Recipient) => void }) {
   const [school, setSchool] = useState(r.school_name ?? '')
   const [progs, setProgs] = useState<('M' | 'F')[]>(r.program === 'MF' ? ['M', 'F'] : r.program ? [r.program] : r.role === 'ad' ? ['M', 'F'] : ['M'])
   const [access, setAccess] = useState(r.role === 'assistant' ? 'scorer' : 'owner')
@@ -16,8 +18,9 @@ function Approve({ r, schools, onDone }: { r: Req; schools: { id: number; name: 
   const id = schools.find(s => s.name.toLowerCase() === school.trim().toLowerCase())?.id ?? null
   const go = async () => {
     setErr(null)
+    if (!window.confirm(`Approve a school account for ${r.name} at ${school}?\n\nA new account gets the set-your-password email right away. The approval reply waits in the message box for you to send.`)) return
     const res = await fetch('/api/admin/account-requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: r.id, action: 'approve', school_id: id, programs: progs, access }) })
-    const d = await res.json(); if (!res.ok) setErr(d.error ?? 'Failed'); else onDone()
+    const d = await res.json(); if (!res.ok) setErr(d.error ?? 'Failed'); else onDone({ user_id: d.user_id ?? null, email: r.email, name: r.name, school: school.trim(), team: progs.length === 2 ? 'boys and girls' : progs[0] === 'F' ? 'girls' : 'boys' })
   }
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 text-sm">
@@ -30,20 +33,25 @@ function Approve({ r, schools, onDone }: { r: Req; schools: { id: number; name: 
   )
 }
 
-export function AccountRequests() {
+export function AccountRequests({ onReply, onMessage }: { onReply: (key: TemplateKey, to: Recipient, why: string) => void; onMessage: (to: Recipient) => void }) {
   const [reqs, setReqs] = useState<Req[] | null>(null)
   const [needs, setNeeds] = useState(false)
   const [schools, setSchools] = useState<{ id: number; name: string }[]>([])
   const [open, setOpen] = useState<number | null>(null)
   const load = useCallback(() => fetch('/api/admin/account-requests', { cache: 'no-store' }).then(r => r.json()).then(d => { setReqs(d.requests ?? []); setNeeds(!!d.needsMigration) }), [])
   useEffect(() => { load(); fetch('/api/school-access/signup').then(r => r.json()).then(d => setSchools(d.schools ?? [])) }, [load])
-  const decline = async (id: number) => { if (!confirm('Decline this request?')) return; await fetch('/api/admin/account-requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, action: 'decline' }) }); load() }
+  const decline = async (r: Req) => {
+    if (!confirm(`Decline ${r.name}’s request?`)) return
+    await fetch('/api/admin/account-requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: r.id, action: 'decline' }) })
+    onReply('access_declined', asWho(r), `Declined. A note to ${r.name} is ready below if you want to send one.`)
+    load()
+  }
   if (!reqs) return null
   const openReqs = reqs.filter(r => r.status === 'open'), settled = reqs.filter(r => r.status !== 'open')
   return (
-    <section className="mt-8">
-      <h2 className="text-lg font-bold">Account requests ({openReqs.length})</h2>
-      <p className="text-sm text-slate-600">Create-login sign-ups from the demo page that didn’t match a coach or AD on School Contacts. (Ones that match are set up automatically.)</p>
+    <section>
+      <h2 className="mt-5 text-lg font-bold text-slate-900">Asking for school access ({openReqs.length})</h2>
+      <p className="text-sm text-slate-600">Coaches and ADs who reached out for a login and didn’t match School Contacts. (Ones that match are set up automatically.)</p>
       {needs && <p className="mt-2 border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">Run <code>docs/migrations/20261211_account_requests.sql</code>. Until then requests only come by email.</p>}
       <datalist id="acct-req-schools">{schools.map(s => <option key={s.id} value={s.name} />)}</datalist>
       <div className="mt-2 space-y-2">
@@ -56,12 +64,13 @@ export function AccountRequests() {
               <span className="font-semibold">{r.school_name ?? r.org_name}</span>
               <span className="text-xs text-slate-400">{when(r.created_at)}</span>
               <span className="ml-auto flex gap-2">
-                <button onClick={() => setOpen(open === r.id ? null : r.id)} className="border border-slate-300 px-2 py-0.5">Approve…</button>
-                <button onClick={() => decline(r.id)} className="px-2 py-0.5 text-slate-500 underline">Decline</button>
+                <button onClick={() => onMessage(asWho(r))} className="text-xs text-slate-600 underline">Message</button>
+                <button onClick={() => setOpen(open === r.id ? null : r.id)} className="bg-green-700 px-3 py-0.5 font-semibold text-white">Approve…</button>
+                <button onClick={() => decline(r)} className="px-2 py-0.5 text-slate-500 underline">Decline</button>
               </span>
             </div>
             {r.note && <p className="mt-1 text-slate-600">“{r.note}”</p>}
-            {open === r.id && <Approve r={r} schools={schools} onDone={() => { setOpen(null); load() }} />}
+            {open === r.id && <Approve r={r} schools={schools} onDone={to => { setOpen(null); onReply('access_on', to, `Approved. The reply for ${r.name} is ready below: edit it or press Send.`); load() }} />}
           </div>
         ))}
       </div>

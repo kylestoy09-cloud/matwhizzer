@@ -35,7 +35,7 @@ export async function alertRequest(db: Db, r: Pick<ChangeRequest, 'school_id' | 
   try {
     await new Resend(process.env.RESEND_API_KEY).emails.send({
       from: 'Mat Whizzer <noreply@matwhizzer.com>', to: ALERT_TO, subject,
-      html: `<p><b>${esc(subject)}</b></p>${r.note ? `<p>“${esc(r.note)}”</p>` : ''}<p>From ${esc(r.created_by_email ?? 'a coach')}</p><p><a href="${SITE}/admin/school-requests">Open School Requests</a></p>`,
+      html: `<p><b>${esc(subject)}</b></p>${r.note ? `<p>“${esc(r.note)}”</p>` : ''}<p>From ${esc(r.created_by_email ?? 'a coach')}</p><p><a href="${SITE}/admin/school-requests">Open the Approval Center</a></p>`,
     })
   } catch (e) { console.error('[school request alert]', e) }
 }
@@ -48,7 +48,7 @@ export async function alertUpload(db: Db, u: { school_id: number; program: 'M' |
   try {
     await new Resend(process.env.RESEND_API_KEY).emails.send({
       from: 'Mat Whizzer <noreply@matwhizzer.com>', to: ALERT_TO, subject,
-      html: `<p><b>${esc(subject)}</b></p><ul>${u.files.map(f => `<li>${esc(f)}</li>`).join('')}</ul>${u.note ? `<p>“${esc(u.note)}”</p>` : ''}<p>From ${esc(u.created_by_email ?? 'a coach')}</p><p><a href="${SITE}/admin/school-requests">Open School Requests</a></p>`,
+      html: `<p><b>${esc(subject)}</b></p><ul>${u.files.map(f => `<li>${esc(f)}</li>`).join('')}</ul>${u.note ? `<p>“${esc(u.note)}”</p>` : ''}<p>From ${esc(u.created_by_email ?? 'a coach')}</p><p><a href="${SITE}/admin/school-requests">Open the Approval Center</a></p>`,
     })
   } catch (e) { console.error('[school upload alert]', e) }
 }

@@ -159,7 +159,7 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
   // the How to score course, once, before a school or parent scorer may score (off until COURSE_REQUIRED)
   if (!mine && scoreUser?.mustTakeCourse) return (
     <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-sm">
-      <p className="font-semibold text-amber-900">Before your first match: the How to score course</p>
+      <p className="font-semibold text-amber-900">Before your first match: Whizzer Scoring 101</p>
       <p className="mt-0.5 text-xs text-slate-600">It takes a few minutes and shows every way to score. You only do it once.</p>
       <a href={`${COURSE_PATH}?back=${encodeURIComponent(typeof location === 'undefined' ? '' : location.pathname)}`} className="mt-2 inline-block bg-slate-900 px-3 py-1 text-xs font-semibold text-white">Start the course</a>
     </div>

@@ -17,13 +17,14 @@ const STATE: Record<Dual['state'], { label: string; cls: string }> = {
   settled: { label: 'Checked · differences settled', cls: 'bg-green-100 text-green-800' },
 }
 
-export function ParentDualMonitor() {
+// On the Dual Result Import since 2026-12-14, this side only; the day's duals first, every other day below them.
+export function ParentDualMonitor({ gender, date }: { gender: 'M' | 'F'; date: string | null }) {
   const [duals, setDuals] = useState<Dual[] | null>(null)
   const [diffs, setDiffs] = useState<Diff[]>([])
   const [needs, setNeeds] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
-  const load = useCallback(() => { fetch('/api/admin/parent-dual-checks', { cache: 'no-store' }).then(r => r.json()).then(d => { setDuals(d.duals ?? []); setDiffs(d.differences ?? []); setNeeds(!!d.needsMigration) }) }, [])
+  const load = useCallback(() => { fetch('/api/admin/parent-dual-checks', { cache: 'no-store' }).then(r => r.json()).then(d => { setDuals(((d.duals ?? []) as Dual[]).filter(x => x.gender === gender).sort((a, b) => Number(b.date === date) - Number(a.date === date) || b.date.localeCompare(a.date))); setDiffs(((d.differences ?? []) as Diff[]).filter(x => x.gender === gender)); setNeeds(!!d.needsMigration) }) }, [gender, date])
   useEffect(() => { load() }, [load])
   const post = async (key: string, body: unknown) => {
     setBusy(key); setMsg(null)
@@ -37,8 +38,8 @@ export function ParentDualMonitor() {
   }
   const td = 'px-3 py-1'
   return (
-    <section className="mt-8">
-      <h2 className="text-lg font-bold text-slate-900">Parent-scored duals: monitor {diffs.length ? `(${diffs.length} to settle)` : ''}</h2>
+    <section>
+      <h2 className="font-bold text-slate-900">Parent-scored duals: monitor {diffs.length ? `(${diffs.length} to settle)` : ''}</h2>
       <p className="text-sm text-slate-500">Every dual a parent scored. When the official result comes in (by email or the Dual Result Import) the two are compared bout by bout. Where they differ, the official result goes on the site at once and the difference is listed here to settle.</p>
       {needs && <p className="mt-1 text-sm text-amber-700">Run docs/migrations/20261214_parent_dual_checks.sql first.</p>}
       {msg && <p className="mt-1 text-sm text-slate-700">{msg}</p>}
@@ -49,7 +50,7 @@ export function ParentDualMonitor() {
             <tbody className="divide-y divide-slate-100">
               {diffs.map(x => (
                 <tr key={x.id} className="align-top">
-                  <td className={`${td} whitespace-nowrap text-slate-500`}>{x.gender === 'F' ? 'Girls' : 'Boys'} · {day(x.meet_date)}</td>
+                  <td className={`${td} whitespace-nowrap text-slate-500`}>{day(x.meet_date)}</td>
                   <td className={td}><b>{x.dual}</b><div className="text-xs text-slate-500">{x.what}</div></td>
                   <td className={td}><div className="text-xs uppercase text-slate-400">Parent</div>{x.live_value}</td>
                   <td className={td}><div className="text-xs uppercase text-slate-400">{x.source === 'email' ? 'Email result' : 'Imported result'}{x.posted ? ' · on the site' : ' · not posted'}</div>{x.import_value}</td>
@@ -69,7 +70,7 @@ export function ParentDualMonitor() {
           <tbody className="divide-y divide-slate-100">
             {duals.map(d => (
               <tr key={d.card}>
-                <td className={`${td} whitespace-nowrap text-slate-500`}>{d.gender === 'F' ? 'Girls' : 'Boys'} · {day(d.date)}</td>
+                <td className={`${td} whitespace-nowrap ${d.date === date ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>{d.date === date ? 'This day' : day(d.date)}</td>
                 <td className={td}><b>{d.away} {d.away_score} – {d.home_score} {d.home}</b> <span className="text-xs text-slate-500">by {d.by ?? 'a parent'}</span></td>
                 <td className={td}><span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${STATE[d.state].cls}`}>{STATE[d.state].label}</span>{d.checked_source && <span className="ml-1.5 text-xs text-slate-500">vs {d.checked_source === 'email' ? 'the email' : 'the import'}</span>}</td>
                 <td className={`${td} whitespace-nowrap text-right text-xs`}>

@@ -165,11 +165,17 @@ export function ScoreCourse() {
   }, [at, find])
 
   // every lesson watched and the practice bout scored: the account is marked
+  // every lesson watched and the practice bout scored: the graduate pop-up; Accept scoring access marks the account
   const allSeen = seen.size >= LESSONS.length
-  useEffect(() => {
-    if (!allSeen || !practiced || saved) return
-    fetch('/api/score-course', { method: 'POST' }).then(() => setSaved(true)).catch(() => {})
-  }, [allSeen, practiced, saved])
+  const [accepting, setAccepting] = useState(false)
+  const [grad, setGrad] = useState(false)
+  useEffect(() => { if (allSeen && practiced && !saved) setGrad(true) }, [allSeen, practiced, saved])
+  const accept = async () => {
+    setAccepting(true)
+    await fetch('/api/score-course', { method: 'POST' }).catch(() => {})
+    setSaved(true)
+    location.href = back ?? '/'
+  }
 
   const done = (w: 'a' | 'b', rt: string, x?: BoutExtra) => {
     const who = w === 'a' ? A.name : B.name
@@ -181,8 +187,21 @@ export function ScoreCourse() {
   const isPractice = at === PRACTICE
   return (
     <div className="mx-auto max-w-5xl px-3 py-5">
-      <h1 className="text-2xl font-bold">How to score</h1>
-      <p className="mt-1 text-sm text-slate-600">Five short lessons on the real score tool, then you score a practice bout. You do this once before your first match.</p>
+      <h1 className="text-2xl font-bold">Whizzer Scoring 101</h1>
+      <p className="mt-1 text-sm text-slate-600">How to score a match on Mat Whizzer: five short lessons on the real score tool, then you score a practice bout. You do this once before your first match.</p>
+      {grad && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md border border-slate-300 bg-white shadow-xl">
+            <div className="bg-slate-900 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-amber-300">Whizzer Scoring 101</div>
+            <div className="px-5 py-5 text-center">
+              <div className="text-4xl">🎓</div>
+              <h2 className="mt-2 text-xl font-bold text-slate-900">Congrats, scoring grad!</h2>
+              <p className="mt-2 text-sm text-slate-700">You finished every lesson and scored your practice bout. Accept scoring access and Live Scoring opens on your account.</p>
+              <button disabled={accepting} onClick={accept} className="mt-4 bg-emerald-700 px-5 py-2 text-sm font-bold text-white disabled:opacity-50">{accepting ? 'One moment…' : 'Accept scoring access'}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="mt-4 grid gap-4 md:grid-cols-[240px_1fr]">
         {/* the lessons */}
@@ -203,8 +222,9 @@ export function ScoreCourse() {
           </li>
           {allSeen && practiced && (
             <li className="border border-emerald-300 bg-emerald-50 px-3 py-2 text-emerald-900">
-              <b>You’re cleared to score.</b>
-              {back ? <a href={back} className="mt-1 block font-semibold underline">Go to your match →</a> : <span className="mt-1 block text-xs">You can come back here any time from the “How to score” link on the tool.</span>}
+              <b>You’re a scoring grad.</b>
+              {!saved ? <button onClick={() => setGrad(true)} className="mt-1 block font-semibold underline">Accept scoring access →</button>
+                : back ? <a href={back} className="mt-1 block font-semibold underline">Go to your match →</a> : <span className="mt-1 block text-xs">You can come back here any time from the “How to score” link on the tool.</span>}
             </li>
           )}
         </ol>

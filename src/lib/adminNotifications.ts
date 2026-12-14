@@ -41,7 +41,7 @@ export async function adminNotifications(g: 'M' | 'F', db: Db): Promise<AdminNot
   // a parent asking to live score where the program has no head coach account (with one, the coach decides)
   const coached = new Set(owners.filter(a => a.active !== false && a.program === g).map(a => a.school_id))
   const who = new Map((score.length ? await rows<{ id: string; username: string | null }>(db.from('users').select('id, username').in('id', [...new Set(score.map(r => r.user_id))])) : []).map(u => [u.id, u.username]))
-  for (const r of score) if (!coached.has(r.school_id)) out.push({ kind: 'Scoring request', title: `${who.get(r.user_id) ?? 'A user'} asks to live score for ${S(r.school_id)} ${team}`, detail: 'No head coach account at this program yet, so it is ours to turn on.', at: r.score_requested_at, href: '/admin/school-requests' })
+  for (const r of score) if (!coached.has(r.school_id)) out.push({ kind: 'Scoring request', title: `${who.get(r.user_id) ?? 'A user'} asks to live score for ${S(r.school_id)} ${team}`, detail: 'No head coach account at this program yet, so it is ours to approve.', at: r.score_requested_at, href: '/admin/school-requests?tab=parents' })
 
   for (const r of change) out.push({
     kind: 'School request',
@@ -53,15 +53,18 @@ export async function adminNotifications(g: 'M' | 'F', db: Db): Promise<AdminNot
   })
 
   const ROLE: Record<string, string> = { head_coach: 'head coach', ad: 'athletic director', assistant: 'assistant coach', youth: 'youth / club program' }
-  for (const r of acct) if (r.program == null || r.program === 'MF' || r.program === g) out.push({ kind: 'Account request', title: `${r.name} (${ROLE[r.role] ?? r.role}) asks for a login: ${r.school_id ? S(r.school_id) : r.org_name ?? 'no school given'}`, detail: null, at: r.created_at, href: '/admin/school-requests' })
+  for (const r of acct) if (r.program == null || r.program === 'MF' || r.program === g) out.push({ kind: 'Account request', title: `${r.name} (${ROLE[r.role] ?? r.role}) asks for a login: ${r.school_id ? S(r.school_id) : r.org_name ?? 'no school given'}`, detail: null, at: r.created_at, href: '/admin/school-requests?tab=access' })
 
   for (const r of uploads) out.push({ kind: 'School upload', title: `${S(r.school_id)} ${team} sent a file: ${r.file_name}`, detail: r.seasons ? `Covers ${r.seasons}` : null, at: r.created_at, href: '/admin/school-requests' })
 
-  for (const d of duals) out.push({ kind: 'Parent-scored dual', title: `${S(d.away_school_id)} at ${S(d.home_school_id)}${d.meet_date ? ` (${d.meet_date})` : ''} was scored by a parent and sent in`, detail: 'Approve it to post the result, or reject it.', at: d.submitted_at, href: '/admin/school-requests' })
+  // parent duals are confirmed on the Dual Result Import (Kyle 2026-12-14): link to that day's task, else the newest one
+  const { data: importTasks } = await db.from('admin_tasks').select('id, dashboard, process_key').eq('gender', g).like('process_key', 'dual_import:%').order('process_key', { ascending: false }).limit(60)
+  const importHref = (date: string | null) => { const t = (importTasks ?? []).find(x => x.process_key === `dual_import:${date}`) ?? importTasks?.[0]; return t ? `/admin/${g === 'F' ? 'girls' : 'boys'}/${t.dashboard}?task=${t.id}` : `/admin/${g === 'F' ? 'girls' : 'boys'}` }
+  for (const d of duals) out.push({ kind: 'Parent-scored dual', title: `${S(d.away_school_id)} at ${S(d.home_school_id)}${d.meet_date ? ` (${d.meet_date})` : ''} was scored by a parent and sent in`, detail: 'Approve it on the Dual Result Import to post the result, or reject it.', at: d.submitted_at, href: importHref(d.meet_date) })
 
   // a parent's dual that doesn't match the official result that came in (src/lib/parentDualCheck.ts)
   const dis = await rows<{ dual_meet_id: string; what: string; live_value: string | null; import_value: string | null; posted: boolean; created_at: string }>(db.from('dual_import_disagreements').select('dual_meet_id, what, live_value, import_value, posted, created_at').eq('gender', g).not('card_id', 'is', null).is('resolved_at', null))
-  for (const x of dis) out.push({ kind: 'Parent dual differs', title: `A parent-scored dual doesn’t match the official result: ${x.what}`, detail: `Parent: ${x.live_value ?? '—'} · Official: ${x.import_value ?? '—'}${x.posted ? ' (the official one is on the site)' : ' (not posted)'}`, at: x.created_at, href: '/admin/school-requests' })
+  for (const x of dis) out.push({ kind: 'Parent dual differs', title: `A parent-scored dual doesn’t match the official result: ${x.what}`, detail: `Parent: ${x.live_value ?? '—'} · Official: ${x.import_value ?? '—'}${x.posted ? ' (the official one is on the site)' : ' (not posted)'}`, at: x.created_at, href: importHref(null) })
 
   // a top-14 wrestler on his team left on the B team by the one-a-school rule (src/lib/lineupPlace.ts; Kyle 2026-12-14)
   const bteam = await rows<{ wrestler_id: string; school_id: number | null; weight_class: string | null; hammer_score: number; last_calculated_at: string }>(db.from('wrestler_hammer_scores').select('wrestler_id, school_id, weight_class, hammer_score, last_calculated_at').eq('gender', g).eq('lineup->>alert', 'true').order('last_calculated_at', { ascending: false }).order('hammer_score', { ascending: false }).limit(60))

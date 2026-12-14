@@ -4,6 +4,7 @@ import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { parentScoring } from '@/lib/auth/parentScorer'
 import { sideOfProgram } from '@/lib/auth/coachAccess'
+import { COURSE_PATH } from '@/lib/scoreModes'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,6 +13,8 @@ export default async function ScoreHome() {
   const { data: { user } } = await (await createSupabaseServer()).auth.getUser()
   if (!user) redirect('/signin')
   const mine = await parentScoring(user.id)
+  // Whizzer Scoring 101 first (Kyle 2026-12-14)
+  if (mine.length && !user.user_metadata?.score_course_done) redirect(COURSE_PATH)
   if (mine.length === 1) redirect(`/score/${mine[0].school_id}/${sideOfProgram(mine[0].program)}/score`)
   const { data: sch } = mine.length ? await createSupabaseAdmin().from('schools').select('id, display_name').in('id', mine.map(m => m.school_id)) : { data: [] }
   const name = new Map((sch ?? []).map(s => [s.id as number, s.display_name as string]))

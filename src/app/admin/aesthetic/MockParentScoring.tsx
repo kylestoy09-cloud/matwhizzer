@@ -108,7 +108,7 @@ export function MockParentScoring() {
         </div>
       </Step>
 
-      <Step n={5} title="You check it" note="Admin → School Requests → Parent duals. Approve = the official dual (a dual the parent added goes on the schedule). Reject = cleared. Coaches' results skip this.">
+      <Step n={5} title="You check it" note="Admin → Dual Result Import → Parent duals to confirm. Approve = the official dual (a dual the parent added goes on the schedule). Reject = cleared. Coaches' results skip this.">
         <div className="space-y-2">
           {[['Boys · Dec 12', 'Audubon 27 – 33 Collingswood', false], ['Boys · Dec 14', 'Collingswood 30 – 36 Paulsboro', true]].map(([d, s, added]) => (
             <div key={String(s)} className="flex flex-wrap items-center gap-3 border border-slate-200 bg-white px-3 py-2 text-sm">

@@ -48,6 +48,10 @@ export async function syncScheduleTasks(db: Db, g: 'M' | 'F', today = easternDat
   // calendar (Kyle 2026-12-03: the team postseason's results come in through the Dual Result Import)
   const { data: season } = await db.from('seasons').select('id').lte('start_date', today).order('start_date', { ascending: false }).limit(1).maybeSingle()
   if (season) for (const d of await playoffDates(g, season.id, db)) if (d <= today && d >= from && !want.has(`dual_import:${d}`)) want.set(`dual_import:${d}`, { kind: 'dual_import', date: d, n: 0 })
+  // a day a parent scored a dual gets its Dual Result Import too, even with nothing on the schedule: that is where
+  // parent duals are confirmed (Kyle 2026-12-14)
+  const { data: pd } = await db.from('live_duals').select('meet_date').eq('gender', g).eq('by_parent', true).gte('meet_date', from).lte('meet_date', today)
+  for (const d of new Set((pd ?? []).map(x => x.meet_date as string))) if (d && !want.has(`dual_import:${d}`)) want.set(`dual_import:${d}`, { kind: 'dual_import', date: d, n: 0 })
   // each match day's 7 Things task goes with its Dual Result Import (not for a day whose edition is out already)
   const days = [...want.values()].filter(w => w.kind === 'dual_import' && w.date >= SEVEN_THINGS_TASKS_FROM).map(w => w.date)
   if (days.length) {
@@ -72,7 +76,7 @@ function taskRow(g: 'M' | 'F', k: string, w: { kind: TaskKind; date: string; n: 
     workspace_tool: w.kind === 'seven_things' ? 'seven_things' : w.kind === 'dual_import' ? 'dual_day' : w.kind === 'seed' ? 'tournament_seed' : 'tournament_results',
     title: w.kind === 'seven_things' ? `7 Things · From Yesterday · ${nice(w.date)}` : w.kind === 'dual_import' ? `Dual Result Import · ${nice(w.date)}` : w.kind === 'seed' ? `Seed Tournaments · ${nice(w.date)}` : `Tournament Results · ${nice(w.date)}`,
     description: w.kind === 'seven_things' ? `Write the From Yesterday for ${nice(w.date)}'s matches (after the Dual Result Import) and publish it; it posts ${nice(addDays(w.date, 1))} at noon.`
-      : w.kind === 'dual_import' ? (w.n ? `${w.n} scheduled dual event${w.n === 1 ? '' : 's'} (duals, tris, quads, dual tournaments): paste the day's TrackWrestling results and review.` : `Team playoff day: paste the day's TrackWrestling results; playoff duals are recognized by their seeds.`)
+      : w.kind === 'dual_import' ? (w.n ? `${w.n} scheduled dual event${w.n === 1 ? '' : 's'} (duals, tris, quads, dual tournaments): paste the day's TrackWrestling results and review.` : `Paste the day's TrackWrestling results and review (team playoff duals are recognized by their seeds; parent-scored duals are confirmed here).`)
       : w.kind === 'seed' ? `${w.n} tournament${w.n === 1 ? '' : 's'} on ${nice(w.date)}: load each bracket (dual tournaments: the team bracket).`
       : `${w.n} tournament${w.n === 1 ? '' : 's'} ending ${nice(w.date)}: load each results CSV and review.`,
   }
