@@ -2,6 +2,21 @@
 
 ---
 
+## 2026-12-14 — Parent-scored duals checked against the official result
+
+**Tables affected:** `live_duals` (+ `checked_at`, `checked_source`, `check_result`); `dual_import_disagreements` (+ `card_id`, `weight`, `match_id`, `source`, `posted`, `parent_row`, `source_row`, `resolution`, index on `card_id`). Migration: `docs/migrations/20261214_parent_dual_checks.sql`.
+
+**What changed:** Kyle: "they need to be verified against the match result that comes in - any disputes need to be resolved… post the email result immediately and we'll settle the issue."
+- A result that arrives (email webhook, Dual Result Import) for a dual a parent scored is compared bout by bout (`src/lib/parentDualCheck.ts`).
+- Where it differs, the official bout (`dual_meet_matches(_girls)`) is UPDATED in place to the result that came in (never deleted; the stat log stays), and a row per difference is saved with both versions.
+- Settling a difference (Admin → School Requests → Parent-scored duals: monitor) keeps the official value or puts the parent's back.
+- A parent dual still waiting for approval is approved by its result arriving.
+
+**Reversible?** Yes: every changed bout's earlier values are in `dual_import_disagreements.parent_row`.
+**Verified?** The comparison was run on a made-up dual (same, score, winner, double forfeit, different wrestler, missing bout). No parent-scored dual or emailed dual exists yet, so the database path has not run on real data.
+
+---
+
 ## 2026-12-14 — Automatic reply when a parent is approved to score
 
 **Tables affected:** `outreach_templates` (key rule widened to allow `scoring_on`; new column `auto_send boolean NOT NULL DEFAULT false`). Migration: `docs/migrations/20261214_scoring_auto_reply.sql`.

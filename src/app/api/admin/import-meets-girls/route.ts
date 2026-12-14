@@ -17,6 +17,7 @@ import { reconcileDays } from '@/lib/trackIntake/scheduleReplan'
 import { scoreOff } from '@/lib/dualMeetCheck'
 import { NextRequest, NextResponse } from 'next/server'
 import { recordDisagreements } from '@/lib/liveDual'
+import { checkParentDual } from '@/lib/parentDualCheck'
 import { createOosSchool, isState, needsStateMessage } from '@/lib/oosSchool'
 import { applyImportGrades } from '@/lib/applyImportGrades'
 import { findSameSchoolWrestlers, personKey } from '@/lib/sameSchoolWrestler'
@@ -516,7 +517,9 @@ export async function POST(req: NextRequest) {
         meetsSkippedDup++
         // a live-scored dual is the official one (Kyle 2026-12-03): the import never writes over it, and where its
         // team score differs that goes on the review list (src/lib/liveDual.ts)
-        await recordDisagreements('F', existing[0].id, isoDate, { team1Score: meet.team1Score ?? null, team2Score: meet.team2Score ?? null, team1SchoolId: team1SchoolId, team2SchoolId: team2SchoolId }).catch(() => 0)
+        // a dual a parent scored is checked bout by bout, and what differs is posted from this result (src/lib/parentDualCheck.ts)
+        const pc = await checkParentDual(supabase as never, 'F', 'import', meet as never, { team1: team1SchoolId, team2: team2SchoolId }).catch(() => null)
+        if (!pc?.checked) await recordDisagreements('F', existing[0].id, isoDate, { team1Score: meet.team1Score ?? null, team2Score: meet.team2Score ?? null, team1SchoolId: team1SchoolId, team2SchoolId: team2SchoolId }).catch(() => 0)
         continue
       }
     }

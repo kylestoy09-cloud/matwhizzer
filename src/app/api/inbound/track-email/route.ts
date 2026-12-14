@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { Resend } from 'resend'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { parseTrackEmail, trackDualId } from '@/lib/parseTrackEmail'
+import { checkParentDual } from '@/lib/parentDualCheck'
 
 export const dynamic = 'force-dynamic'
 
@@ -44,5 +45,16 @@ export async function POST(req: NextRequest) {
     team1: m?.team1Name ?? null, team2: m?.team2Name ?? null, team1_score: m?.team1Score ?? null, team2_score: m?.team2Score ?? null, bouts: m?.matches.length ?? null,
   }, { onConflict: 'email_id', ignoreDuplicates: true })
   if (e) return NextResponse.json({ error: e.message }, { status: 500 })
+  // a dual a parent scored: checked against this result at once; what differs is posted from the email and listed for
+  // review (src/lib/parentDualCheck.ts). The email is then handled. Never fails the webhook.
+  if (m) {
+    try {
+      const db = createSupabaseAdmin()
+      for (const g of gender ? [gender] as const : ['M', 'F'] as const) {
+        const c = await checkParentDual(db, g, 'email', m)
+        if (c.checked) { await db.from('emailed_results').update({ status: 'done', handled_by: `parent dual check (${c.result})`, handled_at: new Date().toISOString() }).eq('email_id', id); break }
+      }
+    } catch (err) { console.error('[track-email] parent dual check failed', err) }
+  }
   return NextResponse.json({ ok: true, kind: m ? 'dual' : 'other' })
 }

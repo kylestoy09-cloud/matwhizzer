@@ -36,10 +36,10 @@ export function CoachDownloads({ schoolId, program, schoolName }: { schoolId: nu
       rows: s.bouts.map(b => [b.date, b.opponent, b.weight, b.wrestler ?? 'Open', b.result, b.how, b.score, b.opp_wrestler ?? 'Open', `${b.team_points}-${b.opp_team_points}`, b.edited ? '*' : '']) },
   ]
   const statTable = (s: Awaited<ReturnType<typeof stats>>): Table[] => [{
-    title: 'Wrestler stats', columns: ['Wrestler', 'Weight', 'W', 'L', 'Pins', 'TF', 'MD', 'Dec', 'For', 'Pinned', 'Bouts with stats', 'TD', 'TD allowed', 'AFTT', 'AFTTGU', 'Esc', 'Rev', 'Back pts', 'ABP', 'Pen pts', 'Pts for', 'Pts against'],
+    title: 'Wrestler stats', columns: ['Wrestler', 'Weight', 'W', 'L', 'Pins', 'TF', 'MD', 'Dec', 'For', 'Pinned', 'Bouts with stats', 'TD', 'TD allowed', 'AFTT', 'AFTTGU', 'Scored first', 'Won scoring first', 'Scored on first', 'Won scored on first', 'Avg first score', 'Esc', 'Rev', 'Back pts', 'ABP', 'Pen pts', 'Pts for', 'Pts against'],
     rows: s.wrestlers.map(w => {
       const a = averages(w), na = (v: number) => (w.logged ? v : 'n/a')
-      return [w.name, w.weights.join(' / '), w.w, w.l, w.falls, w.tf, w.md, w.dec, w.forfeits, w.lost_by_fall, w.logged, na(w.td), na(w.td_against), clock(a.aftt), clock(a.afttgu), na(w.esc), na(w.rev), na(w.back_pts), a.abp ?? 'n/a', na(w.pen), na(w.pts_for), na(w.pts_against)]
+      return [w.name, w.weights.join(' / '), w.w, w.l, w.falls, w.tf, w.md, w.dec, w.forfeits, w.lost_by_fall, w.logged, na(w.td), na(w.td_against), clock(a.aftt), clock(a.afttgu), na(w.sf), na(w.sf_w), na(w.sof), na(w.sof_w), clock(a.afs), na(w.esc), na(w.rev), na(w.back_pts), a.abp ?? 'n/a', na(w.pen), na(w.pts_for), na(w.pts_against)]
     }),
   }]
 

@@ -22,6 +22,9 @@ const COLS: Col[] = [
   { key: 'td', label: 'TD', log: true, v: w => w.td }, { key: 'tda', label: 'TD allowed', log: true, v: w => w.td_against },
   { key: 'aftt', label: 'AFTT', title: 'Average first takedown time', v: w => averages(w).aftt, show: w => clock(averages(w).aftt) },
   { key: 'afttgu', label: 'AFTTGU', title: 'Average first takedown given up', v: w => averages(w).afttgu, show: w => clock(averages(w).afttgu) },
+  { key: 'sf', label: 'SF', title: 'Bouts where this wrestler scored first (record in them)', log: true, v: w => w.sf, show: w => `${w.sf} (${w.sf_w}-${w.sf - w.sf_w})` },
+  { key: 'sof', label: 'SOF', title: 'Bouts where the opponent scored first (record in them)', log: true, v: w => w.sof, show: w => `${w.sof} (${w.sof_w}-${w.sof - w.sof_w})` },
+  { key: 'afs', label: 'AFS', title: 'Average time of this wrestler’s first points', v: w => averages(w).afs, show: w => clock(averages(w).afs) },
   { key: 'esc', label: 'Esc', log: true, v: w => w.esc }, { key: 'rev', label: 'Rev', log: true, v: w => w.rev },
   { key: 'back', label: 'Back pts', log: true, v: w => w.back_pts },
   { key: 'abp', label: 'ABP', title: 'Average back points a bout', v: w => averages(w).abp, show: w => (averages(w).abp == null ? 'n/a' : String(averages(w).abp)) },
@@ -32,6 +35,9 @@ const shown = (c: Col, w: WrestlerStats) => (c.log && !w.logged ? 'n/a' : c.show
 
 // the glossary (Kyle 2026-12-11: "on the stats page make a list for the glossary of acronyms")
 const GLOSSARY: [string, string][] = [
+  ['SF', 'Scored first: bouts where this wrestler scored the first points, with the record in those bouts.'],
+  ['SOF', 'Scored on first: bouts where the opponent scored the first points, with the record in those bouts.'],
+  ['AFS', 'Average first score: how far into the bout this wrestler’s first points come (needs times).'],
   ['Wt', 'Weight class'], ['W-L', 'Wins and losses'], ['Pins', 'Wins by fall'], ['TF', 'Tech fall: won by 15 or more'],
   ['MD', 'Major decision: won by 8 to 14'], ['Dec', 'Decision: won by 1 to 7'], ['For', 'Forfeit wins'], ['Pinned', 'Losses by fall'],
   ['w/ stats', 'Bouts scored here with stats (running clock, time estimates or stats only)'], ['TD', 'Takedowns'],

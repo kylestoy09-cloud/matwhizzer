@@ -7,6 +7,7 @@ import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { liveState, approveParentDual, rejectParentDual } from '@/lib/liveDual'
 import { logAdmin } from '@/lib/adminLog'
+import { checkCardAgainstEmails } from '@/lib/parentDualCheck'
 
 export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
@@ -46,5 +47,7 @@ export async function POST(req: NextRequest) {
   const out = b.action === 'approve' ? await approveParentDual(b.card, me, db) : b.action === 'reject' ? await rejectParentDual(b.card, me, db) : { error: 'Unknown action' }
   if ('error' in out && out.error) return bad(out.error)
   await logAdmin(db, { admin_email: me.email, action: `parent_dual_${b.action}`, entity_type: 'live_duals', entity_id: b.card, details: out })
+  // approved: if its official result is already in the inbox, it is checked against it now (src/lib/parentDualCheck.ts)
+  if (b.action === 'approve') await checkCardAgainstEmails(db, b.card).catch(() => null)
   return NextResponse.json(out)
 }

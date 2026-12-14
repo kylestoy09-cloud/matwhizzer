@@ -17,6 +17,9 @@ export type WrestlerStats = {
   pen: number; pts_for: number; pts_against: number
   // first takedowns with a time (running clock or time estimates; Kyle 2026-12-11: AFTT / AFTTGU): bout seconds summed + how many
   ftd_sum: number; ftd_n: number; ftdgu_sum: number; ftdgu_n: number
+  // who scored first (Kyle 2026-12-14: "how often you score first verse get scored first on"): bouts where this wrestler
+  // scored the first points / gave them up, the wins in each, and the time of his own first points (when timed)
+  sf: number; sf_w: number; sof: number; sof_w: number; fs_sum: number; fs_n: number
 }
 /** a log action's time into the bout: full regulation periods before it plus its time in its own (null: no time) */
 export const boutSecond = (a: { period: string | number; t: number | null }) => {
@@ -30,6 +33,7 @@ export const averages = (w: WrestlerStats) => ({
   aftt: w.ftd_n ? Math.round(w.ftd_sum / w.ftd_n) : null,
   afttgu: w.ftdgu_n ? Math.round(w.ftdgu_sum / w.ftdgu_n) : null,
   abp: w.logged ? Math.round((w.back_pts / w.logged) * 10) / 10 : null,
+  afs: w.fs_n ? Math.round(w.fs_sum / w.fs_n) : null,
 })
 export const clock = (s: number | null) => (s == null ? 'n/a' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`)
 export type PeriodPts = { period: string; us: number; them: number }
@@ -82,7 +86,7 @@ export function aggregateSeason(season: string, school: number, duals: Row[], bo
       result: won ? 'W' : lost ? 'L' : '—', how: String(b.result_type ?? ''), score, team_points: ourPts, opp_team_points: theirPts, edited: !!b.edited_at, logged: !!acts?.length,
     })
     if (!me || k === 'dff') continue
-    const s = stats.get(me) ?? { id: me, name: nm.get(me) ?? '', weights: [], bouts: 0, w: 0, l: 0, falls: 0, tf: 0, md: 0, dec: 0, forfeits: 0, other: 0, lost_by_fall: 0, logged: 0, td: 0, td_against: 0, esc: 0, rev: 0, back: 0, back_pts: 0, pen: 0, pts_for: 0, pts_against: 0, ftd_sum: 0, ftd_n: 0, ftdgu_sum: 0, ftdgu_n: 0 }
+    const s = stats.get(me) ?? { id: me, name: nm.get(me) ?? '', weights: [], bouts: 0, w: 0, l: 0, falls: 0, tf: 0, md: 0, dec: 0, forfeits: 0, other: 0, lost_by_fall: 0, logged: 0, td: 0, td_against: 0, esc: 0, rev: 0, back: 0, back_pts: 0, pen: 0, pts_for: 0, pts_against: 0, ftd_sum: 0, ftd_n: 0, ftdgu_sum: 0, ftdgu_n: 0, sf: 0, sf_w: 0, sof: 0, sof_w: 0, fs_sum: 0, fs_n: 0 }
     stats.set(me, s)
     if (!s.weights.includes(Number(b.weight_class))) s.weights.push(Number(b.weight_class))
     s.bouts++
@@ -95,6 +99,11 @@ export function aggregateSeason(season: string, school: number, duals: Row[], bo
     const tMine = firstMine ? boutSecond(firstMine) : null, tTheirs = firstTheirs ? boutSecond(firstTheirs) : null
     if (tMine != null) { s.ftd_sum += tMine; s.ftd_n++ }
     if (tTheirs != null) { s.ftdgu_sum += tTheirs; s.ftdgu_n++ }
+    // the first points of the bout (any scoring action; a fall with nothing before it counts as scoring first)
+    const first = acts.find(a => a.pts > 0 || a.label.startsWith('Fall'))
+    if (first) { if (first.by === me) { s.sf++; if (won) s.sf_w++ } else { s.sof++; if (won) s.sof_w++ } }
+    const myFirst = acts.find(a => a.by === me && a.pts > 0), tFirst = myFirst ? boutSecond(myFirst) : null
+    if (tFirst != null) { s.fs_sum += tFirst; s.fs_n++ }
     for (const a of acts) {
       const ours = a.by === me
       const p = String(a.period)
