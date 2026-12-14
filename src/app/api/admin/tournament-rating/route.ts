@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { getWorkingSeason } from '@/lib/season-context'
-import { applyScale, autoRate, ratingReport } from '@/lib/tournamentRating'
+import { applyScale, autoRate, ratingReport, saveScale, VALUES } from '@/lib/tournamentRating'
 import { logAdmin } from '@/lib/adminLog'
 
 export const dynamic = 'force-dynamic'
@@ -32,9 +32,25 @@ export async function POST(req: NextRequest) {
   if (b.action === 'scale') {
     const c = b.cutoffs ?? {}, v = ['5', '10', '15', '20'].map(k => Number(c[k]))
     if (v.some(x => !Number.isFinite(x) || x < 0) || v.some((x, i) => i && x <= v[i - 1])) return NextResponse.json({ error: 'Each value must start higher than the one before.' }, { status: 400 })
-    const { error } = await db.from('tournament_rating_scale').upsert({ gender: g, cutoffs: { '5': v[0], '10': v[1], '15': v[2], '20': v[3] }, updated_at: new Date().toISOString(), updated_by: who })
+    // measure: what the scale counts ('sq' state qualifiers / 'rq' region qualifiers); the cutoffs sent are that measure's
+    const measure = b.measure === 'rq' ? 'rq' as const : b.measure === 'sq' ? 'sq' as const : undefined
+    const { error } = await saveScale(g, { measure, cutoffs: { '5': v[0], '10': v[1], '15': v[2], '20': v[3] } }, who, db)
     if (error) return NextResponse.json({ error: /tournament_rating_scale/.test(error.message) ? 'Run docs/migrations/20261203_tournament_rating_scale.sql first' : error.message }, { status: 500 })
-    await logAdmin(db, { admin_email: who, action: 'tournament_scale', entity_type: 'tournament_rating_scale', entity_id: g, details: { cutoffs: v } })
+    await logAdmin(db, { admin_email: who, action: 'tournament_scale', entity_type: 'tournament_rating_scale', entity_id: g, details: { cutoffs: v, measure: b.measure ?? null } })
+    return NextResponse.json({ ok: true })
+  }
+  // the points a place earns at each point value (Kyle 2026-12-14); used at the next ratings run
+  if (b.action === 'points') {
+    const out: Record<string, number[]> = {}
+    for (const val of VALUES) {
+      const row = (Array.isArray(b.points?.[val]) ? b.points[val] : []).slice(0, 8).map(Number)
+      if (row.some((x: number) => !Number.isFinite(x) || x < 0 || x > 100)) return NextResponse.json({ error: `Points for a ${val}-point tournament must be numbers from 0 to 100.` }, { status: 400 })
+      while (row.length && !row[row.length - 1]) row.pop()
+      out[String(val)] = row
+    }
+    const { error } = await saveScale(g, { points: out as never }, who, db)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    await logAdmin(db, { admin_email: who, action: 'tournament_place_points', entity_type: 'tournament_rating_scale', entity_id: g, details: { points: out } })
     return NextResponse.json({ ok: true })
   }
   // Update ratings (Kyle 2026-12-04): everything from the newest data

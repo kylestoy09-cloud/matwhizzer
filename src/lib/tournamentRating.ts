@@ -10,6 +10,7 @@
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { projectTournaments } from '@/lib/tournamentProjection'
 import { getWorkingSeason } from '@/lib/season-context'
+import { DEFAULT_PLACE_POINTS, type PlacePoints } from '@/lib/hammerScore'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
 export const VALUES = [1, 5, 10, 15, 20] as const
@@ -18,9 +19,46 @@ export type Cutoffs = Record<'5' | '10' | '15' | '20', number>
 // 40 of 62 exact, one two steps off (scripts/tournament_scale_fit.mts)
 export const DEFAULT_CUTOFFS: Cutoffs = { '5': 4, '10': 11, '15': 31, '20': 96 }
 
-export async function getScale(g: 'M' | 'F', db: Db = createSupabaseAdmin()): Promise<{ cutoffs: Cutoffs; saved: boolean }> {
+// Kyle 2026-12-14 (Hub → Rating scale tab): the scale can be read from region qualifiers (everyone on the teams who was
+// entered in a region last season) in place of state qualifiers, each with its own cutoffs, and the points a place earns
+// at each point value are his to change. All of it is kept in the row's cutoffs json: { 5, 10, 15, 20 } (state
+// qualifiers), rq: { 5, 10, 15, 20 }, measure: 'sq' | 'rq', points: PlacePoints.
+export type Measure = 'sq' | 'rq'
+// region-qualifier starting cutoffs, fit to the 2026-27 ratings as they stood 2026-12-14 (boys 36 of 51 exact, none two
+// steps off; girls 24 of 35, three two steps off); no in-state 20 to fit, so 20 starts well above the largest field
+export const DEFAULT_RQ_CUTOFFS: Record<'M' | 'F', Cutoffs> = { M: { '5': 18, '10': 39, '15': 50, '20': 190 }, F: { '5': 14, '10': 23, '15': 46, '20': 300 } }
+export type Scale = { cutoffs: Cutoffs; saved: boolean; measure: Measure; sq: Cutoffs; rq: Cutoffs; points: PlacePoints }
+const four = (c: Partial<Cutoffs> | undefined, d: Cutoffs): Cutoffs => ({ '5': Number(c?.['5'] ?? d['5']), '10': Number(c?.['10'] ?? d['10']), '15': Number(c?.['15'] ?? d['15']), '20': Number(c?.['20'] ?? d['20']) })
+export async function getScale(g: 'M' | 'F', db: Db = createSupabaseAdmin()): Promise<Scale> {
   const { data, error } = await db.from('tournament_rating_scale').select('cutoffs').eq('gender', g).maybeSingle()
-  return !error && data ? { cutoffs: { ...DEFAULT_CUTOFFS, ...(data.cutoffs as Cutoffs) }, saved: true } : { cutoffs: DEFAULT_CUTOFFS, saved: false }
+  const j = (!error && data ? data.cutoffs : {}) as Partial<Cutoffs> & { rq?: Partial<Cutoffs>; measure?: Measure; points?: Partial<PlacePoints> }
+  const measure: Measure = j.measure === 'rq' ? 'rq' : 'sq'
+  const sq = four(j, DEFAULT_CUTOFFS), rq = four(j.rq, DEFAULT_RQ_CUTOFFS[g])
+  return { cutoffs: measure === 'rq' ? rq : sq, saved: !error && !!data, measure, sq, rq, points: { ...DEFAULT_PLACE_POINTS, ...(j.points ?? {}) } as PlacePoints }
+}
+/** save part of the scale, keeping the rest of the row */
+export async function saveScale(g: 'M' | 'F', patch: { measure?: Measure; cutoffs?: Cutoffs; points?: PlacePoints }, who: string | null, db: Db = createSupabaseAdmin()) {
+  const cur = await getScale(g, db)
+  const measure = patch.measure ?? cur.measure
+  const sq = patch.cutoffs && measure === 'sq' ? patch.cutoffs : cur.sq, rq = patch.cutoffs && measure === 'rq' ? patch.cutoffs : cur.rq
+  return db.from('tournament_rating_scale').upsert({ gender: g, cutoffs: { ...sq, rq, measure, points: patch.points ?? cur.points }, updated_at: new Date().toISOString(), updated_by: who })
+}
+/** everyone entered in a region that postseason */
+async function regionEntrants(g: 'M' | 'F', postSeasonId: number, db: Db): Promise<Set<string>> {
+  const { data: ts } = await db.from('tournaments').select('id').eq('season_id', postSeasonId).eq('gender', g).eq('tournament_type', g === 'F' ? 'girls_regions' : 'regions')
+  const ids = (ts ?? []).map(t => t.id as number), out = new Set<string>()
+  if (ids.length) for (let from = 0; ; from += 1000) { const { data } = await db.from('tournament_entries').select('id, wrestler_id').in('tournament_id', ids).order('id').range(from, from + 999); for (const e of data ?? []) if (e.wrestler_id) out.add(e.wrestler_id as string); if (!data || data.length < 1000) break }
+  return out
+}
+/** region qualifiers who wrestled in each tournament */
+async function wrestledRq(g: 'M' | 'F', tids: string[], entrants: Set<string>, db: Db): Promise<Map<string, number>> {
+  const bT = g === 'F' ? 'tournament_bouts_girls' : 'tournament_bouts', sets = new Map<string, Set<string>>()
+  if (entrants.size) for (let i = 0; i < tids.length; i += 40) for (let from = 0; ; from += 1000) {
+    const { data } = await db.from(bT).select('id, in_season_tournament_id, wrestler1_id, wrestler2_id').in('in_season_tournament_id', tids.slice(i, i + 40)).order('id').range(from, from + 999)
+    for (const b of data ?? []) for (const w of [b.wrestler1_id, b.wrestler2_id]) if (w && entrants.has(w)) (sets.get(b.in_season_tournament_id) ?? sets.set(b.in_season_tournament_id, new Set()).get(b.in_season_tournament_id)!).add(w)
+    if (!data || data.length < 1000) break
+  }
+  return new Map([...sets].map(([t, v]) => [t, v.size]))
 }
 export const rateOf = (sq: number, c: Cutoffs) => (sq >= c['20'] ? 20 : sq >= c['15'] ? 15 : sq >= c['10'] ? 10 : sq >= c['5'] ? 5 : 1)
 const step = (v: number) => VALUES.indexOf(v as never)
@@ -28,17 +66,19 @@ const step = (v: number) => VALUES.indexOf(v as never)
 export type RatingRow = {
   registry_id: string; tid: string; name: string; date: string | null; event_type: string
   oos: boolean; rated: number | null; teams: number; sq: number; dc: number; wrestlers: number; projected: boolean
-  scale: number; last: { sq: number; scale: number } | null
+  rq: number   // region qualifiers (entered in a region last season) on its teams / who wrestled
+  scale: number; last: { sq: number; rq: number; scale: number } | null
   auto: boolean   // the rating came from the scale (point_value_auto)
   seeded: boolean // its brackets are in (the Seed step): the point value is reviewed then, not before (Kyle 2026-12-13)
   basis: 'teams' | 'last season' | 'wrestled' | 'none'   // what the scale value is read from
   flags: { tone: 'red' | 'amber' | 'grey'; text: string }[]
 }
 
-export async function ratingReport(g: 'M' | 'F', season: string, db: Db = createSupabaseAdmin(), fresh = false): Promise<{ cutoffs: Cutoffs; saved: boolean; rows: RatingRow[] }> {
-  const { cutoffs, saved } = await getScale(g, db)
+export async function ratingReport(g: 'M' | 'F', season: string, db: Db = createSupabaseAdmin(), fresh = false): Promise<Scale & { rows: RatingRow[] }> {
+  const sc = await getScale(g, db)
+  const { cutoffs, saved, measure } = sc
   const { data: s } = await db.from('seasons').select('id').eq('year_label', season).maybeSingle()
-  if (!s) return { cutoffs, saved, rows: [] }
+  if (!s) return { ...sc, rows: [] }
   const ist = g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments'
   const [{ data: reg }, { data: ts }, { data: st }] = await Promise.all([
     // individual tournaments only: dual tournaments get no rating (Kyle 2026-12-04: "they operate differently")
@@ -64,6 +104,13 @@ export async function ratingReport(g: 'M' | 'F', season: string, db: Db = create
   const prevSeason = `${y1 - 1}-${String(y2 - 1).padStart(2, '0')}`
   const { data: pst } = await db.rpc('tournament_strength_report', { p_season: prevSeason, p_postseason_season_id: s.id - 2, p_gender: g })
   const last = new Map(((pst ?? []) as St[]).map(r => [r.tournament_id, r]))
+  // region qualifiers who wrestled: this season's wrestled tournaments, and last season's editions
+  const priors = (ts ?? []).map(t => t.prior_id as string | null).filter((x): x is string => !!x)
+  const [rqNow, rqLast] = await Promise.all([
+    regionEntrants(g, s.id - 1, db).then(e => wrestledRq(g, tidsAll.filter(t => !unwrestled.includes(t)), e, db)),
+    regionEntrants(g, s.id - 2, db).then(e => wrestledRq(g, priors, e, db)),
+  ])
+  const mOf = (x: { sq: number; rq: number }) => (measure === 'rq' ? x.rq : x.sq)
 
   // seeded: a bracket draw is saved for it (its first lines are enough to tell)
   const seededSet = new Set<string>()
@@ -74,30 +121,32 @@ export async function ratingReport(g: 'M' | 'F', season: string, db: Db = create
     const tid = r.in_season_tournament_id as string, m = meta.get(tid)
     const oos = r.state !== 'NJ' || m?.tournament_type === 'outside' || !!m?.is_oos
     const p = proj.get(tid), a = actual.get(tid)
-    const line = p ? { teams: p.teams, sq: p.state_qualifiers, dc: p.district_champs, wrestlers: p.wrestlers, projected: true }
-      : { teams: bouts.get(tid)?.participant_count ?? 0, sq: a?.state_qualifiers ?? 0, dc: a?.district_champs ?? 0, wrestlers: a?.total_nj_wrestlers ?? 0, projected: false }
+    const line = p ? { teams: p.teams, sq: p.state_qualifiers, rq: p.region_qualifiers ?? 0, dc: p.district_champs, wrestlers: p.wrestlers, projected: true }
+      : { teams: bouts.get(tid)?.participant_count ?? 0, sq: a?.state_qualifiers ?? 0, rq: rqNow.get(tid) ?? 0, dc: a?.district_champs ?? 0, wrestlers: a?.total_nj_wrestlers ?? 0, projected: false }
     const prev = m?.prior_id ? last.get(m.prior_id as string) : undefined
-    const lastLine = prev ? { sq: prev.state_qualifiers, scale: rateOf(prev.state_qualifiers, cutoffs) } : null
+    const prevRq = m?.prior_id ? rqLast.get(m.prior_id as string) ?? 0 : 0
+    const lastLine = prev ? { sq: prev.state_qualifiers, rq: prevRq, scale: rateOf(mOf({ sq: prev.state_qualifiers, rq: prevRq }), cutoffs) } : null
+    const what = measure === 'rq' ? 'region qualifiers' : 'state qualifiers'
     // a team list that isn't in yet (county / conference tournaments fill late): three teams or fewer while last
     // season's edition drew more → rate from last season's field, not from the few teams listed
-    const thin = line.projected && line.teams <= 3 && !!lastLine && lastLine.sq > line.sq
+    const thin = line.projected && line.teams <= 3 && !!lastLine && mOf(lastLine) > mOf(line)
     const basis: RatingRow['basis'] = !line.projected ? 'wrestled' : thin ? 'last season' : line.teams ? 'teams' : lastLine ? 'last season' : 'none'
-    const scale = basis === 'last season' ? lastLine!.scale : rateOf(line.sq, cutoffs)
+    const scale = basis === 'last season' ? lastLine!.scale : rateOf(mOf(line), cutoffs)
     const rated = (r.point_value as number | null) ?? null
     const flags: RatingRow['flags'] = []
     if (oos) { if (rated == null) flags.push({ tone: 'amber', text: 'Out of state: rate it by hand.' }) }
     else if (basis === 'none') flags.push({ tone: 'grey', text: 'No teams yet and no edition last season: nothing to rate from.' })
     else {
-      if (basis === 'last season') flags.push({ tone: 'grey', text: `${line.teams ? `Only ${line.teams} team${line.teams === 1 ? '' : 's'} listed so far` : 'No teams listed yet'}: rated from last season's field (${lastLine!.sq} returning state qualifiers) until its teams are in.` })
+      if (basis === 'last season') flags.push({ tone: 'grey', text: `${line.teams ? `Only ${line.teams} team${line.teams === 1 ? '' : 's'} listed so far` : 'No teams listed yet'}: rated from last season's field (${mOf(lastLine!)} returning ${what}) until its teams are in.` })
       if (rated == null) flags.push({ tone: 'amber', text: `Not rated. The scale says ${scale}.` })
-      else if (Math.abs(step(rated) - step(scale)) >= 2) flags.push({ tone: 'red', text: `Rated ${rated}, the scale says ${scale} (${line.sq} state qualifiers expected) — two steps or more apart.` })
-      else if (rated !== scale) flags.push({ tone: 'amber', text: `Rated ${rated}, the scale says ${scale} (${line.sq} state qualifiers expected).` })
-      if (basis === 'teams' && lastLine && lastLine.scale !== scale) flags.push({ tone: 'grey', text: `Last season it drew ${lastLine.sq} returning state qualifiers (scale ${lastLine.scale}); this year's teams bring ${line.sq}. ${lastLine.sq > line.sq ? 'A senior-heavy field last year, or teams still missing?' : 'A stronger field this year.'}` })
+      else if (Math.abs(step(rated) - step(scale)) >= 2) flags.push({ tone: 'red', text: `Rated ${rated}, the scale says ${scale} (${mOf(line)} ${what} expected) — two steps or more apart.` })
+      else if (rated !== scale) flags.push({ tone: 'amber', text: `Rated ${rated}, the scale says ${scale} (${mOf(line)} ${what} expected).` })
+      if (basis === 'teams' && lastLine && lastLine.scale !== scale) flags.push({ tone: 'grey', text: `Last season it drew ${mOf(lastLine)} returning ${what} (scale ${lastLine.scale}); this year's teams bring ${mOf(line)}. ${mOf(lastLine) > mOf(line) ? 'A senior-heavy field last year, or teams still missing?' : 'A stronger field this year.'}` })
     }
     return { registry_id: r.id, tid, name: r.name, date: r.date_start, event_type: r.event_type, oos, rated, ...line, scale, last: lastLine, basis, auto: !!(r as { point_value_auto?: boolean }).point_value_auto, seeded: seededSet.has(tid), flags }
   })
   rows.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.name.localeCompare(b.name))
-  return { cutoffs, saved, rows }
+  return { ...sc, rows }
 }
 
 /** rate tournaments by the scale (in-state only; out of state stays by hand) — the registry and the tournament both */
@@ -141,17 +190,19 @@ export async function rateTournament(g: 'M' | 'F', tid: string, db: Db = createS
     if (nb || np) return { skipped: 'wrestled' }
     const { data: s } = await db.from('seasons').select('id').eq('year_label', t.season).maybeSingle()
     if (!s) return { skipped: 'no season' }
-    const { cutoffs } = await getScale(g, db)
+    const { cutoffs, measure } = await getScale(g, db)
+    const mv = (l: { state_qualifiers: number; region_qualifiers?: number }) => (measure === 'rq' ? l.region_qualifiers ?? 0 : l.state_qualifiers)
     const line = (await projectTournaments(g, s.id, [tid], db)).get(tid)
     let scale: number | null = null
     // a thin team list (3 or fewer) with an edition last season: last season's field, as the scale panel does
-    if (line && line.teams > 3) scale = rateOf(line.state_qualifiers, cutoffs)
+    if (line && line.teams > 3) scale = rateOf(mv(line), cutoffs)
     else if (t.prior_id) {
       const [y1, y2] = t.season.split('-').map(Number)
       const { data: pst } = await db.rpc('tournament_strength_report', { p_season: `${y1 - 1}-${String(y2 - 1).padStart(2, '0')}`, p_postseason_season_id: s.id - 2, p_gender: g })
-      const prev = ((pst ?? []) as { tournament_id: string; state_qualifiers: number }[]).find(x => x.tournament_id === t.prior_id)
-      scale = prev && (!line || prev.state_qualifiers > line.state_qualifiers) ? rateOf(prev.state_qualifiers, cutoffs) : line?.teams ? rateOf(line.state_qualifiers, cutoffs) : null
-    } else if (line?.teams) scale = rateOf(line.state_qualifiers, cutoffs)
+      const prev0 = ((pst ?? []) as { tournament_id: string; state_qualifiers: number }[]).find(x => x.tournament_id === t.prior_id)
+      const prev = prev0 ? { state_qualifiers: prev0.state_qualifiers, region_qualifiers: measure === 'rq' ? (await wrestledRq(g, [t.prior_id as string], await regionEntrants(g, s.id - 2, db), db)).get(t.prior_id as string) ?? 0 : 0 } : null
+      scale = prev && (!line || mv(prev) > mv(line)) ? rateOf(mv(prev), cutoffs) : line?.teams ? rateOf(mv(line), cutoffs) : null
+    } else if (line?.teams) scale = rateOf(mv(line), cutoffs)
     if (scale == null) return { skipped: 'nothing to rate from' }
     if (scale === r.point_value) return { set: 0 }
     let e = (await db.from('tournament_registry').update({ point_value: scale, point_value_auto: true }).eq('id', r.id)).error

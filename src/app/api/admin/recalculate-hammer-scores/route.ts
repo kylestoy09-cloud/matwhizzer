@@ -16,6 +16,7 @@
  */
 
 import { recordDualPredictions } from '@/lib/dualPredictions'
+import { getScale } from '@/lib/tournamentRating'
 import { NextRequest, NextResponse } from 'next/server'
 import { tableMissing, transferTable } from '@/lib/transfers'
 import { cronSkipBeforeSeason } from '@/lib/cronGuard'
@@ -315,6 +316,8 @@ async function recalc(req: NextRequest) {
   const body = await req.json().catch(() => ({}))
   // The admin button sends { gender }; the daily crons call GET ?gender=M / ?gender=F
   const gender     = ((body?.gender ?? req.nextUrl.searchParams.get('gender')) === 'F' ? 'F' : 'M') as string
+  // the points a place earns at each tournament point value: the saved table (Tournament Hub → Rating scale)
+  const placePoints = (await getScale(gender as 'M' | 'F').catch(() => null))?.points ?? null
   const stateType  = gender === 'F' ? 'girls_state'   : 'boys_state'
   const regionsType = gender === 'F' ? 'girls_regions' : 'regions'
   const psTypes    = ['districts', regionsType, stateType]
@@ -997,7 +1000,7 @@ async function recalc(req: NextRequest) {
         for (const wId of entered) {
           if (!njWrestlerIds.has(wId)) continue
           const place = wrestlerBestPlace.get(wId)
-          const earned = place ? tournamentPointsForPlace(place, ptVal) : 0
+          const earned = place ? tournamentPointsForPlace(place, ptVal, placePoints) : 0
           const st = getState(wId)
           const old = st.tournaments.get(event.key)
           const prior = old && withinYear(old.date, tDate) ? old : null

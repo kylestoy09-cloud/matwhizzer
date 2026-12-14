@@ -12,6 +12,9 @@ export const HUB_TABS = [
   { id: 'state', label: 'State', history: true },
   // memorial write-ups: review, edit, Go live (Kyle 2026-12-03)
   { id: 'memorials', label: 'Memorials', history: false },
+  // the rating scale in full (Kyle 2026-12-14): the field count → point value cutoffs, every tournament against them,
+  // and the points each place earns
+  { id: 'rating', label: 'Rating scale', history: false },
 ] as const
 export type HubTab = (typeof HUB_TABS)[number]['id']
 

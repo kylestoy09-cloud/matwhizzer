@@ -8,8 +8,8 @@ import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { seasonRosters } from '@/lib/rolledRoster'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
-export type DataLine = { teams: number; wrestlers: number; district_champs: number; region_top4: number; state_qualifiers: number; state_placers: number; projected: boolean }
-type SchoolLine = { w: number; dc: number; r4: number; sq: number; sp: number }
+export type DataLine = { teams: number; wrestlers: number; district_champs: number; region_top4: number; state_qualifiers: number; state_placers: number; projected: boolean; region_qualifiers: number }
+type SchoolLine = { w: number; dc: number; r4: number; sq: number; sp: number; rq: number }
 
 async function pages<T>(q: (from: number, to: number) => PromiseLike<{ data: T[] | null }>) {
   const out: T[] = []
@@ -31,7 +31,8 @@ async function buildSchoolLines(g: 'M' | 'F', seasonId: number): Promise<Record<
   const top = tt.size ? await pages<{ winner_entry_id: number | null; loser_entry_id: number | null; round: string; tournament_id: number }>((f, t) => db.from('matches').select('winner_entry_id, loser_entry_id, round, tournament_id').in('tournament_id', [...tt.keys()]).in('round', ['F', '3rd_Place']).eq('validated', true).order('id').range(f, t)) : []
   const dc = new Set<string>(), r4 = new Set<string>(), sq = new Set<string>(), sp = new Set<string>()
   const regionType = g === 'F' ? 'girls_regions' : 'regions', stateType = g === 'F' ? 'girls_state' : 'boys_state'
-  for (const e of entries) if (tt.get(e.tournament_id) === stateType) sq.add(e.wrestler_id)
+  const rq = new Set<string>()   // region qualifiers: everyone entered in a region (Kyle 2026-12-14)
+  for (const e of entries) { if (tt.get(e.tournament_id) === stateType) sq.add(e.wrestler_id); if (tt.get(e.tournament_id) === regionType && e.wrestler_id) rq.add(e.wrestler_id) }
   for (const m of top) {
     const kind = tt.get(m.tournament_id), w = m.winner_entry_id ? entry.get(m.winner_entry_id)?.wrestler_id : undefined, l = m.loser_entry_id ? entry.get(m.loser_entry_id)?.wrestler_id : undefined
     if (kind === 'districts' && m.round === 'F' && w) dc.add(w)
@@ -44,13 +45,13 @@ async function buildSchoolLines(g: 'M' | 'F', seasonId: number): Promise<Record<
   for (const r of roster) {
     if (seen.has(r.wrestler_id)) continue
     seen.add(r.wrestler_id)
-    const s = (out[r.school_id] ??= { w: 0, dc: 0, r4: 0, sq: 0, sp: 0 })
-    s.w++; if (dc.has(r.wrestler_id)) s.dc++; if (r4.has(r.wrestler_id)) s.r4++; if (sq.has(r.wrestler_id)) s.sq++; if (sp.has(r.wrestler_id)) s.sp++
+    const s = (out[r.school_id] ??= { w: 0, dc: 0, r4: 0, sq: 0, sp: 0, rq: 0 })
+    s.w++; if (dc.has(r.wrestler_id)) s.dc++; if (r4.has(r.wrestler_id)) s.r4++; if (sq.has(r.wrestler_id)) s.sq++; if (sp.has(r.wrestler_id)) s.sp++; if (rq.has(r.wrestler_id)) s.rq++
   }
   return out
 }
 
-const schoolLines = (g: 'M' | 'F', seasonId: number) => unstable_cache(() => buildSchoolLines(g, seasonId), ['tournament-projection-school-lines', g, String(seasonId)], { revalidate: 3600 })()
+const schoolLines = (g: 'M' | 'F', seasonId: number) => unstable_cache(() => buildSchoolLines(g, seasonId), ['tournament-projection-school-lines-rq', g, String(seasonId)], { revalidate: 3600 })()
 
 /** each tournament's projected line from its teams (tids of one season) */
 // fresh: skip the hour's cache and rebuild from what's on file now (the Hub's Update ratings button)
@@ -62,7 +63,7 @@ export async function projectTournaments(g: 'M' | 'F', seasonId: number, tids: s
   for (const tid of tids) {
     const teams = [...new Set(parts.filter(p => p.in_season_tournament_id === tid).map(p => p.school_id))]
     const sum = (k: keyof SchoolLine) => teams.reduce((n, s) => n + (lines[s]?.[k] ?? 0), 0)
-    out.set(tid, { teams: teams.length, wrestlers: sum('w'), district_champs: sum('dc'), region_top4: sum('r4'), state_qualifiers: sum('sq'), state_placers: sum('sp'), projected: true })
+    out.set(tid, { teams: teams.length, wrestlers: sum('w'), district_champs: sum('dc'), region_top4: sum('r4'), state_qualifiers: sum('sq'), state_placers: sum('sp'), region_qualifiers: sum('rq'), projected: true })
   }
   return out
 }

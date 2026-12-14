@@ -48,6 +48,7 @@ export default async function TournamentHubPage({ params, searchParams }: { para
   }
   if (tab === 'jamborees') return side === 'girls' ? <>{tabs}<JamboreesSection /></> : redirect(`/admin/${side}/tournament-hub`)
   if (tab === 'memorials') return <>{tabs}<div className="p-4 max-w-5xl"><p className="mb-3 text-sm text-slate-500">Who each memorial tournament honors: a write-up and a photo, kept for every season of the tournament. Review each, edit, then Go live to put it on the tournament page. Amber = my draft, not checked yet.</p><MemorialsClient gender={side === 'girls' ? 'F' : 'M'} /></div></>
+  if (tab === 'rating') return <>{tabs}<RatingScalePanel key={side} full /></>
   if (tab === 'team') return <>{tabs}<TeamPostseasonSection params={params} /></>
   if (history && tab !== 'inseason') return <>{tabs}<div className="p-4"><PlayoffHistoryClient /></div></>
   if (tab === 'district') return <>{tabs}<DistrictsSection params={params} /></>

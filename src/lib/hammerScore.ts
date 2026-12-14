@@ -281,7 +281,13 @@ export function tournamentAverage(results: TournamentResult[]): number {
 // Returns the points earned for a given placement and tournament point tier.
 // Returns 0 if the placement is outside the awarding range for that tier.
 
-export function tournamentPointsForPlace(place: number, tournamentPointValue: number): number {
+// The table itself is Kyle's to change (Tournament Hub → Rating scale, 2026-12-14): the saved one is passed in by the
+// rating job; DEFAULT_PLACE_POINTS is the table as it stood (the switch below).
+export type PlacePoints = Record<'1' | '5' | '10' | '15' | '20', number[]>   // points for 1st, 2nd, … (index = place − 1)
+export const DEFAULT_PLACE_POINTS: PlacePoints = { '20': [20, 19, 18, 17, 16, 15, 14, 13], '15': [15, 14, 13, 12, 11, 10, 9, 8], '10': [10, 9, 8, 7, 5], '5': [5, 3, 1], '1': [1] }
+
+export function tournamentPointsForPlace(place: number, tournamentPointValue: number, table?: PlacePoints | null): number {
+  if (table) { const row = table[String(tournamentPointValue) as keyof PlacePoints]; return row && place >= 1 ? Number(row[place - 1] ?? 0) || 0 : 0 }
   switch (tournamentPointValue) {
     case 20:
       if (place >= 1 && place <= 8) return 21 - place  // 20,19,18,17,16,15,14,13
