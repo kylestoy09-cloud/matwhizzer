@@ -31,13 +31,14 @@ const icons = {
   banners:     <Icon><path strokeLinecap="round" strokeLinejoin="round" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" /></Icon>,
   tools:       <Icon><path strokeLinecap="round" strokeLinejoin="round" d="M21.75 6.75a4.5 4.5 0 01-4.884 4.484c-1.076-.091-2.264.071-2.95.904l-7.152 8.684a2.548 2.548 0 11-3.586-3.586l8.684-7.152c.833-.686.995-1.874.904-2.95a4.5 4.5 0 016.336-4.486l-3.276 3.276a3.004 3.004 0 002.25 2.25l3.276-3.276c.256.565.398 1.192.398 1.852z" /><path strokeLinecap="round" strokeLinejoin="round" d="M4.867 19.125h.008v.008h-.008v-.008z" /></Icon>,
   settings:    <Icon><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><circle cx="12" cy="12" r="3" /></Icon>,
+  bell:        <Icon><path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5m6 0a3 3 0 11-6 0m6 0H9" /></Icon>,
   buildHealth: <Icon><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></Icon>,
 }
 
 /* ─── Nav data ─── */
 type FlyoutGroup = { heading?: string; items: FlyoutItem[] }
 type FlyoutItem  = { label: string; href: string; future?: boolean }
-type RailEntry   = { id: string; label: string; icon: React.ReactNode; future?: boolean; clickAction?: () => void; groups: FlyoutGroup[] }
+type RailEntry   = { id: string; label: string; icon: React.ReactNode; future?: boolean; clickAction?: () => void; href?: string; badge?: number; groups: FlyoutGroup[] }
 
 // Universal tools (top of the rail) belong to neither side; everything below the
 // divider is a gender tool and links only to the side being worked on.
@@ -99,7 +100,7 @@ function buildUniversal(side: AdminSide, onChatClick?: () => void, onMicrocheckC
   ]
 }
 
-function buildGender(side: AdminSide): RailEntry[] {
+function buildGender(side: AdminSide, waiting = 0): RailEntry[] {
   const a = (path: string) => adminHref(side, path)
   return [
   {
@@ -188,6 +189,8 @@ function buildGender(side: AdminSide): RailEntry[] {
       ]},
     ],
   },
+  // Notifications (Kyle 2026-12-13): under the wrench, one per side; the number waiting rides on the bell
+  { id: 'notifications', label: 'Notifications', icon: icons.bell, href: a('/notifications'), badge: waiting, groups: [] },
   ]
 }
 
@@ -230,6 +233,17 @@ function RailItem({ entry, isActive, chatActive, microcheckActive }: { entry: Ra
       setFlyoutTop(rect.top)
     }
     setOpen(true)
+  }
+
+  // A plain link with a count on it (Notifications)
+  if (entry.href) {
+    return (
+      <Link href={entry.href} title={entry.badge ? `${entry.label}: ${entry.badge} waiting` : entry.label}
+        className={`relative flex items-center justify-center w-14 h-10 transition-colors ${isActive ? 'text-white bg-white/10' : 'text-slate-400 hover:text-white hover:bg-white/10'}`}>
+        {entry.icon}
+        {!!entry.badge && <span className="absolute right-2 top-1 min-w-[16px] rounded-full bg-red-600 px-1 text-center text-[10px] font-bold leading-4 text-white">{entry.badge > 99 ? '99+' : entry.badge}</span>}
+      </Link>
+    )
   }
 
   // Click-action entries (e.g. Chat, Microcheck) skip the flyout entirely
@@ -326,6 +340,16 @@ export function AdminIconRail({
 }) {
   const pathname    = usePathname()
   const { gender, side } = useAdminGender()
+  // how many things are waiting on this side: on load, on every page change, and every minute
+  const [waiting, setWaiting] = useState(0)
+  useEffect(() => {
+    if (pathname === '/admin/login') return
+    let off = false
+    const load = () => fetch(`/api/admin/notifications?gender=${gender}&count=1`, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(d => { if (!off && d) setWaiting(d.count ?? 0) }).catch(() => {})
+    load()
+    const t = setInterval(load, 60000)
+    return () => { off = true; clearInterval(t) }
+  }, [gender, pathname])
 
   if (pathname === '/admin/login') return null
 
@@ -335,6 +359,7 @@ export function AdminIconRail({
   const divider = { borderColor: 'rgba(0,0,0,0.35)' }
 
   function isActive(entry: RailEntry) {
+    if (entry.href) return pathname.startsWith(entry.href)
     return entry.groups.some(g =>
       g.items.some(i => !i.future && i.href !== '#' && pathname.startsWith(i.href))
     )
@@ -373,7 +398,7 @@ export function AdminIconRail({
           />
         ))}
         <div className="mx-3 my-1.5 border-t border-white/20" />
-        {buildGender(side).map(entry => (
+        {buildGender(side, waiting).map(entry => (
           <RailItem key={entry.id} entry={entry} isActive={isActive(entry)} />
         ))}
       </div>
