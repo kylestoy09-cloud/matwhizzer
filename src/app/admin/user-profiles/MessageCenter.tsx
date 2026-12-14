@@ -33,7 +33,7 @@ export function MessageCenter() {
   }, [draft.audience, people.length])
   const hits = useMemo(() => {
     const t = q.trim().toLowerCase()
-    return t ? people.filter(p => !picked.some(x => x.id === p.id) && `${p.email ?? ''} ${p.display_name ?? ''}`.toLowerCase().includes(t)).slice(0, 8) : []
+    return t ? people.filter(p => !picked.some(x => x.id === p.id) && `${p.email ?? ''} ${p.display_name ?? ''} ${(p as { username?: string | null }).username ?? ''}`.toLowerCase().includes(t)).slice(0, 8) : []
   }, [q, people, picked])
 
   const send = async () => {

@@ -32,6 +32,13 @@ export async function GET(req: NextRequest) {
     if (authList.users.length < 1000) break
   }
   const authMap = new Map(authUsers.map(u => [u.id, u]))
+  // the username each person picked at sign-up (users table; Kyle 2026-12-14: the list showed emails with no names)
+  const unames = new Map<string, string>()
+  const allIds = (appUsers ?? []).map(a => a.id as string)
+  for (let i = 0; i < allIds.length; i += 300) {
+    const { data: us } = await db.from('users').select('id, username').in('id', allIds.slice(i, i + 300))
+    for (const u of us ?? []) if (u.username?.trim()) unames.set(u.id as string, u.username.trim())
+  }
 
   const profiles = (appUsers ?? []).map(au => {
     const auth = authMap.get(au.id)
@@ -39,6 +46,7 @@ export async function GET(req: NextRequest) {
       id: au.id,
       role: au.role,
       display_name: au.display_name ?? null,
+      username: unames.get(au.id) ?? null,
       email: auth?.email ?? null,
       last_sign_in: auth?.last_sign_in_at ?? null,
       created_at: au.created_at,

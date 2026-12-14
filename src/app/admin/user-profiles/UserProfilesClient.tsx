@@ -11,6 +11,7 @@ type Profile = {
   id: string
   role: string
   display_name: string | null
+  username?: string | null
   email: string | null
   last_sign_in: string | null
   created_at: string
@@ -272,6 +273,7 @@ export function UserProfilesClient() {
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-700">
                 <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">Display Name</th>
+                <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">Username</th>
                 <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">Email</th>
                 {tab === 'schools' && <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">School</th>}
                 <th className="px-3 py-1 text-left font-semibold text-slate-600 dark:text-slate-400">Last Sign-in</th>
@@ -312,6 +314,7 @@ export function UserProfilesClient() {
                       </button>
                     )}
                   </td>
+                  <td className="px-3 py-1 text-slate-700 dark:text-slate-300">{p.username ?? <span className="text-slate-400">—</span>}</td>
                   <td className="px-3 py-1 text-slate-700 dark:text-slate-300 font-mono text-xs">
                     {p.email ?? '—'}
                   </td>
@@ -360,7 +363,7 @@ export function UserProfilesClient() {
                 </tr>
                 {tab === 'all' && schoolFor === p.id && (
                   <tr className="bg-slate-50">
-                    <td colSpan={5} className="px-3 py-2">
+                    <td colSpan={6} className="px-3 py-2">
                       <SchoolPicker onCancel={() => setSchoolFor(null)} onPick={async (schoolId, programs) => {
                         const r = await fetch('/api/admin/admin-profiles/school-access', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: p.id, school_id: schoolId, programs }) })
                         const j = await r.json().catch(() => ({}))
@@ -373,7 +376,7 @@ export function UserProfilesClient() {
                 {/* the delete confirmation on its own line under the row (Kyle 2026-12-07: a long email pushed it off the screen) */}
                 {(tab === 'all' || tab === 'schools') && delStep[p.id] && (
                   <tr className="bg-red-50 dark:bg-red-950/30">
-                    <td colSpan={6} className="px-3 py-1.5 text-xs">
+                    <td colSpan={7} className="px-3 py-1.5 text-xs">
                       {delStep[p.id] === 1 ? (
                         <span className="flex flex-wrap items-center gap-2"><span className="text-red-700">Delete <b className="break-all">{p.email ?? p.display_name ?? 'this account'}</b>? Are you sure?</span>
                           <button onClick={() => setDelStep(st => ({ ...st, [p.id]: 2 }))} className="rounded bg-red-600 px-2 py-0.5 text-white">Yes</button>

@@ -7,7 +7,7 @@
 - **Migration:** `docs/migrations/20261214_approval_center_templates.sql`
 - **Change:** the `outreach_templates_key_check` constraint now also allows `scoring_off`, `scoring_course`, `access_on`, `access_declined`, `request_done`, `request_declined`, `upload_done`. No columns, no data.
 - **Readers / writers:** Approval Center (`src/lib/approvalMessages.ts`, `/api/admin/approval-center`), and the site pop-up that tells an approved parent to take Whizzer Scoring 101 (`/api/score/mine`). All work without it: the starting drafts in `src/lib/approvalTemplates.ts` are used and can be edited before sending; only "Save as the template" needs it.
-- **Status:** NOT RUN YET.
+- **Status:** run by Kyle 2026-12-14 (verify returned the constraint with all 12 keys).
 
 ## 2026-12-14 — wrestler_hammer_scores.lineup (one wrestler a school at a weight)
 
