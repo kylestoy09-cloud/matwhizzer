@@ -1,5 +1,6 @@
 'use client'
 
+import { ImportJamboreeClientGirls } from '../../import-jamboree/ImportJamboreeClientGirls'
 import { TournamentBracketClient } from '@/app/(site)/tournaments/[id]/bracket/TournamentBracketClient'
 import type { WeightBracket } from '@/lib/boutBracket'
 import type { BracketLook } from '@/lib/bracketLook'
@@ -1592,7 +1593,7 @@ export function TournamentDetailClient({ registryId }: { registryId: string }) {
     { id: 'memorial', label: 'Memorial' },
     // the in-season steps (Kyle 2026-12-03): the bracket PDF before, the results CSV after
     { id: 'seed',     label: reg.event_type === 'dual_tournament' ? 'Seed (rank the teams)' : 'Seed (bracket PDF)' },
-    { id: 'results',  label: 'Results (CSV) + team scores' },
+    { id: 'results',  label: reg.event_type === 'jamboree' ? 'Results (jamboree import)' : 'Results (CSV) + team scores' },
     { id: 'seeds',    label: 'Seeds list', count: data.seeds.length },
     { id: 'bracket',  label: 'Bracket' },
     { id: 'scores',   label: 'Scores',   count: data.team_scores.filter(s => s.school_id !== null).length || data.team_scores.length },
@@ -1674,8 +1675,17 @@ export function TournamentDetailClient({ registryId }: { registryId: string }) {
         {tab === 'overview' && <OverviewTab data={data} onRefresh={load} />}
         {tab === 'schools'  && <SchoolsTab  data={data} onRefresh={load} />}
         {tab === 'memorial' && (tid ? <MemorialsClient gender={gender} tid={tid} /> : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
-        {tab === 'seed'     && (tid ? (reg.event_type === 'dual_tournament' ? <TeamRankPanel gender={gender} tid={tid} onSaved={load} /> : <SeedPanel gender={gender} tid={tid} onSaved={load} />) : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
-        {tab === 'results'  && (tid ? <ResultsTabs gender={gender} tid={tid} name={reg.name} date={reg.date_start ?? null} registryId={reg.id} byTeam={data.tournament?.source_format === 'school_tracking'} onSaved={load} /> : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
+        {/* a jamboree has no bracket and no tournament record: its results go in through the jamboree import, here
+            (Kyle 2026-12-13: Lady Mustang Melee "won't let anything import") */}
+        {reg.event_type === 'jamboree' && tab === 'seed' && <p className="text-sm text-slate-600">A jamboree has no bracket to seed. Its results go in on the <button onClick={() => setTab('results')} className="font-semibold underline">Results</button> tab.</p>}
+        {reg.event_type === 'jamboree' && tab === 'results' && (
+          <div className="space-y-3">
+            <p className="text-sm text-slate-600">Paste the jamboree&apos;s bout lines, or choose its FloWrestling results CSV. Each pair of schools becomes a pairing, and every bout goes on the wrestlers&apos; match lists.</p>
+            <ImportJamboreeClientGirls name={reg.name} date={reg.date_start ? `${reg.date_start.slice(5, 7)}/${reg.date_start.slice(8, 10)}/${reg.date_start.slice(0, 4)}` : ''} />
+          </div>
+        )}
+        {reg.event_type !== 'jamboree' && tab === 'seed'     && (tid ? (reg.event_type === 'dual_tournament' ? <TeamRankPanel gender={gender} tid={tid} onSaved={load} /> : <SeedPanel gender={gender} tid={tid} onSaved={load} />) : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
+        {reg.event_type !== 'jamboree' && tab === 'results'  && (tid ? <ResultsTabs gender={gender} tid={tid} name={reg.name} date={reg.date_start ?? null} registryId={reg.id} byTeam={data.tournament?.source_format === 'school_tracking'} onSaved={load} /> : <p className="text-sm text-slate-500">Create the tournament record first (Overview).</p>)}
         {tab === 'seeds'    && <SeedsTab    data={data} onRefresh={load} />}
         {tab === 'bracket'  && <BracketTab  data={data} onRefresh={load} />}
         {tab === 'scores'   && <ScoresTab   data={data} onRefresh={load} />}

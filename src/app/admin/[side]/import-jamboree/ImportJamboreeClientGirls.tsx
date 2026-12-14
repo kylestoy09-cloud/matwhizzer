@@ -46,13 +46,14 @@ type DraftSummary = {
 
 // ── ImportJamboreeClientGirls ────────────────────────────────────────────────
 
-export function ImportJamboreeClientGirls() {
+// name / date: filled in when opened from the jamboree's own line in the Tournament Hub
+export function ImportJamboreeClientGirls({ name, date }: { name?: string; date?: string } = {}) {
   const { seasons } = useSeasons()
   const [phase,              setPhase]              = useState<Phase>('idle')
   const [seasonId,           setSeasonId]           = useState<number>(() => importSeasonId(seasons, 'F'))
   const [rawText,            setRawText]            = useState('')
-  const [jamboreeDate,       setJamboreeDate]       = useState('')  // MM/DD/YYYY
-  const [jamboreeName,       setJamboreeName]       = useState('')  // the event, saved without year or number
+  const [jamboreeDate,       setJamboreeDate]       = useState(date ?? '')  // MM/DD/YYYY
+  const [jamboreeName,       setJamboreeName]       = useState(name ?? '')  // the event, saved without year or number
   const [meets,              setMeets]              = useState<ParsedMeet[]>([])
   const [schoolResolutions,  setSchoolResolutions]  = useState<Record<string, SchoolMatch>>({})
   const [schoolOverrides,    setSchoolOverrides]    = useState<Record<string, SchoolOverride>>({})
