@@ -191,6 +191,11 @@ function aliasResult(
       alternates:  [],
     }
   }
+  // a saved name of any other kind that sits on an out-of-state school (an old PDF import's "TRINITY HS (Camp Hill)"
+  // on Trinity High School (Camp Hill, PA)) is an out-of-state match under the school's own name, never an NJ-style one
+  // (Kyle 2026-12-13: "fix it so it shows as out of state")
+  const away = aliasHit.school_id != null ? oosSchools.find(s => s.id === aliasHit.school_id) : undefined
+  if (away) return { rawName, schoolId: away.id, displayName: away.display_name, confidence: 'oos', alternates: [] }
   const school = njSchools.find(s => s.id === aliasHit.school_id) ?? null
   return {
     rawName,
