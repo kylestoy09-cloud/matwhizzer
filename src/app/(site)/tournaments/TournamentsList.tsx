@@ -10,6 +10,7 @@ import { SchoolTag } from '@/components/SchoolTag'
 import { InlineSeasonPicker } from '@/components/SeasonPicker'
 import { SiteTabs } from '@/components/site/SiteTabs'
 import { StdHeader } from '@/components/site/StdPage'
+import { fetchAllRows } from '@/lib/fetchAllRows'
 import { getActiveSeason } from '@/lib/get-season'
 import { getSeasonLabel } from '@/lib/seasons-server'
 import { jamboreeTeams, jamboreeRecord, type JamboreeTeam } from '@/lib/jamboreeResults'
@@ -43,7 +44,7 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
   const [{ data: tournsData }, { data: winnersData }] = await Promise.all([
     supabase
       .from(gender === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments')
-      .select('id, name, start_date, end_date, tournament_type, point_value, kind')
+      .select('id, name, start_date, end_date, tournament_type, point_value, kind, source_format')
       .eq('season', label ?? '')
       .order('start_date', { ascending: false }),
     // the top NJSIAA team (Kyle 2026-11-20: a CT school topped Sam Cali) — the best-placed NJ school per tournament
@@ -67,6 +68,30 @@ export async function TournamentsList({ gender, month, kind, preview }: { gender
   const winnersMap = new Map<string, Winner>()
   for (const w of (winnersData ?? []) as unknown as Winner[]) {
     if (w.school?.is_nj && !winnersMap.has(w.tournament_id)) winnersMap.set(w.tournament_id, w)
+  }
+  // a tournament with no bracket (results copied team by team) and no copied standings: the NJ team with the most wins
+  // (Kyle 2026-12-14); a tie goes to the team with fewer losses. Copied standings, where there are any, still decide it.
+  const listIds = isJam ? [] : ((tournsData ?? []) as { id: string; source_format?: string | null }[]).filter(t => t.source_format === 'school_tracking' && !winnersMap.has(t.id)).map(t => t.id)
+  if (listIds.length) {
+    const { data: lb } = await fetchAllRows<{ id: string; in_season_tournament_id: string; winner: number | null; wrestler1_school_id: number | null; wrestler2_school_id: number | null }>((from, to) =>
+      supabase.from(gender === 'F' ? 'tournament_bouts_girls' : 'tournament_bouts').select('id, in_season_tournament_id, winner, wrestler1_school_id, wrestler2_school_id').in('in_season_tournament_id', listIds).order('id').range(from, to))
+    const tally = new Map<string, Map<number, { w: number; l: number }>>()
+    for (const b of lb) {
+      if (b.winner !== 1 && b.winner !== 2) continue
+      const m = tally.get(b.in_season_tournament_id) ?? tally.set(b.in_season_tournament_id, new Map()).get(b.in_season_tournament_id)!
+      for (const [sid, won] of [[b.wrestler1_school_id, b.winner === 1], [b.wrestler2_school_id, b.winner === 2]] as const) {
+        if (sid == null) continue
+        const r = m.get(sid) ?? m.set(sid, { w: 0, l: 0 }).get(sid)!
+        if (won) r.w++; else r.l++
+      }
+    }
+    const sids = [...new Set([...tally.values()].flatMap(m => [...m.keys()]))]
+    const { data: sch } = sids.length ? await supabase.from('schools').select('id, display_name, logo_url, header_background, is_nj').in('id', sids) : { data: [] }
+    const njSchool = new Map(((sch ?? []) as NonNullable<Winner['school']>[]).filter(s => s.is_nj).map(s => [s.id, s]))
+    for (const [tid, m] of tally) {
+      const best = [...m.entries()].filter(([sid, r]) => njSchool.has(sid) && r.w > 0).sort((a, b) => b[1].w - a[1].w || a[1].l - b[1].l || njSchool.get(a[0])!.display_name.localeCompare(njSchool.get(b[0])!.display_name))[0]
+      if (best) winnersMap.set(tid, { tournament_id: tid, place: 1, score: best[1].w, school: njSchool.get(best[0])! })
+    }
   }
 
   const months = [...new Set(rows.map(r => r.start_date.slice(0, 7)))].sort()

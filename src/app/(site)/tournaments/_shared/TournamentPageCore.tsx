@@ -46,8 +46,9 @@ function pickTextColor(bg: string, candidates: (string | null | undefined)[]): s
 // preview.entrants (Kyle 2026-12-02 season turnover, mock first): the teams coming and last season's region qualifiers on them
 // preview.qualifiersTop (Kyle 2026-12-13, mock first): once the tournament has bouts, last season's region qualifiers who
 // actually wrestled in it are listed at the top (under the banner), at the weight they wrestled; the "potential" list goes
-// byTeam (mock first, Kyle 2026-12-13): a tournament copied team by team shows teams + each team's matches by weight
-export type TournamentPreview = { memorial?: boolean; entrants?: boolean; qualifiersTop?: boolean; byTeam?: boolean }
+// a tournament copied team by team (source_format school_tracking) shows the leaders, then its matches by team or by
+// weight: no bracket, podium or school picker (Kyle, live 2026-12-14)
+export type TournamentPreview = { memorial?: boolean; entrants?: boolean; qualifiersTop?: boolean }
 
 export async function TournamentPageCore({ id, preview }: { id: string; preview?: TournamentPreview }) {
   // edit links only for admins (fans have accounts too): worked out in the browser (src/components/useIsAdmin.ts), so the
@@ -237,12 +238,12 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
         // the bracket is built from the bouts (src/lib/boutBracket.ts): only when they make full brackets — an event
         // loaded from NJ teams' results holds only our wrestlers' bouts (Kyle 2026-11-21)
         hasBracket={fullBracket(bouts as never, !!(tournData as { is_oos?: boolean | null } | null)?.is_oos || (tournData as { tournament_type?: string | null } | null)?.tournament_type === 'outside')}
-        byTeam={!!preview?.byTeam && (tournData as { source_format?: string | null } | null)?.source_format === 'school_tracking'}
+        byTeam={(tournData as { source_format?: string | null } | null)?.source_format === 'school_tracking'}
         streamUrl={streamUrl}
         underBanner={memorial || topQualifiers ? <>{memorial && <MemorialSection m={memorial} />}{topQualifiers}</> : null}
         tournamentGender={isGirls ? 'F' : 'M'}
       />
-      {!(preview?.byTeam && (tournData as { source_format?: string | null } | null)?.source_format === 'school_tracking') && entrants && entrants.teams.length > 0 && <EntrantsSection e={topQualifiers ? { ...entrants, qualifiers: [] } : entrants} base={isGirls ? '/girls' : '/boys'} />}
+      {(tournData as { source_format?: string | null } | null)?.source_format !== 'school_tracking' && entrants && entrants.teams.length > 0 && <EntrantsSection e={topQualifiers ? { ...entrants, qualifiers: [] } : entrants} base={isGirls ? '/girls' : '/boys'} />}
     </div>
   )
 }

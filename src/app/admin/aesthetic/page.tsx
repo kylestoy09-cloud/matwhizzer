@@ -107,7 +107,7 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
     },
     conference: { M: orgPage('boys', 'conference'), F: orgPage('girls', 'conference') },
     group: { M: orgPage('boys', 'group'), F: orgPage('girls', 'group') },
-    tournament: { M: <TournamentPageCore id={pick.mt} preview={{ memorial: true, entrants: true, qualifiersTop: true, byTeam: true }} />, F: <TournamentPageCore id={pick.ft} preview={{ memorial: true, entrants: true, qualifiersTop: true, byTeam: true }} /> },
+    tournament: { M: <TournamentPageCore id={pick.mt} preview={{ memorial: true, entrants: true, qualifiersTop: true }} />, F: <TournamentPageCore id={pick.ft} preview={{ memorial: true, entrants: true, qualifiersTop: true }} /> },
     offseason: { M: boysBoard, F: girlsBoard },
     school: {
       M: <>{/* the school header on a phone (Kyle 2026-12-10: Follow anchored right, no "Your school") */}

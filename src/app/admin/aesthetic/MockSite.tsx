@@ -547,8 +547,6 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           */}
       <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
         <span className="font-semibold text-amber-900">Not live yet:</span>
-        <a href="/admin/aesthetic?page=tournament&gender=boys&mt=6ad86cbe-0614-4d97-b5ff-a6a86c262e86" className="underline">Tournament with no bracket · teams, then matches by team (boys: Blue Devil Classic)</a>
-        <a href="/admin/aesthetic?page=tournament&gender=girls&ft=68e4bdbc-9628-4032-9f4c-e56f7c417cce" className="underline">(girls: Queen of the Mat Classic)</a>
         <a href={`/admin/${girls ? 'girls' : 'boys'}/content/article-hub`} target="_blank" rel="noreferrer" className="underline">7 Things Hub · Email button (preview, Send me a test)</a>
       </div>
       {/* who's looking (Kyle 2026-12-11): a parent scorer gets the Live Scoring tab, first */}
