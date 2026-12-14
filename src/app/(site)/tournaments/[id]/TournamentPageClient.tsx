@@ -528,8 +528,8 @@ export function TournamentPageClient({
         </div>
       )}
 
-      {/* School selector */}
-      {schools.length > 0 && (
+      {/* School selector (not on a by-team tournament: it is only a list — no picker, podium, leaders or school view) */}
+      {!byTeam && schools.length > 0 && (
         <div className="mb-6">
           {!hasScores && (
             <div className="flex flex-wrap gap-1.5 mb-3">
@@ -584,7 +584,7 @@ export function TournamentPageClient({
       )}
 
       {/* ── All Teams view ── */}
-      {selectedSchool === null && (
+      {!byTeam && selectedSchool === null && (
         <>
           {/* Podium (Kyle 2026-11-21): the history page's table — weights down the side, places across — starting on
               NJSIAA placers, with "All" for everyone; an NJSIAA wrestler carries the NJ outline where others are listed */}
@@ -693,7 +693,7 @@ export function TournamentPageClient({
       )}
 
       {/* ── School view ── */}
-      {selectedSchool !== null && selectedSchoolStat && (
+      {!byTeam && selectedSchool !== null && selectedSchoolStat && (
         <div className="mb-8">
           <div className="flex items-start justify-between mb-3">
             <div className="flex items-center gap-3">
@@ -736,7 +736,7 @@ export function TournamentPageClient({
       )}
 
       {/* All Teams reset — shown when a school is selected */}
-      {selectedSchool !== null && (
+      {!byTeam && selectedSchool !== null && (
         <div className="mb-4">
           <button
             onClick={() => setSelectedSchool(null)}

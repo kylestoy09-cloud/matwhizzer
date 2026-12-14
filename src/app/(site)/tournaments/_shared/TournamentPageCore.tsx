@@ -242,7 +242,7 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
         underBanner={memorial || topQualifiers ? <>{memorial && <MemorialSection m={memorial} />}{topQualifiers}</> : null}
         tournamentGender={isGirls ? 'F' : 'M'}
       />
-      {entrants && entrants.teams.length > 0 && <EntrantsSection e={topQualifiers ? { ...entrants, qualifiers: [] } : entrants} base={isGirls ? '/girls' : '/boys'} />}
+      {!(preview?.byTeam && (tournData as { source_format?: string | null } | null)?.source_format === 'school_tracking') && entrants && entrants.teams.length > 0 && <EntrantsSection e={topQualifiers ? { ...entrants, qualifiers: [] } : entrants} base={isGirls ? '/girls' : '/boys'} />}
     </div>
   )
 }
