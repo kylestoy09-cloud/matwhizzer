@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { njSidesOnly, keepNjBouts, awaySchool } from '@/lib/rtfOutsideNj'
 import { dropOneSchoolDups } from '@/lib/rtfBoutDups'
 import { createClient } from '@supabase/supabase-js'
 import { createSupabaseServer } from '@/lib/supabase/server'
@@ -205,7 +206,12 @@ export async function POST(req: NextRequest) {
     })
     // every bout, out-of-state against out-of-state too (Kyle 2026-11-21: "let's start storing all bout info moving
     // forward") — an event's full brackets, not only our wrestlers' path through them
-    const dedupedBouts = dedupedBoutsAll
+    // …except a by-team paste of an out-of-state event: only bouts with one of our schools (src/lib/rtfOutsideNj.ts)
+    const njOnly = njSidesOnly(tournament_type, t.source_format)
+    const nj = njOnly ? keepNjBouts(dedupedBoutsAll, raw => schoolCache.get(raw)?.confidence) : { kept: dedupedBoutsAll, leftOut: 0 }
+    const dedupedBouts = nj.kept
+    const placementsKept = njOnly ? t.placements.filter(p => !awaySchool(schoolCache.get(p.school_name)?.confidence)) : t.placements
+    const njSig = njOnly ? new Set(dedupedBouts.map(b => `${b.weight_class}|${b.wrestler1_name}|${b.wrestler2_name}|${b.result_type}|${b.result_detail ?? ''}`)) : null
 
     const schoolFlagMap = new Map<string, SchoolFlag>()
     for (const b of dedupedBouts) {
@@ -317,7 +323,8 @@ export async function POST(req: NextRequest) {
       tournament_type,
       bout_count: dedupedBouts.length,
       dropped_dups: dups.dropped,
-      placement_count: new Set(t.placements.map(p => `${p.weight_class}|${p.place}|${p.bracket}`)).size,
+      away_left_out: nj.leftOut || undefined,
+      placement_count: new Set(placementsKept.map(p => `${p.weight_class}|${p.place}|${p.bracket}`)).size,
       team_score_count: t.team_score_count,
       existing_id: existing.data?.id ?? null,
       has_existing_bouts: has_bouts,
@@ -328,7 +335,7 @@ export async function POST(req: NextRequest) {
       school_flags: [...schoolFlagMap.values()],
       team_score_flags: [...teamScoreFlagMap.values()],
       wrestler_flags: [...wrestlerFlagMap.values()],
-      bouts_for_review: (t.bouts_for_review ?? []).filter(b => keptSig.has(`${b.weight_class}|${b.wrestler1_name}|${b.wrestler2_name}|${b.result_type}|${b.result_detail ?? ''}`)),
+      bouts_for_review: (t.bouts_for_review ?? []).filter(b => { const k = `${b.weight_class}|${b.wrestler1_name}|${b.wrestler2_name}|${b.result_type}|${b.result_detail ?? ''}`; return keptSig.has(k) && (!njSig || njSig.has(k)) }),
     })
   }
 

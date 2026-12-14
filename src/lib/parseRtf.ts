@@ -287,6 +287,8 @@ const WEIGHT_RE = /^\d{2,3}$/
 const WEIGHT_WITH_GENDER_RE = /^(\d{2,3})\s*-\s*[BG]$/i
 // Only accept standalone numbers that match real wrestling weight classes (avoids misreading team standings ranks as weights)
 const VALID_WEIGHT_CLASSES = new Set([100, 106, 107, 113, 114, 120, 121, 126, 127, 132, 133, 138, 139, 144, 145, 150, 152, 157, 160, 165, 170, 175, 180, 185, 190, 195, 215, 220, 235, 285])
+const GROUP_NOTE_RE = /^(?:this is |here is |start of )?(?:a |the )?(?:separate|different|new|second|next|other) (?:group|event|tournament)\b/i
+const BOUT_LINE_RE = /\S - .+\(.+\) (?:over|vs\.?) .+\(/i
 const TOURNEY_HEADER_RE = /^(.+?) - (\d{1,2}\/\d{1,2}(?:\/\d{2,4})?(?:\s*-\s*\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)?)$/
 const CLEAN_TEXT_LINE_RE = /^\d{2,3} lbs - (?:Finals|Semifinal|Quarterfinal|Round of \d+)/i
 
@@ -521,7 +523,12 @@ function parseFormatB(lines: string[]): [ParsedBout[], ParsedPlacement[], RawEnt
       currentBracket = vwmB[2] ? vwmB[2].toUpperCase() : ''
       continue
     }
-    if (WEIGHT_RE.test(line) && VALID_WEIGHT_CLASSES.has(parseInt(line, 10))) { currentWeight = parseInt(line, 10); currentBracket = ''; continue }
+    // a note typed between two pastes ("This is a separate group from here forward"): never a school, and what
+    // follows starts fresh (Kyle 2026-12-13, Escape the Rock: two Track events pasted as one)
+    if (GROUP_NOTE_RE.test(line)) { currentWeight = null; currentBracket = ''; currentSchool = null; continue }
+    // the weight printed on the line above a bout is that bout's weight, whatever the number (another state's 118,
+    // 124, 130, 142, 148): it used to be skipped, and the bout was filed under the last weight on our own list
+    if (WEIGHT_RE.test(line) && (VALID_WEIGHT_CLASSES.has(parseInt(line, 10)) || BOUT_LINE_RE.test(cleaned.slice(i).find(x => x) ?? ''))) { currentWeight = parseInt(line, 10); currentBracket = ''; continue }
 
     let bout = parseBoutB(line)
     if (!bout && currentWeight !== null) bout = parseBoutBNoRound(line)

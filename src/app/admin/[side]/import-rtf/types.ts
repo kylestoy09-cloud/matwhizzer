@@ -108,6 +108,7 @@ export type ReviewedTournament = TournamentSummary & {
   team_score_flags: SchoolFlag[]
   wrestler_flags: WrestlerFlag[]
   bouts_for_review: BoutForReview[]
+  away_left_out?: number   // out-of-state event, by-team paste: bouts with no New Jersey side, left out (src/lib/rtfOutsideNj.ts)
   dropped_dups?: { weight: number; text: string; kept: string }[]   // one-school duplicates left out (src/lib/rtfBoutDups.ts)
 }
 

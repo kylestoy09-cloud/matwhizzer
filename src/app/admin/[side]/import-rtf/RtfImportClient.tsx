@@ -856,6 +856,7 @@ export function RtfImportClient() {
                   <div className="flex items-center gap-3 text-xs text-slate-500 shrink-0">
                     <span>{t.bout_count} bouts</span>
                     {!!t.dropped_dups?.length && <span className="font-medium text-slate-700">{t.dropped_dups.length} duplicate{t.dropped_dups.length === 1 ? '' : 's'} left out</span>}
+                    {!!t.away_left_out && <span className="font-medium text-slate-700" title="Out-of-state event: only bouts with a New Jersey wrestler are kept">{t.away_left_out} out-of-state bout{t.away_left_out === 1 ? '' : 's'} left out</span>}
                     {t.placement_count > 0 && <span>{t.placement_count} places</span>}
                     {(unresolvedSchools.length + unresolvedTsSchools.length) > 0 && <span className="text-amber-700 font-medium">⚠ {unresolvedSchools.length + unresolvedTsSchools.length}</span>}
                     {t.wrestler_flags.length > 0 && <span className="text-blue-700">{t.wrestler_flags.length} wrestlers</span>}

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { njSidesOnly, keepNjBouts, awaySchool } from '@/lib/rtfOutsideNj'
 import { dropOneSchoolDups } from '@/lib/rtfBoutDups'
 import { applyImportGrades } from '@/lib/applyImportGrades'
 import type { GradeChoice } from '@/lib/rosterGradeSuggest'
@@ -228,7 +229,7 @@ export async function POST(req: NextRequest) {
       // so that a deduped-away OOS bout can't mislabel the tournament as inside_outside.
       const seen = new Set<string>()
       // one-school duplicates are left out, the same as in the review (src/lib/rtfBoutDups.ts)
-      const dedupedBoutsAll = dropOneSchoolDups(t.bouts).bouts.filter(b => {
+      let dedupedBoutsAll = dropOneSchoolDups(t.bouts).bouts.filter(b => {
         const key = `${b.weight_class}|${normalizeRound(b.round)}|${b.result_type}|${b.result_detail ?? ''}|${[`${b.wrestler1_name}|${b.wrestler1_school}`, `${b.wrestler2_name}|${b.wrestler2_school}`].sort().join('|')}`
         if (seen.has(key)) return false
         seen.add(key); return true
@@ -249,6 +250,11 @@ export async function POST(req: NextRequest) {
           (b.wrestler2_school && schoolCache.get(b.wrestler2_school)?.confidence === 'oos')
         )
         if (hasOos) tournamentType = 'inside_outside'
+      }
+      // a by-team paste of an out-of-state event: only bouts and placements with one of our schools (src/lib/rtfOutsideNj.ts)
+      if (njSidesOnly(tournamentType, t.source_format)) {
+        dedupedBoutsAll = keepNjBouts(dedupedBoutsAll, raw => schoolCache.get(raw)?.confidence).kept
+        t.placements = t.placements.filter(p => !awaySchool(schoolCache.get(p.school_name)?.confidence))
       }
       // Out-of-state events: every school must have been confirmed in review (an exact
       // NJ name match can still be an OOS program, e.g. "Dover" from Dover, DE).
