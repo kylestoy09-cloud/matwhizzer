@@ -284,9 +284,43 @@ export async function matchSchoolNames(
   const [seasonNames, merged] = opts?.gender && nameSeason
     ? await Promise.all([loadSeasonNames(opts.gender, nameSeason).catch(() => new Map<number, string>()), loadMerged(opts.gender, nameSeason).catch(() => new Map<number, number>())])
     : [none as Map<number, string>, none as Map<number, number>]
-  const m = await matchCore(rawName, opts, seasonNames, merged)
+  let m = await matchCore(rawName, opts, seasonNames, merged)
   if (!seasonNames.size && !merged.size) return m
   const nj = merged.size ? await loadNjSchools() : []
+  // Not settled, and it reads as one merged program by any name its schools go by ("Northern Valley" = the girls'
+  // Demarest-Old Tappan: both schools are "Northern Valley Regional at …"; "NV Old Tappan"; Kyle 2026-12-13). Each
+  // part of the name (split on / and -) must run, in order, through a name or saved name of one of the program's
+  // schools, initials allowed ("NV"), at least two words in all, and only one program may fit.
+  if (merged.size && !(m.schoolId != null && ['exact', 'high', 'oos'].includes(m.confidence))) {
+    const STOP = new Set(['hs', 'high', 'school', 'at', 'the', 'of', 'and', 'coop', 'co', 'op'])
+    const words = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w && !STOP.has(w))
+    // how many of the phrase's words the tokens cover when they run through it in order (0 = they don't)
+    const runs = (tok: string[], ph: string[]) => {
+      let i = 0, used = 0
+      for (const t of tok) {
+        let hit = -1, len = 1
+        for (let j = i; j < ph.length && hit < 0; j++) {
+          if (ph[j] === t) hit = j
+          else if (t.length >= 2 && t.length <= 4 && j + t.length <= ph.length && ph.slice(j, j + t.length).map(w => w[0]).join('') === t) { hit = j; len = t.length }
+        }
+        if (hit < 0) return 0
+        i = hit + len; used += len
+      }
+      return used
+    }
+    const aliases = await loadAliases()
+    const programs = new Map<number, number[]>()
+    for (const [p, c] of merged) programs.set(c, [...(programs.get(c) ?? [c]), p])
+    const parts = rawName.split(/[\/]|\s-\s|-/).map(words).filter(p => p.length)
+    const fits: number[] = []
+    for (const [carrier, members] of programs) {
+      const phrases = [seasonNames.get(carrier) ?? '', ...members.map(id => nj.find(x => x.id === id)?.display_name ?? ''), ...aliases.filter(a => a.school_id != null && members.includes(a.school_id)).map(a => a.alias)].map(words).filter(p => p.length)
+      let total = 0
+      const ok = parts.length > 0 && parts.every(part => { const best = Math.max(0, ...phrases.map(ph => runs(part, ph))); total += best; return best > 0 })
+      if (ok && total >= 2) fits.push(carrier)
+    }
+    if (fits.length === 1) { const sch = nj.find(x => x.id === fits[0]); if (sch) m = njExactResult(rawName, sch) }
+  }
   const shown = (id: number, own: string) => seasonNames.get(id) ?? own
   // a merged school is its carrier; every name shown is the season's name
   const carry = (id: number, own: string): { id: number; name: string } => {
