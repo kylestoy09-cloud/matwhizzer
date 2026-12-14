@@ -528,7 +528,7 @@ export function TournamentPageClient({
         </div>
       )}
 
-      {/* School selector (not on a by-team tournament: it is only a list — no picker, podium, leaders or school view) */}
+      {/* School selector (not on a by-team tournament: it is only a list — no picker, podium or school view; the leaders stay) */}
       {!byTeam && schools.length > 0 && (
         <div className="mb-6">
           {!hasScores && (
@@ -584,11 +584,11 @@ export function TournamentPageClient({
       )}
 
       {/* ── All Teams view ── */}
-      {!byTeam && selectedSchool === null && (
+      {selectedSchool === null && (
         <>
           {/* Podium (Kyle 2026-11-21): the history page's table — weights down the side, places across — starting on
               NJSIAA placers, with "All" for everyone; an NJSIAA wrestler carries the NJ outline where others are listed */}
-          {hasPlacementData && podiumWeights.length > 0 && (
+          {!byTeam && hasPlacementData && podiumWeights.length > 0 && (
             <div className="mb-8">
               <div className="flex flex-wrap items-center gap-3 mb-3">
                 <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Podium (Top {podiumDepth})</p>

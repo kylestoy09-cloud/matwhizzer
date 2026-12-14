@@ -2,6 +2,7 @@
 // A tournament with no bracket (its results were copied team by team): the teams, then each team's matches sorted by
 // weight (Kyle 2026-12-13: "those tournaments will just get a team list and list out the matches by team and sort by
 // weight"). No rounds to work out, no bracket. New Jersey teams only: an out-of-state team is only ever the opponent.
+import { useState } from 'react'
 import Link from 'next/link'
 import { SchoolLogoBadge } from '@/components/SchoolLogoBadge'
 
@@ -26,6 +27,8 @@ function how(b: TeamBout): string {
 }
 
 export function TournamentByTeam({ bouts, base }: { bouts: TeamBout[]; base: string }) {
+  // two ways to read the same matches (Kyle 2026-12-14): by team, or by weight
+  const [view, setView] = useState<'team' | 'weight'>('team')
   const teams = new Map<number, { school: School; rows: { b: TeamBout; side: 1 | 2 }[] }>()
   for (const b of bouts) for (const side of [1, 2] as const) {
     const s = side === 1 ? b.wrestler1_school : b.wrestler2_school
@@ -35,8 +38,56 @@ export function TournamentByTeam({ bouts, base }: { bouts: TeamBout[]; base: str
   }
   const list = [...teams.values()].sort((a, b) => a.school.display_name.localeCompare(b.school.display_name))
   if (!list.length) return <div className="border border-black bg-white p-8 text-center"><p className="text-sm text-slate-500">No bouts recorded for this tournament.</p></div>
+  const TH = 'px-3 py-1 text-left text-xs font-semibold uppercase text-slate-500'
+  const who = (id: string | null, name: string) => (id ? <Link href={`/wrestler/${id}`} className="hover:underline">{name}</Link> : name)
+  const toggle = (
+    <div className="flex items-center gap-2">
+      <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Matches</span>
+      <div className="flex border border-slate-300 text-xs">
+        {([['team', 'By team'], ['weight', 'By weight']] as const).map(([v, label]) => (
+          <button key={v} onClick={() => setView(v)} className={`px-3 py-1 font-medium ${view === v ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{label}</button>
+        ))}
+      </div>
+    </div>
+  )
+  if (view === 'weight') {
+    const weights = [...new Set(bouts.map(b => b.weight_class))].sort((a, b) => a - b)
+    const nameOf = (b: TeamBout, w: boolean) => ((b.winner === 2) === w ? b.wrestler2_name : b.wrestler1_name)
+    return (
+      <div className="space-y-6">
+        {toggle}
+        {weights.map(wt => {
+          const rows = bouts.filter(b => b.weight_class === wt).sort((a, b) => nameOf(a, true).localeCompare(nameOf(b, true)))
+          return (
+            <section key={wt}>
+              <h3 className="mb-2 text-sm font-semibold text-slate-800">{wt} <span className="font-normal text-slate-400">({rows.length} {rows.length === 1 ? 'match' : 'matches'})</span></h3>
+              <div className="overflow-x-auto border border-black bg-white">
+                <table className="w-full text-[13px]">
+                  <thead className="bg-slate-50"><tr><th className={TH}>Winner</th><th className={TH}>Loser</th><th className={TH}>Result</th></tr></thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {rows.map(b => {
+                      const w = b.winner === 2 ? { id: b.wrestler2_id, name: b.wrestler2_name, school: b.wrestler2_school } : { id: b.wrestler1_id, name: b.wrestler1_name, school: b.wrestler1_school }
+                      const l = b.winner === 2 ? { id: b.wrestler1_id, name: b.wrestler1_name, school: b.wrestler1_school } : { id: b.wrestler2_id, name: b.wrestler2_name, school: b.wrestler2_school }
+                      return (
+                        <tr key={b.id}>
+                          <td className="px-3 py-1 font-medium text-slate-900">{who(w.id, w.name)}{w.school ? <span className="font-normal text-slate-400"> · {w.school.display_name}</span> : null}</td>
+                          <td className="px-3 py-1 text-slate-700">{who(l.id, l.name)}{l.school ? <span className="text-slate-400"> · {l.school.display_name}</span> : null}</td>
+                          <td className="whitespace-nowrap px-3 py-1 text-slate-600">{how(b)}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )
+        })}
+      </div>
+    )
+  }
   return (
     <div className="space-y-6">
+      {toggle}
       <section>
         <h3 className="mb-2 text-sm font-semibold text-slate-800">Teams <span className="font-normal text-slate-400">({list.length})</span></h3>
         <div className="grid grid-cols-1 border border-black bg-white sm:grid-cols-2 md:grid-cols-3">
