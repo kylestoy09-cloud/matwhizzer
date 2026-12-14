@@ -6,7 +6,7 @@ import type { WeightBracket } from '@/lib/boutBracket'
 import type { BracketLook } from '@/lib/bracketLook'
 import { US_STATES } from '@/lib/usStates'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import { BracketBuilderView } from '@/app/admin/[side]/bracket/BracketBuilderView'
 import { SeedPanel, ResultsPanel, TeamRankPanel, TeamScores, ScoreAndPostButton } from './IntakePanels'
@@ -1563,6 +1563,9 @@ export function TournamentDetailClient({ registryId }: { registryId: string }) {
     const q = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null
     return q === 'seeds' ? 'seed' : (['overview', 'schools', 'memorial', 'seed', 'results', 'seeds', 'bracket', 'scores', 'winners'] as const).find(t => t === q) ?? 'overview'
   })
+  // a jamboree opens on its results import unless a tab was asked for
+  const openedOnce = useRef(false)
+  const askedTab = typeof window !== 'undefined' && !!new URLSearchParams(window.location.search).get('tab')
 
   const load = useCallback(async () => {
     setLoading(true); setError(null)
@@ -1571,6 +1574,8 @@ export function TournamentDetailClient({ registryId }: { registryId: string }) {
       const d = await res.json()
       if (d.error) throw new Error(d.error)
       setData(d)
+      if (!openedOnce.current && !askedTab && d?.registry?.event_type === 'jamboree') setTab('results')
+      openedOnce.current = true
     } catch (e) {
       setError(String(e))
     } finally {

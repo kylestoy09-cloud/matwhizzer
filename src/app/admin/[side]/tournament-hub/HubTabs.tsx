@@ -4,6 +4,8 @@ import Link from 'next/link'
 
 export const HUB_TABS = [
   { id: 'inseason', label: 'In-season tournaments', history: true },
+  // girls only (boys have no jamborees): the season's jamborees, each opening on its results import (Kyle 2026-12-13)
+  { id: 'jamborees', label: 'Jamborees', history: false },
   { id: 'team', label: 'Team postseason', history: false },
   { id: 'district', label: 'District', history: true },
   { id: 'region', label: 'Region', history: true },
@@ -19,7 +21,7 @@ export function HubTabs({ side, tab, history }: { side: string; tab: HubTab; his
   return (
     <div className="px-4 pt-4 flex items-end justify-between gap-4">
       <div className="flex gap-1 border-b border-slate-200">
-        {HUB_TABS.map(t => (
+        {HUB_TABS.filter(t => t.id !== 'jamborees' || side === 'girls').map(t => (
           <Link key={t.id} href={href(t.id, false)}
             className={`px-4 py-2 text-sm font-semibold border-b-2 -mb-px ${t.id === tab ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{t.label}</Link>
         ))}

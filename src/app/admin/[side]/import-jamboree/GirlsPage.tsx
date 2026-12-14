@@ -5,7 +5,7 @@ import { ImportJamboreeClientGirls } from './ImportJamboreeClientGirls'
 
 export const dynamic = 'force-dynamic'
 
-export default async function ImportJamboreeGirlsPage() {
+export default async function ImportJamboreeGirlsPage({ name, date }: { name?: string; date?: string } = {}) {
   const supabase = await createSupabaseServer()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/admin/login')
@@ -23,7 +23,7 @@ export default async function ImportJamboreeGirlsPage() {
           entry, so bouts count toward wrestler records and streaks.
         </p>
       </div>
-      <ImportJamboreeClientGirls />
+      <ImportJamboreeClientGirls name={name} date={date} />
     </div>
   )
 }

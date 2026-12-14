@@ -8,6 +8,7 @@ import { TournamentHubClient } from './TournamentHubClient'
 import { RatingScalePanel } from './RatingScalePanel'
 import { TeamPostseasonSteps } from './TeamPostseasonSteps'
 import { HistoryTab } from './HistoryTab'
+import { JamboreesSection } from './JamboreesSection'
 import { HubTabs, HUB_TABS, STEPS, StepTabs, type HubTab } from './HubTabs'
 import { TournamentDayWorkspace } from '../dashboards/tools/TournamentDayWorkspace'
 import { easternDate } from '@/lib/challenge'
@@ -45,6 +46,7 @@ export default async function TournamentHubPage({ params, searchParams }: { para
     if (tab === 'team') return <>{tabs}<TeamPostseasonSteps side={side} step={step} /></>
     return <>{tabs}<div className="p-6 text-sm text-slate-500">{step === 'seed' ? 'Seeding' : 'Results'} for {tab} tournaments use the same bracket PDF and results CSV steps as in-season; they open here when the postseason is set up.</div></>
   }
+  if (tab === 'jamborees') return side === 'girls' ? <>{tabs}<JamboreesSection /></> : redirect(`/admin/${side}/tournament-hub`)
   if (tab === 'memorials') return <>{tabs}<div className="p-4 max-w-5xl"><p className="mb-3 text-sm text-slate-500">Who each memorial tournament honors: a write-up and a photo, kept for every season of the tournament. Review each, edit, then Go live to put it on the tournament page. Amber = my draft, not checked yet.</p><MemorialsClient gender={side === 'girls' ? 'F' : 'M'} /></div></>
   if (tab === 'team') return <>{tabs}<TeamPostseasonSection params={params} /></>
   if (history && tab !== 'inseason') return <>{tabs}<div className="p-4"><PlayoffHistoryClient /></div></>
