@@ -26,6 +26,7 @@ export function WinnerNotice({ demo, onClaim }: { demo?: 'top' | 'random'; onCla
   const [ask, setAsk] = useState<PopClaim | null>(null)
   const [busy, setBusy] = useState(false)
   const [thanks, setThanks] = useState<string | null>(null)
+  const [done, setDone] = useState(false)   // the pop-up's form was sent or waived: the banner goes, Later becomes Close
   useEffect(() => {
     if (demo) return
     fetch('/api/challenge/claim').then(r => r.json())
@@ -67,9 +68,9 @@ export function WinnerNotice({ demo, onClaim }: { demo?: 'top' | 'random'; onCla
   ) : pop ? (
     <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true">
       <div className="my-6 w-full max-w-lg border border-slate-300 bg-white shadow-xl">
-        <div className="flex items-center bg-slate-900 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white">Message from Mat Whizzer<button onClick={() => { later(`claim${pop.id}`); setPop(null) }} className="ml-auto normal-case font-normal underline">Later</button></div>
+        <div className="flex items-center bg-slate-900 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white">Message from Mat Whizzer<button onClick={() => { later(`claim${pop.id}`); setPop(null); setDone(false) }} className="ml-auto normal-case font-normal underline">{done ? 'Close' : 'Later'}</button></div>
         {pop.message_body && <div className="border-b border-slate-200 px-4 py-3">{pop.message_title && <h2 className="text-lg font-bold text-slate-900">{pop.message_title}</h2>}<p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{pop.message_body}</p></div>}
-        <ClaimForm />
+        <ClaimForm onDone={() => { setDone(true); setOpen(n => Math.max(0, n - 1)) }} />
       </div>
     </div>
   ) : null)

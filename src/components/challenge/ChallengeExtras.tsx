@@ -95,7 +95,8 @@ const WIN = {
   random: { head: 'Your name was drawn!', bg: '#0080c6', line: 'You were picked at random from everyone who played the Daily Challenge this week.' },
 }
 // words: the admin preview's unsaved words for the form (Kyle 2026-12-14: "i need to see the form")
-export function ClaimForm({ sandbox, refresh = 0, demo, words }: { sandbox?: SandboxOpts; refresh?: number; demo?: 'top' | 'random'; words?: { subject: string; body: string } }) {
+// onDone: the form was sent or the prize waived (the sign-in pop-up closes its banner and offers Close)
+export function ClaimForm({ sandbox, refresh = 0, demo, words, onDone }: { sandbox?: SandboxOpts; refresh?: number; demo?: 'top' | 'random'; words?: { subject: string; body: string }; onDone?: () => void }) {
   const [data, setData] = useState<{ signedIn: boolean; sizes?: string[]; claims?: Claim[]; form?: { subject: string; body: string } } | null>(demo ? demoClaim(demo) : null)
   const [form, setForm] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -114,7 +115,7 @@ export function ClaimForm({ sandbox, refresh = 0, demo, words }: { sandbox?: San
     const r = await fetch('/api/challenge/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...sandboxBody(sandbox), id: c.id, ...form }) })
     const d = await r.json()
     if (!r.ok) return setMsg({ ok: false, text: d.error })
-    setSent('sent'); setForm({}); load()
+    setSent('sent'); setForm({}); onDone?.(); load()
   }
   // "No thanks" (Kyle 2026-12-07)
   async function decline() {
@@ -123,7 +124,7 @@ export function ClaimForm({ sandbox, refresh = 0, demo, words }: { sandbox?: San
     const r = await fetch('/api/challenge/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...sandboxBody(sandbox), id: c.id, action: 'decline' }) })
     const d = await r.json()
     if (!r.ok) return setMsg({ ok: false, text: d.error })
-    setSent('declined'); load()
+    setSent('declined'); onDone?.(); load()
   }
   const f = (k: string, label: string, w = 'w-full') => <input value={form[k] ?? ''} onChange={e => setForm({ ...form, [k]: e.target.value })} placeholder={label} className={`${input} ${w}`} />
   return (

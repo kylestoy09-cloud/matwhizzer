@@ -84,7 +84,7 @@ async function notify(b: { kind?: string; week?: string; player?: string; subjec
   const title = fill(subject).slice(0, 150), text = fill(body).slice(0, 4000)
   if (!id) {
     const ins = await admin.from('daily_challenge_claims').insert({ sandbox: false, week_start: week, kind, player: who.player, user_id: who.player }).select('id').single()
-    if (ins.error) return NextResponse.json({ error: /duplicate|unique/i.test(ins.error.message) ? 'That week already has a random winner. To add more, run docs/migrations/20261214_challenge_messages.sql first.' : ins.error.message }, { status: 500 })
+    if (ins.error) return NextResponse.json({ error: /duplicate|unique/i.test(ins.error.message) ? `${who.name} was just sent that week’s prize message (a second click?). Reload the leaderboard.` : ins.error.message }, { status: 409 })
     id = ins.data.id as number
   }
   const saved = await admin.from('daily_challenge_claims').update({ message_title: title, message_body: text }).eq('id', id)
@@ -121,7 +121,14 @@ export async function PATCH(req: NextRequest) {
   if (!(await getAdminUser())) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   const b = await req.json().catch(() => null)
   if (!Number(b?.id)) return NextResponse.json({ error: 'id is required' }, { status: 400 })
-  const { error } = await createSupabaseAdmin().from('daily_challenge_claims').update({ mailed_at: b.mailed ? new Date().toISOString() : null }).eq('id', Number(b.id))
+  // Mailed: only once the winner sent a size and address, and never after they confirmed it arrived (their details are
+  // gone by then). Un-marking also clears a "not yet" answer, so its notification goes with it.
+  const db = createSupabaseAdmin()
+  const { data: c } = await db.from('daily_challenge_claims').select('submitted_at, received_at').eq('id', Number(b.id)).maybeSingle()
+  if (!c) return NextResponse.json({ error: 'No such prize' }, { status: 404 })
+  if (c.received_at) return NextResponse.json({ error: 'They already confirmed it arrived' }, { status: 400 })
+  if (b.mailed && !c.submitted_at) return NextResponse.json({ error: 'They haven’t sent a size and address yet' }, { status: 400 })
+  const { error } = await db.from('daily_challenge_claims').update(b.mailed ? { mailed_at: new Date().toISOString() } : { mailed_at: null, receipt_no_at: null }).eq('id', Number(b.id))
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
