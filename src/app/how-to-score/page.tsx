@@ -1,9 +1,7 @@
-import type { Metadata } from 'next'
-import { ScoreCourse } from './ScoreCourse'
+import { redirect } from 'next/navigation'
 
-// How to score (Kyle 2026-12-14): the course every scorer takes once. Its own page; never indexed.
-export const metadata: Metadata = { title: 'How to score · Mat Whizzer', robots: { index: false, follow: false } }
-
-export default function Page() {
-  return <div className="min-h-screen bg-slate-100 text-slate-900"><ScoreCourse /></div>
+// The course's first address. It lives at /whizzer-scoring-101 (Kyle 2026-12-14); links already sent still work.
+export default async function Page({ searchParams }: { searchParams: Promise<{ back?: string }> }) {
+  const { back } = await searchParams
+  redirect(`/whizzer-scoring-101${back ? `?back=${encodeURIComponent(back)}` : ''}`)
 }

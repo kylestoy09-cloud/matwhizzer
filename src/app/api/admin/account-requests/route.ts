@@ -26,7 +26,15 @@ export async function GET() {
   const ids = [...new Set(all.map(r => r.school_id).filter(Boolean))]
   const { data: sch } = ids.length ? await db.from('schools').select('id, display_name').in('id', ids) : { data: [] }
   const sn = new Map((sch ?? []).map(s => [s.id, s.display_name]))
-  return NextResponse.json({ requests: all.map(r => ({ ...r, school_name: r.school_id ? sn.get(r.school_id) ?? null : null })), needsMigration: false })
+  // does that email already have an account? (Kyle 2026-12-14: a check between the name and the email)
+  const emails = new Set<string>()
+  if ((open.data ?? []).length) for (let page = 1; ; page++) {
+    const { data: list, error } = await db.auth.admin.listUsers({ page, perPage: 1000 })
+    if (error) break
+    for (const u of list.users) if (u.email) emails.add(u.email.toLowerCase())
+    if (list.users.length < 1000) break
+  }
+  return NextResponse.json({ requests: all.map(r => ({ ...r, school_name: r.school_id ? sn.get(r.school_id) ?? null : null, has_account: r.status === 'open' ? emails.has(String(r.email).toLowerCase()) : null })), needsMigration: false })
 }
 
 export async function POST(req: NextRequest) {

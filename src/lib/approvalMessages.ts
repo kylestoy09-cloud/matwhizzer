@@ -4,7 +4,7 @@ import { Resend } from 'resend'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logAdmin } from '@/lib/adminLog'
 import { linkify } from '@/lib/outreach'
-import { APPROVAL_TEMPLATES, fillTemplate, templateDefault, type Recipient, type Template, type TemplateKey } from '@/lib/approvalTemplates'
+import { APPROVAL_TEMPLATES, buttonAfter, fillTemplate, templateDefault, type Recipient, type Template, type TemplateKey } from '@/lib/approvalTemplates'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any, any, any>
@@ -43,9 +43,13 @@ export async function sendApprovalMessage(db: Db, to: Recipient, words: { subjec
   }
   let emailed = false, err: string | undefined
   if (email) {
-    const html = linkify(body).split(/\n{2,}/).map(par => `<p>${esc(par).replace(/\n/g, '<br>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>')}</p>`).join('')
+    // the button goes right under the paragraph that shares its link (Kyle 2026-12-14: "i like the button not the
+    // placement"); with no such paragraph, at the end
     const button = link ? `<p><a href="${SITE}${link.href}" style="background:#1e293b;color:#fff;padding:10px 20px;border-radius:4px;text-decoration:none;display:inline-block;">${esc(link.text)}</a></p>` : ''
-    const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send({ from: FROM, to: email, subject, html: `${html}${button}`, text: body })
+    const pars = linkify(body).split(/\n{2,}/)
+    const at = link ? buttonAfter(pars, link.href) : -1
+    const html = pars.map((par, n) => `<p>${esc(par).replace(/\n/g, '<br>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>')}</p>${n === at ? button : ''}`).join('') + (at < 0 ? button : '')
+    const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send({ from: FROM, to: email, subject, html, text: body })
     if (error) { console.error('[approval center] Resend error:', error); err = 'The email could not be sent' } else emailed = true
   } else err = 'No email for this person'
   if (!emailed && !popup) return { ok: false, emailed, popup, error: err ?? 'Nothing could be sent' }

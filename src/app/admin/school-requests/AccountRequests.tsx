@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Recipient, TemplateKey } from '@/lib/approvalTemplates'
 
-type Req = { id: number; name: string; email: string; role: string; program: 'M' | 'F' | 'MF' | null; school_id: number | null; school_name: string | null; org_name: string | null; phone: string | null; note: string | null; status: string; created_at: string; resolved_at: string | null }
+type Req = { id: number; name: string; email: string; role: string; program: 'M' | 'F' | 'MF' | null; school_id: number | null; school_name: string | null; org_name: string | null; phone: string | null; note: string | null; status: string; created_at: string; resolved_at: string | null; has_account?: boolean | null }
 const ROLE: Record<string, string> = { head_coach: 'Head coach', ad: 'Athletic director', assistant: 'Assistant coach', youth: 'Youth / club program' }
 const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const asWho = (r: Req): Recipient => ({ email: r.email, name: r.name, school: r.school_name ?? r.org_name, team: r.program === 'MF' ? 'boys and girls' : r.program === 'F' ? 'girls' : r.program === 'M' ? 'boys' : '' })
@@ -51,7 +51,7 @@ export function AccountRequests({ onReply, onMessage }: { onReply: (key: Templat
   return (
     <section>
       <h2 className="mt-5 text-lg font-bold text-slate-900">Asking for school access ({openReqs.length})</h2>
-      <p className="text-sm text-slate-600">Coaches and ADs who reached out for a login and didn’t match School Contacts. (Ones that match are set up automatically.)</p>
+      <p className="text-sm text-slate-600">Coaches and ADs who reached out for a login and didn’t match School Contacts. (Ones that match are set up automatically.) A green ✓ after the name means that email already has a Mat Whizzer account.</p>
       {needs && <p className="mt-2 border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">Run <code>docs/migrations/20261211_account_requests.sql</code>. Until then requests only come by email.</p>}
       <datalist id="acct-req-schools">{schools.map(s => <option key={s.id} value={s.name} />)}</datalist>
       <div className="mt-2 space-y-2">
@@ -59,7 +59,7 @@ export function AccountRequests({ onReply, onMessage }: { onReply: (key: Templat
         {openReqs.map(r => (
           <div key={r.id} className="border border-slate-200 bg-white px-3 py-2 text-sm">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <b>{r.name}</b><span className="text-slate-600">{r.email}</span>{r.phone && <span className="text-slate-500">{r.phone}</span>}
+              <b>{r.name}</b>{r.has_account && <span title="This email already has a Mat Whizzer account" className="font-bold text-green-700">✓</span>}<span className="text-slate-600">{r.email}</span>{r.phone && <span className="text-slate-500">{r.phone}</span>}
               <span>{ROLE[r.role] ?? r.role}{r.program ? ` · ${r.program === 'MF' ? 'Boys and Girls' : r.program === 'F' ? 'Girls' : 'Boys'}` : ''}</span>
               <span className="font-semibold">{r.school_name ?? r.org_name}</span>
               <span className="text-xs text-slate-400">{when(r.created_at)}</span>

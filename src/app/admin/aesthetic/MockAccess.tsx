@@ -4,10 +4,11 @@
 // and the prize form. Copies of the live pieces, filled with the wording saved right now (Approval Center and Daily
 // Challenge → Prize form & messages), so an edit there shows here on reload. Sample people; nothing is sent from here.
 //   School access: src/components/site/SchoolAccessWelcome.tsx, HeaderNav account menu, src/lib/approvalMessages.ts
-//   Parent scoring: src/components/site/ScoringCoursePopup.tsx, src/app/how-to-score/ScoreCourse.tsx
+//   Parent scoring: src/components/site/ScoringCoursePopup.tsx, src/app/whizzer-scoring-101/ScoreCourse.tsx
 //   Prizes: src/components/challenge/WinnerNotice.tsx, ClaimForm
-import { useEffect, useState } from 'react'
-import { APPROVAL_TEMPLATES, fillTemplate, type Template, type TemplateKey } from '@/lib/approvalTemplates'
+import { Fragment, useEffect, useState } from 'react'
+import { JOIN_CLASS, LiveScoringJoinStyle, LiveScoringJoinNote } from '@/components/site/LiveScoringJoin'
+import { APPROVAL_TEMPLATES, buttonAfter, fillTemplate, type Template, type TemplateKey } from '@/lib/approvalTemplates'
 import { CHALLENGE_MESSAGES, type ChallengeMessageKey } from '@/lib/challenge'
 import { ClaimForm } from '@/components/challenge/ChallengeExtras'
 
@@ -24,13 +25,15 @@ function Step({ n, title, note, children }: { n: number; title: string; note: st
   )
 }
 /** an email as it arrives: from, subject, words, and the button it ends with */
-function Email({ subject, body, button }: { subject: string; body: string; button?: string }) {
+function Email({ subject, body, button, href }: { subject: string; body: string; button?: string; href?: string }) {
+  const pars = body.split(/\n{2,}/), at = button && href ? buttonAfter(pars, href) : -1
+  const btn = button ? <p><span className="inline-block rounded bg-slate-800 px-5 py-2.5 text-white">{button}</span></p> : null
   return (
     <div className="max-w-xl border border-slate-300 bg-white">
       <div className="border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-500">From <b className="text-slate-700">Mat Whizzer</b> &lt;noreply@matwhizzer.com&gt;<div className="mt-0.5 text-sm font-semibold text-slate-900">{subject}</div></div>
       <div className="space-y-3 px-4 py-3 text-sm text-slate-800">
-        {body.split(/\n{2,}/).map((p, i) => <p key={i} className="whitespace-pre-wrap">{p}</p>)}
-        {button && <p><span className="inline-block rounded bg-slate-800 px-5 py-2.5 text-white">{button}</span></p>}
+        {pars.map((p, i) => <Fragment key={i}><p className="whitespace-pre-wrap">{p}</p>{i === at && btn}</Fragment>)}
+        {at < 0 && btn}
       </div>
     </div>
   )
@@ -49,12 +52,11 @@ export function MockAccess({ girls }: { girls: boolean }) {
     fetch('/api/admin/challenge-winners', { cache: 'no-store' }).then(r => r.json()).then(d => { if (d.messages) setM(d.messages) }).catch(() => {})
   }, [])
   const who = { ...WHO, team: girls ? 'girls' : 'boys' }
-  const tp = (k: TemplateKey) => { const x = t.find(y => y.key === k) ?? APPROVAL_TEMPLATES.find(y => y.key === k)!; return { subject: fillTemplate(x.subject, who), body: fillTemplate(x.body, who), button: x.link?.text, saved: !!x.saved } }
+  const tp = (k: TemplateKey) => { const x = t.find(y => y.key === k) ?? APPROVAL_TEMPLATES.find(y => y.key === k)!; return { subject: fillTemplate(x.subject, who), body: fillTemplate(x.body, who), button: x.link?.text, href: x.link?.href, saved: !!x.saved } }
   const draft = (k: TemplateKey) => (tp(k).saved ? '' : ' (starting words: not saved yet)')
   const cm = (k: ChallengeMessageKey) => ({ subject: m[k].subject.replace(/\{name\}/g, who.name).replace(/\{week\}/g, 'Week 1'), body: m[k].body.replace(/\{name\}/g, who.name).replace(/\{week\}/g, 'Week 1') })
   // the school access menu demo
   const [menu, setMenu] = useState(false), [demo, setDemo] = useState(false), [seen, setSeen] = useState(false)
-  const [grad, setGrad] = useState(false)
   const [prize, setPrize] = useState<'first' | 'random'>('first')
   const [got, setGot] = useState<string | null>(null)
   const dd = girls ? 'bg-rose-800 border-rose-700' : 'bg-slate-800 border-slate-700'
@@ -70,7 +72,8 @@ export function MockAccess({ girls }: { girls: boolean }) {
 
       {tab === 'school' && (<div className="space-y-10">
         <Step n={1} title="You approve" note="Approval Center → School Access → Approve. Two things go out by themselves, depending on the account; your own reply waits in the message box.">
-          <div className="border border-slate-200 bg-white px-3 py-2 text-sm"><b>{who.name}</b> <span className="text-slate-600">pat@example.com</span> · Head coach · {girls ? 'Girls' : 'Boys'} · <b>{who.school}</b> <span className="ml-2 bg-green-700 px-3 py-0.5 text-xs font-semibold text-white">Approve…</span></div>
+          <div className="border border-slate-200 bg-white px-3 py-2 text-sm"><b>{who.name}</b> <span title="This email already has a Mat Whizzer account" className="font-bold text-green-700">✓</span> <span className="text-slate-600">pat@example.com</span> · Head coach · {girls ? 'Girls' : 'Boys'} · <b>{who.school}</b> <span className="ml-2 bg-green-700 px-3 py-0.5 text-xs font-semibold text-white">Approve…</span></div>
+          <p className="mt-1 text-xs text-slate-500">The green ✓ between the name and the email means that email already has a Mat Whizzer account. No ✓: a new account is made.</p>
         </Step>
         <Step n={2} title="Automatic email: they already had an account" note={`Goes out the moment you approve. Worded on Approval Center → School Access${draft('access_existing')}.`}>
           <Email {...tp('access_existing')} />
@@ -123,24 +126,7 @@ export function MockAccess({ girls }: { girls: boolean }) {
         </Step>
       </div>)}
 
-      {tab === 'parent' && (<div className="space-y-10">
-        <Step n={1} title="You approve" note="Approval Center → Parent Requests → Approve (asks to confirm). Nothing goes out by itself: the reply below is put in the message box.">
-          <div className="border border-slate-200 bg-white px-3 py-2 text-sm"><b>{who.school}</b> <span className="text-slate-500">· {girls ? 'Girls' : 'Boys'}</span> &nbsp; {who.name} <span className="ml-2 bg-green-700 px-3 py-0.5 text-xs font-semibold text-white">Approve</span></div>
-        </Step>
-        <Step n={2} title="Your approval email" note={`Sent when you press Send${draft('scoring_on')}.`}><Email {...tp('scoring_on')} /></Step>
-        <Step n={3} title="Pop-up on every visit until the course is done" note={`Later hides it for that visit${draft('scoring_course')}.`}>
-          <Popup><div className="px-4 py-3"><h2 className="text-lg font-bold text-slate-900">{tp('scoring_course').subject}</h2><p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{tp('scoring_course').body}</p><div className="mt-4 flex items-center gap-3"><a href="/how-to-score" target="_blank" rel="noreferrer" className="bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white">Take Whizzer Scoring 101 →</a><span className="ml-auto text-sm text-slate-500 underline">Later</span></div></div></Popup>
-        </Step>
-        <Step n={4} title="The course" note="Five lessons on the real score tool, then a practice bout. Opens the live course in a new tab.">
-          <a href="/how-to-score" target="_blank" rel="noreferrer" className="inline-block border border-slate-900 px-3 py-1.5 text-sm font-semibold">Open Whizzer Scoring 101 →</a>
-        </Step>
-        <Step n={5} title="Graduate pop-up" note="After the last lesson and the practice bout. Accept sends them to the home page, and Live Scoring is in their header from then on. (This wording is in the code: tell me what it should say.)">
-          {grad ? <button onClick={() => setGrad(false)} className="border border-slate-300 px-3 py-1 text-sm">Show it again</button> : (
-            <div className="flex justify-center bg-black/50 p-6"><div className="w-full max-w-md border border-slate-300 bg-white shadow-xl"><div className="bg-slate-900 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-amber-300">Whizzer Scoring 101</div><div className="px-5 py-5 text-center"><div className="text-4xl">🎓</div><h2 className="mt-2 text-xl font-bold text-slate-900">Congrats, scoring grad!</h2><p className="mt-2 text-sm text-slate-700">You finished every lesson and scored your practice bout. Accept scoring access and Live Scoring opens on your account.</p><button onClick={() => setGrad(true)} className="mt-4 bg-emerald-700 px-5 py-2 text-sm font-bold text-white">Accept scoring access</button></div></div></div>
-          )}
-        </Step>
-        <Step n={6} title="If you turn scoring off" note={`Turn off asks to confirm; this note is put in the message box to send or not${draft('scoring_off')}.`}><Email {...tp('scoring_off')} /></Step>
-      </div>)}
+      {tab === 'parent' && <ParentOnboarding girls={girls} />}
 
       {tab === 'prize' && (<div className="space-y-10">
         <div className="flex items-center gap-1.5 text-xs"><b>Winner:</b>{(['first', 'random'] as const).map(k => <button key={k} onClick={() => setPrize(k)} className={`border px-2.5 py-0.5 font-medium ${prize === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-600'}`}>{k === 'first' ? 'First place' : 'Random winner'}</button>)}</div>
@@ -153,6 +139,53 @@ export function MockAccess({ girls }: { girls: boolean }) {
           <Popup><div className="px-4 py-4">{got ? <><p className="text-sm text-slate-800">{got}</p><button onClick={() => setGot(null)} className="mt-4 bg-black px-4 py-1.5 text-sm font-semibold text-white">Close</button></> : <><h2 className="text-lg font-bold text-slate-900">Did your Daily Challenge prize arrive?</h2><p className="mt-2 text-sm text-slate-700">We mailed your Week 1 prize on December 15. Once you tell us it arrived, we delete your name, size and address.</p><div className="mt-4 flex flex-wrap items-center gap-3"><button onClick={() => setGot('Great! Your name, size and address have been deleted.')} className="bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white">Yes, I got it</button><button onClick={() => setGot('Thanks for telling us. We’ll look into it.')} className="border border-slate-400 px-4 py-1.5 text-sm font-semibold text-slate-700">Not yet</button></div></>}</div></Popup>
         </Step>
       </div>)}
+    </div>
+  )
+}
+
+/** the parent's steps from approval to the Live Scoring tab; `at` = the first step's number (also on the "A parent who
+ *  scores" page, src/app/admin/aesthetic/MockParentScoring.tsx) */
+export function ParentOnboarding({ girls, at = 1 }: { girls: boolean; at?: number }) {
+  const [t, setT] = useState<Template[]>(APPROVAL_TEMPLATES)
+  useEffect(() => { fetch('/api/admin/approval-center', { cache: 'no-store' }).then(r => r.json()).then(d => { if (d.templates?.length) setT(d.templates) }).catch(() => {}) }, [])
+  const who = { ...WHO, team: girls ? 'girls' : 'boys' }
+  const tp = (k: TemplateKey) => { const x = t.find(y => y.key === k) ?? APPROVAL_TEMPLATES.find(y => y.key === k)!; return { subject: fillTemplate(x.subject, who), body: fillTemplate(x.body, who), button: x.link?.text, href: x.link?.href, saved: !!x.saved } }
+  const draft = (k: TemplateKey) => (tp(k).saved ? '' : ' (starting words: not saved yet)')
+  const [grad, setGrad] = useState(false)
+  const [join, setJoin] = useState(0), [note, setNote] = useState(true)
+  return (
+    <div className="space-y-10">
+        <Step n={at + 0} title="You approve" note="Approval Center → Parent Requests → Approve (asks to confirm). Nothing goes out by itself: the reply below is put in the message box.">
+          <div className="border border-slate-200 bg-white px-3 py-2 text-sm"><b>{who.school}</b> <span className="text-slate-500">· {girls ? 'Girls' : 'Boys'}</span> &nbsp; {who.name} <span className="ml-2 bg-green-700 px-3 py-0.5 text-xs font-semibold text-white">Approve</span></div>
+        </Step>
+        <Step n={at + 1} title="Your approval email" note={`Sent when you press Send${draft('scoring_on')}.`}><Email {...tp('scoring_on')} /></Step>
+        <Step n={at + 2} title="Pop-up on every visit until the course is done" note={`Later hides it for that visit${draft('scoring_course')}.`}>
+          <Popup><div className="px-4 py-3"><h2 className="text-lg font-bold text-slate-900">{tp('scoring_course').subject}</h2><p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{tp('scoring_course').body}</p><div className="mt-4 flex items-center gap-3"><a href="/whizzer-scoring-101" target="_blank" rel="noreferrer" className="bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white">Take Whizzer Scoring 101 →</a><span className="ml-auto text-sm text-slate-500 underline">Later</span></div></div></Popup>
+        </Step>
+        <Step n={at + 3} title="The course" note="Five lessons on the real score tool, then a practice bout. Opens the live course in a new tab.">
+          <a href="/whizzer-scoring-101" target="_blank" rel="noreferrer" className="inline-block border border-slate-900 px-3 py-1.5 text-sm font-semibold">Open Whizzer Scoring 101 →</a>
+        </Step>
+        <Step n={at + 4} title="Graduate pop-up" note="After the last lesson and the practice bout. Accept sends them to the home page, and Live Scoring is in their header from then on. (This wording is in the code: tell me what it should say.)">
+          {grad ? <button onClick={() => setGrad(false)} className="border border-slate-300 px-3 py-1 text-sm">Show it again</button> : (
+            <div className="flex justify-center bg-black/50 p-6"><div className="w-full max-w-md border border-slate-300 bg-white shadow-xl"><div className="bg-slate-900 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-amber-300">Whizzer Scoring 101</div><div className="px-5 py-5 text-center"><div className="text-4xl">🎓</div><h2 className="mt-2 text-xl font-bold text-slate-900">Congrats, scoring grad!</h2><p className="mt-2 text-sm text-slate-700">You finished every lesson and scored your practice bout. Accept scoring access and Live Scoring opens on your account.</p><button onClick={() => { setGrad(true); setJoin(n => n + 1) }} className="mt-4 bg-emerald-700 px-5 py-2 text-sm font-bold text-white">Accept scoring access</button></div></div></div>
+          )}
+        </Step>
+        <Step n={at + 5} title="Live Scoring joins their menu" note="They land on the home page and the Live Scoring tab slides into the front of the header row and glows, with a line saying it’s new. Played once. Press Accept in the step above, or Replay.">
+          <div key={join}>
+            {join > 0 && <LiveScoringJoinStyle />}
+            <div className={girls ? 'bg-rose-900' : 'bg-slate-900'}>
+              {join > 0 && note && <LiveScoringJoinNote onClose={() => setNote(false)} />}
+              <div className={`${girls ? 'bg-rose-800' : 'bg-slate-800'} overflow-x-auto border-b border-black`}>
+                <div className="flex items-center gap-0.5 whitespace-nowrap px-3 py-1.5">
+                  {join > 0 && <span className={`px-3 py-1 text-sm text-white/70 ${JOIN_CLASS}`}>Live Scoring</span>}
+                  {['Home', 'Schedule', 'Standings', 'Leaderboards', 'Tournaments', 'Post Season', 'H2H', 'Insight'].map((l, n) => <span key={l} className={`px-3 py-1 text-sm ${n === 0 ? 'font-semibold text-white underline underline-offset-4' : 'text-white/70'}`}>{l}</span>)}
+                </div>
+              </div>
+            </div>
+          </div>
+          <button onClick={() => { setNote(true); setJoin(n => n + 1) }} className="mt-2 border border-slate-900 px-3 py-1 text-sm font-semibold">{join ? 'Replay' : 'Play it'}</button>
+        </Step>
+        <Step n={at + 6} title="If you turn scoring off" note={`Turn off asks to confirm; this note is put in the message box to send or not${draft('scoring_off')}.`}><Email {...tp('scoring_off')} /></Step>
     </div>
   )
 }

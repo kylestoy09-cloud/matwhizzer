@@ -19,10 +19,10 @@ export const modeHasTimes = (m: ScoreMode) => m === 'clock' || m === 'estimate'
 /** the log entry a first attack leaves: no points, the wrestler and when (Kyle 2026-12-14) */
 export const FIRST_ATTACK = 'First Attack'
 
-// Whizzer Scoring 101, the course (src/app/how-to-score). COURSE_LIVE: the link shows on the tool. COURSE_REQUIRED: a
+// Whizzer Scoring 101, the course (src/app/whizzer-scoring-101; /how-to-score forwards to it). COURSE_LIVE: the link shows on the tool. COURSE_REQUIRED: a
 // school account has to finish it once before scoring (the tool sends them to it). An approved PARENT is held to it
 // separately and always: no Live Scoring tab and no scoring until it is done (src/lib/auth/parentScorer.ts).
 // On since 2026-12-14, when Kyle set the approval process: approve → message with the course link → course → accept.
-export const COURSE_PATH = '/how-to-score'
+export const COURSE_PATH = '/whizzer-scoring-101'
 export const COURSE_LIVE = true
 export const COURSE_REQUIRED = true

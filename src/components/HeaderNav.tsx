@@ -11,6 +11,7 @@ import { createSupabaseBrowser } from '@/lib/supabase/client'
 import { ScoreTicker } from '@/components/site/ScoreTicker'
 import type { User } from '@supabase/supabase-js'
 import { Bebas_Neue } from 'next/font/google'
+import { JOIN_FLAG, JOIN_CLASS, LiveScoringJoinStyle, LiveScoringJoinNote } from '@/components/site/LiveScoringJoin'
 
 const bebas = Bebas_Neue({ weight: '400', subsets: ['latin'] })
 
@@ -40,6 +41,8 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
   // a school account (Kyle 2026-12-14): "School Access Panel" in the account menu; menuDemo = the welcome's short demo
   // (the menu opens by itself with that item lit up and a note pointing at it)
   const [school, setSchool]     = useState(false)
+  // Live Scoring just joined the menu (they pressed Accept scoring access a moment ago): played once
+  const [scoreNew, setScoreNew] = useState(false)
   const [menuDemo, setMenuDemo] = useState(false)
   useEffect(() => {
     const go = () => { setSchool(true); setUserOpen(true); setMenuDemo(true) }
@@ -147,7 +150,11 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
         .then(({ data: appUser }) => {
           setIsAdmin(appUser?.role === 'admin')
         })
-      fetch('/api/score/mine', { cache: 'no-store' }).then(r => r.json()).then(d => setScores((d?.scoring ?? 0) > 0)).catch(() => {})
+      fetch('/api/score/mine', { cache: 'no-store' }).then(r => r.json()).then(d => {
+        const on = (d?.scoring ?? 0) > 0
+        setScores(on)
+        try { if (on && sessionStorage.getItem(JOIN_FLAG)) { sessionStorage.removeItem(JOIN_FLAG); setScoreNew(true) } } catch { /* private mode */ }
+      }).catch(() => {})
       fetch('/api/school-access/welcome', { cache: 'no-store' }).then(r => r.json()).then(d => setSchool(!!d?.school)).catch(() => {})
     }
 
@@ -394,6 +401,7 @@ setWrestlers(wrestlerRes.rows ?? [])
 
       {/* ── Row 2 — sub-nav ──────────────────────────────────────────────── */}
       <div ref={navRef}>
+      {scoreNew && <><LiveScoringJoinStyle /><LiveScoringJoinNote onClose={() => setScoreNew(false)} /></>}
       <div className={`${rowTwoBg} border-b border-black overflow-x-auto sm:overflow-visible`}>
         <div className="flex items-center gap-0.5 px-3 py-1.5 whitespace-nowrap min-w-max w-full">
 
@@ -421,7 +429,7 @@ setWrestlers(wrestlerRes.rows ?? [])
               <Link
                 key={item.href}
                 href={item.href}
-                className={itemClass}
+                className={`${itemClass} ${scoreNew && item.href === '/score' ? JOIN_CLASS : ''}`}
               >
                 {item.label}
               </Link>

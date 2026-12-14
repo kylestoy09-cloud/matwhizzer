@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 const walk = d => readdirSync(d).flatMap(n => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : [p] })
 const files = walk('src').filter(p => /\.(ts|tsx)$/.test(p))
-const ALLOWED = new Set(['src/components/matchcard/LiveScoringPanel.tsx', 'src/components/matchcard/ScoreTool.tsx', 'src/components/matchcard/LiveDual.tsx', 'src/app/how-to-score/ScoreCourse.tsx'])
+const ALLOWED = new Set(['src/components/matchcard/LiveScoringPanel.tsx', 'src/components/matchcard/ScoreTool.tsx', 'src/components/matchcard/LiveDual.tsx', 'src/app/whizzer-scoring-101/ScoreCourse.tsx'])
 const bad = []
 for (const f of files) {
   const s = readFileSync(f, 'utf8')
@@ -18,12 +18,12 @@ for (const f of files) {
 }
 // the words the course clicks
 const tool = ['src/components/matchcard/LiveScoringPanel.tsx', 'src/components/matchcard/ScoreTool.tsx', 'src/lib/scoreModes.ts'].map(f => readFileSync(f, 'utf8')).join('\n')
-const course = readFileSync('src/app/how-to-score/ScoreCourse.tsx', 'utf8')
+const course = readFileSync('src/app/whizzer-scoring-101/ScoreCourse.tsx', 'utf8')
 const DYNAMIC = new Set(['Rivera', 'Carter', '0:00–0:30', '0:30–1:00', '1:01–1:30', '+1', '+2', '+3', '+4', '7', '4', 'Top', 'Bottom', 'neutral'])   // names, time frames, digits and the choices built in a loop
 for (const m of course.matchAll(/click: '([^']+)'/g)) {
   const w = m[1]
   if (DYNAMIC.has(w)) { if (['0:00–0:30', '0:30–1:00', '1:01–1:30', 'Top', 'Bottom', 'neutral'].includes(w) && !tool.includes(w)) bad.push(`How to score clicks “${w}”, which the score tool no longer has.`); continue }
-  if (!tool.includes(w)) bad.push(`How to score clicks “${w}”, which the score tool no longer has. Update src/app/how-to-score/ScoreCourse.tsx.`)
+  if (!tool.includes(w)) bad.push(`How to score clicks “${w}”, which the score tool no longer has. Update src/app/whizzer-scoring-101/ScoreCourse.tsx.`)
 }
 if (!tool.includes('data-first-attack') || !tool.includes('data-side=')) bad.push('The scoring pad lost data-first-attack / data-side, which the How to score course points at.')
 

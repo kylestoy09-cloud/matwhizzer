@@ -4,6 +4,7 @@
 // and its "dual that isn't on the schedule" form (src/components/coach/CoachScore.tsx), the scorer's bar and Submit
 // (src/components/matchcard/LiveDual.tsx), sign-up / Settings asks, the coach's Users switch and Admin → Parent duals.
 import { useState } from 'react'
+import { ParentOnboarding } from './MockAccess'
 
 const label = 'text-[11px] font-bold uppercase tracking-wide text-slate-500'
 function Step({ n, title, note, children }: { n: number; title: string; note: string; children: React.ReactNode }) {
@@ -33,7 +34,7 @@ export function MockParentScoring() {
         </div>
       </Step>
 
-      <Step n={2} title="The coach switches them on" note="Coach area → Users → Parents and fans. The head coach flips Scoring.">
+      <Step n={2} title="The coach switches them on" note="Coach area → Users → Parents and fans. The head coach flips Scoring. Where the program has no head coach account, you approve instead (step 3). Either way they take Whizzer Scoring 101 before they can score.">
         <div className="divide-y divide-slate-100 border border-slate-200 bg-white text-sm">
           {[['Pappa Ferguson', true, false], ['Linda Carter', false, true], ['Karen Robinson', false, false]].map(([n, on, asked]) => (
             <div key={String(n)} className="flex items-center gap-3 px-3 py-1.5">
@@ -46,7 +47,11 @@ export function MockParentScoring() {
         </div>
       </Step>
 
-      <Step n={3} title="Live Scoring: their team's matches" note="The Live Scoring tab opens this page (its own header, no coach area).">
+      {/* Whizzer Scoring 101 (Kyle 2026-12-14): approval, the email, the pop-up, the course, the graduate pop-up and the
+          Live Scoring tab joining the menu */}
+      <div className="border-l-4 border-emerald-600 pl-4"><ParentOnboarding girls={false} at={3} /></div>
+
+      <Step n={10} title="Live Scoring: their team's matches" note="The Live Scoring tab opens this page (its own header, no coach area).">
         <div className="border border-slate-300 bg-slate-100">
           <div className="flex h-12 items-center gap-3 bg-slate-900 px-4 text-white" style={{ borderBottom: '3px solid #0000FF' }}>
             <div className="flex-1"><b>Collingswood</b> <span className="text-slate-300">· Boys · Live scoring</span></div>
@@ -84,7 +89,7 @@ export function MockParentScoring() {
         </div>
       </Step>
 
-      <Step n={4} title="Scoring" note="The same scorer the coaches use. A dual on the schedule is live for everyone; one the parent added isn't.">
+      <Step n={11} title="Scoring" note="The same scorer the coaches use. A dual on the schedule is live for everyone; one the parent added isn't.">
         <div className="space-y-2 text-xs">
           <div className="rounded-lg border border-green-600 bg-white">
             <div className="flex flex-wrap items-center gap-2 border-b border-green-200 bg-green-50 px-3 py-2">
@@ -108,7 +113,7 @@ export function MockParentScoring() {
         </div>
       </Step>
 
-      <Step n={5} title="You check it" note="Admin → Dual Result Import → Parent duals to confirm. Approve = the official dual (a dual the parent added goes on the schedule). Reject = cleared. Coaches' results skip this.">
+      <Step n={12} title="You check it" note="Admin → Dual Result Import → Parent duals to confirm. Approve = the official dual (a dual the parent added goes on the schedule). Reject = cleared. Coaches' results skip this.">
         <div className="space-y-2">
           {[['Boys · Dec 12', 'Audubon 27 – 33 Collingswood', false], ['Boys · Dec 14', 'Collingswood 30 – 36 Paulsboro', true]].map(([d, s, added]) => (
             <div key={String(s)} className="flex flex-wrap items-center gap-3 border border-slate-200 bg-white px-3 py-2 text-sm">

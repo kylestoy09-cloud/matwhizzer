@@ -10,13 +10,13 @@ export type Template = { key: TemplateKey; tab: ApprovalTab; label: string; subj
 export const COURSE_NAME = 'Whizzer Scoring 101'
 
 export const APPROVAL_TEMPLATES: Template[] = [
-  { key: 'scoring_on', tab: 'parents', label: 'Approved to score', link: { text: `Take ${COURSE_NAME}`, href: '/how-to-score' },
+  { key: 'scoring_on', tab: 'parents', label: 'Approved to score', link: { text: `Take ${COURSE_NAME}`, href: '/whizzer-scoring-101' },
     subject: 'You’re approved to live score {school} {team}',
     body: `Hi {name},
 
 You’re approved to live score {school} {team} wrestling on Mat Whizzer.
 
-One step first: ${COURSE_NAME}. It’s a short course (about 5 minutes) that walks through every way to score a match, then has you score a practice bout. Take it here: https://matwhizzer.com/how-to-score
+One step first: ${COURSE_NAME}. It’s a short course (about 5 minutes) that walks through every way to score a match, then has you score a practice bout. Take it here: https://matwhizzer.com/whizzer-scoring-101
 
 When you finish, press Accept scoring access. Live Scoring then shows at the top of the site whenever you’re signed in. Pick the match, set the lineup and score it from the mat.
 
@@ -24,7 +24,7 @@ Trouble with anything? Use the Help button on the score tool and it comes straig
 
 Thanks for helping,
 Mat Whizzer` },
-  { key: 'scoring_course', tab: 'parents', label: 'Pop-up: take the course', popupOnly: true, link: { text: `Take ${COURSE_NAME}`, href: '/how-to-score' },
+  { key: 'scoring_course', tab: 'parents', label: 'Pop-up: take the course', popupOnly: true, link: { text: `Take ${COURSE_NAME}`, href: '/whizzer-scoring-101' },
     subject: 'One step before you score',
     body: `You’re approved to live score. Before your first match, take ${COURSE_NAME}: a short course on the score tool, with a practice bout. It takes about 5 minutes, and Live Scoring opens as soon as you finish.` },
   { key: 'scoring_off', tab: 'parents', label: 'Scoring turned off',
@@ -96,3 +96,6 @@ Mat Whizzer` },
 export const templateDefault = (key: TemplateKey) => APPROVAL_TEMPLATES.find(t => t.key === key)!
 export type Recipient = { user_id?: string | null; email?: string | null; name?: string | null; school?: string | null; team?: string | null }
 export const fillTemplate = (t: string, r: Recipient) => t.replace(/\{name\}/g, r.name?.trim() || 'there').replace(/\{school\}/g, r.school?.trim() || 'your school').replace(/\{team\}/g, r.team?.trim() || '').replace(/ {2,}/g, ' ')
+
+/** which paragraph an email's button goes under: the one that shares the button's link (-1 = none, so it goes last) */
+export const buttonAfter = (paragraphs: string[], href: string) => paragraphs.findIndex(p => p.includes(`matwhizzer.com${href}`) || (href === '/whizzer-scoring-101' && p.includes('matwhizzer.com/how-to-score')))

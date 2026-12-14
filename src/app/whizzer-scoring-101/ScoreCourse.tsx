@@ -10,6 +10,7 @@
 // Lessons: 1 the four ways · 2 running clock to a decision · 3 time estimates to a pin · 4 stats only to a tech fall ·
 // 5 final score only · 6 your turn (score a practice bout). Finishing all six marks the account (api/score-course).
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { JOIN_FLAG } from '@/components/site/LiveScoringJoin'
 import { LiveScoringPanel, type BoutExtra } from '@/components/matchcard/LiveScoringPanel'
 import { ScoreModeBar } from '@/components/matchcard/ScoreTool'
 import type { ScoreMode } from '@/lib/scoreModes'
@@ -174,6 +175,8 @@ export function ScoreCourse() {
     setAccepting(true)
     await fetch('/api/score-course', { method: 'POST' }).catch(() => {})
     setSaved(true)
+    // the header plays Live Scoring joining the menu on the next page (src/components/site/LiveScoringJoin.tsx)
+    try { sessionStorage.setItem(JOIN_FLAG, '1') } catch { /* private mode */ }
     location.href = back ?? '/'
   }
 
