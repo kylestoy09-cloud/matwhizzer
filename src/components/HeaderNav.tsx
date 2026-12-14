@@ -214,12 +214,9 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
       const wrestlerQuery = fetch(`/api/search/wrestlers?q=${encodeURIComponent(q)}&gender=${isBoys ? 'M' : 'F'}&limit=6`)
         .then(r => r.json() as Promise<{ total: number; rows: WrestlerHit[] }>).catch(() => ({ total: 0, rows: [] as WrestlerHit[] }))
 
-      const schoolQuery = supabase
-        .from('schools')
-        .select('id, display_name, logo_url')
-        .or(schoolIlikeOr(q))   // "st", "st." and "saint" all find the St. schools
-        .eq('is_nj', true)
-        .limit(5)
+      // schools: this side's season names and merges (src/app/api/search/schools)
+      const schoolQuery = fetch(`/api/search/schools?q=${encodeURIComponent(q)}&gender=${isBoys ? 'M' : 'F'}`)
+        .then(r => r.json() as Promise<{ rows: SchoolResult[] }>).then(d => ({ data: d.rows ?? [] })).catch(() => ({ data: [] as SchoolResult[] }))
 
       const [wrestlerRes, schoolRes] = await Promise.all([wrestlerQuery, schoolQuery])
 

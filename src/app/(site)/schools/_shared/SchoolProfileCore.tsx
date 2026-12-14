@@ -337,7 +337,7 @@ export async function SchoolProfileCore({
     enrollment = (rows.find(r => r.season_id === season) ?? rows.find(r => r.season_id < season) ?? rows[rows.length - 1])?.enrollment ?? null
   }
 
-  // merged into another school this season on this side (Kyle 2026-12-13, mock first: "a merge is a merge"): a line
+  // merged into another school this season on this side (Kyle 2026-12-13, "a merge is a merge"; live the same day): a line
   // pointing to the program that carries it
   let mergedInto: { id: number; name: string } | null = null
   if (preview?.mergedNote) {
