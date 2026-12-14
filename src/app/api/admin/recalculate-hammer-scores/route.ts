@@ -17,6 +17,7 @@
 
 import { recordDualPredictions } from '@/lib/dualPredictions'
 import { getScale } from '@/lib/tournamentRating'
+import { placeTeams, type LineupNote } from '@/lib/lineupPlace'
 import { NextRequest, NextResponse } from 'next/server'
 import { tableMissing, transferTable } from '@/lib/transfers'
 import { cronSkipBeforeSeason } from '@/lib/cronGuard'
@@ -38,6 +39,7 @@ import {
   totalHammerScore,
   getWeightAdjustment,
   WEIGHT_ORDER_GIRLS,
+  WEIGHT_ORDER_BOYS,
   type PostseasonFact,
 } from '@/lib/hammerScore'
 
@@ -279,24 +281,6 @@ async function buildMainWeightMap(
     const lt = lastTourWeight.get(wid)
     mainWeight.set(wid, lt && tied.includes(lt) ? lt : tied[0])
   }
-  // Two starters, one weight (Kyle 2026-12-14): teammates whose weight comes out the same, but who started the same dual
-  // at different weights, are both in the lineup — each takes the weight he started at in the duals they shared (his
-  // most common one there). A dual has one starter a weight, so that is the lineup's own word on who goes where.
-  {
-    const at = new Map<string, string[]>()
-    for (const [wid, wc] of mainWeight) { const sid = dualSchool.get(wid); if (sid != null) at.set(`${sid}|${wc}`, [...(at.get(`${sid}|${wc}`) ?? []), wid]) }
-    for (const group of at.values()) for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) {
-      const a = group[i], b = group[j], la = lineups.get(a)!, lb = lineups.get(b)!
-      if (mainWeight.get(a) !== mainWeight.get(b)) continue
-      const ca = new Map<string, number>(), cb = new Map<string, number>()
-      for (const [meet, wa] of la) { const wb = lb.get(meet); if (wb && wb !== wa) { ca.set(wa, (ca.get(wa) ?? 0) + 1); cb.set(wb, (cb.get(wb) ?? 0) + 1) } }
-      if (!ca.size) continue
-      const topOf = (c: Map<string, number>) => [...c].sort((x, y) => y[1] - x[1])[0][0]
-      const na = topOf(ca), nb = topOf(cb)
-      if (na !== nb) { mainWeight.set(a, na); mainWeight.set(b, nb) }
-    }
-  }
-
   // 3. Postseason entries — highest priority, final override
   const _stateType   = gender === 'F' ? 'girls_state'   : 'boys_state'
   const _regionsType = gender === 'F' ? 'girls_regions' : 'regions'
@@ -1279,6 +1263,29 @@ async function recalc(req: NextRequest) {
         last_calculated_at:  new Date().toISOString(),
       }
     })
+
+  // One wrestler a school at a weight (Kyle 2026-12-14, src/lib/lineupPlace.ts): a team's second wrestler at a weight
+  // is moved toward last season's weight, or is the B team; the note of each is kept in the lineup column when it exists.
+  // The working season only (an archive run leaves weights alone).
+  let lineupColumn = false
+  if (!archive && !logOnly) {
+    lineupColumn = !(await db.from('wrestler_hammer_scores').select('lineup').limit(1)).error
+    const lastWeight = new Map<string, string>()
+    const prevLabel = `${CURRENT_SEASON_ID - 2}-${String(CURRENT_SEASON_ID - 1).slice(2)}`
+    for (let from = 0; ; from += 1000) {
+      const { data } = await db.from('wrestler_hammer_scores').select('wrestler_id, weight_class').eq('season', prevLabel).eq('gender', gender).not('weight_class', 'is', null).order('wrestler_id').range(from, from + 999)
+      for (const r of data ?? []) lastWeight.set(r.wrestler_id as string, String(r.weight_class))
+      if (!data || data.length < 1000) break
+    }
+    const today = new Date().toISOString().slice(0, 10)
+    const placed = placeTeams(scoreRows.map(r => ({ wrestler_id: r.wrestler_id, school_id: r.school_id, weight_class: r.weight_class == null ? null : String(r.weight_class), hammer_score: Number(r.hammer_score), match_count: Number(r.match_count) })),
+      lastWeight, gender === 'F' ? WEIGHT_ORDER_GIRLS : WEIGHT_ORDER_BOYS, { requireBout: today >= `${CURRENT_SEASON_ID}-01-01` })
+    for (const r of scoreRows as (typeof scoreRows[number] & { lineup?: LineupNote | null })[]) {
+      const p = placed.get(r.wrestler_id)
+      if (p) r.weight_class = p.weight
+      if (lineupColumn) r.lineup = p?.note ?? null
+    }
+  }
 
   // The stored log compared with this replay's (see the log write below): what stays, what's new, what's stale
   async function storedLogDiff() {

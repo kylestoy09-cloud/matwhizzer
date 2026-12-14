@@ -2,6 +2,13 @@
 
 ---
 
+## 2026-12-14 — wrestler_hammer_scores.lineup (one wrestler a school at a weight)
+
+- **Migration:** `docs/migrations/20261214_hammer_scores_lineup.sql`
+- **Change:** `ALTER TABLE wrestler_hammer_scores ADD COLUMN lineup jsonb` — the rating job's note on a team's second wrestler at a weight (`src/lib/lineupPlace.ts`): moved toward last season's weight (`move`), or B team (`b_team`, `alert` when top 14 on the team). NULL = at his own weight.
+- **Readers:** Whiz Rank board (`src/lib/whizRank.ts`: moved tag, B-team line), admin notifications ("Top 14 on B team"). Both work without the column (no tag, no alert).
+- **Status:** written 2026-12-14; Kyle runs it.
+
 ## 2026-12-14 — Parent-scored duals checked against the official result
 
 **Tables affected:** `live_duals` (+ `checked_at`, `checked_source`, `check_result`); `dual_import_disagreements` (+ `card_id`, `weight`, `match_id`, `source`, `posted`, `parent_row`, `source_row`, `resolution`, index on `card_id`). Migration: `docs/migrations/20261214_parent_dual_checks.sql`.

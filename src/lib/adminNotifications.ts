@@ -63,6 +63,16 @@ export async function adminNotifications(g: 'M' | 'F', db: Db): Promise<AdminNot
   const dis = await rows<{ dual_meet_id: string; what: string; live_value: string | null; import_value: string | null; posted: boolean; created_at: string }>(db.from('dual_import_disagreements').select('dual_meet_id, what, live_value, import_value, posted, created_at').eq('gender', g).not('card_id', 'is', null).is('resolved_at', null))
   for (const x of dis) out.push({ kind: 'Parent dual differs', title: `A parent-scored dual doesn’t match the official result: ${x.what}`, detail: `Parent: ${x.live_value ?? '—'} · Official: ${x.import_value ?? '—'}${x.posted ? ' (the official one is on the site)' : ' (not posted)'}`, at: x.created_at, href: '/admin/school-requests' })
 
+  // a top-14 wrestler on his team left on the B team by the one-a-school rule (src/lib/lineupPlace.ts; Kyle 2026-12-14)
+  const bteam = await rows<{ wrestler_id: string; school_id: number | null; weight_class: string | null; hammer_score: number; last_calculated_at: string }>(db.from('wrestler_hammer_scores').select('wrestler_id, school_id, weight_class, hammer_score, last_calculated_at').eq('gender', g).eq('lineup->>alert', 'true').order('last_calculated_at', { ascending: false }).order('hammer_score', { ascending: false }).limit(60))
+  if (bteam.length) {
+    const newest = bteam[0].last_calculated_at.slice(0, 10), cur = bteam.filter(b => b.last_calculated_at.slice(0, 10) === newest)
+    const people = await rows<{ id: string; first_name: string | null; last_name: string | null }>(db.from('wrestlers').select('id, first_name, last_name').in('id', cur.map(b => b.wrestler_id)))
+    const sch = await rows<{ id: number; display_name: string }>(db.from('schools').select('id, display_name').in('id', cur.map(b => b.school_id).filter((x): x is number => x != null)))
+    const pn = new Map(people.map(w => [w.id, `${w.first_name ?? ''} ${w.last_name ?? ''}`.trim()])), sn = new Map(sch.map(x => [x.id, x.display_name]))
+    for (const b of cur) out.push({ kind: 'Top 14 on B team', title: `${pn.get(b.wrestler_id) ?? 'A wrestler'} (${sn.get(b.school_id ?? -1) ?? '—'}, ${b.weight_class}) is top 14 on the team but has no open weight`, detail: `WRR ${Number(b.hammer_score).toFixed(1)}: second at ${b.weight_class} and at the two weights either side. Left off the boards until placed by hand.`, at: b.last_calculated_at, href: `/admin/${side}/rankings-hub` })
+  }
+
   for (const m of mail) {
     if (m.kind === 'dual' && (m.gender == null || m.gender === g)) out.push({ kind: 'Emailed result', title: `Dual result by email: ${m.team1 ?? '?'} vs ${m.team2 ?? '?'}`, detail: m.subject, at: m.received_at, href: `/admin/${side}/import` })
     else if (m.kind !== 'dual') out.push({ kind: 'Emailed result', title: 'An email came in that isn’t a dual result', detail: m.subject, at: m.received_at, href: `/admin/${side}/import` })
