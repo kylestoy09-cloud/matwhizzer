@@ -1,3 +1,4 @@
+import { njWeight } from '@/lib/njWeight'
 import { schoolAlignment } from '@/lib/schoolAlignment'
 import { isMedal, medalLevelOf } from '@/lib/medals'
 import { ROUND_ORDER, ROUND_LABEL, TOURNAMENT_TYPE_LABEL } from '@/lib/supabase'
@@ -481,7 +482,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
     // Fallback for dual/in-season-only wrestlers who have no postseason entries
     ?? (() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const boutWeights = (boutData as any[] ?? []).map((b: any) => b.weight_class as number | null).filter((w): w is number => w != null && w > 0)
+      const boutWeights = (boutData as any[] ?? []).map((b: any) => njWeight(b.weight_class, wrestler.gender === 'F' ? 'F' : 'M')).filter((w): w is number => w != null && w > 0)   // a tournament's own weight counts as its NJ class
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const dualWeights = (dualMatchData as any[] ?? []).map((b: any) => b.weight_class as number | null).filter((w): w is number => w != null && w > 0)
       const all = [...boutWeights, ...dualWeights]

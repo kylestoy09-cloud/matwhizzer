@@ -26,6 +26,7 @@ import type { OurData, Side } from './teamReview'
 import { hubTables, placeLabel, hubSeasonLabel, type HubGender, type HubKey } from '@/lib/hub'
 import { countsAsMiddleSchool } from '@/lib/hubAgeBands'
 import { miles, norm, townAt, townIn } from '@/lib/njGeo'
+import { njWeight } from '@/lib/njWeight'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any, any, any>
@@ -93,7 +94,7 @@ export async function varsityIn(db: Db, side: Side, seasonId: number, seasonLabe
   }
   for (const col of ['wrestler1_id', 'wrestler2_id']) {
     const rows = await inChunks<{ in_season_tournament_id: string; weight_class: number | null; wrestler1_id: string | null; wrestler2_id: string | null }>(wrestlerIds, c => db.from(tbT).select('in_season_tournament_id, weight_class, wrestler1_id, wrestler2_id').in(col, c).limit(50000))
-    for (const r of rows) if (tours.has(r.in_season_tournament_id)) add((r as Record<string, unknown>)[col] as string | null, r.weight_class)
+    for (const r of rows) if (tours.has(r.in_season_tournament_id)) add((r as Record<string, unknown>)[col] as string | null, njWeight(r.weight_class, g))
   }
   const entries = await inChunks<{ wrestler_id: string; tournament_id: number }>(wrestlerIds, c => db.from('tournament_entries').select('wrestler_id, tournament_id').in('wrestler_id', c).limit(50000))
   for (const e of entries) if (posts.has(e.tournament_id)) add(e.wrestler_id, null)

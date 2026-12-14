@@ -7,6 +7,7 @@ import {
   type TierKey, type TierRow, type MatchCaliberRecord, type PreSeedRow,
 } from '@/lib/districtPreseed'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
+import { njWeightText } from '@/lib/njWeight'
 
 export const dynamic = 'force-dynamic'
 
@@ -316,16 +317,7 @@ export async function GET(req: NextRequest) {
   const GIRLS_WTS = [100, 107, 114, 120, 126, 132, 138, 145, 152, 165, 185, 235]
   const WTS = gender === 'F' ? GIRLS_WTS : BOYS_WTS
 
-  function normalizeWt(raw: string | number | null): string | null {
-    if (raw == null) return null
-    const n = Number(raw)
-    if (isNaN(n) || n <= 0) return null
-    const sorted = [...WTS].sort((a, b) => a - b)
-    for (const wt of sorted) {
-      if (n <= wt + 4) return String(wt)
-    }
-    return String(sorted[sorted.length - 1])
-  }
+  const normalizeWt = (raw: string | number | null): string | null => njWeightText(raw, gender as 'M' | 'F')   // the one site-wide rule
 
   // In-season tournament bouts
   {

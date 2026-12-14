@@ -23,6 +23,7 @@ import { seasonRosters } from '@/lib/rolledRoster'
 import { countedSchoolless } from '@/lib/schoolless'
 import { schoolAlignment } from '@/lib/schoolAlignment'
 import { streamingLinkFor, shownStreams } from '@/lib/streamingLinks'
+import { njWeight } from '@/lib/njWeight'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -522,8 +523,9 @@ async function seasonRoster(schoolId: number, g: 'M' | 'F', season: number, seas
   }
   for (const b of tb ?? []) {
     if (!tourIds.has(b.in_season_tournament_id as string)) continue
-    if (b.wrestler1_school_id === schoolId) add(b.wrestler1_id, b.weight_class)
-    if (b.wrestler2_school_id === schoolId) add(b.wrestler2_id, b.weight_class)
+    // a tournament's own weight (Powerade's 114) counts as its NJ class
+    if (b.wrestler1_school_id === schoolId) add(b.wrestler1_id, njWeight(b.weight_class, g) ?? b.weight_class)
+    if (b.wrestler2_school_id === schoolId) add(b.wrestler2_id, njWeight(b.weight_class, g) ?? b.weight_class)
   }
   // the preseason roster (Kyle 2026-11-28): wrestlers on the school's Track roster for the season, confirmed in the
   // Roster Import, who wrestled varsity the season before. Until they wrestle this season, at Track's weight (or

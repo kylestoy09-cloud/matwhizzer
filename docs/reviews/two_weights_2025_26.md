@@ -1,6 +1,14 @@
 # 2025-26: one wrestler at two weights in one tournament
 
-Built 2026-12-14 from the bouts on file. Nothing here has been changed.
+Built 2026-12-14 from the bouts on file.
+
+**Done 2026-12-14 (Kyle: "we don't want two people sharing 1 profile"):** the nine "Two people" cases below were split.
+Each second name now has a profile of their own (five new: Malik Abuhadba, Cade Campbell, Anthony Gomez, Ilya
+Kaninskiy, Jay Singer, Karina Hill; three already had one: Charles Cannizzaro, Brendan Binns, Joseph Brienza). Backup:
+`docs/migrations/backups/20261214_shared_profile_splits_2025_26.json`.
+
+**Weight labels:** nothing was rewritten. A tournament keeps the weight its own brackets used; everything that uses a
+weight reads it as its NJ class through `src/lib/njWeight.ts` (113 and 114 are both 113).
 
 - **Two people**: two different names on one profile. One of them needs a profile of their own.
 - **Weight label**: the same name at two weights a pound or two apart, at least one of them not an NJ weight (113 and 114). The tournament used other weights; the bouts need one NJ weight.

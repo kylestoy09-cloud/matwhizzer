@@ -15,6 +15,7 @@
  * Protected by admin session OR Vercel cron secret header.
  */
 
+import { njWeightText } from '@/lib/njWeight'
 import { recordDualPredictions } from '@/lib/dualPredictions'
 import { getScale } from '@/lib/tournamentRating'
 import { placeTeams, type LineupNote } from '@/lib/lineupPlace'
@@ -71,33 +72,8 @@ async function authorize(req: NextRequest): Promise<boolean> {
 // ─── win_type normalizer ───────────────────────────────────────────────────────
 // matches.win_type uses all-caps; classifyOutcome expects mixed-case result_type.
 
-// Snap a raw weight to a class on the gender's ladder. Boys keep their original
-// cut-offs; girls snap to the nearest of the 12 girls classes (the boys ladder
-// turned every girls 100/107 into "106", 114 into "113", and so on).
-function normalizeWeight(raw: string | number | null | undefined, gender: 'M' | 'F'): string | null {
-  if (raw == null) return null
-  const n = Number(raw)
-  if (isNaN(n) || n <= 0) return null
-  if (gender === 'F') {
-    let best = WEIGHT_ORDER_GIRLS[0]
-    for (const c of WEIGHT_ORDER_GIRLS) if (Math.abs(c - n) < Math.abs(best - n) || (Math.abs(c - n) === Math.abs(best - n) && c > best)) best = c
-    return String(best)
-  }
-  if (n <= 109) return '106'
-  if (n <= 116) return '113'
-  if (n <= 123) return '120'
-  if (n <= 129) return '126'
-  if (n <= 135) return '132'
-  if (n <= 141) return '138'
-  if (n <= 145) return '144'
-  if (n <= 153) return '150'
-  if (n <= 160) return '157'
-  if (n <= 168) return '165'
-  if (n <= 178) return '175'
-  if (n <= 193) return '190'
-  if (n <= 216) return '215'
-  return '285'
-}
+// A raw weight as its NJ class: the one site-wide rule (src/lib/njWeight.ts)
+const normalizeWeight = njWeightText
 
 function normalizeWinType(winType: string | null): string | null {
   switch (winType) {

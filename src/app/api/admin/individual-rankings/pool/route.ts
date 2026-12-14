@@ -1,3 +1,4 @@
+import { njWeight } from '@/lib/njWeight'
 import { NextRequest, NextResponse } from 'next/server'
 import { getWorkingSeason } from '@/lib/season-context'
 import { createSupabaseServer } from '@/lib/supabase/server'
@@ -266,11 +267,11 @@ export async function GET(req: NextRequest) {
     for (const ids of chunk(wrestlerIds, 100)) {
       const { data } = await db
         .from('tournament_placements')
-        .select('wrestler_id, place, in_season_tournament_id')
-        .eq('weight_class', weight)
+        .select('wrestler_id, place, in_season_tournament_id, weight_class')
         .in('in_season_tournament_id', seasonTourIds)
         .in('wrestler_id', ids)
-      for (const r of (data ?? []) as PlacementRow[]) {
+      // a tournament's own weight (Powerade's 114) counts as its NJ class (src/lib/njWeight.ts)
+      for (const r of ((data ?? []) as (PlacementRow & { weight_class: number | string | null })[]).filter(p => njWeight(p.weight_class, gender as 'M' | 'F') === Number(weight))) {
         const arr = placementsByWrestler.get(r.wrestler_id) ?? []
         arr.push(r)
         placementsByWrestler.set(r.wrestler_id, arr)

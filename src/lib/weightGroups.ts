@@ -2,6 +2,7 @@
 // 285, decisions + OT highest at 285; girls pins 80% at 100 → 89% at 235 — while who wins doesn't. Boys groups are
 // Kyle's; girls mirror them (lightest alone, pairs through the middle, the top pair, heavyweight alone).
 import { WEIGHT_ORDER_BOYS, WEIGHT_ORDER_GIRLS } from '@/lib/hammerScore'
+import { njWeight } from '@/lib/njWeight'
 
 export const WEIGHT_GROUPS: Record<'M' | 'F', { label: string; classes: number[] }[]> = {
   M: [
@@ -19,8 +20,7 @@ export const WEIGHT_GROUPS: Record<'M' | 'F', { label: string; classes: number[]
 /** A bout's weight group (its weight snapped to the nearest class on the side's ladder); null without a weight */
 export function weightGroup(g: 'M' | 'F', weight: number | null | undefined): string | null {
   if (weight == null || !Number.isFinite(weight) || weight <= 0) return null
-  const ladder = g === 'F' ? WEIGHT_ORDER_GIRLS : WEIGHT_ORDER_BOYS
-  const c = ladder.reduce((b, x) => (Math.abs(x - weight) < Math.abs(b - weight) ? x : b))
+  const c = njWeight(weight, g)!
   return WEIGHT_GROUPS[g].find(grp => grp.classes.includes(c))?.label ?? null
 }
 

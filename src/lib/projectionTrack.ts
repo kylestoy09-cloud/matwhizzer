@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { project, rankToScore, withDefaults, NO_FINISHES, type Finishes, type ProjectionParams } from '@/lib/projection'
 import { runStrength } from '@/lib/strengthRating'
 import { weightGroup } from '@/lib/weightGroups'
+import { njWeight } from '@/lib/njWeight'
 
 export type LogEntry = {
   wrestler_id: string; opponent_wrestler_id: string | null; match_date: string
@@ -275,7 +276,7 @@ async function boutWeights(db: SupabaseClient, g: 'M' | 'F', bouts: TrackedBout[
     for (let i = 0; i < ids.length; i += 200) {
       const { data, error } = await db.from(table).select('id, weight_class').in('id', ids.slice(i, i + 200))
       if (error) throw new Error(`READ ${table} weight: ${error.message}`)
-      for (const r of data ?? []) out.set(`${src}|${r.id}`, num(r.weight_class))
+      for (const r of data ?? []) out.set(`${src}|${r.id}`, njWeight(num(r.weight_class), g))
     }
   }
   await from('dual_meet', g === 'F' ? 'dual_meet_matches_girls' : 'dual_meet_matches')

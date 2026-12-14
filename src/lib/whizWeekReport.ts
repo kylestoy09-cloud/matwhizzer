@@ -15,6 +15,7 @@
 //   circle  green: a WRR higher than someone ranked ahead; red: lower than someone ranked behind
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { WEIGHT_ORDER_BOYS, WEIGHT_ORDER_GIRLS } from '@/lib/hammerScore'
+import { njWeight } from '@/lib/njWeight'
 
 type Side = 'M' | 'F'
 export type WeekBout = { date: string; opponent_id: string | null; opponent: string; won: boolean; weight: number | null; dir: 'up' | 'down' | null; opp_spot: number | null; state_spot: number | null; oos: boolean }
@@ -68,7 +69,7 @@ export async function whizWeekReport(db: SupabaseClient, g: Side, week: { season
   const weightOf = new Map<string, number>()
   const dualIds = [...new Set(week_.filter(l => l.match_source === 'dual_meet').map(l => l.source_id))], tourIds = [...new Set(week_.filter(l => l.match_source === 'tournament_bout').map(l => l.source_id))]
   for (let i = 0; i < dualIds.length; i += 300) { const { data } = await db.from(g === 'F' ? 'dual_meet_matches_girls' : 'dual_meet_matches').select('id, weight_class').in('id', dualIds.slice(i, i + 300)); for (const r of data ?? []) weightOf.set(`dual_meet|${r.id}`, Number(r.weight_class)) }
-  for (let i = 0; i < tourIds.length; i += 300) { const { data } = await db.from(g === 'F' ? 'tournament_bouts_girls' : 'tournament_bouts').select('id, weight_class').in('id', tourIds.slice(i, i + 300)); for (const r of data ?? []) weightOf.set(`tournament_bout|${r.id}`, Number.parseInt(String(r.weight_class))) }
+  for (let i = 0; i < tourIds.length; i += 300) { const { data } = await db.from(g === 'F' ? 'tournament_bouts_girls' : 'tournament_bouts').select('id, weight_class').in('id', tourIds.slice(i, i + 300)); for (const r of data ?? []) weightOf.set(`tournament_bout|${r.id}`, njWeight(r.weight_class, g) ?? Number.parseInt(String(r.weight_class))) }
   // own weight: the rating's
   const own = new Map<string, number>()
   { const { data } = await db.from('wrestler_hammer_scores').select('wrestler_id, weight_class').eq('season', season).eq('gender', g).in('wrestler_id', ids); for (const r of data ?? []) own.set(r.wrestler_id, Number(r.weight_class)) }

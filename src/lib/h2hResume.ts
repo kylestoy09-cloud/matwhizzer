@@ -15,6 +15,7 @@ import { collegeCareer, careerTotals, type CareerTotals } from '@/lib/ncaa/stats
 import { worldCareer, worldTotals, type WorldTotals } from '@/lib/world/career'
 import { offseasonBadges } from '@/lib/offseasonBadges'
 import { getHistorySeasons } from '@/lib/seasons-server'
+import { njWeight } from '@/lib/njWeight'
 
 export type Tally = { w: number; l: number; pins: number; tfs: number; mds: number; decs: number; ffw: number; fastestPin: number | null; pinSecs: number; timedPins: number; fastestTf: number | null; tfSecs: number; timedTfs: number }
 export type SchoolBit = { id: number; name: string; logo: string | null; color: string | null; dir: string | null; is_nj: boolean }
@@ -100,7 +101,7 @@ export async function buildResume(db: SupabaseClient, id: string): Promise<Resum
     const me1 = b.wrestler1_id === id, won = (me1 && b.winner === 1) || (!me1 && b.winner === 2)
     const s = seasonOf(sid)
     add(s.tournaments, won, b.result_type, b.fall_time_seconds); add(s.all, won, b.result_type, b.fall_time_seconds); add(career, won, b.result_type, b.fall_time_seconds)
-    weightAt(s, b.weight_class)
+    weightAt(s, njWeight(b.weight_class, girls ? 'F' : 'M'))
     const key = `${ev.id}`
     const line = events.get(key) ?? (events.set(key, { season: sid, name: ev.name, date: ev.start_date, tally: blank() }), events.get(key)!)
     add(line.tally, won, b.result_type, b.fall_time_seconds)
