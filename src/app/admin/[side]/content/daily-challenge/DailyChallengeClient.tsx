@@ -257,28 +257,13 @@ function WinnersTab({ sandbox, kind }: { sandbox: boolean; kind: 'top' | 'random
     await fetch('/api/admin/challenge-winners', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, mailed: !c.mailed_at }) })
     load()
   }
-  const [picking, setPicking] = useState(false)
-  const [pickMsg, setPickMsg] = useState<string | null>(null)
-  // Monday mornings, by hand (Kyle 2026-12-07)
-  async function pick() {
-    if (!confirm('Pick the winners of every finished week not yet decided? Each winner gets the "You won" notice and an email.')) return
-    setPicking(true); setPickMsg(null)
-    const r = await (await fetch('/api/admin/challenge-winners', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'pick', sandbox }) })).json()
-    setPicking(false)
-    setPickMsg(r.error ?? (r.decided?.length ? `Picked: ${r.decided.map((w: string) => weekName(w)).join(', ')}` : 'No finished week is waiting — nothing to pick.'))
-    load()
-  }
+  // winners are chosen by hand from the leaderboard (Kyle 2026-12-14: "remove the pick last week's winners - i need to
+  // pick and do these manually"): Message first place, or Send random winner message on any player
   if (!d) return <p className="text-sm text-slate-400">Loading…</p>
-  const pickBar = (
-    <div className="flex items-center gap-3">
-      <button onClick={pick} disabled={picking} className="bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{picking ? 'Picking…' : 'Pick last week\'s winners'}</button>
-      <span className="text-xs text-slate-500">Monday morning: the top player (most correct, least time) and one random player who played. Each gets the &ldquo;You won&rdquo; notice and an email.</span>
-      {pickMsg && <span className="text-xs font-semibold text-slate-700">{pickMsg}</span>}
-    </div>
-  )
-  // every picked week, and any week whose first place was messaged by hand before the pick (Kyle 2026-12-14)
-  const weeks: Week[] = [...d.weeks, ...[...new Set(d.claims.map(c => c.week_start))].filter(w => !d.weeks.some(x => x.week_start === w)).map(w => ({ week_start: w, top_correct: null, top_ms: null, entrants: -1 }))].sort((a, b) => b.week_start.localeCompare(a.week_start))
-  if (!weeks.length) return <div className="space-y-3">{pickBar}<p className="text-sm text-slate-400">No week has been picked yet.</p></div>
+  const pickBar = <p className="text-xs text-slate-500">Winners are chosen by hand on the Leaderboard tab: {kind === 'top' ? 'Message first place on a finished week.' : 'Send random winner message on any player’s row.'} They show here once messaged.</p>
+  // every week with a prize
+  const weeks: Week[] = [...d.weeks.filter(w => d.claims.some(c => c.week_start === w.week_start)), ...[...new Set(d.claims.map(c => c.week_start))].filter(w => !d.weeks.some(x => x.week_start === w)).map(w => ({ week_start: w, top_correct: null, top_ms: null, entrants: -1 }))].sort((a, b) => b.week_start.localeCompare(a.week_start))
+  if (!weeks.length) return <div className="space-y-3">{pickBar}<p className="text-sm text-slate-400">Nobody has been messaged yet.</p></div>
   return (
     <div className="space-y-4">
       {pickBar}
@@ -286,8 +271,8 @@ function WinnersTab({ sandbox, kind }: { sandbox: boolean; kind: 'top' | 'random
         const cs = d.claims.filter(c => c.week_start === w.week_start && c.kind === kind)
         return (
           <div key={w.week_start} className="border border-slate-200">
-            <p className="px-4 py-2 bg-slate-50 text-sm font-semibold border-b border-slate-200">{weekName(w.week_start)} · week of {dayLabel(w.week_start)} · {w.entrants < 0 ? 'not picked yet (first place messaged)' : `${w.entrants} players`}</p>
-            {!cs.length && <p className="px-4 py-2 text-sm text-slate-400">{w.entrants < 0 ? 'Not picked yet.' : kind === 'top' ? 'No one answered right that week.' : 'No one to draw that week.'}</p>}
+            <p className="px-4 py-2 bg-slate-50 text-sm font-semibold border-b border-slate-200">{weekName(w.week_start)} · week of {dayLabel(w.week_start)} · {w.entrants > 0 ? `${w.entrants} players` : ''}</p>
+            {!cs.length && <p className="px-4 py-2 text-sm text-slate-400">{kind === 'top' ? 'No first-place winner messaged for this week.' : 'No random winner messaged for this week.'}</p>}
             {cs.map(c => (
               <div key={c.id} className="px-4 py-2 text-sm border-b border-slate-100 last:border-0 flex gap-4 flex-wrap">
                 <div className="w-56"><b>{c.name}</b>{c.kind === 'top' && w.top_correct != null && <span className="text-slate-500"> ({w.top_correct} correct, {((w.top_ms ?? 0) / 1000).toFixed(2)}s)</span>}<div className="text-xs text-slate-400">{c.email ?? (sandbox ? 'sandbox player' : 'no email')}</div></div>

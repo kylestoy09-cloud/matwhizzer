@@ -39,6 +39,8 @@ export async function POST(req: NextRequest) {
   if (b?.action === 'notify') return notify(b)
   if (b?.action !== 'pick') return NextResponse.json({ error: 'action must be pick' }, { status: 400 })
   const sandbox = b.sandbox === true
+  // the real game's winners are chosen by hand from the leaderboard (Kyle 2026-12-14); only the sandbox still picks
+  if (!sandbox) return NextResponse.json({ error: 'Winners are chosen by hand on the leaderboard' }, { status: 400 })
   const db = createSupabaseAdmin() as unknown as Db
   // the sandbox picks as of its own date (asOf), the real game as of today
   const asOf = sandbox && /^\d{4}-\d{2}-\d{2}$/.test(String(b.asOf ?? '')) ? String(b.asOf) : easternDate()
