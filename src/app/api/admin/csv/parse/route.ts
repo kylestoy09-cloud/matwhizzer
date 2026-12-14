@@ -8,7 +8,7 @@ import { createSupabaseServer } from '@/lib/supabase/server'
 import { getWorkingSeason, parseGender } from '@/lib/season-context'
 import { parseCsvBouts } from '@/lib/parseCsvBouts'
 import { matchSchoolNames, clearSchoolCache } from '@/lib/matchSchools'
-import { clearWrestlerCache } from '@/lib/matchWrestlers'
+import { clearWrestlerCache, wrestlersAtSchool, rosterOnlyInitialCount } from '@/lib/matchWrestlers'
 import { matchTournament } from '@/lib/matchTournaments'
 import { seasonIdForDate } from '@/lib/seasons'
 import type { SchoolFlag, WrestlerFlag } from '@/app/admin/[side]/import-rtf/types'
@@ -163,38 +163,14 @@ export async function POST(req: NextRequest) {
       continue
     }
 
-    // Query by last name + gender (primary)
-    const { data: candidates } = await db
-      .from('wrestlers')
-      .select('id, first_name, last_name, gender')
-      .ilike('last_name', lastName)
-      .eq('gender', gender)
-      .limit(50)
-
-    const typed = (candidates ?? []) as { id: string; first_name: string; last_name: string; gender: string }[]
-
-    // Filter to exact last name match (case-insensitive) + first name starts with initial
-    let matched = typed.filter(w =>
-      w.last_name.toLowerCase() === lastName.toLowerCase() &&
-      w.first_name.toUpperCase().startsWith(initial)
-    )
-
-    // If no gender-correct match found, check for same-name wrestlers with a different gender
-    // (handles wrestlers created under the wrong gender by a previous import).
-    // Return them as low-confidence so the admin can review rather than creating duplicates.
-    if (matched.length === 0) {
-      const { data: anyGender } = await db
-        .from('wrestlers')
-        .select('id, first_name, last_name, gender')
-        .ilike('last_name', lastName)
-        .neq('gender', gender)
-        .limit(50)
-      const anyTyped = (anyGender ?? []) as { id: string; first_name: string; last_name: string; gender: string }[]
-      matched = anyTyped.filter(w =>
-        w.last_name.toLowerCase() === lastName.toLowerCase() &&
-        w.first_name.toUpperCase().startsWith(initial)
-      )
-    }
+    // Candidates: wrestlers on record AT THIS SCHOOL with that last name and first initial (Kyle 2026-12-14: a last
+    // name and an initial matched anyone in the state before). A roster line of its own with that last name and
+    // initial (a wrestler with no profile yet) makes it uncertain: shown for review, never settled silently.
+    const here = await wrestlersAtSchool(school_id, gender)
+    const matched = here.map(w => { const parts = w.displayName.trim().split(/\s+/); return { id: w.wrestlerId, first_name: parts[0] ?? '', last_name: parts.slice(1).join(' ') } })
+      .filter(w => w.last_name.toLowerCase().replace(/[^a-z]/g, '') === lastName.toLowerCase().replace(/[^a-z]/g, '') && w.first_name.toUpperCase().startsWith(initial))
+    const rosterTwins = await rosterOnlyInitialCount(initial, lastName, school_id, gender)
+    const uncertain = matched.length === 1 && rosterTwins > 0
 
     if (matched.length === 0) {
       wrestlerFlags.push({
@@ -210,7 +186,7 @@ export async function POST(req: NextRequest) {
         display_name: null,
         alternates: [],
       })
-    } else if (matched.length === 1) {
+    } else if (matched.length === 1 && !uncertain) {
       // Single match — high confidence
       wrestlerFlags.push({
         key: flagKey,

@@ -25,6 +25,51 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { stripNickname } from '@/lib/personName'
+import { firstNamesAgree } from '@/lib/nameMatch'
+
+// ── Who is a different person (Kyle 2026-12-14) ───────────────────────────────
+// "Luca Pallies" was filed on his brother Landon's profile: same last name, close enough for the loose steps.
+//   · the same last name with first names that can't be one name (src/lib/nameMatch.ts) is a different person: never
+//     matched by the close-spelling or same-last-name steps, only offered as a choice;
+//   · a name that is on the school's roster in its own right, with no profile yet, is that wrestler: the loose steps
+//     never hand it to a teammate.
+const lastOf = (name: string) => name.trim().split(/\s+/).pop()!.toLowerCase().replace(/[^a-z]/g, '')
+const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? ''
+function differentPerson(raw: string, onFile: string): boolean {
+  const a = stripNickname(raw).trim(), b = onFile.trim()
+  if (a.split(/\s+/).length < 2 || b.split(/\s+/).length < 2) return false
+  return lastOf(a) === lastOf(b) && !firstNamesAgree(firstOf(a), firstOf(b))
+}
+const rosterOnly = new Set<string>()   // `${gender}|${school}|${letters of the name}`: roster lines with no profile, newest season
+let rosterOnlyAt = 0
+async function ensureRosterOnly(): Promise<void> {
+  if (Date.now() - rosterOnlyAt < 5 * 60_000) return
+  const db = getClient()
+  const next = new Set<string>()
+  for (const [g, table] of [['M', 'boys_season_rosters'], ['F', 'girls_season_rosters']] as const) {
+    const { data: top } = await db.from(table).select('season_id').order('season_id', { ascending: false }).limit(1)
+    const season = top?.[0]?.season_id
+    if (season == null) continue
+    for (let from = 0; ; from += 1000) {
+      const { data } = await db.from(table).select('id, school_id, name').eq('season_id', season).is('wrestler_id', null).order('id').range(from, from + 999)
+      for (const r of data ?? []) next.add(`${g}|${r.school_id}|${String(r.name ?? '').toLowerCase().replace(/[^a-z]/g, '')}`)
+      if (!data || data.length < 1000) break
+    }
+  }
+  rosterOnly.clear(); for (const k of next) rosterOnly.add(k)
+  rosterOnlyAt = Date.now()
+}
+/** is this exact name a line of its own on the school's roster, with no profile yet? */
+export async function isRosterOnlyName(name: string, schoolId: number, gender: 'M' | 'F'): Promise<boolean> {
+  await ensureRosterOnly().catch(() => {})
+  return rosterOnly.has(`${gender}|${schoolId}|${stripNickname(name).toLowerCase().replace(/[^a-z]/g, '')}`)
+}
+/** roster-only lines at the school with this last name and first initial (the older CSV import's "D. Butenewicz" names) */
+export async function rosterOnlyInitialCount(initial: string, lastName: string, schoolId: number, gender: 'M' | 'F'): Promise<number> {
+  await ensureRosterOnly().catch(() => {})
+  const pre = `${gender}|${schoolId}|${initial.toLowerCase()}`, end = lastName.toLowerCase().replace(/[^a-z]/g, '')
+  return [...rosterOnly].filter(k => k.startsWith(pre) && k.endsWith(end)).length
+}
 
 export type WrestlerMatch = {
   rawName: string
@@ -441,7 +486,18 @@ export async function matchWrestler(
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)
 
-  const best = schoolScored[0]
+  // a roster name in its own right, or the same last name under a different first name: a different person. Offered
+  // as choices, never matched.
+  const ownLine = await isRosterOnlyName(raw, schoolId, gender)
+  const asNew = (alternates: WrestlerMatch['alternates']): WrestlerMatch => ({ rawName: raw, schoolId, weightClass, wrestlerId: null, displayName: null, confidence: 'none', isNew: true, alternates })
+  if (ownLine) return asNew(schoolScored.filter(x => x.score >= 0.6))
+  // a bare initial ("L. Pallies") with two teammates it could be: nobody is picked
+  if (firstOf(stripNickname(rawNorm)).replace(/[^A-Za-z]/g, '').length <= 2) {
+    const could = atSchoolNow.filter(r => lastOf(r.displayName) === lastOf(stripNickname(rawNorm)) && !differentPerson(raw, r.displayName))
+    if (could.length > 1) return asNew(could.slice(0, 5).map(r => ({ wrestlerId: r.wrestlerId, displayName: r.displayName, score: 0.5 })))
+  }
+  const best = schoolScored.find(x => !differentPerson(raw, x.displayName))
+  if (!best && schoolScored[0] && schoolScored[0].score >= 0.6) return asNew(schoolScored)
 
   if (best && best.score >= 0.85) {
     const rec = byId.get(best.wrestlerId)!
@@ -489,10 +545,13 @@ export async function matchWrestler(
       }))
       .sort((a, b) => b.score - a.score)
 
-    if (sameLastName.length > 0) {
-      const rec = byId.get(sameLastName[0].wrestlerId)!
+    // only a first name that can be the same name is matched ("JD Smith" → "Jake Smith" is offered, not matched)
+    const agree = sameLastName.filter(x => !differentPerson(raw, x.displayName))
+    if (agree.length > 0) {
+      const rec = byId.get(agree[0].wrestlerId)!
       return match(raw, schoolId, weightClass, rec, 'low', sameLastName.slice(0, 3))
     }
+    if (sameLastName.length > 0) return asNew(sameLastName.slice(0, 3))
   }
 
   // ── 6. No match ───────────────────────────────────────────────────────────────
@@ -513,6 +572,16 @@ export async function matchWrestler(
  * Used by the match route to decide whether to flag new-looking OOS wrestlers
  * (returning wrestler with a different name) vs. silently auto-create (first import).
  */
+/** the wrestlers on record at a school (and its co-op partners), for a matcher that needs the list itself */
+export async function wrestlersAtSchool(schoolId: number, gender: 'M' | 'F'): Promise<{ wrestlerId: string; displayName: string }[]> {
+  await ensureCache()
+  await ensureCoops()
+  const schools = [schoolId, ...(coopPartners.get(`${coopSeason}:${gender}:${schoolId}`) ?? []).filter(p => p !== schoolId)]
+  const out = new Map<string, { wrestlerId: string; displayName: string }>()
+  for (const sc of schools) for (const rec of schoolIndex.get(sc)?.values() ?? []) if (rec.gender === gender && activeIds.has(rec.wrestlerId)) out.set(rec.wrestlerId, { wrestlerId: rec.wrestlerId, displayName: rec.displayName })
+  return [...out.values()]
+}
+
 export async function oosSchoolHasPrior(schoolId: number): Promise<boolean> {
   await ensureCache()
   return (schoolIndex.get(schoolId)?.size ?? 0) > 0
