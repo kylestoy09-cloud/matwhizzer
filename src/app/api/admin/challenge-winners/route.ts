@@ -6,6 +6,7 @@ import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { Resend } from 'resend'
 import { playerNames, finalizeWeeks, easternDate, standings, weekStart, weekName, type Db } from '@/lib/challenge'
 import { logAdmin } from '@/lib/adminLog'
+import { loadChallengeMessages, saveChallengeMessage } from '@/lib/challengeMessages'
 import { notifyWinner } from '@/lib/challengeServer'
 
 export const dynamic = 'force-dynamic'
@@ -23,6 +24,7 @@ export async function GET(req: NextRequest) {
   const emails = new Map<string, string>()
   for (const id of ids) { const { data } = await db.auth.admin.getUserById(id); if (data?.user?.email) emails.set(id, data.user.email) }
   return NextResponse.json({
+    messages: await loadChallengeMessages(db),
     weeks: weeks ?? [],
     claims: (claims ?? []).map(c => ({ ...c, name: c.player.startsWith('sandbox:') ? c.player.slice(8) : names.get(c.user_id) ?? 'Player', email: c.user_id ? emails.get(c.user_id) ?? null : null })),
   })
@@ -34,7 +36,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   if (!(await getAdminUser())) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   const b = await req.json().catch(() => null)
-  if (b?.action === 'notify_first') return notifyFirst(b)
+  if (b?.action === 'notify') return notify(b)
   if (b?.action !== 'pick') return NextResponse.json({ error: 'action must be pick' }, { status: 400 })
   const sandbox = b.sandbox === true
   const db = createSupabaseAdmin() as unknown as Db
@@ -47,38 +49,44 @@ export async function POST(req: NextRequest) {
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://matwhizzer.com'
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-// POST { action: 'notify_first', week, subject, body } (Kyle 2026-12-14: "a button for first place - so i can send a
-// message via the internal message pop up just to that user - we also will send an email"). The week's first-place
-// player gets the prize (a claim, made here if the week hasn't been picked), the words as an email, and the same words
-// in the pop-up with the prize form the next time they sign in. {name} and {week} are filled in. Real game only.
-async function notifyFirst(b: { week?: string; subject?: string; body?: string }) {
+// POST { action: 'notify', kind: 'top' | 'random', week, player?, subject, body, force? } (Kyle 2026-12-14). The words go
+// to the player as an email, and show above the prize form the next time they sign in; {name} and {week} are filled in.
+//   top:    the week's first-place player (a finished week only).
+//   random: ANY player who played that week ("i need to be able to send the random winner message to any participant").
+// The prize (a claim) is made here if they don't have one. One win a season is warned about, not enforced (force).
+async function notify(b: { kind?: string; week?: string; player?: string; subject?: string; body?: string; force?: boolean }) {
   const me = await getAdminUser()
+  const kind = b.kind === 'random' ? 'random' : 'top'
   const week = /^\d{4}-\d{2}-\d{2}$/.test(String(b.week ?? '')) ? weekStart(String(b.week)) : null
   const subject = String(b.subject ?? '').trim(), body = String(b.body ?? '').trim()
   if (!week || !subject || !body) return NextResponse.json({ error: 'A week, a subject and a message' }, { status: 400 })
-  if (week >= weekStart(easternDate())) return NextResponse.json({ error: 'That week isn’t over yet: first place can still change.' }, { status: 400 })
+  if (kind === 'top' && week >= weekStart(easternDate())) return NextResponse.json({ error: 'That week isn’t over yet: first place can still change.' }, { status: 400 })
   const admin = createSupabaseAdmin(), db = admin as unknown as Db
-  const top = (await standings(db, false, week)).find(x => x.correct > 0)
-  if (!top) return NextResponse.json({ error: 'Nobody answered right that week.' }, { status: 400 })
-  const { data: have } = await admin.from('daily_challenge_claims').select('id, player').eq('sandbox', false).eq('week_start', week).eq('kind', 'top').maybeSingle()
-  if (have && have.player !== top.player) return NextResponse.json({ error: 'That week’s winner was already picked, and it is a different player (first place had already won this season). See the Winners tab.' }, { status: 409 })
-  if (!have) {
-    // one win a season (July to June), as the weekly pick
-    const y = Number(week.slice(0, 4)), from = Number(week.slice(5, 7)) >= 7 ? `${y}-07-01` : `${y - 1}-07-01`
-    const { data: won } = await admin.from('daily_challenge_claims').select('week_start').eq('sandbox', false).eq('player', top.player).gte('week_start', from)
-    if (won?.length) return NextResponse.json({ error: `${top.name} already won this season (${weekName(won[0].week_start as string)}): one win a season. Use Pick last week’s winners on the Winners tab to give it to the next player.` }, { status: 409 })
+  const table = await standings(db, false, week)
+  const who = kind === 'top' ? table.find(x => x.correct > 0) : table.find(x => x.player === b.player)
+  if (!who) return NextResponse.json({ error: kind === 'top' ? 'Nobody answered right that week.' : 'That player didn’t play that week.' }, { status: 400 })
+  const { data: mine } = await admin.from('daily_challenge_claims').select('id, kind').eq('sandbox', false).eq('week_start', week).eq('player', who.player)
+  let id = (mine ?? []).find(c => c.kind === kind)?.id as number | undefined
+  if (!id && (mine ?? []).length) return NextResponse.json({ error: `${who.name} already has that week’s ${kind === 'top' ? 'random-winner' : 'first-place'} prize.` }, { status: 409 })
+  if (!id && kind === 'top') {
+    const { data: other } = await admin.from('daily_challenge_claims').select('id').eq('sandbox', false).eq('week_start', week).eq('kind', 'top').limit(1)
+    if (other?.length) return NextResponse.json({ error: 'That week’s winner was already picked, and it is a different player. See the Winners tab.' }, { status: 409 })
   }
-  const fill = (t: string) => t.replace(/\{name\}/g, top.name).replace(/\{week\}/g, weekName(week))
+  if (!id && !b.force) {
+    // one win a season (July to June): asked about, not refused
+    const y = Number(week.slice(0, 4)), from = Number(week.slice(5, 7)) >= 7 ? `${y}-07-01` : `${y - 1}-07-01`
+    const { data: won } = await admin.from('daily_challenge_claims').select('week_start').eq('sandbox', false).eq('player', who.player).gte('week_start', from)
+    if (won?.length) return NextResponse.json({ ask: `${who.name} already won this season (${weekName(won[0].week_start as string)}). Send it anyway?` }, { status: 409 })
+  }
+  const fill = (t: string) => t.replace(/\{name\}/g, who.name).replace(/\{week\}/g, weekName(week))
   const title = fill(subject).slice(0, 150), text = fill(body).slice(0, 4000)
-  let id = have?.id as number | undefined
   if (!id) {
-    const ins = await admin.from('daily_challenge_claims').insert({ sandbox: false, week_start: week, kind: 'top', player: top.player, user_id: top.player }).select('id').single()
-    if (ins.error) return NextResponse.json({ error: ins.error.message }, { status: 500 })
+    const ins = await admin.from('daily_challenge_claims').insert({ sandbox: false, week_start: week, kind, player: who.player, user_id: who.player }).select('id').single()
+    if (ins.error) return NextResponse.json({ error: /duplicate|unique/i.test(ins.error.message) ? 'That week already has a random winner. To add more, run docs/migrations/20261214_challenge_messages.sql first.' : ins.error.message }, { status: 500 })
     id = ins.data.id as number
   }
-  // the words for the pop-up (kept on the prize; needs 20261214_challenge_prize_receipt.sql)
   const saved = await admin.from('daily_challenge_claims').update({ message_title: title, message_body: text }).eq('id', id)
-  const { data: au } = await admin.auth.admin.getUserById(top.player)
+  const { data: au } = await admin.auth.admin.getUserById(who.player)
   const email = au?.user?.email
   let mailErr: string | null = email ? null : 'no email on the account'
   if (email) {
@@ -88,8 +96,23 @@ async function notifyFirst(b: { week?: string; subject?: string; body?: string }
     if (r.error) mailErr = r.error.message
   }
   await admin.from('daily_challenge_claims').update(mailErr ? { notify_error: mailErr } : { notified_at: new Date().toISOString(), notify_error: null }).eq('id', id)
-  await logAdmin(admin, { admin_email: me?.email ?? null, action: 'challenge_first_place_message', entity_type: 'daily_challenge_claim', entity_id: String(id), details: { week, user_id: top.player, emailed: !mailErr, popup_words: !saved.error } })
-  return NextResponse.json({ ok: true, name: top.name, emailed: !mailErr, mailError: mailErr, popupWords: !saved.error })
+  await logAdmin(admin, { admin_email: me?.email ?? null, action: kind === 'top' ? 'challenge_first_place_message' : 'challenge_random_winner_message', entity_type: 'daily_challenge_claim', entity_id: String(id), details: { week, user_id: who.player, emailed: !mailErr, popup_words: !saved.error } })
+  return NextResponse.json({ ok: true, name: who.name, emailed: !mailErr, mailError: mailErr, popupWords: !saved.error })
+}
+
+// PUT { key: 'first' | 'random' | 'form', subject, body } — saves one of the three prize messages
+export async function PUT(req: NextRequest) {
+  const me = await getAdminUser()
+  if (!me) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const b = await req.json().catch(() => ({})) as { key?: string; subject?: string; body?: string }
+  if (b.key !== 'first' && b.key !== 'random' && b.key !== 'form') return NextResponse.json({ error: 'Unknown message' }, { status: 400 })
+  const subject = String(b.subject ?? '').trim().slice(0, 200), body = String(b.body ?? '').trim().slice(0, 4000)
+  if (!subject || !body) return NextResponse.json({ error: 'Both boxes need words' }, { status: 400 })
+  const admin = createSupabaseAdmin()
+  const err = await saveChallengeMessage(admin, b.key, subject, body)
+  if (err) return NextResponse.json({ error: err }, { status: 409 })
+  await logAdmin(admin, { admin_email: me.email ?? null, action: 'challenge_message_saved', entity_type: 'outreach_template', entity_id: `challenge_${b.key}`, details: { subject } })
+  return NextResponse.json({ ok: true })
 }
 
 export async function PATCH(req: NextRequest) {

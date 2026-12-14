@@ -6,7 +6,8 @@
 // winners and their prize details. The research tabs hold the NJ boys wrestling history to write from.
 // (The Challenge Sandbox was removed 2026-12-07: Kyle — the Daily Challenge page does everything; the looks are tested
 // in the Aesthetic Tool's "View as".)
-import { weekName, FIRST_PLACE_MESSAGE, RECEIPT_ASK_DAYS } from '@/lib/challenge'
+import { weekName, CHALLENGE_MESSAGES, RECEIPT_ASK_DAYS, type ChallengeMessageKey } from '@/lib/challenge'
+import { ClaimForm } from '@/components/challenge/ChallengeExtras'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { PinsTab, LowSeedTab, SeedsTab } from './BoutsTabs'
@@ -310,7 +311,9 @@ function WinnersTab({ sandbox, kind }: { sandbox: boolean; kind: 'top' | 'random
 
 // The leaderboards (Kyle 2026-12-07): today, this week (Monday–Sunday; it starts over each Monday when the week's winners
 // are picked) and all time — most correct, then least time on the correct ones. Admins only: players see just their rank.
-type LbRow = { rank: number; name: string; correct: number; ms: number; answered: number }
+type LbRow = { rank: number; player: string; prize: 'top' | 'random' | null; name: string; correct: number; ms: number; answered: number }
+type Msgs = Record<ChallengeMessageKey, { subject: string; body: string; saved: boolean }>
+type Box = { kind: 'top' | 'random'; row: LbRow; subject: string; body: string }
 type Lb = { rows: LbRow[]; week: string; today: string; allWeeks?: string[]; over?: boolean; prize?: { first: boolean; notified_at: string | null; notify_error: string | null; submitted_at: string | null } | null; error?: string }
 // Kyle 2026-12-14: This week, Last week, All time, then any week of the season from the picker. On a finished week,
 // first place has a Message button: the words go to that player as an email and in the prize pop-up when they sign in.
@@ -319,7 +322,11 @@ function LeaderboardTab({ sandbox }: { sandbox: boolean }) {
   const [pick, setPick] = useState('')
   const [d, setD] = useState<Lb | null>(null)
   const [n, setN] = useState(0)
-  const [box, setBox] = useState<{ subject: string; body: string } | null>(null)
+  const [box, setBox] = useState<Box | null>(null)
+  // the saved first-place and random-winner messages (set on the Prize form & messages tab)
+  const [msgs, setMsgs] = useState<Msgs | null>(null)
+  useEffect(() => { fetch('/api/admin/challenge-winners').then(r => r.json()).then(x => setMsgs(x.messages ?? null)).catch(() => {}) }, [])
+  const open = (kind: 'top' | 'random', row: LbRow) => { const t = (msgs ?? CHALLENGE_MESSAGES)[kind === 'top' ? 'first' : 'random']; setNote(null); setBox(box && box.kind === kind && box.row.player === row.player ? null : { kind, row, subject: t.subject, body: t.body }) }
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
   useEffect(() => {
@@ -330,14 +337,16 @@ function LeaderboardTab({ sandbox }: { sandbox: boolean }) {
   const label = scope === 'all' ? 'All time' : d?.week ? `${weekName(d.week)} · Monday ${dayLabel(d.week)} to Sunday` : ''
   const btn = (on: boolean) => `border px-3 py-1 text-xs font-medium ${on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`
   const canMessage = !sandbox && scope !== 'all' && !!d?.over && !!d.rows.length && d.rows[0].correct > 0 && (!d.prize || d.prize.first)
-  async function send() {
+  async function send(force = false) {
     if (!box || !d) return
-    if (!confirm(`Send this to ${d.rows[0].name}? It goes by email, and pops up with the prize form the next time they sign in.`)) return
+    if (!force && !confirm(`Send this to ${box.row.name}? It goes by email, and pops up with the prize form the next time they sign in.`)) return
     setBusy(true); setNote(null)
-    const r = await (await fetch('/api/admin/challenge-winners', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'notify_first', week: d.week, subject: box.subject, body: box.body }) })).json().catch(() => ({ error: 'Could not send it' }))
+    const res = await fetch('/api/admin/challenge-winners', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'notify', kind: box.kind, week: d.week, player: box.row.player, subject: box.subject, body: box.body, force }) })
+    const r = await res.json().catch(() => ({ error: 'Could not send it' }))
     setBusy(false)
+    if (r.ask) { if (confirm(r.ask)) return send(true); return }
     if (r.error) return setNote({ ok: false, text: r.error })
-    setNote({ ok: r.emailed, text: `${r.emailed ? `Emailed ${r.name}.` : `The email to ${r.name} did not go (${r.mailError}).`} The prize form pops up the next time they sign in${r.popupWords ? ', with your message' : ' (your words are not in the pop-up until docs/migrations/20261214_challenge_prize_receipt.sql is run)'}.` })
+    setNote({ ok: r.emailed, text: `${r.emailed ? `Emailed ${r.name}.` : `The email to ${r.name} did not go (${r.mailError}).`} The prize form pops up the next time they sign in, with your message.` })
     setBox(null); setN(x => x + 1)
   }
   const input = 'w-full border border-slate-300 px-2 py-1 text-sm'
@@ -360,7 +369,9 @@ function LeaderboardTab({ sandbox }: { sandbox: boolean }) {
             {d.rows.map(r => (
               <tr key={r.rank}><td className="px-3 py-1 tabular-nums font-semibold">{r.rank}</td><td className="px-3 py-1">{r.name}</td><td className="px-3 py-1 tabular-nums">{r.correct}–{r.answered - r.correct}</td><td className="px-3 py-1 tabular-nums text-slate-600">{(r.ms / 1000).toFixed(2)}s</td>
                 <td className="px-3 py-1 text-xs">
-                  {r.rank === 1 && canMessage && <button onClick={() => { setNote(null); setBox(box ? null : { ...FIRST_PLACE_MESSAGE }) }} className="bg-red-700 px-2.5 py-0.5 font-semibold text-white">{d.prize?.notified_at ? 'Message first place again' : 'Message first place'}</button>}
+                  {r.rank === 1 && canMessage && <button onClick={() => open('top', r)} className="mr-2 bg-red-700 px-2.5 py-0.5 font-semibold text-white">{d.prize?.notified_at ? 'Message first place again' : 'Message first place'}</button>}
+                  {/* the random-winner message, to anyone who played that week (Kyle 2026-12-14) */}
+                  {!sandbox && scope !== 'all' && r.prize !== 'top' && !(r.rank === 1 && canMessage) && <button onClick={() => open('random', r)} className="border border-sky-700 px-2.5 py-0.5 font-semibold text-sky-800">{r.prize === 'random' ? 'Random winner · message again' : 'Send random winner message'}</button>}
                   {r.rank === 1 && d.prize?.first && <span className="ml-2 text-slate-500">{d.prize.submitted_at ? 'sent their size and address' : d.prize.notified_at ? `messaged ${new Date(d.prize.notified_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · waiting for size and address` : d.prize.notify_error ? `email failed: ${d.prize.notify_error}` : ''}</span>}
                 </td>
               </tr>
@@ -368,16 +379,17 @@ function LeaderboardTab({ sandbox }: { sandbox: boolean }) {
           </tbody>
         </table>
       )}
-      {d && !sandbox && scope !== 'all' && !d.over && !!d.rows.length && <p className="text-xs text-slate-500">This week is still being played: first place can be messaged once it ends Sunday night.</p>}
+      {d && !sandbox && scope !== 'all' && !d.over && !!d.rows.length && <p className="text-xs text-slate-500">This week is still being played: first place can be messaged once it ends Sunday night. The random-winner message can go to anyone now.</p>}
+      {d && !sandbox && scope === 'all' && !!d.rows.length && <p className="text-xs text-slate-500">To send a prize message, pick a week: a prize belongs to the week it was won.</p>}
       {d?.prize && !d.prize.first && <p className="text-xs text-amber-700">This week’s winner was already picked and is not the first-place player (first place had already won this season). See the Winners tab.</p>}
       {box && d && (
         <div className="max-w-2xl space-y-2 border-2 border-slate-300 bg-white p-4">
-          <p className="text-sm font-bold text-slate-900">Message to {d.rows[0].name} · first place, {weekName(d.week)}</p>
+          <p className="text-sm font-bold text-slate-900">{box.kind === 'top' ? 'First-place message' : 'Random-winner message'} to {box.row.name} · {weekName(d.week)}</p>
           <p className="text-xs text-slate-500">Goes by email with a “Sign in to claim your prize” button. The next time they sign in, these words pop up with the form for shirt size, name and mailing address. {'{name}'} and {'{week}'} are filled in.</p>
           <input className={input} value={box.subject} onChange={e => setBox({ ...box, subject: e.target.value })} aria-label="Subject" />
           <textarea className={`${input} h-56`} value={box.body} onChange={e => setBox({ ...box, body: e.target.value })} aria-label="Message" />
           <div className="flex items-center gap-3">
-            <button disabled={busy || !box.subject.trim() || !box.body.trim()} onClick={send} className="bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{busy ? 'Sending…' : 'Send'}</button>
+            <button disabled={busy || !box.subject.trim() || !box.body.trim()} onClick={() => send()} className="bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{busy ? 'Sending…' : 'Send'}</button>
             <button onClick={() => setBox(null)} className="text-sm text-slate-500 underline">Cancel</button>
           </div>
         </div>
@@ -388,18 +400,74 @@ function LeaderboardTab({ sandbox }: { sandbox: boolean }) {
 }
 
 
+// Prize form & messages (Kyle 2026-12-14: "i need to see the form, i need to set the message on the form, i need to set
+// the message for first place and the message for the random winner"). Three sets of words, each saved on its own, and
+// on the right exactly what the winner sees when they sign in: the message, then the form.
+const WORDS: [ChallengeMessageKey, string, string, string][] = [
+  ['first', 'First-place message', 'Subject', 'Emailed to the first-place player and shown above the form when they sign in. {name} and {week} are filled in.'],
+  ['random', 'Random-winner message', 'Subject', 'The same, for a random winner: whoever is drawn, or anyone you send it to from the leaderboard.'],
+  ['form', 'Message on the form', 'Line above the boxes', 'The words on the prize form itself, for every winner.'],
+]
+function PrizeWordsTab() {
+  const [m, setM] = useState<Msgs | null>(null)
+  const [show, setShow] = useState<'first' | 'random'>('first')
+  const [note, setNote] = useState<Partial<Record<ChallengeMessageKey, { ok: boolean; text: string }>>>({})
+  useEffect(() => { fetch('/api/admin/challenge-winners').then(r => r.json()).then(x => setM(x.messages ?? { first: { ...CHALLENGE_MESSAGES.first, saved: false }, random: { ...CHALLENGE_MESSAGES.random, saved: false }, form: { ...CHALLENGE_MESSAGES.form, saved: false } })) }, [])
+  if (!m) return <p className="text-sm text-slate-400">Loading…</p>
+  const set = (k: ChallengeMessageKey, f: 'subject' | 'body', v: string) => setM({ ...m, [k]: { ...m[k], [f]: v } })
+  async function save(k: ChallengeMessageKey) {
+    const r = await (await fetch('/api/admin/challenge-winners', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: k, subject: m![k].subject, body: m![k].body }) })).json().catch(() => ({ error: 'Could not save it' }))
+    setNote(n => ({ ...n, [k]: r.error ? { ok: false, text: r.error } : { ok: true, text: 'Saved.' } }))
+    if (!r.error) setM(x => (x ? { ...x, [k]: { ...x[k], saved: true } } : x))
+  }
+  const box = 'w-full border border-slate-300 px-2 py-1 text-sm'
+  const fill = (t: string) => t.replace(/\{name\}/g, 'Sample Player').replace(/\{week\}/g, 'Week 1')
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <div className="space-y-5">
+        {WORDS.map(([k, title, subj, help]) => (
+          <div key={k} className="space-y-1.5 border border-slate-200 bg-white p-3">
+            <p className="text-sm font-bold text-slate-900">{title}{m[k].saved ? '' : <span className="ml-2 text-xs font-normal text-amber-700">starting words, not saved yet</span>}</p>
+            <p className="text-xs text-slate-500">{help}</p>
+            <label className="block text-xs font-semibold text-slate-600">{subj}<input className={`${box} mt-0.5 font-normal`} value={m[k].subject} onChange={e => set(k, 'subject', e.target.value)} onFocus={() => { if (k !== 'form') setShow(k) }} /></label>
+            <label className="block text-xs font-semibold text-slate-600">Message<textarea className={`${box} mt-0.5 font-normal ${k === 'form' ? 'h-28' : 'h-44'}`} value={m[k].body} onChange={e => set(k, 'body', e.target.value)} onFocus={() => { if (k !== 'form') setShow(k) }} /></label>
+            <div className="flex items-center gap-3">
+              <button onClick={() => save(k)} disabled={!m[k].subject.trim() || !m[k].body.trim()} className="bg-slate-900 px-3 py-1 text-xs font-semibold text-white disabled:opacity-40">Save</button>
+              {note[k] && <span className={`text-xs ${note[k]!.ok ? 'text-green-700' : 'text-red-700'}`}>{note[k]!.text}</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div>
+        <div className="mb-2 flex items-center gap-1.5 text-xs">
+          <b className="text-slate-700">What the winner sees when they sign in:</b>
+          {(['first', 'random'] as const).map(k => <button key={k} onClick={() => setShow(k)} className={`border px-2.5 py-0.5 font-medium ${show === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-600'}`}>{k === 'first' ? 'First place' : 'Random winner'}</button>)}
+        </div>
+        <div className="bg-slate-300 p-4">
+          <div className="mx-auto w-full max-w-lg border border-slate-300 bg-white shadow-xl">
+            <div className="flex items-center bg-slate-900 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white">Message from Mat Whizzer<span className="ml-auto normal-case font-normal underline">Later</span></div>
+            <div className="border-b border-slate-200 px-4 py-3"><h2 className="text-lg font-bold text-slate-900">{fill(m[show].subject)}</h2><p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{fill(m[show].body)}</p></div>
+            <ClaimForm key={show} demo={show === 'first' ? 'top' : 'random'} words={m.form} />
+          </div>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">This is a working copy: you can fill it in and press Submit to see what they see next. Nothing is saved from here. The email carries the same message with a “Sign in to claim your prize” button.</p>
+      </div>
+    </div>
+  )
+}
+
 // The Leaderboard tab (Kyle 2026-12-07): Leaderboard (Today / This week / All time), Winners (the challenge winners) and
 // Random Winners, each week listed
 function LeaderboardArea({ sandbox }: { sandbox: boolean }) {
-  const [sub, setSub] = useState<'board' | 'top' | 'random'>('board')
+  const [sub, setSub] = useState<'board' | 'top' | 'random' | 'words'>('board')
   return (
     <div className="space-y-4">
       <div className="flex gap-1 border-b border-slate-200">
-        {([['board', 'Leaderboard'], ['top', 'Winners'], ['random', 'Random Winners']] as const).map(([k, l]) => (
+        {([['board', 'Leaderboard'], ['top', 'Winners'], ['random', 'Random Winners'], ['words', 'Prize form & messages']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setSub(k)} className={`px-3 py-1.5 text-sm -mb-px border-b-2 ${sub === k ? 'border-black font-semibold text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
         ))}
       </div>
-      {sub === 'board' ? <LeaderboardTab sandbox={sandbox} /> : <WinnersTab key={sub} sandbox={sandbox} kind={sub} />}
+      {sub === 'board' ? <LeaderboardTab sandbox={sandbox} /> : sub === 'words' ? <PrizeWordsTab /> : <WinnersTab key={sub} sandbox={sandbox} kind={sub} />}
     </div>
   )
 }

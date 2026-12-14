@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { sandboxBody, sandboxQuery, type SandboxOpts } from './ChallengeCard'
-import { easternDate, weekStart, weekName, PRIVACY_LINE } from '@/lib/challenge'
+import { easternDate, weekStart, weekName, CHALLENGE_MESSAGES } from '@/lib/challenge'
 
 const box = 'border border-slate-200 bg-white p-5'
 const input = 'border border-slate-300 px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-black'
@@ -94,8 +94,9 @@ const WIN = {
   top: { head: 'You won the Daily Challenge!', bg: '#d4192a', line: 'You had the most correct answers in the fastest time this week.' },
   random: { head: 'Your name was drawn!', bg: '#0080c6', line: 'You were picked at random from everyone who played the Daily Challenge this week.' },
 }
-export function ClaimForm({ sandbox, refresh = 0, demo }: { sandbox?: SandboxOpts; refresh?: number; demo?: 'top' | 'random' }) {
-  const [data, setData] = useState<{ signedIn: boolean; sizes?: string[]; claims?: Claim[] } | null>(demo ? demoClaim(demo) : null)
+// words: the admin preview's unsaved words for the form (Kyle 2026-12-14: "i need to see the form")
+export function ClaimForm({ sandbox, refresh = 0, demo, words }: { sandbox?: SandboxOpts; refresh?: number; demo?: 'top' | 'random'; words?: { subject: string; body: string } }) {
+  const [data, setData] = useState<{ signedIn: boolean; sizes?: string[]; claims?: Claim[]; form?: { subject: string; body: string } } | null>(demo ? demoClaim(demo) : null)
   const [form, setForm] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [sent, setSent] = useState<'' | 'sent' | 'declined'>('')
@@ -107,6 +108,7 @@ export function ClaimForm({ sandbox, refresh = 0, demo }: { sandbox?: SandboxOpt
   const open = (data.claims ?? []).filter(c => !c.submitted_at && !c.declined_at)
   if (!open.length) return sandbox ? <div className={box}><p className="text-xs uppercase tracking-wide font-semibold text-slate-400 mb-1">Prize</p><p className="text-sm text-slate-500">{data.claims?.length ? 'Prize details sent.' : 'This player has no prize to claim.'}</p></div> : null
   const c = open[0]
+  const formWords = words ?? data.form ?? CHALLENGE_MESSAGES.form
   async function submit() {
     if (demo) { if (!form.shirt_size || !form.full_name || !form.address1 || !form.city || !form.zip) return setMsg({ ok: false, text: 'Pick a shirt size and fill in your name, address, city and ZIP' }); setSent('sent'); return }
     const r = await fetch('/api/challenge/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...sandboxBody(sandbox), id: c.id, ...form }) })
@@ -129,8 +131,10 @@ export function ClaimForm({ sandbox, refresh = 0, demo }: { sandbox?: SandboxOpt
     <div className="border" style={{ borderColor: '#b9dcf2', background: '#e8f4fc' }}>
       <p className="px-5 py-2 text-center text-lg font-bold uppercase tracking-wide text-white" style={{ background: WIN[c.kind].bg, fontFamily: "'Stardos Stencil', sans-serif" }}>{WIN[c.kind].head}</p>
       <div className="p-5">
-      <p className="text-sm text-slate-700 mb-1"><b>{weekName(c.week_start)}</b> ({weekLabel(c.week_start).replace('Week of ', 'week of ')}). {WIN[c.kind].line} Your prize is a Mat Whizzer hat and t-shirt.</p>
-      <p className="text-sm font-semibold text-slate-900 mb-3">Tell us your shirt size and where to send.</p>
+      <p className="text-sm text-slate-700 mb-1"><b>{weekName(c.week_start)}</b> ({weekLabel(c.week_start).replace('Week of ', 'week of ')}). {WIN[c.kind].line}</p>
+      {/* the message on the form: set on Daily Challenge → Leaderboard → Prize form & messages (Kyle 2026-12-14) */}
+      <p className="text-sm text-slate-700 mb-2 whitespace-pre-wrap">{formWords.body}</p>
+      <p className="text-sm font-semibold text-slate-900 mb-3">{formWords.subject}</p>
       <div className="grid gap-2 max-w-md">
         <label className="text-xs font-semibold text-slate-600">Shirt size
           <select value={form.shirt_size ?? ''} onChange={e => setForm({ ...form, shirt_size: e.target.value })} className={`${input} mt-1 block w-full font-normal`}><option value="">Pick a size…</option>{(data.sizes ?? []).map(s => <option key={s} value={s}>{SIZE_LABEL[s] ?? s}</option>)}</select>
@@ -142,7 +146,6 @@ export function ClaimForm({ sandbox, refresh = 0, demo }: { sandbox?: SandboxOpt
           {/* waive the prize (Kyle 2026-12-07: "give them an option to say no thanks") */}
           <button onClick={decline} className="border border-slate-400 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">No thanks, waive my prize</button>
         </div>
-        <p className="text-xs text-slate-600">{PRIVACY_LINE}</p>
         {msg && <p className={`text-sm ${msg.ok ? 'text-emerald-700' : 'text-red-600'}`}>{msg.text}</p>}
       </div>
       </div>

@@ -2,6 +2,8 @@
 // address2, city, state, zip } to send where to mail it. Sandbox: { sandbox, asOf, player } (admin).
 import { NextRequest, NextResponse } from 'next/server'
 import { challengeContext } from '@/lib/challengeServer'
+import { loadChallengeMessages } from '@/lib/challengeMessages'
+import { createSupabaseAdmin } from '@/lib/supabase/service'
 
 export const dynamic = 'force-dynamic'
 // Kyle 2026-12-07: small, medium, large, x large, xx large
@@ -13,7 +15,9 @@ export async function GET(req: NextRequest) {
   if (!ctx) return NextResponse.json({ signedIn: false, claims: [] })
   const { data, error } = await ctx.db.from('daily_challenge_claims').select('*').eq('sandbox', ctx.sandbox).eq('player', ctx.player).order('week_start', { ascending: false })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ signedIn: true, sizes: SIZES, claims: data ?? [] })
+  // the words on the form (set by Mat Whizzer), only fetched for someone with a prize
+  const form = (data ?? []).length ? (await loadChallengeMessages(createSupabaseAdmin())).form : undefined
+  return NextResponse.json({ signedIn: true, sizes: SIZES, claims: data ?? [], form: form ? { subject: form.subject, body: form.body } : undefined })
 }
 
 export async function POST(req: NextRequest) {

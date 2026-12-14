@@ -32,6 +32,9 @@ export async function GET(req: NextRequest) {
     // the week's prize, if first place has been messaged or the week picked (the Message first place button)
     const isWeek = scope !== 'day' && scope !== 'all'
     const { data: prize } = isWeek ? await db.from('daily_challenge_claims').select('player, notified_at, notify_error, submitted_at').eq('sandbox', sandbox).eq('week_start', week).eq('kind', 'top').maybeSingle() : { data: null }
+    // everyone with a prize that week (first place or a random-winner message)
+    const { data: wk } = isWeek ? await db.from('daily_challenge_claims').select('player, kind').eq('sandbox', sandbox).eq('week_start', week) : { data: [] }
+    const prizeOf = new Map<string, string>(((wk ?? []) as { player: string; kind: string }[]).map(c => [c.player, c.kind]))
     // every week played so far, newest first (the week picker)
     const allWeeks: string[] = []
     for (let w = weekStart(today); w >= WEEK_ONE && allWeeks.length < 60; w = addDays(w, -7)) allWeeks.push(w)
@@ -39,7 +42,7 @@ export async function GET(req: NextRequest) {
       allWeeks, over: isWeek && week < weekStart(today),
       prize: prize ? { first: rows[0]?.player === prize.player, notified_at: prize.notified_at, notify_error: prize.notify_error, submitted_at: prize.submitted_at } : null,
       week, today, scope: scope === 'day' || scope === 'all' ? scope : 'week', me: ctx?.player ?? null,
-      rows: rows.map((r, i) => ({ rank: i + 1, name: r.name, correct: r.correct, ms: r.ms, answered: r.answered, me: r.player === ctx?.player })),
+      rows: rows.map((r, i) => ({ rank: i + 1, player: r.player, prize: prizeOf.get(r.player) ?? null, name: r.name, correct: r.correct, ms: r.ms, answered: r.answered, me: r.player === ctx?.player })),
       winners: (weeks ?? []).map((w: { week_start: string; top_player: string | null; top_correct: number | null; top_ms: number | null; random_player: string | null; entrants: number }) => ({
         week: w.week_start, top: nameOf(w.top_player), top_correct: w.top_correct, top_ms: w.top_ms, random: nameOf(w.random_player), entrants: w.entrants,
       })),

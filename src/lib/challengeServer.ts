@@ -5,7 +5,8 @@ import { Resend } from 'resend'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
-import { easternDate, weekName, type Db } from '@/lib/challenge'
+import { easternDate, weekName, playerNames, type Db } from '@/lib/challenge'
+import { loadChallengeMessages } from '@/lib/challengeMessages'
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://matwhizzer.com'
 
@@ -34,13 +35,18 @@ export async function notifyWinner(db: Db, claim: { id: number; user_id: string 
     const { data } = await db.auth.admin.getUserById(claim.user_id)
     const email = data?.user?.email
     if (!email) throw new Error('no email on the account')
-    const how = claim.kind === 'top' ? 'had the most correct answers in the least time' : 'was drawn as this week\'s random winner'
+    // the saved first-place / random-winner message (Daily Challenge → Leaderboard → Prize form & messages), also
+    // kept on the prize so it shows above the form when they sign in
+    const admin = createSupabaseAdmin()
+    const t = (await loadChallengeMessages(admin))[claim.kind === 'top' ? 'first' : 'random']
+    const name = (await playerNames(db, [claim.user_id])).get(claim.user_id) ?? 'there'
+    const fill = (x: string) => x.replace(/\{name\}/g, name).replace(/\{week\}/g, weekName(claim.week_start))
+    const title = fill(t.subject).slice(0, 150), text = fill(t.body).slice(0, 4000)
+    await admin.from('daily_challenge_claims').update({ message_title: title, message_body: text }).eq('id', claim.id)
+    const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     const r = await new Resend(process.env.RESEND_API_KEY).emails.send({
-      from: 'Mat Whizzer <noreply@matwhizzer.com>', to: email,
-      subject: 'You won the Mat Whizzer Daily Challenge!',
-      html: `<p>Congratulations! You ${how} in ${weekName(claim.week_start)} of the Daily Challenge (the week of ${claim.week_start}).</p>
-<p>Your prize is a Mat Whizzer hat and t-shirt. To get it, tell us your shirt size and where to mail it: <a href="${SITE}/challenge/claim">${SITE}/challenge/claim</a> (you'll also see a notice on the site the next time you sign in).</p>
-<p>— Mat Whizzer</p>`,
+      from: 'Mat Whizzer <noreply@matwhizzer.com>', to: email, subject: title, text,
+      html: `${text.split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')}<p><a href="${SITE}/challenge/claim" style="background:#d4192a;color:#fff;padding:10px 20px;border-radius:4px;text-decoration:none;display:inline-block;">Sign in to claim your prize</a></p>`,
     })
     if (r.error) throw new Error(r.error.message)
   } catch (e) { error = (e as Error).message }

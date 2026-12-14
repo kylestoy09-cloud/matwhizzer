@@ -2,6 +2,13 @@
 
 ---
 
+## 2026-12-14 — Daily Challenge prize messages + more than one random winner a week
+
+- **Migration:** `docs/migrations/20261214_challenge_messages.sql`
+- **Change:** `outreach_templates_key_check` also allows `challenge_first`, `challenge_random`, `challenge_form`. `daily_challenge_claims`: UNIQUE (sandbox, week_start, kind) replaced by UNIQUE (sandbox, week_start, kind, player).
+- **Readers / writers:** Daily Challenge → Leaderboard → Prize form & messages (`src/lib/challengeMessages.ts`, `/api/admin/challenge-winners` PUT), the prize form (`/api/challenge/claim`), "Send random winner message" on the leaderboard. The weekly pick still makes one first-place and one random winner a week (decided once by `daily_challenge_weeks`).
+- **Status:** NOT RUN YET. Until it runs: messages use the starting words and can be edited per send but not saved; a week can hold only one random winner.
+
 ## 2026-12-14 — daily_challenge_claims: winner message + receipt check
 
 - **Migration:** `docs/migrations/20261214_challenge_prize_receipt.sql`

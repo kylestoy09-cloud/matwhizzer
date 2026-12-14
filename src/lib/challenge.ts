@@ -15,15 +15,33 @@ export const GRACE_MS = 1500
 // week after it is marked mailed
 export const RECEIPT_ASK_DAYS = 7
 export const PRIVACY_LINE = 'We only use this to mail your prize. Once you confirm it arrived, we delete your name, size and address.'
-export const FIRST_PLACE_MESSAGE = {
-  subject: 'You won {week} of the Mat Whizzer Daily Challenge!',
-  body: `Congratulations, {name}! You finished first in {week} of the Daily Challenge: the most correct answers in the least time.
+// the three prize messages Kyle sets (Daily Challenge → Leaderboard → Prize form & messages); these are the starting
+// words. first / random: sent to a winner as an email and shown above the prize form when they sign in ({name} {week}).
+// form: the words on the prize form itself (subject = the line above the boxes).
+export type ChallengeMessageKey = 'first' | 'random' | 'form'
+export const CHALLENGE_MESSAGES: Record<ChallengeMessageKey, { subject: string; body: string }> = {
+  first: {
+    subject: 'You won {week} of the Mat Whizzer Daily Challenge!',
+    body: `Congratulations, {name}! You finished first in {week} of the Daily Challenge: the most correct answers in the least time.
 
 You won a Mat Whizzer t-shirt. To claim it, sign in at matwhizzer.com. A form will pop up asking for your shirt size, name and mailing address.
 
-${PRIVACY_LINE}
+Mat Whizzer`,
+  },
+  random: {
+    subject: 'Your name was drawn in the Mat Whizzer Daily Challenge!',
+    body: `Congratulations, {name}! Your name was drawn from everyone who played {week} of the Daily Challenge.
+
+You won a Mat Whizzer t-shirt. To claim it, sign in at matwhizzer.com. A form will pop up asking for your shirt size, name and mailing address.
 
 Mat Whizzer`,
+  },
+  form: {
+    subject: 'Tell us your shirt size and where to send it.',
+    body: `Your prize is a Mat Whizzer t-shirt.
+
+${PRIVACY_LINE}`,
+  },
 }
 export const TZ = 'America/New_York'
 
@@ -129,7 +147,10 @@ export async function finalizeWeeks(db: Db, sandbox: boolean, today: string, not
     const { data: won } = await db.from('daily_challenge_claims').select('player').eq('sandbox', sandbox).gte('week_start', from).lt('week_start', week)
     const already = new Set(((won ?? []) as { player: string }[]).map(w => w.player))
     const top = s.find(x => x.correct > 0 && !already.has(x.player)) ?? null
-    const pool = s.filter(x => x.answered > 0 && x.player !== top?.player && !already.has(x.player))
+    // anyone already sent a prize message for this week by hand is out of the draw (Kyle 2026-12-14)
+    const { data: wk } = await db.from('daily_challenge_claims').select('player').eq('sandbox', sandbox).eq('week_start', week)
+    const thisWeek = new Set(((wk ?? []) as { player: string }[]).map(w => w.player))
+    const pool = s.filter(x => x.answered > 0 && x.player !== top?.player && !already.has(x.player) && !thisWeek.has(x.player))
     const random = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null
     const { error } = await db.from('daily_challenge_weeks').insert({
       sandbox, week_start: week, top_player: top?.player ?? null, top_correct: top?.correct ?? null, top_ms: top?.ms ?? null,
