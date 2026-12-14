@@ -451,10 +451,20 @@ export function RtfImportClient() {
     setMatchError(null)
     startTransition(async () => {
       try {
-      const data = await apiPost<{ reviewed: ReviewedTournament[] }>(
-        '/api/admin/rtf/match', from ? { ...from, gender } : { text, year, selected: [...selected], schoolOverrides, tournamentTypes, gender },
-      )
+      const ask = from ? { ...from, gender } : { text, year, selected: [...selected], schoolOverrides, tournamentTypes, gender }
+      let data = await apiPost<{ reviewed: ReviewedTournament[] }>('/api/admin/rtf/match', ask)
       if (data.error) { setMatchError(data.error); return }
+      // an out-of-state event asks about every school. The ones already on file as out-of-state, with a name unlike any
+      // NJ school, are confirmed here without asking (the old "Confirm all known out-of-state schools" button, pressed
+      // for you; Kyle 2026-12-13: "why do i have to confirm every school"). NJ matches and lookalikes are still asked.
+      const auto: Record<string, SchoolOverride> = {}
+      for (const t of data.reviewed ?? []) for (const f of [...t.school_flags, ...(t.team_score_flags ?? [])]) if (f.bulk_ok && f.school_id != null && f.display_name && !ask.schoolOverrides[f.raw]) auto[f.raw] = { type: 'oos', school_id: f.school_id, display_name: f.display_name }
+      if (Object.keys(auto).length) {
+        const merged = { ...ask.schoolOverrides, ...auto }
+        setSchoolOverrides(merged)
+        const again = await apiPost<{ reviewed: ReviewedTournament[] }>('/api/admin/rtf/match', { ...ask, schoolOverrides: merged })
+        if (!again.error && again.reviewed) data = again
+      }
       setReviewed(data.reviewed)
       setWrestlersStale(false)
       const d: Record<string, { start_date: string; end_date: string | null }> = {}
@@ -1032,11 +1042,13 @@ export function RtfImportClient() {
                         return true
                       }).length === 0
                       const ready = schoolsOk && wrestlersOk
+                      // folded away (Kyle 2026-12-13: "im not trying to figure out the bracket"): a by-team tournament is shown
+                      // as teams and their matches by weight, so the rounds need no checking. Open it only to mark a duplicate.
                       return (
-                        <div>
-                          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">
-                            Bout rounds — {t.bouts_for_review.filter(b => !b.is_duplicate).length} unique · {t.bouts_for_review.filter(b => b.is_duplicate).length} duplicate
-                          </p>
+                        <details className="border border-slate-200 bg-slate-50 px-3 py-2">
+                          <summary className="cursor-pointer text-xs font-semibold text-slate-500">
+                            Bout rounds (optional, nothing to do here) — {t.bouts_for_review.filter(b => !b.is_duplicate).length} bouts · {t.bouts_for_review.filter(b => b.is_duplicate).length} duplicate
+                          </summary>
                           {!ready ? (
                             <p className="text-xs text-slate-400 bg-slate-50 border border-slate-200 px-3 py-2">
                               {!schoolsOk
@@ -1067,7 +1079,7 @@ export function RtfImportClient() {
                               })}
                             />
                           )}
-                        </div>
+                        </details>
                       )
                     })()}
                   </div>

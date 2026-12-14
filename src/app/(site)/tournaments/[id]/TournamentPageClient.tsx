@@ -1,5 +1,6 @@
 'use client'
 
+import { TournamentByTeam } from './TournamentByTeam'
 import { useIsAdmin } from '@/components/useIsAdmin'
 import { TournamentStreamEdit } from '@/components/admin/TournamentStreamEdit'
 import { useState, useMemo } from 'react'
@@ -292,6 +293,7 @@ export function TournamentPageClient({
   bannerBg,
   bannerFg,
   hasBracket = false,
+  byTeam = false,
   streamUrl = null,
   tournamentGender = 'M',
   underBanner = null,
@@ -303,6 +305,7 @@ export function TournamentPageClient({
   bannerBg: string
   bannerFg: string
   hasBracket?: boolean
+  byTeam?: boolean                     // no bracket: teams, then each team's matches by weight (TournamentByTeam.tsx)
   streamUrl?: string | null           // shown only once an admin has set one (Kyle 2026-11-18)
   tournamentGender?: 'M' | 'F'
   underBanner?: React.ReactNode       // the memorial section, right under the banner (Kyle 2026-12-03)
@@ -745,7 +748,7 @@ export function TournamentPageClient({
       )}
 
       {/* Bracket link */}
-      {hasBracket && (
+      {hasBracket && !byTeam && (
         <div className="mb-5">
           <Link
             href={`/tournaments/${tournament.id}/bracket`}
@@ -757,7 +760,7 @@ export function TournamentPageClient({
       )}
 
       {/* Weight tabs + bout list */}
-      {weights.length === 0 ? (
+      {byTeam ? <TournamentByTeam bouts={allBouts} base={tournamentGender === 'F' ? '/girls' : '/boys'} /> : weights.length === 0 ? (
         <div className="border border-black bg-white p-8 text-center">
           <p className="text-sm text-slate-500">No bouts recorded for this tournament.</p>
         </div>
