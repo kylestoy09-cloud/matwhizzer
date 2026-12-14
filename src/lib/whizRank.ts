@@ -135,6 +135,10 @@ export type WhizRow = {
   whiz: number | null; prev_whiz: number | null; wrr: number; wrr_rank: number
   parts: { postseason: number; tournament: number; match: number }   // the WRR's three parts (Kyle 2026-12-05)
   finish: Finish; offseason: { rank: number; score: number } | null
+  // Kyle 2026-12-14: ranked at another weight in the last ranking → which way he moved, and his spots there
+  moved?: { from: number; dir: 'up' | 'down'; ranks: { list: string; rank: number }[] } | null
+  // teammates rated at this weight who are left off (one wrestler a school at a weight: the highest WRR stays)
+  also?: { name: string; wrr: number }[]
 }
 export type WhizNotice = { id: number; message: string; created_at: string }
 export type WhizBoard = { week: WhizWeek; weight: number; section: string; depth: number; rows: WhizRow[]; saved: boolean; submitted: boolean; source: 'saved' | 'previous week' | 'WRR'; unplaced: number; notices: WhizNotice[] }
@@ -168,11 +172,25 @@ export async function whizBoard(db: SupabaseClient, g: Side, weekId: number, wei
   for (const r of rated) { const t = moved.get(r.wrestler_id); if (t && t.season_id <= week.season_id) r.school_id = t.school_id }
   const off = await offBoards(db, rated.map(r => r.wrestler_id), week.season_id)
   const inList = inListOf(section, sections, /^(Region|District) /.test(section) ? await schoolAlignment(db, g, week.season_id) : new Map())
-  const pool = rated.filter(r => !off.has(r.wrestler_id) && r.school_id != null && inList(r.school_id)).sort((a, b) => b.hammer_score - a.hammer_score)
+  const pool0 = rated.filter(r => !off.has(r.wrestler_id) && r.school_id != null && inList(r.school_id)).sort((a, b) => b.hammer_score - a.hammer_score)
     .slice(0, weight === WHIZ_P4P ? P4P_POOL : undefined)
+  // one wrestler from a school at a weight (Kyle 2026-12-14): the school's highest WRR there stays; a teammate already
+  // saved on this week's board stays too (a saved board is never changed from under you). Not on the P4P board.
+  const keptSaved = weight === WHIZ_P4P ? new Map<string, number>() : await savedOrder(db, g, weekId, weight, section)
+  const left = new Map<number, string[]>()     // school → teammates left off
+  const pool = weight === WHIZ_P4P ? pool0 : (() => {
+    const has = new Set<number>(pool0.filter(r => keptSaved.has(r.wrestler_id)).map(r => r.school_id!))
+    return pool0.filter(r => {
+      if (keptSaved.has(r.wrestler_id)) return true
+      if (has.has(r.school_id!)) { left.set(r.school_id!, [...(left.get(r.school_id!) ?? []), r.wrestler_id]); return false }
+      has.add(r.school_id!); return true
+    })
+  })()
+  const leftWrr = new Map(pool0.map(r => [r.wrestler_id, Number(r.hammer_score)]))
   // rated at this weight but on no board: no school on the rating row, or a school with no section (Non-Public without its locale section)
   const unplaced = rated.filter(r => !off.has(r.wrestler_id) && (r.school_id == null || !sections.has(r.school_id))).length
   const ids = pool.map(r => r.wrestler_id)
+  const leftIds = [...left.values()].flat()
 
   const [saved, prevWeek, people, schools, finishes, offseason, { data: comp }, notices] = await Promise.all([
     savedOrder(db, g, weekId, weight, section),
@@ -182,8 +200,9 @@ export async function whizBoard(db: SupabaseClient, g: Side, weekId: number, wei
     })(),
     (async () => {
       const m = new Map<string, { name: string; grade: string | null }>()
-      for (let i = 0; i < ids.length; i += 300) {
-        const { data } = await db.from('wrestlers').select('id, first_name, last_name, suffix, grade').in('id', ids.slice(i, i + 300))
+      const all = [...ids, ...leftIds]
+      for (let i = 0; i < all.length; i += 300) {
+        const { data } = await db.from('wrestlers').select('id, first_name, last_name, suffix, grade').in('id', all.slice(i, i + 300))
         for (const w of data ?? []) m.set(w.id, { name: [w.first_name, w.last_name, w.suffix].filter(Boolean).join(' '), grade: w.grade })
       }
       return m
@@ -199,6 +218,21 @@ export async function whizBoard(db: SupabaseClient, g: Side, weekId: number, wei
     boardNotices(db, g, weekId, weight, section),
   ])
 
+  // ranked at another weight in the last ranking: which way he moved and his spots there
+  const movedFrom = new Map<string, { from: number; ranks: { list: string; rank: number }[] }>()
+  if (weight !== WHIZ_P4P) {
+    const { data: pw } = await db.from('individual_ranking_weeks').select('id').eq('season_id', week.season_id).eq('gender', g).eq('week_number', week.week_number - 1).maybeSingle()
+    if (pw) for (let i = 0; i < ids.length; i += 300) {
+      const { data } = await db.from('individual_rankings').select('wrestler_id, weight_class, stage, stage_entity, manual_rank').eq('week_id', pw.id).eq('gender', g).gt('weight_class', WHIZ_P4P).neq('weight_class', weight).not('manual_rank', 'is', null).in('wrestler_id', ids.slice(i, i + 300)).limit(5000)
+      for (const r of data ?? []) {
+        if (prevWeek.has(r.wrestler_id)) continue   // on this weight's board last week too: not a move
+        const m = movedFrom.get(r.wrestler_id) ?? { from: r.weight_class as number, ranks: [] }
+        if (m.from === r.weight_class) m.ranks.push({ list: listOf(r.stage as string, r.stage_entity as string), rank: r.manual_rank as number })
+        movedFrom.set(r.wrestler_id, m)
+      }
+    }
+  }
+  const stageRank = (l: string) => (l === WHIZ_STATE ? 0 : l.startsWith('Region ') ? 2 : l.startsWith('District ') ? 3 : 1)
   const base = saved.size ? saved : prevWeek
   const source: WhizBoard['source'] = saved.size ? 'saved' : prevWeek.size ? 'previous week' : 'WRR'
   const wrrRank = new Map(pool.map((r, i) => [r.wrestler_id, i + 1]))
@@ -217,6 +251,8 @@ export async function whizBoard(db: SupabaseClient, g: Side, weekId: number, wei
     parts: { postseason: Number(r.postseason_adjusted), tournament: Number(r.tournament_score), match: Number(r.match_score) },
     finish: finishes.get(r.wrestler_id) ?? { district: null, region: null, state: null },
     offseason: offseason.get(r.wrestler_id) ?? null,
+    moved: movedFrom.has(r.wrestler_id) ? { from: movedFrom.get(r.wrestler_id)!.from, dir: weight > movedFrom.get(r.wrestler_id)!.from ? 'up' : 'down', ranks: movedFrom.get(r.wrestler_id)!.ranks.sort((a, b) => stageRank(a.list) - stageRank(b.list)) } : null,
+    also: (left.get(r.school_id!) ?? []).map(id => ({ name: people.get(id)?.name ?? '—', wrr: leftWrr.get(id) ?? 0 })),
   }))
   return { week, weight, section, depth: whizDepth(section), rows, saved: saved.size > 0, submitted: !!comp, source, unplaced, notices }
 }

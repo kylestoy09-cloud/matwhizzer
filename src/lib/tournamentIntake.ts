@@ -134,6 +134,25 @@ async function schoolPools(db: Db, g: G, seasonId: number | null, schools: numbe
         for (const p of pairs) { const w = by.get(p.id); if (w) add(p.school, w) }
       }
     }
+    // anyone who wrestled a tournament bout for the school this season or last: the only place an out-of-state school's
+    // wrestlers are on file (2026-12-14: five Suffern (NY) wrestlers at the Harry McLaughlin Invitational were made new
+    // profiles though each had one from last season)
+    if (seasonId != null) {
+      const labels = [seasonId, seasonId - 1].map(y => `${y - 1}-${String(y).slice(2)}`)
+      const { data: ts } = await db.from(T(g).tourn).select('id').in('season', labels).limit(5000)
+      const tids = (ts ?? []).map(t => t.id as string)
+      const pairs: { school: number; id: string }[] = []
+      for (let i = 0; i < tids.length; i += 100) for (const n of [1, 2] as const) {
+        const { data } = await db.from(T(g).bouts).select(`wrestler${n}_id, wrestler${n}_school_id`).in('in_season_tournament_id', tids.slice(i, i + 100)).in(`wrestler${n}_school_id`, schools).not(`wrestler${n}_id`, 'is', null).limit(20000)
+        for (const r of (data ?? []) as unknown as Record<string, string | number>[]) pairs.push({ school: r[`wrestler${n}_school_id`] as number, id: r[`wrestler${n}_id`] as string })
+      }
+      const ids4 = [...new Set(pairs.map(p => p.id))]
+      for (let i = 0; i < ids4.length; i += 300) {
+        const { data: ws } = await db.from('wrestlers').select('id, first_name, last_name').in('id', ids4.slice(i, i + 300))
+        const by = new Map((ws ?? []).map(w => [w.id, w]))
+        for (const p of pairs) { const w = by.get(p.id); if (w) add(p.school, w) }
+      }
+    }
     // the school's rosters of the last two seasons too (a profile carries no school)
     if (seasonId != null) {
       const { data: ro2 } = await db.from(T(g).rosters).select('school_id, wrestler_id').in('season_id', [seasonId - 1, seasonId - 2]).in('school_id', schools).not('wrestler_id', 'is', null).limit(20000)

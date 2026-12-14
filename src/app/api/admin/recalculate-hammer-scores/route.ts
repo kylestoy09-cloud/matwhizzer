@@ -244,13 +244,10 @@ async function buildMainWeightMap(
       }
     }
   }
-  for (const [wid, counts] of dualCounts) {
-    let best = ''; let bestCount = 0
-    for (const [wc, n] of counts) if (n > bestCount) { bestCount = n; best = wc }
-    if (best) mainWeight.set(wid, best)
-  }
-
-  // 2. In-season tournament bouts — overwrite with last tournament's weight (chronological)
+  // 2. In-season tournament bouts are counted with the duals: a wrestler's weight is the one most of this season's
+  // bouts were at (Kyle 2026-12-14: "put everyone at the weight a majority of their matches have been at"; before, the
+  // last tournament's weight replaced the duals'). A tie goes to the weight wrestled most recently in a tournament.
+  const lastTourWeight = new Map<string, string>()
   const istTable  = gender === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments'
   const boutTable = gender === 'F' ? 'tournament_bouts_girls'      : 'tournament_bouts'
   const { data: isTs } = await db.from(istTable)
@@ -263,9 +260,20 @@ async function buildMainWeightMap(
     for (const b of (bouts ?? [])) {
       const nwc = normalizeWeight((b as any).weight_class, gender as 'M' | 'F')
       if (!nwc) continue
-      if ((b as any).wrestler1_id) mainWeight.set((b as any).wrestler1_id, nwc)
-      if ((b as any).wrestler2_id) mainWeight.set((b as any).wrestler2_id, nwc)
+      for (const wid of [(b as any).wrestler1_id, (b as any).wrestler2_id] as (string | null)[]) {
+        if (!wid) continue
+        if (!dualCounts.has(wid)) dualCounts.set(wid, new Map())
+        const c = dualCounts.get(wid)!
+        c.set(nwc, (c.get(nwc) ?? 0) + 1)
+        lastTourWeight.set(wid, nwc)
+      }
     }
+  }
+  for (const [wid, counts] of dualCounts) {
+    const top = Math.max(...counts.values())
+    const tied = [...counts].filter(([, n]) => n === top).map(([wc]) => wc)
+    const lt = lastTourWeight.get(wid)
+    mainWeight.set(wid, lt && tied.includes(lt) ? lt : tied[0])
   }
 
   // 3. Postseason entries — highest priority, final override
