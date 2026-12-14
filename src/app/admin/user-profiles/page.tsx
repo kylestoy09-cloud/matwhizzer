@@ -1,19 +1,13 @@
 import { redirect } from 'next/navigation'
-import { createSupabaseServer } from '@/lib/supabase/server'
+import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { UserProfilesClient } from './UserProfilesClient'
 
 export const dynamic = 'force-dynamic'
 
-const SUPER_ADMIN_EMAIL = 'kyle.stoy09@gmail.com'
-
 // User Profiles (was Admin Profiles; Kyle 2026-12-11): three user levels — admin, school, user — and the message center
 export default async function UserProfilesPage() {
-  const supabase = await createSupabaseServer()
-  const { data: { user } } = await supabase.auth.getUser()
-
-  if (!user || user.email !== SUPER_ADMIN_EMAIL) {
-    redirect('/admin')
-  }
+  // every admin (Kyle 2026-12-14: one admin level, the same access as his)
+  if (!(await getAdminUser())) redirect('/admin/login')
 
   return (
     <div className="max-w-5xl mx-auto py-8 px-4">
