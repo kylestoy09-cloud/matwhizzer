@@ -2,6 +2,20 @@
 
 ---
 
+## 2026-12-14 — Automatic reply when a parent is approved to score
+
+**Tables affected:** `outreach_templates` (key rule widened to allow `scoring_on`; new column `auto_send boolean NOT NULL DEFAULT false`). Migration: `docs/migrations/20261214_scoring_auto_reply.sql`.
+
+**What changed:** Kyle: "i just approved 4 parents for scoring capabilities - i need a way to send them a message i should be able to set up autoreplies on those."
+- The message a parent gets when scoring is turned on is saved as template `scoring_on`; `auto_send` says whether it goes out by itself.
+- It is sent as an email and as a site pop-up (`user_messages`, picked person). Each send is logged as `parent_scoring_message`.
+- Code: `src/lib/scoringReply.ts`, `/api/admin/parent-scorers`, `/api/coach/team`; page: Admin → School Requests → Parent scoring.
+
+**Reversible?** Yes (delete the `scoring_on` row; drop the column).
+**Verified?** Until the migration runs the page sends the default words by hand and says the migration is needed to save or automate.
+
+---
+
 ## 2026-12-13 — Tournament marked complete
 
 **What changed:** Kyle: "add a complete tournament button on the tournament overview page as well as the tournament hub list. then let me sort past by complete or incomplete". A Complete button on the Hub tournament's Overview and on each row of the Hub list (click again to undo), and a Complete / Incomplete filter that shows with Past. Set by hand; nothing public reads it.

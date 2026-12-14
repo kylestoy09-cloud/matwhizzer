@@ -4,6 +4,7 @@
 //   GET ?school&program → { private, followers (count), requests: [pending, with email], approved: [with email] }
 //   PUT { school, program, private }           → Coaches Corner private (team posts for approved fans) or public
 //   PUT { school, program, user_id, approve }  → approve a request (true) or decline / remove someone (false)
+import { autoScoringReply } from '@/lib/scoringReply'
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { requireCoach, type Program } from '@/lib/auth/coachAccess'
@@ -72,6 +73,8 @@ export async function PUT(req: NextRequest) {
     if (error) return bad(/can_score/.test(error.message) ? 'Parent scoring turns on shortly' : error.message, 500)
     if (!data?.length) return bad('Approve them first')
     await logAdmin(db, { admin_email: c.email, action: b.can_score ? 'coach_parent_scoring_on' : 'coach_parent_scoring_off', entity_type: 'school', entity_id: String(school), details: { program, user_id: b.user_id } })
+    // the saved reply, when it is set to go out by itself (src/lib/scoringReply.ts)
+    if (b.can_score && (program === 'M' || program === 'F')) await autoScoringReply(db, { user_id: b.user_id!, school_id: school, program }, c.email ?? null)
     return NextResponse.json({ ok: true })
   }
   if (b.approve) {

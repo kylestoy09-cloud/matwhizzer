@@ -358,6 +358,14 @@ export async function POST(req: NextRequest) {
       if (registry_id) {
         await (client as any).from('tournament_registry').update({ in_season_tournament_id: tid }).eq('id', registry_id)
       }
+      // a tournament entered from here with no Hub line gets one (2026-12-14: Lancer Kickoff was on the public
+      // Tournaments page but not in the Tournament Hub, which lists registry lines)
+      else {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const c = client as any
+        const { data: has } = await c.from('tournament_registry').select('id').eq('in_season_tournament_id', tid).limit(1)
+        if (!has?.length) await c.from('tournament_registry').insert({ season: SEASON, name: cleanEventName(t.name), date_start: dates.start_date, date_end: dates.end_date ?? dates.start_date, state: tournamentType === 'outside' ? null : 'NJ', event_type: 'tournament', gender, in_season_tournament_id: tid })
+      }
 
       const bq = await client.from(boutTable).select('id', { count: 'exact', head: true }).eq('in_season_tournament_id', tid)
       const hasBouts = (bq.count ?? 0) > 0

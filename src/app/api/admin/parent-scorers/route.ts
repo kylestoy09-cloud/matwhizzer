@@ -2,11 +2,14 @@
 // going to allow parents to score"). Admin only. Once the program has a head coach, the coach decides (Users page) and is
 // asked about each parent Mat Whizzer turned on (src/app/api/coach/team).
 //   GET  → { rows: [{ user_id, school_id, school, program, name, email, status, can_score, requested_at }] }
-//   POST { user_id, school_id, program, can_score } → on (approved, scoring) / off
+//   POST { user_id, school_id, program, can_score } → on (approved, scoring) / off; on sends the saved reply when it is set to go out by itself
+//   POST { action: 'message', user_id, school_id, program } → sends the reply (email + site pop-up) by hand
+//   PUT  { subject, body, auto } → saves the reply and whether it goes out by itself (src/lib/scoringReply.ts)
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { logAdmin } from '@/lib/adminLog'
+import { autoScoringReply, loadScoringReply, saveScoringReply, sendScoringReply } from '@/lib/scoringReply'
 
 export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
@@ -34,8 +37,13 @@ export async function GET() {
   const un = new Map((us ?? []).map(u => [u.id as string, u.username as string | null]))
   const email = new Map<string, string | null>()
   await Promise.all(ids.map(async id => { const { data: u } = await db.auth.admin.getUserById(id); email.set(id, u?.user?.email ?? null) }))
+  // who has been sent the reply, and when (the log of each send)
+  const { data: sentLog } = await db.from('admin_activity_log').select('created_at, details').eq('action', 'parent_scoring_message').order('created_at')
+  const sent = new Map<string, string>()
+  for (const l of sentLog ?? []) { const d = l.details as { user_id?: string; program?: string } | null; if (d?.user_id) sent.set(`${d.user_id}|${d.program}`, l.created_at as string) }
   return NextResponse.json({
-    rows: rows.map(r => ({ user_id: r.user_id, school_id: r.school_id, school: sn.get(r.school_id) ?? `School ${r.school_id}`, program: r.program, name: un.get(r.user_id) ?? null, email: email.get(r.user_id) ?? null, status: r.status, can_score: !!r.can_score, requested_at: r.score_requested_at }))
+    reply: await loadScoringReply(db),
+    rows: rows.map(r => ({ messaged_at: sent.get(`${r.user_id}|${r.program}`) ?? null, user_id: r.user_id, school_id: r.school_id, school: sn.get(r.school_id) ?? `School ${r.school_id}`, program: r.program, name: un.get(r.user_id) ?? null, email: email.get(r.user_id) ?? null, status: r.status, can_score: !!r.can_score, requested_at: r.score_requested_at }))
       .sort((a, b) => Number(a.can_score) - Number(b.can_score) || (a.requested_at ?? '').localeCompare(b.requested_at ?? '')),
   })
 }
@@ -43,8 +51,16 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const user = await getAdminUser()
   if (!user) return bad('Unauthorized', 401)
-  const b = await req.json().catch(() => ({})) as { user_id?: string; school_id?: number; program?: string; can_score?: boolean }
+  const b = await req.json().catch(() => ({})) as { user_id?: string; school_id?: number; program?: string; can_score?: boolean; action?: string }
   const school = Number(b.school_id), program = b.program === 'F' ? 'F' : b.program === 'M' ? 'M' : null
+  if (b.action === 'message') {
+    if (!b.user_id || !Number.isInteger(school) || !program) return bad('user_id, school_id and program')
+    const db = createSupabaseAdmin()
+    const { data: m } = await db.from('school_team_members').select('can_score').eq('user_id', b.user_id).eq('school_id', school).eq('program', program).maybeSingle()
+    if (!m?.can_score) return bad('Scoring is not on for this parent')
+    const r = await sendScoringReply(db, { user_id: b.user_id, school_id: school, program }, user.email ?? null, 'hand')
+    return r.ok ? NextResponse.json(r) : bad(r.error ?? 'Could not send it', 500)
+  }
   if (!b.user_id || !Number.isInteger(school) || !program || typeof b.can_score !== 'boolean') return bad('user_id, school_id, program and can_score')
   const db = createSupabaseAdmin()
   if ((await coached(db)).has(`${school}|${program}`)) return bad('This program has a head coach: they decide on their Users page')
@@ -56,5 +72,19 @@ export async function POST(req: NextRequest) {
   if (error) return bad(/score_by_admin|score_granted_by|coach_kept_at/.test(error.message) ? 'Run docs/migrations/20261211_parent_scoring_no_coach.sql first' : error.message, 500)
   if (!data?.length) return bad('No such request')
   await logAdmin(db, { admin_email: user.email ?? null, action: b.can_score ? 'parent_scoring_on_no_coach' : 'parent_scoring_off_no_coach', entity_type: 'school', entity_id: String(school), details: { program, user_id: b.user_id } })
+  if (b.can_score) await autoScoringReply(db, { user_id: b.user_id, school_id: school, program }, user.email ?? null)
+  return NextResponse.json({ ok: true })
+}
+
+export async function PUT(req: NextRequest) {
+  const user = await getAdminUser()
+  if (!user) return bad('Unauthorized', 401)
+  const b = await req.json().catch(() => ({})) as { subject?: string; body?: string; auto?: boolean }
+  const subject = String(b.subject ?? '').trim().slice(0, 120), body = String(b.body ?? '').trim().slice(0, 2000)
+  if (!subject || !body) return bad('The message needs a subject and words')
+  const db = createSupabaseAdmin()
+  const err = await saveScoringReply(db, { subject, body, auto: !!b.auto })
+  if (err) return bad(err, 500)
+  await logAdmin(db, { admin_email: user.email ?? null, action: 'parent_scoring_reply_saved', entity_type: 'outreach_template', entity_id: 'scoring_on', details: { auto: !!b.auto } })
   return NextResponse.json({ ok: true })
 }
