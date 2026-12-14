@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
 import { GlobalTaskPanel } from './GlobalTaskPanel'
+import { TaskCard } from './TaskCard'
 
 type Props = {
   header: React.ReactNode
@@ -30,12 +31,10 @@ function HubShellInner({ header, children }: Props) {
       <div className="flex gap-4 flex-1">
 
         {/* Task card */}
-        <div className="w-72 shrink-0 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden" style={{ minHeight: 400 }}>
-          {currentUser && <GlobalTaskPanel currentUser={currentUser} />}
-        </div>
+        <TaskCard>{currentUser && <GlobalTaskPanel currentUser={currentUser} />}</TaskCard>
 
         {/* Workspace — always visible, no task selection */}
-        <div className="flex-1 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden overflow-y-auto" style={{ minHeight: 400 }}>
+        <div className="flex-1 min-w-0 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden overflow-y-auto" style={{ minHeight: 400 }}>
           {children}
         </div>
 

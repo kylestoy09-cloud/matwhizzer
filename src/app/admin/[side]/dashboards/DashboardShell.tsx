@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { GlobalTaskPanel } from './GlobalTaskPanel'
+import { TaskCard } from './TaskCard'
 import { Workspace } from './Workspace'
 import { SchoolDirectoryWorkspace } from './tools/SchoolDirectoryWorkspace'
 import { SchoolDirectoryWorkspaceGirls } from './tools/SchoolDirectoryWorkspaceGirls'
@@ -78,9 +79,7 @@ function DashboardShellInner({ dashboard, header, defaultContent, defaultLabel =
       <div className="flex gap-4 flex-1">
 
         {/* Task card — global task panel */}
-        <div className="w-72 shrink-0 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden" style={{ minHeight: 400 }}>
-          {currentUser && <GlobalTaskPanel currentUser={currentUser} dashboard={dashboard} />}
-        </div>
+        <TaskCard>{currentUser && <GlobalTaskPanel currentUser={currentUser} dashboard={dashboard} />}</TaskCard>
 
         {/* Workspace card: tabs */}
         <div className="flex-1 min-w-0 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col" style={{ minHeight: 400 }}>
