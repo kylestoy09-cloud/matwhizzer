@@ -5,7 +5,9 @@
 // The schedule keeps its own page (calendars work differently).
 
 import { MockParentScoring } from './MockParentScoring'
-import { MockAccess } from './MockAccess'
+import { MockAccess, ParentFlowOverlay } from './MockAccess'
+import { ScoreCourse } from '@/app/whizzer-scoring-101/ScoreCourse'
+import { JOIN_CLASS, LiveScoringJoinStyle, LiveScoringJoinNote } from '@/components/site/LiveScoringJoin'
 import { HomeBanner } from '@/components/site/HomeBannerBar'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { SitePageHeader } from '@/components/site/SitePageHeader'
@@ -268,6 +270,11 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   const [page, setPage] = useState<Page>('home')   // opens on the home page, as the site does (Kyle 2026-12-06)
   // signed in as a parent who scores for a team (Kyle 2026-12-11): the Live Scoring tab first, as live
   const [asParent, setAsParent] = useState(false)
+  // the parent click-through (Kyle 2026-12-14): approval email → the site's pop-up → the course → Accept → home, with
+  // Live Scoring joining this header. flow = the screen they're on; joinNew = the tab just joined (animation + note)
+  const [flow, setFlow] = useState<null | 'email' | 'popup' | 'course'>(null)
+  const [joinNew, setJoinNew] = useState(false)
+  const startFlow = () => { setAsParent(false); setJoinNew(false); setPage('home'); setMenu(null); setFlow('email') }
   // ?page=wrestler (etc.) opens the mock on that page (Kyle 2026-11-29: couldn't find the career board)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('page')
@@ -510,12 +517,13 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           </div>
           {!proposed && hamburger}
         </div>
+        {joinNew && <><LiveScoringJoinStyle /><LiveScoringJoinNote onClose={() => setJoinNew(false)} /></>}
         <div className={`${girls ? 'bg-rose-800' : 'bg-slate-800'} border-b border-black overflow-x-auto sm:overflow-visible`}>
           <div className="flex items-center gap-0.5 px-3 py-1.5 whitespace-nowrap min-w-max w-full">
             {(asParent ? [{ key: 'live-scoring' as Page, label: 'Live Scoring' }, ...NAV] : NAV).map(n => {
               const active = n.key === 'postseason' ? ['ps-team', 'ps-individual', 'region', 'district', 'state'].includes(page) : page === n.key
               const cls = `px-3 py-1 text-sm transition-colors rounded-none ${active ? 'text-white font-semibold underline underline-offset-4' : 'text-white/70 hover:text-white hover:bg-white/10'}`
-              if (!n.menu) return <button key={n.key} onClick={() => { setPage(n.key as Page); setMenu(null) }} className={cls}>{n.label}</button>
+              if (!n.menu) return <button key={n.key} onClick={() => { setPage(n.key as Page); setMenu(null) }} className={`${cls} ${joinNew && n.key === 'live-scoring' ? JOIN_CLASS : ''}`}>{n.label}</button>
               return (
                 <div key={n.key} className="relative" onMouseEnter={() => setMenu(n.key)} onMouseLeave={() => setMenu(null)}>
                   <button onClick={() => (n.menuOnly ? setMenu(m => (m === n.key ? null : n.key)) : (setPage(n.key as Page), setMenu(null)))} className={cls}>
@@ -555,13 +563,25 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       {/* who's looking (Kyle 2026-12-11): a parent scorer gets the Live Scoring tab, first */}
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-slate-50 px-4 py-1.5 text-xs text-slate-700">
         <span className="font-semibold">Signed in as:</span>
-        <label className="flex items-center gap-1"><input type="radio" checked={!asParent} onChange={() => { setAsParent(false); if (page === 'live-scoring') setPage('home') }} />A fan</label>
+        <label className="flex items-center gap-1"><input type="radio" checked={!asParent} onChange={() => { setAsParent(false); setJoinNew(false); setFlow(null); if (page === 'live-scoring') setPage('home') }} />A fan</label>
         <label className="flex items-center gap-1"><input type="radio" checked={asParent} onChange={() => { setAsParent(true); setPage('live-scoring') }} />A parent who scores (live 12-11)</label>
-        <button onClick={() => { setAsParent(false); setPage('access') }} className={`ml-2 border px-2.5 py-0.5 font-semibold ${page === 'access' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-400 bg-white text-slate-800'}`}>Approvals &amp; prizes: emails, pop-ups, menu demo (live 12-14)</button>
+        <button onClick={startFlow} className={`ml-2 border px-2.5 py-0.5 font-semibold ${flow ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-700 bg-white text-emerald-800'}`}>▶ A parent just approved: click through it (live 12-14)</button>
+        <button onClick={() => { setFlow(null); setAsParent(false); setPage('access') }} className={`ml-2 border px-2.5 py-0.5 font-semibold ${page === 'access' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-400 bg-white text-slate-800'}`}>Approvals &amp; prizes: emails, pop-ups, menu demo (live 12-14)</button>
       </div>
       {/* Home Page Banner (Kyle 2026-12-09, mock first): this side's live banners take turns, one per visit */}
       {previews && page === 'home' && <HomeBanner />}
-      <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>
+      {/* the click-through's place on the way (each screen is clicked through as the parent would) */}
+      {(flow || joinNew) && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-4 py-1.5 text-xs text-emerald-900">
+          <b>Click-through:</b>
+          {(['1 Approval email', '2 Pop-up on the site', '3 Whizzer Scoring 101', '4 Accept scoring access', '5 Live Scoring joins the menu'] as const).map((l, n) => { const on = flow === 'email' ? 0 : flow === 'popup' ? 1 : flow === 'course' ? 2 : 4; return <span key={l} className={n === on || (on === 2 && n === 3) ? 'bg-emerald-700 px-1.5 py-0.5 font-semibold text-white' : n < on ? 'text-emerald-700' : 'text-slate-400'}>{l}</span> })}
+          <button onClick={startFlow} className="ml-auto underline">Start over</button>
+        </div>
+      )}
+      {(flow === 'email' || flow === 'popup') && <ParentFlowOverlay step={flow} girls={girls} onNext={() => setFlow(flow === 'email' ? 'popup' : 'course')} onClose={() => setFlow(null)} />}
+      {flow === 'course'
+        ? <div className="bg-slate-100 text-slate-900"><ScoreCourse preview={{ onAccept: () => { setFlow(null); setAsParent(true); setPage('home'); setJoinNew(true); window.scrollTo({ top: 0, behavior: 'smooth' }) } }} /></div>
+        : <div className="bg-white px-4 sm:px-8 py-8">{body[page]}</div>}
     </div>
   )
 }

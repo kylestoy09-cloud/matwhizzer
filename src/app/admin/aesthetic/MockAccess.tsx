@@ -189,3 +189,45 @@ export function ParentOnboarding({ girls, at = 1 }: { girls: boolean; at?: numbe
     </div>
   )
 }
+
+/** The parent click-through's first two screens (Kyle 2026-12-14: "the demo is not click through like we discuss"):
+ *  their inbox with the approval email, then the site with the take-the-course pop-up. Each is clicked to go on, as the
+ *  parent would. The course, the graduate pop-up and the tab joining the menu follow in MockSite. */
+export function ParentFlowOverlay({ step, girls, onNext, onClose }: { step: 'email' | 'popup'; girls: boolean; onNext: () => void; onClose: () => void }) {
+  const [t, setT] = useState<Template[]>(APPROVAL_TEMPLATES)
+  useEffect(() => { fetch('/api/admin/approval-center', { cache: 'no-store' }).then(r => r.json()).then(d => { if (d.templates?.length) setT(d.templates) }).catch(() => {}) }, [])
+  const who = { ...WHO, team: girls ? 'girls' : 'boys' }
+  const tp = (k: TemplateKey) => { const x = t.find(y => y.key === k) ?? APPROVAL_TEMPLATES.find(y => y.key === k)!; return { subject: fillTemplate(x.subject, who), body: fillTemplate(x.body, who), button: x.link?.text ?? 'Take Whizzer Scoring 101', href: x.link?.href ?? '/whizzer-scoring-101' } }
+  if (step === 'email') {
+    const e = tp('scoring_on'), pars = e.body.split(/\n{2,}/), at = buttonAfter(pars, e.href)
+    const btn = <p><button onClick={onNext} className="rounded bg-slate-800 px-5 py-2.5 text-white ring-4 ring-emerald-300">{e.button}</button></p>
+    return (
+      <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-700/80 p-4" role="dialog" aria-modal="true">
+        <div className="my-8 w-full max-w-xl bg-white shadow-2xl">
+          <div className="flex items-center bg-slate-200 px-4 py-2 text-xs font-semibold text-slate-600">Their inbox<button onClick={onClose} className="ml-auto underline">Close the click-through</button></div>
+          <div className="border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-500">From <b className="text-slate-700">Mat Whizzer</b> &lt;noreply@matwhizzer.com&gt;<div className="mt-0.5 text-sm font-semibold text-slate-900">{e.subject}</div></div>
+          <div className="space-y-3 px-4 py-3 text-sm text-slate-800">
+            {pars.map((p, i) => <Fragment key={i}><p className="whitespace-pre-wrap">{p}</p>{i === at && btn}</Fragment>)}
+            {at < 0 && btn}
+          </div>
+        </div>
+      </div>
+    )
+  }
+  const p = tp('scoring_course')
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+      <div className="w-full max-w-md border border-slate-300 bg-white shadow-xl">
+        <div className="bg-slate-900 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white">Message from Mat Whizzer</div>
+        <div className="px-4 py-3">
+          <h2 className="text-lg font-bold text-slate-900">{p.subject}</h2>
+          <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{p.body}</p>
+          <div className="mt-4 flex items-center gap-3">
+            <button onClick={onNext} className="bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white">{p.button} →</button>
+            <button onClick={onClose} className="ml-auto text-sm text-slate-500 underline">Later</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

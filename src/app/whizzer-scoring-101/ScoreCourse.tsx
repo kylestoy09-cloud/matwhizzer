@@ -89,7 +89,8 @@ const PRACTICE = LESSONS.length
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
 
-export function ScoreCourse() {
+// preview: run inside the Aesthetic Tool's click-through (nothing saved; Accept calls onAccept instead of going home)
+export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } = {}) {
   const [at, setAt] = useState(0)                       // lesson shown (PRACTICE = your turn)
   const [seen, setSeen] = useState<Set<number>>(new Set())
   const [mode, setMode] = useState<ScoreMode>('clock')
@@ -107,7 +108,7 @@ export function ScoreCourse() {
   const run = useRef(0)
 
   useEffect(() => { const b = new URLSearchParams(location.search).get('back'); if (b && b.startsWith('/') && !b.startsWith('//')) setBack(b) }, [])
-  useEffect(() => { fetch('/api/score-course', { cache: 'no-store' }).then(r => r.json()).then(d => { if (d.done) { setSeen(new Set(LESSONS.map((_, i) => i))); setPracticed(true); setSaved(true) } }).catch(() => {}) }, [])
+  useEffect(() => { if (preview) return; fetch('/api/score-course', { cache: 'no-store' }).then(r => r.json()).then(d => { if (d.done) { setSeen(new Set(LESSONS.map((_, i) => i))); setPracticed(true); setSaved(true) } }).catch(() => {}) }, [preview])
 
   const find = useCallback((st: Step): HTMLButtonElement | null => {
     const root = stage.current
@@ -172,6 +173,8 @@ export function ScoreCourse() {
   const [grad, setGrad] = useState(false)
   useEffect(() => { if (allSeen && practiced && !saved) setGrad(true) }, [allSeen, practiced, saved])
   const accept = async () => {
+    // the Aesthetic Tool's click-through: nothing is saved, and it goes on to the next screen there
+    if (preview) { setSaved(true); setGrad(false); preview.onAccept(); return }
     setAccepting(true)
     await fetch('/api/score-course', { method: 'POST' }).catch(() => {})
     setSaved(true)
@@ -191,6 +194,7 @@ export function ScoreCourse() {
   return (
     <div className="mx-auto max-w-5xl px-3 py-5">
       <h1 className="text-2xl font-bold">Whizzer Scoring 101</h1>
+      {preview && !saved && <button onClick={() => { setSeen(new Set(LESSONS.map((_, i) => i))); setPracticed(true) }} className="mt-1 border border-amber-500 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">Preview only: skip to the end (a real parent has to finish every lesson and the practice bout)</button>}
       <p className="mt-1 text-sm text-slate-600">How to score a match on Mat Whizzer: five short lessons on the real score tool, then you score a practice bout. You do this once before your first match.</p>
       {grad && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
