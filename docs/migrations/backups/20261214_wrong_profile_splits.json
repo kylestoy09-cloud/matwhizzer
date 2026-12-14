@@ -1,0 +1,362 @@
+[
+ {
+  "made": {
+   "id": "0c800772-1b18-423c-a4e9-350a4110b3c9",
+   "tn": "Ron Mazzola%",
+   "first": "Luca",
+   "last": "Pallies",
+   "grade": "Fr",
+   "gy": 2030,
+   "oos": false,
+   "school": 260
+  },
+  "tournament": "d7e8d265-0965-410e-8647-504573d4410b",
+  "moved": {
+   "bouts1": [
+    {
+     "id": "6fa9af74-98c6-4ed5-a4ab-de98055dad5d",
+     "in_season_tournament_id": "d7e8d265-0965-410e-8647-504573d4410b",
+     "weight_class": 144,
+     "round": "R1",
+     "wrestler1_id": "96604750-650d-492c-83a0-6430cf8f396b",
+     "wrestler1_name_raw": "Luca Pallies",
+     "wrestler1_school_id": 260,
+     "wrestler1_school_raw": "KING",
+     "wrestler2_id": "852d1366-2259-4d28-ad94-37f936c82557",
+     "wrestler2_name_raw": "Brody Walton",
+     "wrestler2_school_id": 188,
+     "wrestler2_school_raw": "HILL",
+     "winner": 1,
+     "result_type": "Dec",
+     "result_detail": "18-17",
+     "fall_time_seconds": null,
+     "created_at": "2026-12-13T20:26:56.462732+00:00",
+     "source_format": "csv",
+     "result_time_estimated": false,
+     "winner_score": 18,
+     "loser_score": 17
+    }
+   ],
+   "bouts2": [
+    {
+     "id": "d0f4c737-d697-4716-8891-158b58cf9cf0",
+     "in_season_tournament_id": "d7e8d265-0965-410e-8647-504573d4410b",
+     "weight_class": 144,
+     "round": "R2",
+     "wrestler1_id": "b34936b9-05d6-49e9-919e-518c7b9a7e80",
+     "wrestler1_name_raw": "Darrian Smith",
+     "wrestler1_school_id": 259,
+     "wrestler1_school_raw": "GC",
+     "wrestler2_id": "96604750-650d-492c-83a0-6430cf8f396b",
+     "wrestler2_name_raw": "Luca Pallies",
+     "wrestler2_school_id": 260,
+     "wrestler2_school_raw": "KING",
+     "winner": 1,
+     "result_type": "TF",
+     "result_detail": "16-1",
+     "fall_time_seconds": 140,
+     "created_at": "2026-12-13T20:26:56.462732+00:00",
+     "source_format": "csv",
+     "result_time_estimated": false,
+     "winner_score": 16,
+     "loser_score": 1
+    }
+   ],
+   "in_season_tournament_draws": [
+    {
+     "id": 3473,
+     "in_season_tournament_id": "d7e8d265-0965-410e-8647-504573d4410b",
+     "weight": 144,
+     "size": 32,
+     "line": 10,
+     "seed": 21,
+     "name_raw": "Luca Pallies",
+     "code": "KING",
+     "school_id": 260,
+     "wrestler_id": "96604750-650d-492c-83a0-6430cf8f396b",
+     "pool": "",
+     "created_at": "2026-12-13T20:25:03.322897+00:00",
+     "created_by": "kyle.stoy09@gmail.com"
+    }
+   ],
+   "in_season_tournament_seeds": [
+    {
+     "id": "f78e6bd4-99d9-4346-b163-fac135bbce0d",
+     "in_season_tournament_id": "d7e8d265-0965-410e-8647-504573d4410b",
+     "weight_class": 144,
+     "seed": 21,
+     "wrestler_name_raw": "Luca Pallies",
+     "school_name_raw": "KING",
+     "wrestler_id": "96604750-650d-492c-83a0-6430cf8f396b",
+     "school_id": 260,
+     "created_at": "2026-12-13T20:25:03.464722+00:00"
+    }
+   ],
+   "tournament_placements": []
+  }
+ },
+ {
+  "made": {
+   "id": "82d02e46-aab4-47e1-a221-e9034479a655",
+   "tn": "Pete Adams%",
+   "first": "Deklin",
+   "last": "Pickett",
+   "grade": "Fr",
+   "gy": 2030,
+   "oos": false,
+   "school": 294
+  },
+  "tournament": "f3e27cef-eee4-4a41-a6ef-56cab3ae55e6",
+  "moved": {
+   "bouts1": [
+    {
+     "id": "e2d168c0-443b-4c11-9818-562a27483ad9",
+     "in_season_tournament_id": "f3e27cef-eee4-4a41-a6ef-56cab3ae55e6",
+     "weight_class": 106,
+     "round": "QF",
+     "wrestler1_id": "994c22cd-c5a3-4b32-ba69-bcf6160c3123",
+     "wrestler1_name_raw": "Deklin Pickett",
+     "wrestler1_school_id": 294,
+     "wrestler1_school_raw": "VINE",
+     "wrestler2_id": "58af3c86-8d3b-43c7-8e78-1140ca073923",
+     "wrestler2_name_raw": "Alex Smarro",
+     "wrestler2_school_id": 236,
+     "wrestler2_school_raw": "AUDU",
+     "winner": 1,
+     "result_type": "TF",
+     "result_detail": "18-1",
+     "fall_time_seconds": 360,
+     "created_at": "2026-12-13T21:27:09.463983+00:00",
+     "source_format": "csv",
+     "result_time_estimated": false,
+     "winner_score": 18,
+     "loser_score": 1
+    },
+    {
+     "id": "5cada50f-5dd5-4361-b105-a86116d85f07",
+     "in_season_tournament_id": "f3e27cef-eee4-4a41-a6ef-56cab3ae55e6",
+     "weight_class": 106,
+     "round": "3rd_Place",
+     "wrestler1_id": "994c22cd-c5a3-4b32-ba69-bcf6160c3123",
+     "wrestler1_name_raw": "Deklin Pickett",
+     "wrestler1_school_id": 294,
+     "wrestler1_school_raw": "VINE",
+     "wrestler2_id": "7c684d43-e156-4e71-a049-2b478edd6817",
+     "wrestler2_name_raw": "Rudra Rama",
+     "wrestler2_school_id": 276,
+     "wrestler2_school_raw": "ABSE",
+     "winner": 1,
+     "result_type": "Fall",
+     "result_detail": null,
+     "fall_time_seconds": 47,
+     "created_at": "2026-12-13T21:27:09.463983+00:00",
+     "source_format": "csv",
+     "result_time_estimated": false,
+     "winner_score": null,
+     "loser_score": null
+    }
+   ],
+   "bouts2": [
+    {
+     "id": "6cb547cf-a4d7-4da2-8c83-78527e4e03cb",
+     "in_season_tournament_id": "f3e27cef-eee4-4a41-a6ef-56cab3ae55e6",
+     "weight_class": 106,
+     "round": "SF",
+     "wrestler1_id": "13811a62-ec04-4299-a035-71b6dee094e3",
+     "wrestler1_name_raw": "Eric Bostard",
+     "wrestler1_school_id": 281,
+     "wrestler1_school_raw": "LCM",
+     "wrestler2_id": "994c22cd-c5a3-4b32-ba69-bcf6160c3123",
+     "wrestler2_name_raw": "Deklin Pickett",
+     "wrestler2_school_id": 294,
+     "wrestler2_school_raw": "VINE",
+     "winner": 1,
+     "result_type": "Fall",
+     "result_detail": null,
+     "fall_time_seconds": 104,
+     "created_at": "2026-12-13T21:27:09.463983+00:00",
+     "source_format": "csv",
+     "result_time_estimated": false,
+     "winner_score": null,
+     "loser_score": null
+    }
+   ],
+   "in_season_tournament_draws": [
+    {
+     "id": 4580,
+     "in_season_tournament_id": "f3e27cef-eee4-4a41-a6ef-56cab3ae55e6",
+     "weight": 106,
+     "size": 16,
+     "line": 8,
+     "seed": 3,
+     "name_raw": "Deklin Pickett",
+     "code": "VINE",
+     "school_id": 294,
+     "wrestler_id": "994c22cd-c5a3-4b32-ba69-bcf6160c3123",
+     "pool": "",
+     "created_at": "2026-12-13T21:26:34.866637+00:00",
+     "created_by": "kyle.stoy09@gmail.com"
+    }
+   ],
+   "in_season_tournament_seeds": [
+    {
+     "id": "aceeda5d-39ed-4168-ba7c-63d76e0bb1dd",
+     "in_season_tournament_id": "f3e27cef-eee4-4a41-a6ef-56cab3ae55e6",
+     "weight_class": 106,
+     "seed": 3,
+     "wrestler_name_raw": "Deklin Pickett",
+     "school_name_raw": "VINE",
+     "wrestler_id": "994c22cd-c5a3-4b32-ba69-bcf6160c3123",
+     "school_id": 294,
+     "created_at": "2026-12-13T21:26:34.984107+00:00"
+    }
+   ],
+   "tournament_placements": [
+    {
+     "id": "586719d9-b5f4-4302-b53a-85986c1cf851",
+     "in_season_tournament_id": "f3e27cef-eee4-4a41-a6ef-56cab3ae55e6",
+     "weight_class": 106,
+     "place": 3,
+     "wrestler_name_raw": "Deklin Pickett",
+     "school_name_raw": "VINE",
+     "school_id": 294,
+     "wrestler_id": "994c22cd-c5a3-4b32-ba69-bcf6160c3123",
+     "created_at": "2026-12-13T21:27:09.595494+00:00",
+     "bracket": ""
+    }
+   ]
+  }
+ },
+ {
+  "made": {
+   "id": "7d3a181a-b914-4b62-9610-86717a16174c",
+   "tn": "Caldwell Tournament%",
+   "first": "Alex",
+   "last": "Stover",
+   "grade": null,
+   "gy": null,
+   "oos": true,
+   "school": 603
+  },
+  "tournament": "ab0a8448-5612-448e-8b26-f7b8f0299afd",
+  "moved": {
+   "bouts1": [
+    {
+     "id": "80bec2a0-1b9a-4379-8789-2948d0feffdc",
+     "in_season_tournament_id": "ab0a8448-5612-448e-8b26-f7b8f0299afd",
+     "weight_class": 126,
+     "round": "QF",
+     "wrestler1_id": "65c8695a-4522-47ce-aa4e-7a8c009f6d8d",
+     "wrestler1_name_raw": "Alex Stover",
+     "wrestler1_school_id": 603,
+     "wrestler1_school_raw": "TPS",
+     "wrestler2_id": "1a356e57-1000-496a-a30e-7f4c3e23bf12",
+     "wrestler2_name_raw": "Luis Alicea",
+     "wrestler2_school_id": 315,
+     "wrestler2_school_raw": "Kit",
+     "winner": 1,
+     "result_type": "Dec",
+     "result_detail": "4-0",
+     "fall_time_seconds": null,
+     "created_at": "2026-12-13T21:09:20.210233+00:00",
+     "source_format": "csv",
+     "result_time_estimated": false,
+     "winner_score": 4,
+     "loser_score": 0
+    }
+   ],
+   "bouts2": [
+    {
+     "id": "f42f79fc-3d83-4d83-b082-ed7c7fb69a35",
+     "in_season_tournament_id": "ab0a8448-5612-448e-8b26-f7b8f0299afd",
+     "weight_class": 126,
+     "round": "SF",
+     "wrestler1_id": "cbf96976-118b-44bd-8b6e-21cd6a5d4792",
+     "wrestler1_name_raw": "Matthew Mulligan",
+     "wrestler1_school_id": 21,
+     "wrestler1_school_raw": "BC",
+     "wrestler2_id": "65c8695a-4522-47ce-aa4e-7a8c009f6d8d",
+     "wrestler2_name_raw": "Alex Stover",
+     "wrestler2_school_id": 603,
+     "wrestler2_school_raw": "TPS",
+     "winner": 1,
+     "result_type": "TF",
+     "result_detail": "21-6",
+     "fall_time_seconds": 77,
+     "created_at": "2026-12-13T21:09:20.210233+00:00",
+     "source_format": "csv",
+     "result_time_estimated": false,
+     "winner_score": 21,
+     "loser_score": 6
+    },
+    {
+     "id": "5ef1625b-426c-41ce-a4c5-edb815c192ae",
+     "in_season_tournament_id": "ab0a8448-5612-448e-8b26-f7b8f0299afd",
+     "weight_class": 126,
+     "round": "3rd_Place",
+     "wrestler1_id": "b9b41617-0277-487f-98f5-f4d05d8e074d",
+     "wrestler1_name_raw": "Colin Greda",
+     "wrestler1_school_id": 190,
+     "wrestler1_school_raw": "HC",
+     "wrestler2_id": "65c8695a-4522-47ce-aa4e-7a8c009f6d8d",
+     "wrestler2_name_raw": "Alex Stover",
+     "wrestler2_school_id": 603,
+     "wrestler2_school_raw": "TPS",
+     "winner": 1,
+     "result_type": "Fall",
+     "result_detail": null,
+     "fall_time_seconds": 59,
+     "created_at": "2026-12-13T21:09:20.210233+00:00",
+     "source_format": "csv",
+     "result_time_estimated": false,
+     "winner_score": null,
+     "loser_score": null
+    }
+   ],
+   "in_season_tournament_draws": [
+    {
+     "id": 4331,
+     "in_season_tournament_id": "ab0a8448-5612-448e-8b26-f7b8f0299afd",
+     "weight": 126,
+     "size": 16,
+     "line": 4,
+     "seed": 5,
+     "name_raw": "Alex Stover",
+     "code": "TPS",
+     "school_id": 603,
+     "wrestler_id": "65c8695a-4522-47ce-aa4e-7a8c009f6d8d",
+     "pool": "",
+     "created_at": "2026-12-13T21:08:47.29081+00:00",
+     "created_by": "kyle.stoy09@gmail.com"
+    }
+   ],
+   "in_season_tournament_seeds": [
+    {
+     "id": "8f3e7caa-cbd2-4bf0-9c16-327a5ecd3ff3",
+     "in_season_tournament_id": "ab0a8448-5612-448e-8b26-f7b8f0299afd",
+     "weight_class": 126,
+     "seed": 5,
+     "wrestler_name_raw": "Alex Stover",
+     "school_name_raw": "TPS",
+     "wrestler_id": "65c8695a-4522-47ce-aa4e-7a8c009f6d8d",
+     "school_id": 603,
+     "created_at": "2026-12-13T21:08:47.414182+00:00"
+    }
+   ],
+   "tournament_placements": [
+    {
+     "id": "7c2d6a06-3edc-40ca-a87e-664122accf5b",
+     "in_season_tournament_id": "ab0a8448-5612-448e-8b26-f7b8f0299afd",
+     "weight_class": 126,
+     "place": 4,
+     "wrestler_name_raw": "Alex Stover",
+     "school_name_raw": "TPS",
+     "school_id": 603,
+     "wrestler_id": "65c8695a-4522-47ce-aa4e-7a8c009f6d8d",
+     "created_at": "2026-12-13T21:09:20.518133+00:00",
+     "bracket": ""
+    }
+   ]
+  }
+ }
+]

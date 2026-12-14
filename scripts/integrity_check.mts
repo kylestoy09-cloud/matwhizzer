@@ -198,6 +198,21 @@ for (const [w, m] of rec) { const ww = W.get(w); if (!ww) continue; for (const s
 // letters only, so a name split differently ("Aaliyah Gordon | Burke" / "Aaliyah | Gordon Burke") counts
 rule('two profiles with the same name at the same school', [...keyOf].filter(([, v]) => new Set(v).size > 1).map(([k, v]) => `${k.split('|')[0]} ${[...new Set(v)].map(wn).join(' = ')} @ ${sn(Number(k.split('|')[2]))} (${new Set(v).size} profiles)`))
 
+// one wrestler at two weights in one bracket tournament, this season (Kyle 2026-12-14): two people on one profile, or a
+// bracket line with the wrong name. Match-list tournaments (school_tracking) are left out.
+for (const g of ['M', 'F'] as const) {
+  const tt = g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments', bt2 = g === 'F' ? 'tournament_bouts_girls' : 'tournament_bouts'
+  const ts = await all(tt, 'id, name, source_format', q => q.eq('season', '2026-27'))
+  const bad: string[] = []
+  for (const t of ts.filter(x => x.source_format !== 'school_tracking')) {
+    const b = await all(bt2, 'id, weight_class, wrestler1_id, wrestler1_name_raw, wrestler2_id, wrestler2_name_raw', q => q.eq('in_season_tournament_id', t.id))
+    const m = new Map<string, Map<string, string>>()
+    for (const x of b) for (const [id, raw] of [[x.wrestler1_id, x.wrestler1_name_raw], [x.wrestler2_id, x.wrestler2_name_raw]]) if (id) (m.get(id) ?? m.set(id, new Map()).get(id)!).set(String(parseInt(x.weight_class)), raw ?? '—')
+    for (const v of m.values()) if (v.size > 1) bad.push(`${g} ${t.name}: ${[...v].map(([w, n]) => `${n} at ${w}`).join(' and ')}`)
+  }
+  rule(`${g === 'F' ? 'girls' : 'boys'}: one wrestler at two weights in one 2026-27 bracket tournament`, bad)
+}
+
 // ratings: each 2025-26 log is one set; no rated out-of-state wrestler
 for (const g of ['M', 'F'] as const) {
   const L = g === 'F' ? 'girls' : 'boys'

@@ -610,6 +610,20 @@ export async function POST(req: NextRequest) {
         seenBout.add(k); return true
       })
 
+      // two different names filed on one profile at two weights of a bracket tournament: two people (Kyle 2026-12-14,
+      // Luca / Landon Pallies). Refused before any bout is saved. A match-list tournament is exempt (a wrestler can
+      // take matches at two weights there), and so is one name at two weights (a weight label, reviewed apart).
+      if (t.source_format !== 'school_tracking') {
+        const seenAt = new Map<string, Map<string, Set<string>>>()
+        for (const r of finalBoutRows) for (const [id, raw] of [[r.wrestler1_id, r.wrestler1_name_raw], [r.wrestler2_id, r.wrestler2_name_raw]] as [string | null, string | null][]) {
+          if (!id) continue
+          const w = seenAt.get(id) ?? seenAt.set(id, new Map()).get(id)!
+          ;(w.get(String(r.weight_class)) ?? w.set(String(r.weight_class), new Set()).get(String(r.weight_class))!).add(String(raw ?? '').trim().toLowerCase())
+        }
+        const clash = [...seenAt.values()].filter(v => v.size > 1 && new Set([...v.values()].flatMap(x => [...x])).size > 1).map(v => [...v].map(([w, n]) => `${[...n].join(' / ')} at ${w}`).join(' and '))
+        if (clash.length) throw new Error(`Two different names are matched to one wrestler at two weights: ${clash.join('; ')}. One wrestler can't be at two weights: in the wrestler step, set one of them to a different (or new) wrestler. No bouts were saved.`)
+      }
+
       let bouts_inserted = 0
       for (let i = 0; i < finalBoutRows.length; i += CHUNK) {
         const res = await client.from(boutTable).insert(finalBoutRows.slice(i, i + CHUNK))

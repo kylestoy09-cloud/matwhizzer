@@ -18,6 +18,7 @@ import { seasonRosters } from '@/lib/rolledRoster'
 import { logAdmin } from '@/lib/adminLog'
 import { rateTournament } from '@/lib/tournamentRating'
 import type { WeightDraw } from '@/lib/bracketIntake/flo'
+import { firstNamesAgree } from '@/lib/nameMatch'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
 export type G = 'M' | 'F'
@@ -182,23 +183,57 @@ export async function lookUpLastNames(g: G, tid: string, lines: { key: string; n
 }
 
 export async function matchWrestlers(db: Db, g: G, seasonId: number | null, lines: { name: string; school_id: number | null; short?: boolean }[]) {
-  const bySchool = await schoolPools(db, g, seasonId, [...new Set(lines.map(l => l.school_id).filter((x): x is number => x != null))])
-  return lines.map(l => {
+  const schools = [...new Set(lines.map(l => l.school_id).filter((x): x is number => x != null))]
+  const bySchool = await schoolPools(db, g, seasonId, schools)
+  // the roster's own lines with no profile yet ("new"): a name that is on the roster in its own right is that wrestler,
+  // never a teammate with the same last name (Kyle 2026-12-14: Luca Pallies, a freshman with no profile, went onto
+  // Landon Pallies)
+  const rosterOnly = new Map<number, Set<string>>()
+  if (seasonId != null && schools.length) {
+    const { data } = await db.from(T(g).rosters).select('school_id, name').eq('season_id', seasonId).in('school_id', schools).is('wrestler_id', null).limit(20000)
+    for (const r of data ?? []) (rosterOnly.get(r.school_id) ?? rosterOnly.set(r.school_id, new Set()).get(r.school_id)!).add(norm(String(r.name ?? '')))
+  }
+  const how: ('exact' | 'loose' | null)[] = []
+  const out = lines.map((l, i) => {
+    how[i] = null
     if (l.school_id == null) return null
     const c = bySchool.get(l.school_id) ?? [], n = norm(l.name)
     const exact = c.filter(w => w.full === n)
-    if (exact.length === 1) return exact[0].id
+    if (exact.length === 1) { how[i] = 'exact'; return exact[0].id }
     if (l.short) {
       const sameLast = c.filter(w => w.last === n)
       if (sameLast.length !== 1) return null
       l.name = sameLast[0].name; l.short = false
+      how[i] = 'loose'
       return sameLast[0].id
     }
-    // "Mike Smith" vs "Michael Smith": the same last name and first initial, only one at the school
-    const parts = l.name.trim().split(/\s+/), last = norm(parts.slice(1).join(' ')), fi = norm(parts[0] ?? '').slice(0, 1)
-    const loose = c.filter(w => w.last === last && w.first.slice(0, 1) === fi)
-    return loose.length === 1 ? loose[0].id : null
+    if (rosterOnly.get(l.school_id)?.has(n)) return null
+    // "Mike Smith" vs "Michael Smith": the same last name and a first name that can be the same name
+    // (src/lib/nameMatch.ts — a shared first initial is not enough), only one at the school
+    const parts = l.name.trim().split(/\s+/), last = norm(parts.slice(1).join(' '))
+    const loose = c.filter(w => w.last === last && firstNamesAgree(parts[0] ?? '', w.first))
+    if (loose.length !== 1) return null
+    how[i] = 'loose'
+    return loose[0].id
   })
+  // one profile, one line: a profile taken by its exact name can't also be taken by a different name; two different
+  // names that both fall to one profile by the loose rule → neither (two people, a brother or a namesake)
+  const lineOf = new Map<string, number[]>()
+  out.forEach((id, i) => { if (id) lineOf.set(id, [...(lineOf.get(id) ?? []), i]) })
+  for (const idx of lineOf.values()) {
+    if (idx.length < 2) continue
+    const names = new Set(idx.map(i => norm(lines[i].name)))
+    if (names.size < 2) continue   // the same name twice: left for the caller's two-lines check
+    for (const i of idx) if (how[i] !== 'exact') out[i] = null
+  }
+  return out
+}
+
+/** one wrestler on two lines of a tournament (two weights, or twice at one): never right in a bracket tournament */
+export function onTwoLines(rows: { wrestler_id: string | null; weight: number | string; name: string | null }[]): string[] {
+  const m = new Map<string, Map<string, string>>()
+  for (const r of rows) if (r.wrestler_id) (m.get(r.wrestler_id) ?? m.set(r.wrestler_id, new Map()).get(r.wrestler_id)!).set(String(parseInt(String(r.weight))), r.name ?? '—')
+  return [...m.values()].filter(v => v.size > 1).map(v => [...v].map(([w, n]) => `${n} at ${w}`).join(' and '))
 }
 
 // a line's school_id, when given, is the wrestler list's word on its school and comes ahead of its code (Kyle 2026-12-12)
@@ -293,6 +328,9 @@ export async function saveDraw(g: G, tid: string, draws: SeedInput, codeSchool: 
   const flat = draws.flatMap(d => d.lines.map((l, line) => (l ? { weight: d.weight, size: d.lines.length, line, pool: d.pool, seed: l.seed, name: l.name, code: l.code, short: l.short === true, school_id: (Number.isInteger(l.school_id) ? l.school_id as number : null) ?? codeSchool[l.code] ?? null } : null)).filter((x): x is NonNullable<typeof x> => !!x))
   const wid = await matchWrestlers(db, g, season?.id ?? null, flat)
   const t = T(g)
+  // one wrestler on two bracket lines: nothing is saved until it is settled (Kyle 2026-12-14)
+  const twice = onTwoLines(flat.map((r, i) => ({ wrestler_id: wid[i], weight: r.weight, name: r.name })))
+  if (twice.length) return { error: `One wrestler can't be at two weights in a tournament. The bracket has the same wrestler twice: ${twice.join('; ')}. Fix the name on one of the lines (or tell Claude which is which), then save again. Nothing was saved.` }
   // seeding again keeps the profiles this tournament already linked (made at a first bout): same weight, name and
   // school — so a reload never makes a second profile for the same kid (code review 2026-12-03)
   const { data: before } = await db.from(t.draws).select('weight, name_raw, school_id, wrestler_id').eq('in_season_tournament_id', tid).not('wrestler_id', 'is', null)
@@ -433,6 +471,11 @@ export async function saveResults(g: G, tid: string, bouts: PlacedBout[], who: s
       source_format: 'csv', ...resultOf(b.winType, b.result),
     }
   })
+  // one wrestler at two weights: nothing is saved (Kyle 2026-12-14)
+  {
+    const twice = onTwoLines(boutRows.flatMap(b => [{ wrestler_id: b.wrestler1_id, weight: b.weight_class, name: b.wrestler1_name_raw }, { wrestler_id: b.wrestler2_id, weight: b.weight_class, name: b.wrestler2_name_raw }]))
+    if (twice.length) return { error: `One wrestler can't be at two weights in a tournament: ${twice.join('; ')}. These are two people filed on one profile, or one bracket line with the wrong name. Nothing was saved.` }
+  }
   // A bout that is already live, the same one (same weight, round, wrestlers and score): it stays where it is and takes
   // the new file's result details. Inserting it again broke the table's one-row-per-bout rule ("tb_unique_bout"), so
   // confirming a file that had been confirmed before could never go through (Robin Leff, Kyle 2026-12-13).
