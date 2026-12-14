@@ -194,7 +194,9 @@ export async function listSchools(g: G, tid: string, names: string[], db: Db = c
   const { data: parts } = await db.from(T(g).parts).select('school_id').eq('in_season_tournament_id', tid)
   const ids = [...new Set((parts ?? []).map(p => p.school_id as number))]
   const { data: rows } = ids.length ? await db.from('schools').select('id, display_name').in('id', ids) : { data: [] }
-  const teams = (rows ?? []).map(s => ({ id: s.id as number, name: s.display_name as string })).sort((a, b) => a.name.localeCompare(b.name))
+  const wsid = (await getWorkingSeason(g).catch(() => null))?.id
+  const tsn = new Map((wsid ? (await db.from('school_season_names').select('school_id, display_name').eq('season_id', wsid).eq('gender', g).in('school_id', ids.length ? ids : [-1])).data ?? [] : []).map(r => [r.school_id as number, r.display_name as string]))
+  const teams = (rows ?? []).map(s => ({ id: s.id as number, name: tsn.get(s.id as number) ?? (s.display_name as string) })).sort((a, b) => a.name.localeCompare(b.name))
   const loose = (n: string) => schoolKey(n.replace(/(\s*\([A-Za-z]{2}\))+\s*$/, '').replace(/\s+(school|academy|area)\s*$/i, ''))
   const onFile: { id: number; name: string; nj: boolean; label?: string }[] = []
   for (let from = 0; ; from += 1000) {
@@ -235,6 +237,13 @@ export async function listSchools(g: G, tid: string, names: string[], db: Db = c
         ...[...aliasKeys].filter(([x]) => x.length >= 8 && (x.startsWith(k) || k.startsWith(x))).flatMap(([, s]) => [...s])])
       if (cut.size === 1) hit = [teamOf.get([...cut][0])!]
     }
+    // a team here under this season's name or a merged program's name in any spelling ("Dover/Roxbury" = Dover on the
+    // girls side; Kyle 2026-12-13: the Seed step asked him to pick Dover or Roxbury): the matcher knows both
+    let m: Awaited<ReturnType<typeof matchSchoolNames>> | null | undefined
+    if (hit.length !== 1) {
+      m = await matchSchoolNames(name, { gender: g }).catch(() => null)
+      if (m && m.schoolId != null && m.confidence === 'exact' && teamOf.has(m.schoolId)) hit = [teamOf.get(m.schoolId)!]
+    }
     if (hit.length === 1) { schools.push({ name, school_id: hit[0].id, file: null, suggest: null }); continue }
     // not a team here by name: the one out-of-state school on file with this name (`file`: taken, shown to be checked,
     // since the list carries no state); an NJSIAA school of this name is only offered (`suggest`)
@@ -242,7 +251,7 @@ export async function listSchools(g: G, tid: string, names: string[], db: Db = c
     if (!same.length) same = onFile.filter(t => loose(t.name) === loose(name))   // "Northampton" = "Northampton Area (PA)"
     const away = same.filter(t => !t.nj)
     if (same.length === 1 && away.length === 1) { schools.push({ name, school_id: null, file: { id: away[0].id, name: away[0].label ?? away[0].name }, suggest: null }); continue }
-    const m = same.length ? null : await matchSchoolNames(name, { gender: g }).catch(() => null)
+    if (same.length) m = null
     const ok = m && m.schoolId != null && (m.confidence === 'exact' || m.confidence === 'high') && !ids.includes(m.schoolId)
     const sug = same.length === 1 ? { id: same[0].id, name: same[0].label ?? same[0].name } : ok ? { id: m!.schoolId as number, name: m!.displayName ?? '' } : null
     schools.push({ name, school_id: null, file: null, suggest: sug, others: same.length > 1 ? same.map(t => ({ id: t.id, name: t.label ?? t.name })) : [] })
