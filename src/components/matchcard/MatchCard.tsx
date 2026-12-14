@@ -10,7 +10,7 @@ import { createSupabaseBrowser } from '@/lib/supabase/client'
 import { useLive, LiveBouts, LiveScorer } from './LiveDual'
 import { HeaderNav } from '@/components/HeaderNav'
 import { WrestlerSearch } from './WrestlerSearch'
-import { LiveScoringPanel } from './LiveScoringPanel'
+import { ScoreTool } from './ScoreTool'
 import { MeetEditPanel } from '@/components/admin/MeetEditPanel'
 import { logoFlipStyle } from '@/lib/logo-direction'
 
@@ -1110,7 +1110,7 @@ function BoutRow({ match, phase, index, scorecardEntry, onScorecardChange, schoo
                       />
                     )}
                     {tab === 'scorecard' && (
-                      <LiveScoringPanel
+                      <ScoreTool
                         key={`scoring-${match.id}-${overrideA ?? 'def'}-${overrideB ?? 'def'}`}
                         matchId={match.id}
                         weightClass={match.weight_class ?? undefined}

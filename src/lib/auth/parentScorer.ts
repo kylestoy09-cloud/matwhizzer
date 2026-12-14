@@ -3,13 +3,13 @@
 // score the program's matches at /score/{school}/{side}, through the coach score / live / wrestlers-at-weight routes —
 // the proxy lets any signed-in account reach those three (SCORER_APIS), and each route checks requireScorer. A parent
 // submits the results too (Kyle 2026-12-11: "these aren't official so just let a parent submit them").
+import { asScoreMode } from '@/lib/scoreModes'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { requireCoach, type Coach, type Program, type ScoreMode } from '@/lib/auth/coachAccess'
 
 export const SCORER_APIS = ['/api/coach/score', '/api/coach/live', '/api/coach/wrestlers-at-weight']
 export type Scorer = Coach & { parent: boolean }
-const MODES: ScoreMode[] = ['clock', 'estimate', 'stats', 'final']
 
 /** the programs this signed-in account may score as a parent */
 export async function parentScoring(userId: string): Promise<{ school_id: number; program: Program }[]> {
@@ -27,5 +27,5 @@ export async function requireScorer(schoolId: number, program: Program | null): 
   if (!user) return null
   if (!(await parentScoring(user.id)).some(a => a.school_id === schoolId && a.program === program)) return null
   const m = user.user_metadata?.scoring_mode
-  return { userId: user.id, email: user.email ?? null, isAdmin: false, access: [], scoringMode: MODES.includes(m) ? m : 'estimate', parent: true }
+  return { userId: user.id, email: user.email ?? null, isAdmin: false, access: [], scoringMode: asScoreMode(m), parent: true }
 }

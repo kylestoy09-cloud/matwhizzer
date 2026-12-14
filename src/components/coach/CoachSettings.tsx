@@ -3,15 +3,10 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
-import type { ScoreMode } from '@/lib/auth/coachAccess'
+import { type ScoreMode, SCORE_MODE_INFO } from '@/lib/scoreModes'
 import { useIsDemo } from './CoachContext'
 
-const MODES: [ScoreMode, string, string][] = [
-  ['clock', 'Running clock', 'Run the match clock; every score takes the time on it.'],
-  ['estimate', 'Time estimates', 'No clock; each score asks which 30 seconds it came in.'],
-  ['stats', 'Stats only', 'Log takedowns, escapes and the rest with no times.'],
-  ['final', 'Final score only', 'Just the result and score of each bout.'],
-]
+const MODES = SCORE_MODE_INFO   // the one list: src/lib/scoreModes.ts
 const input = 'border border-slate-300 bg-white px-2 py-1 text-sm'
 
 export function CoachSettings({ schoolId, program, email, scoringMode }: { schoolId: number; program: 'M' | 'F'; email: string | null; scoringMode: ScoreMode }) {

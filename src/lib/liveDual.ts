@@ -3,6 +3,7 @@
 // TrackWrestling import never overwrites (it only records where it differs). One scorer at a time: a scorer seen in the
 // last 2 minutes holds the dual; anyone else may take it over (on purpose, with a button). Server key only.
 // docs/migrations/20261204_live_dual_scoring.sql
+import { type ScoreMode, SCORE_MODES } from '@/lib/scoreModes'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { scheduledCard } from '@/lib/matchCardSchedule'
 import { recordDualPredictions } from '@/lib/dualPredictions'
@@ -17,8 +18,8 @@ const DB_TYPE: Record<string, string> = { FALL: 'Fall', FORFEIT: 'For', INJ: 'De
 
 // the scorer's log for a bout (Kyle 2026-12-11, scoring modes + stats; docs/migrations/20261211_bout_stats.sql):
 // w = 'a' (away) / 'b' (home) while live; at finalize each becomes `by` = the wrestler's id
-export type ScoreMode = 'clock' | 'estimate' | 'stats' | 'final'
-export const SCORE_MODES: ScoreMode[] = ['clock', 'estimate', 'stats', 'final']
+export type { ScoreMode }
+export { SCORE_MODES }
 export type LiveAction = { period: string | number; t: number | null; w: 'a' | 'b'; pts: number; label: string }
 const PERIODS = new Set(['1', '2', '3', 'OT', 'TB1', 'TB2', 'UTB'])
 /** a log from the browser, cleaned: known periods, whole points 0–6, short labels, at most 200 */

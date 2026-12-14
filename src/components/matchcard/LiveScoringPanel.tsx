@@ -1,5 +1,6 @@
 'use client'
 
+import { type ScoreMode, modeHasTimes, FIRST_ATTACK } from '@/lib/scoreModes'
 import { useState, useEffect, useRef } from 'react'
 import { logoFlipStyle } from '@/lib/logo-direction'
 
@@ -134,10 +135,9 @@ export type BoutExtra = {
   // the scorer's log and how it was scored (Kyle 2026-12-11, scoring modes + stats): w a = away (sideA), b = home
   actions?: { period: string | number; t: number | null; w: 'a' | 'b'; pts: number; label: string }[] | null; mode?: ScoreMode | null
 }
-/** how a bout is scored (Kyle 2026-12-11: "the running clock or using time estimates or just log the stats without
- *  times or just log the final score"): clock = each score takes the clock's time; estimate = each score asks which
- *  30 seconds; stats = no times; final = the final score only (no log) */
-export type ScoreMode = 'clock' | 'estimate' | 'stats' | 'final'
+// how a bout is scored (Kyle 2026-12-11): clock = each score takes the clock's time; estimate = each score asks which
+// 30 seconds; stats = no times; final = the final score only (no log). The one list: src/lib/scoreModes.ts
+export type { ScoreMode }
 type Side = { name: string | null; school: string; logo: string | null; school_id?: number | null; bg_color?: string | null; logo_direction?: string | null }
 
 // ─── Numpad ─────────────────────────────────────────────────────────────────────
@@ -166,7 +166,7 @@ function QuickEntry({ sideA, sideB, onComplete, onBack }: {
   sideA?: Side
   sideB?: Side
   onComplete: (winner: 'a' | 'b', resultType: string, extra?: BoutExtra) => void
-  onBack: () => void
+  onBack?: () => void
 }) {
   type QStep = 'pick' | 'away_score' | 'home_score' | 'confirm_score' | 'pick_winner' | 'time' | 'tf_score' | 'tf_loser'
   const [step, setStep] = useState<QStep>('pick')
@@ -217,7 +217,7 @@ function QuickEntry({ sideA, sideB, onComplete, onBack }: {
   }
 
   function goBack() {
-    if (step === 'pick')           { onBack() }
+    if (step === 'pick')           { onBack?.() }
     else if (step === 'away_score')     { setNum(''); setStep('pick') }
     else if (step === 'home_score')     { setNum(''); setStep('away_score') }
     else if (step === 'confirm_score')  { setNum(''); setStep('home_score') }
@@ -234,10 +234,10 @@ function QuickEntry({ sideA, sideB, onComplete, onBack }: {
 
   return (
     <div className="space-y-3">
-      <button onClick={goBack}
+      {(step !== 'pick' || onBack) && <button onClick={goBack}
         className="flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-200 transition-colors">
         {backLabel}
-      </button>
+      </button>}
 
       {step === 'pick' && (
         <div className="space-y-2">
@@ -401,17 +401,19 @@ export function LiveScoringPanel({
   sideB,
   onComplete,
   mode,
+  clockSpeed = 1000,
 }: {
   matchId: string
   weightClass?: string
   sideA?: Side
   sideB?: Side
   onComplete?: (winner: 'a' | 'b', resultType: string, extra?: BoutExtra) => void
-  // set by live scoring (the scorer picks it above the card); unset = the fan panel as it always was
-  mode?: ScoreMode
+  // picked above the pad (ScoreModeBar). Never placed on a page directly: ScoreTool / LiveScorer hold it
+  mode: ScoreMode
+  // milliseconds a clock second takes (the How to score course runs it fast)
+  clockSpeed?: number
 }) {
-  const [quickToggle, setQuickMode] = useState(false)
-  const quickMode = mode ? mode === 'final' : quickToggle
+  const quickMode = mode === 'final'
   const [period, setPeriod]     = useState<Period>(1)
   const [timeLeft, setTimeLeft] = useState(120)
   const [running, setRunning]   = useState(false)
@@ -453,9 +455,9 @@ export function LiveScoringPanel({
 
   useEffect(() => {
     if (!running) return
-    const id = setInterval(() => setTimeLeft(t => Math.max(0, t - 1)), 1000)
+    const id = setInterval(() => setTimeLeft(t => Math.max(0, t - 1)), clockSpeed)
     return () => clearInterval(id)
-  }, [running])
+  }, [running, clockSpeed])
 
   // Auto-stop timer when it hits 0
   useEffect(() => {
@@ -482,7 +484,7 @@ export function LiveScoringPanel({
   }, [timeLeft, running, boutOver, period, flipFlow, p3Chooser, scoreA, scoreB])
 
   // the log handed back with the result
-  const logOut = () => mode ? { mode, actions: actions.map(a => ({ period: a.period, t: a.timeSnap, w: a.wrestler, pts: a.points, label: a.label })) } : {}
+  const logOut = () => ({ mode, actions: actions.map(a => ({ period: a.period, t: a.timeSnap, w: a.wrestler, pts: a.points, label: a.label })) })
   function handleFinalize() {
     if (!onComplete) return
     if (rideOutWinner) { onComplete(rideOutWinner, 'DEC', { winnerScore: Math.max(scoreA, scoreB), loserScore: Math.min(scoreA, scoreB), ...logOut() }); return }
@@ -628,7 +630,16 @@ export function LiveScoringPanel({
     setPinState(null)
   }
 
+  // First attack (Kyle 2026-12-14): one per wrestler per bout, no points; the clock's time, or the time frame asked for
+  const firstAttack = (w: 'a' | 'b') => actions.find(a => a.label === FIRST_ATTACK && a.wrestler === w) ?? null
+  function handleFirstAttack(wrestler: 'a' | 'b') {
+    if (boutOver || flipFlow || pinState || firstAttack(wrestler)) return
+    queueAction(wrestler, 0, FIRST_ATTACK)
+  }
+
   function finishAction(wrestler: 'a' | 'b', points: number, action: string, timeSnap: number | null = 0) {
+    // no points: logged only (never a position change, a tech fall or an overtime winner)
+    if (points === 0) { commit(wrestler, 0, action, timeSnap); return }
     const newA = scoreARef.current + (wrestler === 'a' ? points : 0)
     const newB = scoreBRef.current + (wrestler === 'b' ? points : 0)
     commit(wrestler, points, action, timeSnap)
@@ -755,6 +766,9 @@ export function LiveScoringPanel({
       { label: '1:31–2:00', elapsed: 105 },
     ]
   }
+
+  const periodShort = (p: Period) => (typeof p === 'number' ? `P${p}` : periodLabel(p))
+  const blockLabel = (p: Period, elapsed: number) => getTimeBlocks(p).find(b => b.elapsed === elapsed)?.label ?? fmtTime(elapsed)
 
   // ── ScorerCard ─────────────────────────────────────────────────────────────
 
@@ -1260,29 +1274,6 @@ export function LiveScoringPanel({
         </div>
       )}
 
-      {/* ── Quick Score Entry toggle (the fan panel; live scoring picks a mode above the card instead) ── */}
-      {!mode && <div style={{ paddingLeft: 12, paddingRight: 12, paddingBottom: 8, textAlign: 'center' }}>
-        <button
-          onClick={() => setQuickMode(q => !q)}
-          style={{
-            width: '100%',
-            padding: '6px 0',
-            fontSize: 11,
-            fontWeight: 700,
-            letterSpacing: '0.1em',
-            textTransform: 'uppercase',
-            border: '1px solid #52525b',
-            borderRadius: 4,
-            background: quickMode ? '#3f3f46' : '#fbbf24',
-            color: quickMode ? '#d4d4d8' : '#18181b',
-            cursor: 'pointer',
-            transition: 'background 0.15s, color 0.15s',
-          }}
-        >
-          {quickMode ? '← Full Scoring' : 'Enter Score'}
-        </button>
-      </div>}
-
       {/* ── Running clock (mode 'clock'): each score takes its time; at 0:00 the period ends ── */}
       {mode === 'clock' && !quickMode && (
         <div className="mx-3 mb-1 flex items-center justify-center gap-2 bg-black px-3 py-2">
@@ -1299,7 +1290,7 @@ export function LiveScoringPanel({
 
       <div className="p-3 space-y-3">
         {quickMode ? (
-          <QuickEntry sideA={sideA} sideB={sideB} onComplete={(w, rt, x) => onComplete?.(w, rt, mode ? { ...x, mode: 'final', actions: null } : x)} onBack={() => mode ? undefined : setQuickMode(false)} />
+          <QuickEntry sideA={sideA} sideB={sideB} onComplete={(w, rt, x) => onComplete?.(w, rt, { ...x, mode: 'final', actions: null })} />
         ) : (<>
 
         {/* ── Period selection ── */}
@@ -1342,12 +1333,29 @@ export function LiveScoringPanel({
           </div>
         </div>
 
+        {/* ── First attack (Kyle 2026-12-14): one per wrestler, in the modes that keep times ── */}
+        {modeHasTimes(mode) && (
+          <div className="grid grid-cols-2 gap-2">
+            {(['a', 'b'] as const).map(w => {
+              const fa = firstAttack(w)
+              const asking = (w === 'a' ? pendingActionA : pendingActionB)?.label === FIRST_ATTACK
+              const off = !!fa || boutOver || !!flipFlow || !!pinState
+              return (
+                <button key={w} data-first-attack={w} onClick={() => handleFirstAttack(w)} disabled={off}
+                  className={`rounded py-2 text-[11px] font-bold uppercase tracking-wider transition-colors ${fa ? 'bg-emerald-900 text-emerald-200' : asking ? 'bg-amber-400 text-black' : off ? 'bg-zinc-700 text-zinc-500' : 'border border-amber-400 bg-zinc-800 text-amber-300 hover:bg-amber-400 hover:text-black'}`}>
+                  {fa ? `First attack ✓ ${fa.timeSnap != null ? `${periodShort(fa.period)} ${mode === 'clock' ? fmtTime(fa.timeSnap) : blockLabel(fa.period, fa.timeSnap)}` : ''}` : 'First attack'}
+                </button>
+              )
+            })}
+          </div>
+        )}
+
         {/* ── Scorer cards ── */}
         <div className="grid grid-cols-2 gap-2">
           {flipFlow ? <ChoiceModal /> : (
             <>
-              <ScorerCard wrestler="a" />
-              <ScorerCard wrestler="b" />
+              <div data-side="a"><ScorerCard wrestler="a" /></div>
+              <div data-side="b"><ScorerCard wrestler="b" /></div>
             </>
           )}
         </div>
@@ -1432,7 +1440,7 @@ export function LiveScoringPanel({
                       <div className={`px-2 py-1.5 text-right ${action.wrestler !== 'a' ? 'opacity-0' : ''}`}>
                         <p className="text-[9px] text-zinc-400 tabular-nums">{fmtTime(action.timeSnap)}</p>
                         <p className="text-xs font-semibold text-zinc-100">{action.label}</p>
-                        <p className="text-[10px] font-bold text-amber-400">+{action.points}</p>
+                        {action.points > 0 && <p className="text-[10px] font-bold text-amber-400">+{action.points}</p>}
                       </div>
 
                       <div className="flex flex-col items-center justify-center py-1.5 gap-0.5">
@@ -1445,7 +1453,7 @@ export function LiveScoringPanel({
                       <div className={`px-2 py-1.5 ${action.wrestler !== 'b' ? 'opacity-0' : ''}`}>
                         <p className="text-[9px] text-zinc-400 tabular-nums">{fmtTime(action.timeSnap)}</p>
                         <p className="text-xs font-semibold text-zinc-100">{action.label}</p>
-                        <p className="text-[10px] font-bold text-amber-400">+{action.points}</p>
+                        {action.points > 0 && <p className="text-[10px] font-bold text-amber-400">+{action.points}</p>}
                       </div>
 
                     </div>

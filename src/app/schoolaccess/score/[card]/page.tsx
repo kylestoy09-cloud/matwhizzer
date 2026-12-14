@@ -14,7 +14,7 @@ export default function Page() {
   const c = demoCard(card)
   if (!c) notFound()
   return <>
-    <CoachScorer schoolId={DEMO_SCHOOL} program="M" side="boys" card={card} me={DEMO_ME} defaultMode="estimate"
+    <CoachScorer schoolId={DEMO_SCHOOL} program="M" side="boys" card={card} me={DEMO_ME}
       date={c.date} awayId={c.awayId} homeId={c.homeId} awayName={c.awayName} homeName={c.homeName} />
     <DemoTour />
   </>

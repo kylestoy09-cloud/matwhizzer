@@ -5,7 +5,9 @@
 // changed or left open) and each bout scored with the scoring panel; Finalize writes the official dual.
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { LiveScoringPanel, type BoutExtra, type ScoreMode } from './LiveScoringPanel'
+import { LiveScoringPanel, type BoutExtra } from './LiveScoringPanel'
+import { ScoreModeBar, useScoreUser } from './ScoreTool'
+import { type ScoreMode, DEFAULT_SCORE_MODE, COURSE_PATH } from '@/lib/scoreModes'
 import { WrestlerSearch } from './WrestlerSearch'
 import { DeductionPanel } from '@/components/coach/DeductionPanel'
 import { PublicLink } from '@/components/coach/CoachContext'
@@ -68,18 +70,18 @@ export function LiveBouts({ s, awayName, homeName }: { s: Extract<ViewState, { l
   )
 }
 
-const MODES: [ScoreMode, string][] = [['clock', 'Running clock'], ['estimate', 'Time estimates'], ['stats', 'Stats only'], ['final', 'Final score only']]
 
 type Opt = { id: string; first_name: string; last_name: string; weight?: number | null; new?: boolean }
 
 /** admins: start / take over, and the scorer's controls */
-export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayName, homeName, coach, defaultMode = 'estimate' }: {
+export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayName, homeName, coach, defaultMode = DEFAULT_SCORE_MODE }: {
   card: string; gender: 'M' | 'F'; s: ViewState | null; reload: () => void; me: string | null
   awayId: number | null; homeId: number | null; awayName: string; homeName: string; coach?: CoachScoring; defaultMode?: ScoreMode
 }) {
   const router = useRouter()
   // how bouts are scored (Kyle 2026-12-11): running clock, time estimates, stats only, or the final score only
   const [mode, setMode] = useState<ScoreMode>(defaultMode)
+  const scoreUser = useScoreUser()
   // stopping (Kyle 2026-12-11: "when you back out of the live score, ask to save scores or else they will be reset"):
   // the question, and where to go after it (a link clicked while scoring)
   const [stopAsk, setStopAsk] = useState<{ to: string | null } | null>(null)
@@ -154,6 +156,14 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
   if (live?.status === 'final') return <p className="text-xs text-emerald-700">Final — the official result is saved{live.dual_meet_id ? <> ({coach ? <PublicLink className="underline" href={`/meets/${live.dual_meet_id}`}>open it</PublicLink> : <a className="underline" href={`/meets/${live.dual_meet_id}`}>open it</a>})</> : null}.</p>
   // a parent's submitted dual waits for Mat Whizzer (Kyle 2026-12-11: "we will verify all parent input duals")
   if (live?.submitted_at) return <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900"><b>Submitted</b>{live.hidden ? '' : ` (${live.away_score}–${live.home_score})`}: Mat Whizzer checks a parent&apos;s dual before it&apos;s the official result.</p>
+  // the How to score course, once, before a school or parent scorer may score (off until COURSE_REQUIRED)
+  if (!mine && scoreUser?.mustTakeCourse) return (
+    <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-sm">
+      <p className="font-semibold text-amber-900">Before your first match: the How to score course</p>
+      <p className="mt-0.5 text-xs text-slate-600">It takes a few minutes and shows every way to score. You only do it once.</p>
+      <a href={`${COURSE_PATH}?back=${encodeURIComponent(typeof location === 'undefined' ? '' : location.pathname)}`} className="mt-2 inline-block bg-slate-900 px-3 py-1 text-xs font-semibold text-white">Start the course</a>
+    </div>
+  )
   if (!mine) {
     const held = live?.scorer.holding
     return (
@@ -198,10 +208,7 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
           </div>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 px-3 py-1.5 text-[11px]">
-        <span className="text-slate-500">Score bouts with:</span>
-        {MODES.map(([m, l]) => <button key={m} onClick={() => setMode(m)} className={`px-2 py-0.5 ${mode === m ? 'bg-slate-900 font-semibold text-white' : 'border border-slate-300 text-slate-700'}`}>{l}</button>)}
-      </div>
+      <ScoreModeBar mode={mode} onMode={setMode} user={scoreUser} />
       {msg && <p className="px-3 py-1 text-red-700">{msg}</p>}
       {/* team point deductions (Kyle 2026-12-11): counted in the team score, saved with the dual at finalize */}
       <div className="border-b border-slate-200 px-3 py-2">

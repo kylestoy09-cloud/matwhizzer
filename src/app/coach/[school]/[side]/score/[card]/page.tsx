@@ -1,3 +1,4 @@
+import { DEFAULT_SCORE_MODE } from '@/lib/scoreModes'
 import { notFound } from 'next/navigation'
 import { getCoach, programOfSide } from '@/lib/auth/coachAccess'
 import { cardSchools } from '@/lib/coachSchedule'
@@ -18,6 +19,6 @@ export default async function Page({ params }: { params: Promise<{ school: strin
   if (!detail) notFound()
   const c = await getCoach()
   const m = detail.meet
-  return <CoachScorer schoolId={id} program={program} side={side} card={card} me={c?.email ?? null} defaultMode={c?.scoringMode ?? 'estimate'}
+  return <CoachScorer schoolId={id} program={program} side={side} card={card} me={c?.email ?? null} defaultMode={c?.scoringMode ?? DEFAULT_SCORE_MODE}
     date={m.meet_date ?? null} awayId={m.school_a_id ?? null} homeId={m.school_b_id ?? null} awayName={m.school_a} homeName={m.school_b} />
 }

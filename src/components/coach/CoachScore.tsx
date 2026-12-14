@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
-import type { ScoreMode } from '@/components/matchcard/LiveScoringPanel'
+import type { ScoreMode } from '@/lib/scoreModes'
 import { useLive, LiveBouts, LiveScorer } from '@/components/matchcard/LiveDual'
 import { PublicLink, useCoachNav } from './CoachContext'
 
@@ -62,7 +62,7 @@ export function CoachScoreList({ schoolId, program, side }: { schoolId: number; 
 }
 
 export function CoachScorer({ schoolId, program, side, card, me, date, awayId, homeId, awayName, homeName, defaultMode, parent }: {
-  schoolId: number; program: 'M' | 'F'; side: string; card: string; me: string | null; date: string | null; defaultMode: ScoreMode
+  schoolId: number; program: 'M' | 'F'; side: string; card: string; me: string | null; date: string | null; defaultMode?: ScoreMode
   awayId: number | null; homeId: number | null; awayName: string; homeName: string
   parent?: boolean   // a parent scorer: Submit for Mat Whizzer to check (Kyle 2026-12-11)
 }) {

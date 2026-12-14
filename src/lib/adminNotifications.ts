@@ -80,5 +80,9 @@ export async function adminNotifications(g: 'M' | 'F', db: Db): Promise<AdminNot
 
   for (const p of prizes) out.push({ kind: 'Prize to mail', title: `Daily Challenge winner sent an address: ${p.full_name ?? 'winner'} (week of ${p.week_start})`, detail: null, at: p.submitted_at, href: `/admin/${side}/content/daily-challenge` })
 
+  // a scorer's Help note from the score tool (Kyle 2026-12-14), until it's resolved on the Help Desk
+  for (const t of await rows<{ description: string; submitted_by_name: string | null; submitted_by_email: string; created_at: string }>(db.from('help_desk_tickets').select('description, submitted_by_name, submitted_by_email, created_at').eq('status', 'open').like('description', '[Score tool]%')))
+    out.push({ kind: 'Score tool help', title: `${t.submitted_by_name ?? t.submitted_by_email} needs help with the score tool`, detail: t.description.replace('[Score tool] ', '').slice(0, 300), at: t.created_at, href: '/admin/help-desk' })
+
   return out.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
 }
