@@ -229,16 +229,19 @@ async function buildMainWeightMap(
     if (data.length < 1000) break
   }
   const dualCounts = new Map<string, Map<string, number>>()
+  const dualSchool = new Map<string, number>()                 // wrestler → the school he wrestled duals for
+  const lineups = new Map<string, Map<string, string>>()       // wrestler → dual → the weight he started at
   for (let i = 0; i < meetIds.length; i += 50) {
     const { data } = await db.from(matchTableHammer)
-      .select('wrestler_a_id, wrestler_b_id, weight_class')
+      .select('dual_meet_id, wrestler_a_id, wrestler_b_id, school_a_id, school_b_id, weight_class')
       .in('dual_meet_id', meetIds.slice(i, i + 50))
       .eq('is_double_forfeit', false)
     for (const m of (data ?? [])) {
       const nwc = normalizeWeight((m as any).weight_class, gender as 'M' | 'F')
       if (!nwc) continue
-      for (const wid of [m.wrestler_a_id, m.wrestler_b_id] as (string | null)[]) {
+      for (const [wid, sid] of [[m.wrestler_a_id, (m as any).school_a_id], [m.wrestler_b_id, (m as any).school_b_id]] as [string | null, number | null][]) {
         if (!wid) continue
+        if (sid != null) { dualSchool.set(wid, sid); (lineups.get(wid) ?? lineups.set(wid, new Map()).get(wid)!).set(String((m as any).dual_meet_id), nwc) }
         if (!dualCounts.has(wid)) dualCounts.set(wid, new Map())
         const c = dualCounts.get(wid)!
         c.set(nwc, (c.get(nwc) ?? 0) + 1)
@@ -275,6 +278,23 @@ async function buildMainWeightMap(
     const tied = [...counts].filter(([, n]) => n === top).map(([wc]) => wc)
     const lt = lastTourWeight.get(wid)
     mainWeight.set(wid, lt && tied.includes(lt) ? lt : tied[0])
+  }
+  // Two starters, one weight (Kyle 2026-12-14): teammates whose weight comes out the same, but who started the same dual
+  // at different weights, are both in the lineup — each takes the weight he started at in the duals they shared (his
+  // most common one there). A dual has one starter a weight, so that is the lineup's own word on who goes where.
+  {
+    const at = new Map<string, string[]>()
+    for (const [wid, wc] of mainWeight) { const sid = dualSchool.get(wid); if (sid != null) at.set(`${sid}|${wc}`, [...(at.get(`${sid}|${wc}`) ?? []), wid]) }
+    for (const group of at.values()) for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) {
+      const a = group[i], b = group[j], la = lineups.get(a)!, lb = lineups.get(b)!
+      if (mainWeight.get(a) !== mainWeight.get(b)) continue
+      const ca = new Map<string, number>(), cb = new Map<string, number>()
+      for (const [meet, wa] of la) { const wb = lb.get(meet); if (wb && wb !== wa) { ca.set(wa, (ca.get(wa) ?? 0) + 1); cb.set(wb, (cb.get(wb) ?? 0) + 1) } }
+      if (!ca.size) continue
+      const topOf = (c: Map<string, number>) => [...c].sort((x, y) => y[1] - x[1])[0][0]
+      const na = topOf(ca), nb = topOf(cb)
+      if (na !== nb) { mainWeight.set(a, na); mainWeight.set(b, nb) }
+    }
   }
 
   // 3. Postseason entries — highest priority, final override
@@ -317,7 +337,11 @@ async function recalc(req: NextRequest) {
   // The admin button sends { gender }; the daily crons call GET ?gender=M / ?gender=F
   const gender     = ((body?.gender ?? req.nextUrl.searchParams.get('gender')) === 'F' ? 'F' : 'M') as string
   // the points a place earns at each tournament point value: the saved table (Tournament Hub → Rating scale)
-  const placePoints = (await getScale(gender as 'M' | 'F').catch(() => null))?.points ?? null
+  const scaleNow = await getScale(gender as 'M' | 'F').catch(() => null)
+  const placePoints = scaleNow?.points ?? null
+  // points just for wrestling in it, by tournament point value (Kyle 2026-12-14: "if you participate in a national or large
+  // tournament, you would only be there if you had an appropriate rating"); a place that earns more still earns more
+  const participantPoints = scaleNow?.participant ?? null
   const stateType  = gender === 'F' ? 'girls_state'   : 'boys_state'
   const regionsType = gender === 'F' ? 'girls_regions' : 'regions'
   const psTypes    = ['districts', regionsType, stateType]
@@ -1000,7 +1024,7 @@ async function recalc(req: NextRequest) {
         for (const wId of entered) {
           if (!njWrestlerIds.has(wId)) continue
           const place = wrestlerBestPlace.get(wId)
-          const earned = place ? tournamentPointsForPlace(place, ptVal, placePoints) : 0
+          const earned = Math.max(place ? tournamentPointsForPlace(place, ptVal, placePoints) : 0, Number(participantPoints?.[String(ptVal) as '1'] ?? 0) || 0)
           const st = getState(wId)
           const old = st.tournaments.get(event.key)
           const prior = old && withinYear(old.date, tDate) ? old : null

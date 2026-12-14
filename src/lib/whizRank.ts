@@ -138,7 +138,9 @@ export type WhizRow = {
   // Kyle 2026-12-14: ranked at another weight in the last ranking → which way he moved, and his spots there
   moved?: { from: number; dir: 'up' | 'down'; ranks: { list: string; rank: number }[] } | null
   // teammates rated at this weight who are left off (one wrestler a school at a weight: the highest WRR stays)
-  also?: { name: string; wrr: number }[]
+  also?: { name: string; wrr: number; duals: number }[]
+  // dual bouts this season (set when a teammate shares the weight): 0 while a teammate has some = the backup
+  duals?: number
 }
 export type WhizNotice = { id: number; message: string; created_at: string }
 export type WhizBoard = { week: WhizWeek; weight: number; section: string; depth: number; rows: WhizRow[]; saved: boolean; submitted: boolean; source: 'saved' | 'previous week' | 'WRR'; unplaced: number; notices: WhizNotice[] }
@@ -178,13 +180,29 @@ export async function whizBoard(db: SupabaseClient, g: Side, weekId: number, wei
   // saved on this week's board stays too (a saved board is never changed from under you). Not on the P4P board.
   const keptSaved = weight === WHIZ_P4P ? new Map<string, number>() : await savedOrder(db, g, weekId, weight, section)
   const left = new Map<number, string[]>()     // school → teammates left off
+  // who starts (Kyle 2026-12-14): a dual has one starter a weight, so among teammates at a weight the one with dual
+  // bouts this season is the starter and one with none is the backup, whatever the WRR; both with dual bouts (or
+  // neither): the higher WRR stays and the row is marked as sharing the weight
+  const dualBouts = new Map<string, number>()
+  if (weight !== WHIZ_P4P) {
+    const n = new Map<number, number>(); for (const r of pool0) n.set(r.school_id!, (n.get(r.school_id!) ?? 0) + 1)
+    const shared = pool0.filter(r => (n.get(r.school_id!) ?? 0) > 1).map(r => r.wrestler_id)
+    for (let i = 0; i < shared.length; i += 200) {
+      const { data } = await db.from('wrestler_match_score_log').select('wrestler_id').eq('season', seasonLabel(week.season_id)).eq('match_source', 'dual_meet').in('wrestler_id', shared.slice(i, i + 200)).limit(20000)
+      for (const r of data ?? []) dualBouts.set(r.wrestler_id, (dualBouts.get(r.wrestler_id) ?? 0) + 1)
+    }
+    for (const id of shared) if (!dualBouts.has(id)) dualBouts.set(id, 0)
+    // starters ahead of backups for the pick below (the board itself is put back in WRR order after)
+    const starter = (id: string) => (dualBouts.has(id) && !dualBouts.get(id) ? 0 : 1)
+    pool0.sort((a, b) => starter(b.wrestler_id) - starter(a.wrestler_id) || b.hammer_score - a.hammer_score)
+  }
   const pool = weight === WHIZ_P4P ? pool0 : (() => {
     const has = new Set<number>(pool0.filter(r => keptSaved.has(r.wrestler_id)).map(r => r.school_id!))
     return pool0.filter(r => {
       if (keptSaved.has(r.wrestler_id)) return true
       if (has.has(r.school_id!)) { left.set(r.school_id!, [...(left.get(r.school_id!) ?? []), r.wrestler_id]); return false }
       has.add(r.school_id!); return true
-    })
+    }).sort((a, b) => b.hammer_score - a.hammer_score)
   })()
   const leftWrr = new Map(pool0.map(r => [r.wrestler_id, Number(r.hammer_score)]))
   // rated at this weight but on no board: no school on the rating row, or a school with no section (Non-Public without its locale section)
@@ -252,7 +270,8 @@ export async function whizBoard(db: SupabaseClient, g: Side, weekId: number, wei
     finish: finishes.get(r.wrestler_id) ?? { district: null, region: null, state: null },
     offseason: offseason.get(r.wrestler_id) ?? null,
     moved: movedFrom.has(r.wrestler_id) ? { from: movedFrom.get(r.wrestler_id)!.from, dir: weight > movedFrom.get(r.wrestler_id)!.from ? 'up' : 'down', ranks: movedFrom.get(r.wrestler_id)!.ranks.sort((a, b) => stageRank(a.list) - stageRank(b.list)) } : null,
-    also: (left.get(r.school_id!) ?? []).map(id => ({ name: people.get(id)?.name ?? '—', wrr: leftWrr.get(id) ?? 0 })),
+    also: (left.get(r.school_id!) ?? []).map(id => ({ name: people.get(id)?.name ?? '—', wrr: leftWrr.get(id) ?? 0, duals: dualBouts.get(id) ?? 0 })),
+    duals: dualBouts.get(r.wrestler_id),
   }))
   return { week, weight, section, depth: whizDepth(section), rows, saved: saved.size > 0, submitted: !!comp, source, unplaced, notices }
 }

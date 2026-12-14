@@ -27,21 +27,22 @@ export type Measure = 'sq' | 'rq'
 // region-qualifier starting cutoffs, fit to the 2026-27 ratings as they stood 2026-12-14 (boys 36 of 51 exact, none two
 // steps off; girls 24 of 35, three two steps off); no in-state 20 to fit, so 20 starts well above the largest field
 export const DEFAULT_RQ_CUTOFFS: Record<'M' | 'F', Cutoffs> = { M: { '5': 18, '10': 39, '15': 50, '20': 190 }, F: { '5': 14, '10': 23, '15': 46, '20': 300 } }
-export type Scale = { cutoffs: Cutoffs; saved: boolean; measure: Measure; sq: Cutoffs; rq: Cutoffs; points: PlacePoints }
+export type Participant = Record<'1' | '5' | '10' | '15' | '20', number>   // points for wrestling in it, no place needed
+export type Scale = { cutoffs: Cutoffs; saved: boolean; measure: Measure; sq: Cutoffs; rq: Cutoffs; points: PlacePoints; participant: Participant }
 const four = (c: Partial<Cutoffs> | undefined, d: Cutoffs): Cutoffs => ({ '5': Number(c?.['5'] ?? d['5']), '10': Number(c?.['10'] ?? d['10']), '15': Number(c?.['15'] ?? d['15']), '20': Number(c?.['20'] ?? d['20']) })
 export async function getScale(g: 'M' | 'F', db: Db = createSupabaseAdmin()): Promise<Scale> {
   const { data, error } = await db.from('tournament_rating_scale').select('cutoffs').eq('gender', g).maybeSingle()
-  const j = (!error && data ? data.cutoffs : {}) as Partial<Cutoffs> & { rq?: Partial<Cutoffs>; measure?: Measure; points?: Partial<PlacePoints> }
+  const j = (!error && data ? data.cutoffs : {}) as Partial<Cutoffs> & { rq?: Partial<Cutoffs>; measure?: Measure; points?: Partial<PlacePoints>; participant?: Partial<Participant> }
   const measure: Measure = j.measure === 'rq' ? 'rq' : 'sq'
   const sq = four(j, DEFAULT_CUTOFFS), rq = four(j.rq, DEFAULT_RQ_CUTOFFS[g])
-  return { cutoffs: measure === 'rq' ? rq : sq, saved: !error && !!data, measure, sq, rq, points: { ...DEFAULT_PLACE_POINTS, ...(j.points ?? {}) } as PlacePoints }
+  return { cutoffs: measure === 'rq' ? rq : sq, saved: !error && !!data, measure, sq, rq, points: { ...DEFAULT_PLACE_POINTS, ...(j.points ?? {}) } as PlacePoints, participant: { '1': 0, '5': 0, '10': 0, '15': 0, '20': 0, ...(j.participant ?? {}) } }
 }
 /** save part of the scale, keeping the rest of the row */
-export async function saveScale(g: 'M' | 'F', patch: { measure?: Measure; cutoffs?: Cutoffs; points?: PlacePoints }, who: string | null, db: Db = createSupabaseAdmin()) {
+export async function saveScale(g: 'M' | 'F', patch: { measure?: Measure; cutoffs?: Cutoffs; points?: PlacePoints; participant?: Participant }, who: string | null, db: Db = createSupabaseAdmin()) {
   const cur = await getScale(g, db)
   const measure = patch.measure ?? cur.measure
   const sq = patch.cutoffs && measure === 'sq' ? patch.cutoffs : cur.sq, rq = patch.cutoffs && measure === 'rq' ? patch.cutoffs : cur.rq
-  return db.from('tournament_rating_scale').upsert({ gender: g, cutoffs: { ...sq, rq, measure, points: patch.points ?? cur.points }, updated_at: new Date().toISOString(), updated_by: who })
+  return db.from('tournament_rating_scale').upsert({ gender: g, cutoffs: { ...sq, rq, measure, points: patch.points ?? cur.points, participant: patch.participant ?? cur.participant }, updated_at: new Date().toISOString(), updated_by: who })
 }
 /** everyone entered in a region that postseason */
 async function regionEntrants(g: 'M' | 'F', postSeasonId: number, db: Db): Promise<Set<string>> {

@@ -16,16 +16,17 @@ const VALS = ['20', '15', '10', '5', '1']
 // qualifiers) and the points-by-place table
 export function RatingScalePanel({ full = false }: { full?: boolean }) {
   const { gender, side } = useAdminGender()
-  const [d, setD] = useState<{ season: string; cutoffs: Cutoffs; saved: boolean; rows: RatingRow[]; measure: Measure; sq: Cutoffs; rq: Cutoffs; points: Points; unlinked?: { id: string; name: string; kind: string; date: string; teams: number }[] } | null>(null)
+  const [d, setD] = useState<{ season: string; cutoffs: Cutoffs; saved: boolean; rows: RatingRow[]; measure: Measure; sq: Cutoffs; rq: Cutoffs; points: Points; participant: Record<string, number>; unlinked?: { id: string; name: string; kind: string; date: string; teams: number }[] } | null>(null)
   const [edit, setEdit] = useState<Cutoffs | null>(null)
   const [open, setOpen] = useState(true)
   const [show, setShow] = useState<'flags' | 'all'>(full ? 'all' : 'flags')
   const [measure, setMeasure] = useState<Measure>('sq')
   const [pts, setPts] = useState<Points | null>(null)
+  const [part, setPart] = useState<Record<string, number>>({})
   const [sort, setSort] = useState<{ k: Sort; dir: 1 | -1 }>({ k: 'date', dir: 1 })
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
-  const load = useCallback(() => { fetch(`/api/admin/tournament-rating?gender=${gender}`).then(r => r.json()).then(x => { if (x.error) setMsg(x.error); else { setD(x); setEdit(x.cutoffs); setMeasure(x.measure ?? 'sq'); setPts(x.points ?? null) } }) }, [gender])
+  const load = useCallback(() => { fetch(`/api/admin/tournament-rating?gender=${gender}`).then(r => r.json()).then(x => { if (x.error) setMsg(x.error); else { setD(x); setEdit(x.cutoffs); setMeasure(x.measure ?? 'sq'); setPts(x.points ?? null); setPart(x.participant ?? {}) } }) }, [gender])
   useEffect(() => { load() }, [load])
   const post = async (body: Record<string, unknown>) => {
     setBusy(true); setMsg(null)
@@ -50,7 +51,7 @@ export function RatingScalePanel({ full = false }: { full?: boolean }) {
   const off = d.rows.filter(r => ready(r) && !r.oos && r.rated != null && r.rated !== rateOf(mOf(r)) && r.basis !== 'none' && r.basis !== 'last season')
   const waiting = d.rows.filter(r => !ready(r)).length
   const dirty = (!!edit && KEYS.some(k => edit[k] !== d.cutoffs[k])) || measure !== d.measure
-  const ptsDirty = !!pts && JSON.stringify(pts) !== JSON.stringify(d.points)
+  const ptsDirty = !!pts && (JSON.stringify(pts) !== JSON.stringify(d.points) || VALS.some(v => (part[v] ?? 0) !== (d.participant?.[v] ?? 0)))
   const word = measure === 'rq' ? 'region qualifiers' : 'state qualifiers'
   const H = ({ k, children, right }: { k: Sort; children: React.ReactNode; right?: boolean }) => (
     <th onClick={() => setSort(s => ({ k, dir: s.k === k ? (s.dir === 1 ? -1 : 1) : 1 }))} className={`cursor-pointer select-none px-2 py-1 ${right ? 'text-right' : 'text-left'} hover:text-slate-900`}>{children}{sort.k === k ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}</th>
@@ -127,7 +128,7 @@ export function RatingScalePanel({ full = false }: { full?: boolean }) {
             <div className="border border-slate-200 p-3">
               <p className="text-xs font-semibold text-slate-800">Points a wrestler earns by place, at each tournament point value</p>
               <table className="mt-2 text-[12px]">
-                <thead className="text-[11px] uppercase text-slate-500"><tr><th className="px-2 py-1 text-left">Tournament</th>{[1, 2, 3, 4, 5, 6, 7, 8].map(n => <th key={n} className="px-2 py-1 text-center">{n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`}</th>)}</tr></thead>
+                <thead className="text-[11px] uppercase text-slate-500"><tr><th className="px-2 py-1 text-left">Tournament</th>{[1, 2, 3, 4, 5, 6, 7, 8].map(n => <th key={n} className="px-2 py-1 text-center">{n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`}</th>)}<th className="px-2 py-1 text-center" title="Points for wrestling in it, with no place">Participant</th></tr></thead>
                 <tbody>
                   {VALS.map(v => (
                     <tr key={v} className="border-t border-slate-100">
@@ -137,14 +138,15 @@ export function RatingScalePanel({ full = false }: { full?: boolean }) {
                           onChange={e => setPts(p => { const row = [...(p?.[v] ?? [])]; while (row.length < 8) row.push(0); row[i] = Number(e.target.value) || 0; return { ...(p ?? {}), [v]: row } })}
                           className="w-14 border border-slate-300 px-1 text-right tabular-nums" /></td>
                       ))}
+                      <td className="px-1 py-1 border-l border-slate-200"><input type="number" min={0} step="0.5" value={part[v] || ''} placeholder="0" onChange={e => setPart(p => ({ ...p, [v]: Number(e.target.value) || 0 }))} className="w-16 border border-slate-300 px-1 text-right tabular-nums" /></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
               <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
-                <button disabled={busy || !ptsDirty} onClick={() => post({ action: 'points', points: pts }).then(r => r && !r.error && setMsg('Points saved. They count from the next ratings run.'))} className="bg-slate-900 px-3 py-1 font-semibold text-white disabled:opacity-40">Save the points</button>
-                {ptsDirty && <button onClick={() => setPts(d.points)} className="underline text-slate-500">reset</button>}
-                <span className="text-slate-400">Blank = no points for that place. A change counts from the next ratings run (nightly, or the Recalculate button), for every tournament in the rating window.</span>
+                <button disabled={busy || !ptsDirty} onClick={() => post({ action: 'points', points: pts, participant: part }).then(r => r && !r.error && setMsg('Points saved. They count from the next ratings run.'))} className="bg-slate-900 px-3 py-1 font-semibold text-white disabled:opacity-40">Save the points</button>
+                {ptsDirty && <button onClick={() => { setPts(d.points); setPart(d.participant ?? {}) }} className="underline text-slate-500">reset</button>}
+                <span className="text-slate-400">Blank = no points for that place. Participant = points for wrestling in it without placing (a place that earns more still earns more). A change counts from the next ratings run (nightly, or the Recalculate button), for every tournament in the rating window.</span>
               </div>
             </div>
           )}

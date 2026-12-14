@@ -48,9 +48,11 @@ export async function POST(req: NextRequest) {
       while (row.length && !row[row.length - 1]) row.pop()
       out[String(val)] = row
     }
-    const { error } = await saveScale(g, { points: out as never }, who, db)
+    const part: Record<string, number> = {}
+    for (const val of VALUES) { const x = Number(b.participant?.[val] ?? 0) || 0; if (x < 0 || x > 100) return NextResponse.json({ error: 'Participant points must be from 0 to 100.' }, { status: 400 }); part[String(val)] = x }
+    const { error } = await saveScale(g, { points: out as never, participant: part as never }, who, db)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    await logAdmin(db, { admin_email: who, action: 'tournament_place_points', entity_type: 'tournament_rating_scale', entity_id: g, details: { points: out } })
+    await logAdmin(db, { admin_email: who, action: 'tournament_place_points', entity_type: 'tournament_rating_scale', entity_id: g, details: { points: out, participant: part } })
     return NextResponse.json({ ok: true })
   }
   // Update ratings (Kyle 2026-12-04): everything from the newest data
