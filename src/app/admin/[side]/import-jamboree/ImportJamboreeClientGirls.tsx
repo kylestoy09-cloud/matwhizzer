@@ -190,7 +190,7 @@ export function ImportJamboreeClientGirls() {
     const parsed = parseJamboreeGirlsText(text, dateToUse) as unknown as ParsedMeet[]
 
     if (parsed.length === 0) {
-      setError('No bouts found. Make sure the text includes lines like "100 Winner Name (School) over Loser Name (School) (Fall 0:42)".')
+      setError('No bouts found. Make sure the text includes lines like "100 Winner Name (School) over Loser Name (School) (Fall 0:42)", or is a FloWrestling results CSV.')
       return
     }
 
@@ -612,6 +612,11 @@ export function ImportJamboreeClientGirls() {
           <div>
             <label className="block text-sm font-semibold text-slate-700 mb-2">
               Paste raw bout results
+            </label>
+            {/* a FloWrestling results CSV is read as it is (Kyle 2026-12-13, Lady Mustang Melee): pick the file or paste its text */}
+            <label className="mb-2 inline-flex cursor-pointer items-center gap-2 border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-50">
+              Or choose a FloWrestling results CSV
+              <input type="file" accept=".csv,text/csv,text/plain" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) f.text().then(t => setRawText(t)); e.target.value = '' }} />
             </label>
             <textarea
               value={rawText}

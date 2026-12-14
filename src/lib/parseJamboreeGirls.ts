@@ -684,7 +684,59 @@ function isFormatThree(rawText: string): boolean {
   return WEIGHT_STANDALONE_RE_M.test(rawText) && rawText.includes(' over ') && !isFormatTwo(rawText)
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// FloWrestling results CSV (Kyle 2026-12-13, Lady Mustang Melee: a round-robin-by-pool event that is a jamboree, with
+// only a Flo CSV to go on). Columns: Date, Weight, Round, Winning Wrestler, Winning Team, Result, Win Type, Losing
+// Wrestler, Losing Team… each cell wrapped as ="…". Every row becomes a Format 1 line; the pool letter on a weight
+// ("114A") is dropped.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const isFloCsv = (t: string) => /Winning Wrestler/i.test(t.slice(0, 600)) && /Losing Wrestler/i.test(t.slice(0, 600))
+
+function csvCells(line: string): string[] {
+  const out: string[] = []
+  let cur = '', q = false
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]
+    if (q) { if (c === '"' && line[i + 1] === '"') { cur += '"'; i++ } else if (c === '"') q = false; else cur += c }
+    else if (c === '"') q = true
+    else if (c === ',' || c === '\t') { out.push(cur); cur = '' }
+    else cur += c
+  }
+  out.push(cur)
+  return out.map(x => x.trim().replace(/^="?/, '').replace(/"$/, '').trim())
+}
+
+export function floCsvToLines(rawText: string): string[] {
+  const rows = rawText.replace(/\r\n?/g, '\n').split('\n').filter(l => l.trim()).map(csvCells)
+  const head = rows[0].map(h => h.toLowerCase())
+  const col = (n: string) => head.indexOf(n)
+  const [cW, cWin, cWinT, cRes, cType, cLose, cLoseT] = ['weight', 'winning wrestler', 'winning team', 'result', 'win type', 'losing wrestler', 'losing team'].map(col)
+  if ([cW, cWin, cWinT, cLose, cLoseT].some(i => i < 0)) return []
+  const lines: string[] = []
+  for (const r of rows.slice(1)) {
+    const weight = (r[cW] ?? '').match(/\d{2,3}/)?.[0]
+    const win = r[cWin], winT = r[cWinT], lose = r[cLose], loseT = r[cLoseT]
+    if (!weight || !win || !winT) continue
+    const res = (cRes >= 0 ? r[cRes] ?? '' : '').trim(), type = (cType >= 0 ? r[cType] ?? '' : '').trim().toUpperCase()
+    const time = res.match(/\d{1,2}:\d{2}/)?.[0] ?? '', score = res.match(/\d+-\d+/)?.[0] ?? ''
+    const result = type === 'F' || type === 'FALL' || type === 'PIN' ? `Fall ${time}`
+      : type === 'TF' ? `TF ${score} ${time}`
+      : type === 'MD' || type === 'MAJ' ? `MD ${score}`
+      : type === 'DEF' || type === 'INJ' || type === 'MFF' ? `Inj. ${time}`
+      : type === 'FF' || type === 'FOR' || type === 'FORF' ? 'For.'
+      : type === 'DQ' ? 'DQ'
+      : /^(SV|OT)/.test(type) ? `SV-1 ${score}`
+      : /^(TB|UTB)/.test(type) ? `TB-1 ${score}`
+      : `Dec ${score}`
+    if (!lose || !loseT || /^(bye|forfeit)$/i.test(lose)) { if (/^For/.test(result)) lines.push(`${weight} ${win} (${winT}) over Unknown (For.)`); continue }
+    lines.push(`${weight} ${win} (${winT}) over ${lose} (${loseT}) (${result.trim()})`)
+  }
+  return lines
+}
+
 export function parseJamboreeGirlsText(rawText: string, date: string): ParsedMeetGirls[] {
+  if (isFloCsv(rawText)) return parseFormatOne(floCsvToLines(rawText).join('\n'), date)
   // Track copies carry non-breaking spaces (" over\u00A0Name\u00A0(School)"),
   // which the literal " over " search misses.
   rawText = rawText.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ').replace(/[\u200B\uFEFF]/g, '')

@@ -124,9 +124,11 @@ export async function ensureJamboreeEvent(db: Db, jamboreeId: string, who = 'tou
 export async function syncSeasonEvents(db: Db, side: ScheduleSide, season: string, who = 'tournament-hub') {
   if (season < FIRST_SCHEDULE_SEASON) return { created: 0 }
   let created = 0
-  const { data: ts, error } = await db.from(tournamentTableOf(side)).select('id, name, season, start_date, end_date, kind, is_oos').eq('season', season)
+  const { data: ts, error } = await db.from(tournamentTableOf(side)).select('id, name, season, start_date, end_date, kind, is_oos, inactive_at').eq('season', season)
   if (error) throw new Error(`${tournamentTableOf(side)}: ${error.message}`)
-  for (const t of ts ?? []) if ((await ensure(db, side, { ...t, kind: t.kind ?? 'tournament' }, 'tournament_id', who))?.created) created++
+  // a tournament marked inactive is off the schedule: never given a new event here (2026-12-13: Lady Mustang Melee,
+  // made a jamboree, would have come back as a tournament)
+  for (const t of (ts ?? []).filter((x: { inactive_at?: string | null }) => !x.inactive_at)) if ((await ensure(db, side, { ...t, kind: t.kind ?? 'tournament' }, 'tournament_id', who))?.created) created++
   if (side === 'girls') {
     const { data: js, error: jErr } = await db.from('jamborees_girls').select('id, name, season, start_date, end_date').eq('season', season)
     if (jErr) throw new Error(`jamborees_girls: ${jErr.message}`)
