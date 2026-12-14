@@ -27,7 +27,7 @@ export async function loadTemplate(db: Db, key: TemplateKey): Promise<Template> 
 export async function saveTemplate(db: Db, key: TemplateKey, subject: string, body: string): Promise<string | null> {
   const { error } = await db.from('outreach_templates').upsert({ key, subject, body, updated_at: new Date().toISOString() }, { onConflict: 'key' })
   if (!error) return null
-  return /key_check|violates check/.test(error.message) ? 'Run docs/migrations/20261214_approval_center_templates.sql first. Until then you can still edit the words in the box and send.' : error.message
+  return /key_check|violates check/.test(error.message) ? 'Run docs/migrations/20261214_outreach_templates_any_key.sql first. Until then you can still edit the words in the box and send.' : error.message
 }
 
 /** one message to one person: an email, and a pop-up on the site when they have an account (popup) */
@@ -51,4 +51,21 @@ export async function sendApprovalMessage(db: Db, to: Recipient, words: { subjec
   if (!emailed && !popup) return { ok: false, emailed, popup, error: err ?? 'Nothing could be sent' }
   await logAdmin(db, { admin_email: by, action: 'approval_center_message', entity_type: 'user', entity_id: to.user_id ?? null, details: { key: o.key ?? null, user_id: to.user_id ?? null, emailed, popup, school: to.school ?? null, team: to.team ?? null, subject } })
   return { ok: true, emailed, popup, error: err }
+}
+
+/** An account was just given school access (Kyle 2026-12-14).
+ *  - Every account: marked so the next time it signs in, the site tells it and shows where the School Access Panel is
+ *    in the menu (user_metadata.school_access_welcome; src/components/site/SchoolAccessWelcome.tsx).
+ *  - existing = the account was already there (no set-your-password email): it also gets the automatic email saying
+ *    its account now has school access. Both wordings: Approval Center -> School Access. Never throws. */
+export async function schoolAccessGranted(db: Db, to: { user_id: string; name?: string | null; school: string; programs: ('M' | 'F')[] }, by: string | null, existing: boolean) {
+  try {
+    const { data: au } = await db.auth.admin.getUserById(to.user_id)
+    if (au?.user) await db.auth.admin.updateUserById(to.user_id, { user_metadata: { ...(au.user.user_metadata ?? {}), school_access_welcome: true } })
+    if (!existing) return { ok: true, emailed: false, popup: true }
+    const name = to.name?.trim() || ((await db.from('users').select('username').eq('id', to.user_id).maybeSingle()).data?.username as string | null) || null
+    const team = [...new Set(to.programs)].sort().reverse().map(p => (p === 'F' ? 'girls' : 'boys')).join(' and ')
+    const t = await loadTemplate(db, 'access_existing')
+    return await sendApprovalMessage(db, { user_id: to.user_id, name, school: to.school, team }, { subject: t.subject, body: t.body }, by, { key: 'access_existing', popup: false })
+  } catch (e) { console.error('[school access] welcome / email failed', e); return { ok: false, emailed: false, popup: false, error: 'The email could not be sent' } }
 }

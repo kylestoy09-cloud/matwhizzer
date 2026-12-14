@@ -5,8 +5,8 @@
 // The words here are the starting drafts; each can be rewritten and saved on its tab (outreach_templates, by key).
 // {name} {school} {team} are filled in for each person when it is sent. No server code in this file (the page reads it).
 export type ApprovalTab = 'requests' | 'parents' | 'access'
-export type TemplateKey = 'scoring_on' | 'scoring_off' | 'scoring_course' | 'access_on' | 'access_declined' | 'request_done' | 'request_declined' | 'upload_done'
-export type Template = { key: TemplateKey; tab: ApprovalTab; label: string; subject: string; body: string; saved?: boolean; popupOnly?: boolean; link?: { text: string; href: string } }
+export type TemplateKey = 'access_existing' | 'access_popup' | 'scoring_on' | 'scoring_off' | 'scoring_course' | 'access_on' | 'access_declined' | 'request_done' | 'request_declined' | 'upload_done'
+export type Template = { key: TemplateKey; tab: ApprovalTab; label: string; subject: string; body: string; saved?: boolean; popupOnly?: boolean; auto?: boolean; link?: { text: string; href: string } }
 export const COURSE_NAME = 'Whizzer Scoring 101'
 
 export const APPROVAL_TEMPLATES: Template[] = [
@@ -42,15 +42,23 @@ Mat Whizzer` },
 
 Your Mat Whizzer school account for {school} {team} wrestling is approved.
 
-Next steps:
-1. If this is a new account, a separate email has the link to set your password.
-2. Sign in at matwhizzer.com and open your school area: roster, schedule, results, stats and live scoring.
-3. Before you score your first match, take ${COURSE_NAME} (about 5 minutes): https://matwhizzer.com/how-to-score
-4. Add your other scorers on the Users page.
+Mat Whizzer` },
+  // sent BY ITSELF (Kyle 2026-12-14: "they should get an email letting them know their account now has school access"):
+  // an account that already existed gets no set-your-password email, so this is how it hears. Worded on the School Access tab.
+  { key: 'access_existing', tab: 'access', label: 'Automatic email: an existing account is given school access', auto: true, link: { text: 'Open your school area', href: '/coach' },
+    subject: 'Your Mat Whizzer account now has school access',
+    body: `Hi {name},
 
-Questions? Reply through the Feedback page on the site.
+Your Mat Whizzer account now has school access for {school} {team} wrestling.
+
+Sign in at matwhizzer.com with the email and password you already use, then open your school area: https://matwhizzer.com/coach
 
 Mat Whizzer` },
+  { key: 'access_popup', tab: 'access', label: 'Pop-up: your account now has school access', popupOnly: true, link: { text: 'Show me where it is', href: '/coach' },
+    subject: 'Your account now has school access',
+    body: `Your Mat Whizzer account can now manage your school’s wrestling program: roster, schedule, results and live scoring.
+
+It’s in your menu at the top of the site, under School Access Panel.` },
   { key: 'access_declined', tab: 'access', label: 'School access not approved',
     subject: 'About your Mat Whizzer account request',
     body: `Hi {name},

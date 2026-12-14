@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { logAdmin } from '@/lib/adminLog'
+import { schoolAccessGranted } from '@/lib/approvalMessages'
 import { checkSuperAdmin } from '../_auth'
 import { findOrInviteSchoolUser } from '@/lib/schoolAccountInvite'
 import { loadInviteTemplate, fillInvite } from '@/lib/coachInvite'
@@ -37,6 +38,7 @@ export async function PUT(req: NextRequest) {
   if (r.error) return bad(r.error.message, 500)
   r = await db.from('app_users').update({ role: 'school' }).eq('id', b.user_id)
   if (r.error) return bad(r.error.message, 500)
+  await schoolAccessGranted(db, { user_id: b.user_id, school: sch.display_name as string, programs: programs as ('M' | 'F')[] }, me.email ?? null, true)
   await logAdmin(db, { admin_email: me.email ?? null, action: 'school_account_set', entity_type: 'user', entity_id: b.user_id, details: { school_id: schoolId, school: sch.display_name, programs, role_before: app.role } })
   return NextResponse.json({ ok: true })
 }
@@ -79,6 +81,7 @@ export async function POST(req: NextRequest) {
   if (r.error) return bad(r.error.message, 500)
   r = await db.from('school_access').insert(programs.map(p => ({ user_id: userId, school_id: schoolId, program: p, access: 'owner', granted_by: me.email ?? null })))
   if (r.error) return bad(r.error.message, 500)
+  await schoolAccessGranted(db, { user_id: userId, school: sch.display_name as string, programs: programs as ('M' | 'F')[] }, me.email ?? null, !invited)
   await logAdmin(db, { admin_email: me.email ?? null, action: 'school_account_invited', entity_type: 'user', entity_id: userId, details: { email, school_id: schoolId, school: sch.display_name, programs, invited } })
   return NextResponse.json({ ok: true, invited })
 }

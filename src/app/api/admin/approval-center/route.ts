@@ -55,6 +55,7 @@ export async function POST(req: NextRequest) {
   if (!subject || !body) return bad('A subject and a message')
   const key = isTemplateKey(b.key) ? b.key : null
   if (key && templateDefault(key).popupOnly) return bad('That one is the pop-up’s wording: save it, it isn’t sent')
+  if (key && templateDefault(key).auto) return bad('That one goes out by itself: save its wording, it isn’t sent from here')
   const to = (b.recipients ?? []).filter(r => r && (r.user_id || r.email)).slice(0, 200)
   if (!to.length) return bad('Pick who it goes to')
   const db = createSupabaseAdmin()

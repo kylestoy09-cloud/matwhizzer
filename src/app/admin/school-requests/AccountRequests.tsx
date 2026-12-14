@@ -18,7 +18,7 @@ function Approve({ r, schools, onDone }: { r: Req; schools: { id: number; name: 
   const id = schools.find(s => s.name.toLowerCase() === school.trim().toLowerCase())?.id ?? null
   const go = async () => {
     setErr(null)
-    if (!window.confirm(`Approve a school account for ${r.name} at ${school}?\n\nA new account gets the set-your-password email right away. The approval reply waits in the message box for you to send.`)) return
+    if (!window.confirm(`Approve a school account for ${r.name} at ${school}?\n\nWhat goes out by itself: a new account gets the set-your-password email; an account that already exists gets the “now has school access” email. Your approval reply waits in the message box for you to send.`)) return
     const res = await fetch('/api/admin/account-requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: r.id, action: 'approve', school_id: id, programs: progs, access }) })
     const d = await res.json(); if (!res.ok) setErr(d.error ?? 'Failed'); else onDone({ user_id: d.user_id ?? null, email: r.email, name: r.name, school: school.trim(), team: progs.length === 2 ? 'boys and girls' : progs[0] === 'F' ? 'girls' : 'boys' })
   }

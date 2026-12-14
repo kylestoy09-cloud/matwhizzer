@@ -37,6 +37,15 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
   const [isAdmin, setIsAdmin]   = useState(false)
   // a parent the program switched on to live score (Kyle 2026-12-11): "Live scoring" in the account menu
   const [scores, setScores]     = useState(false)
+  // a school account (Kyle 2026-12-14): "School Access Panel" in the account menu; menuDemo = the welcome's short demo
+  // (the menu opens by itself with that item lit up and a note pointing at it)
+  const [school, setSchool]     = useState(false)
+  const [menuDemo, setMenuDemo] = useState(false)
+  useEffect(() => {
+    const go = () => { setSchool(true); setUserOpen(true); setMenuDemo(true) }
+    window.addEventListener('mw-school-menu-demo', go)
+    return () => window.removeEventListener('mw-school-menu-demo', go)
+  }, [])
   const [openMenu, setOpenMenu] = useState<string | null>(null)   // header menu opened by tap/click
   const navRef = useRef<HTMLDivElement>(null)
   // the header's height as --header-h (the sticky school / wrestler / conference bars pin under it)
@@ -139,6 +148,7 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
           setIsAdmin(appUser?.role === 'admin')
         })
       fetch('/api/score/mine', { cache: 'no-store' }).then(r => r.json()).then(d => setScores((d?.scoring ?? 0) > 0)).catch(() => {})
+      fetch('/api/school-access/welcome', { cache: 'no-store' }).then(r => r.json()).then(d => setSchool(!!d?.school)).catch(() => {})
     }
 
     supabase.auth.getUser().then(({ data }) => {
@@ -171,8 +181,9 @@ export function HeaderNav({ layout = 'proposed' }: { layout?: 'live' | 'proposed
   useEffect(() => {
     if (!userOpen) return
     function onMouseDown(e: MouseEvent) {
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node))
-        setUserOpen(false)
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserOpen(false); setMenuDemo(false)
+      }
     }
     document.addEventListener('mousedown', onMouseDown)
     return () => document.removeEventListener('mousedown', onMouseDown)
@@ -313,7 +324,7 @@ setWrestlers(wrestlerRes.rows ?? [])
                 {username && !proposed && <span className="hidden sm:inline text-sm">{username}</span>}
               </button>
               {userOpen && (
-                <div className={`absolute ${proposed ? 'left-0' : 'right-0'} top-full mt-1 w-44 rounded-none shadow-none border border-black z-50 overflow-hidden ${dropdownBg}`}>
+                <div className={`absolute ${proposed ? 'left-0' : 'right-0'} top-full mt-1 w-44 rounded-none shadow-none border border-black z-50 ${menuDemo ? 'overflow-visible' : 'overflow-hidden'} ${dropdownBg}`}>
                   <div className="px-4 py-2 border-b border-white/10">
                     <p className="text-xs text-slate-400">Signed in as</p>
                     <p className="text-sm text-white font-medium truncate">{username ?? user?.email ?? ''}</p>
@@ -326,6 +337,24 @@ setWrestlers(wrestlerRes.rows ?? [])
                     >
                       Admin Panel
                     </Link>
+                  )}
+                  {school && (
+                    <div className="relative">
+                      <Link
+                        href="/coach"
+                        onClick={() => { setUserOpen(false); setMenuDemo(false) }}
+                        className={`block w-full text-left px-4 py-3 text-sm font-semibold text-white ${dropdownHov} transition-colors ${menuDemo ? 'animate-pulse bg-emerald-600 outline outline-2 outline-emerald-300' : ''}`}
+                      >
+                        School Access Panel
+                      </Link>
+                      {menuDemo && (
+                        <div className={`absolute top-0 z-50 w-56 border border-emerald-700 bg-white p-3 text-left shadow-xl ${proposed ? 'left-full ml-2' : 'right-full mr-2'} max-sm:static max-sm:m-0 max-sm:w-full`}>
+                          <p className="text-sm font-bold text-slate-900">This is new</p>
+                          <p className="mt-1 text-xs text-slate-700">School Access Panel is in this menu whenever you’re signed in. It opens your school area.</p>
+                          <button onClick={() => setMenuDemo(false)} className="mt-2 bg-black px-3 py-1 text-xs font-semibold text-white">Got it</button>
+                        </div>
+                      )}
+                    </div>
                   )}
                   {scores && (
                     <Link

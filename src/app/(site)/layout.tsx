@@ -2,6 +2,7 @@ import Image from 'next/image'
 import { WinnerNotice } from '@/components/challenge/WinnerNotice'
 import { MessagePopup } from '@/components/site/MessagePopup'
 import { ScoringCoursePopup } from '@/components/site/ScoringCoursePopup'
+import { SchoolAccessWelcome } from '@/components/site/SchoolAccessWelcome'
 import { HeaderNav } from '@/components/HeaderNav'
 import { Footer } from '@/components/Footer'
 import { StagingBanner } from '@/components/StagingBanner'
@@ -24,6 +25,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       {/* message center (live 2026-12-11; src/lib/userMessages.ts) */}
       <MessagePopup />
       <ScoringCoursePopup />
+      <SchoolAccessWelcome />
       <main className="flex-1 relative z-10"><SiteRankHover>{children}</SiteRankHover></main>
       <div className="bg-white flex justify-center py-6 mt-8">
         <Image

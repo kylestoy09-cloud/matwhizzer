@@ -9,6 +9,7 @@ import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { findOrInviteSchoolUser, grantSchoolAccess } from '@/lib/schoolAccountInvite'
 import { logAdmin } from '@/lib/adminLog'
+import { schoolAccessGranted } from '@/lib/approvalMessages'
 
 export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
@@ -52,7 +53,9 @@ export async function POST(req: NextRequest) {
   if ('error' in acct) return bad(acct.error, 500)
   const g = await grantSchoolAccess(db, acct.userId, schoolId, programs, b.access === 'scorer' ? 'scorer' : 'owner', me.email ?? null)
   if ('error' in g) return bad(g.error!, 500)
+  // an account that already existed got no set-your-password email: it is told by email that it now has school access
+  const told = await schoolAccessGranted(db, { user_id: acct.userId, name: r.name, school: s.display_name, programs }, me.email ?? null, !acct.invited)
   await db.from('account_requests').update(done).eq('id', r.id)
   await logAdmin(db, { admin_email: me.email ?? null, action: 'account_request_approved', entity_type: 'account_request', entity_id: String(r.id), details: { email: r.email, school_id: schoolId, programs, access: b.access, invited: acct.invited } })
-  return NextResponse.json({ ok: true, invited: acct.invited, user_id: acct.userId })
+  return NextResponse.json({ ok: true, invited: acct.invited, user_id: acct.userId, told: acct.invited ? null : told.emailed })
 }

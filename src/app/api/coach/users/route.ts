@@ -4,6 +4,7 @@
 //   POST { school, program, email } → adds a user (an invite if they have no account). Added by the head coach: on;
 //                                     by anyone else: off until the head coach turns it on
 //   PATCH { school, program, user_id, active } → on / off (head coach or admin; never a head coach)
+import { schoolAccessGranted } from '@/lib/approvalMessages'
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { isHeadCoach, requireCoach, type Program } from '@/lib/auth/coachAccess'
@@ -52,6 +53,8 @@ export async function POST(req: NextRequest) {
   if (had) return bad(had.access === 'owner' ? 'That’s a head coach of this program already' : 'They already have access: turn them on below')
   const { error } = await db.from('school_access').insert({ user_id: acct.userId, school_id: school, program, access: 'scorer', active: head, added_by: c.email, granted_by: c.email })
   if (error) return bad(missing(error.message), 500)
+  // an existing account the head coach added (and so switched on) is told by email; one waiting on the head coach isn't yet
+  if (head) await schoolAccessGranted(db, { user_id: acct.userId, school: (sch?.display_name as string | undefined) ?? 'your school', programs: [program] }, c.email ?? null, !acct.invited)
   await logAdmin(db, { admin_email: c.email, action: 'coach_user_added', entity_type: 'user', entity_id: acct.userId, details: { email, school, program, active: head, invited: acct.invited } })
   return NextResponse.json({ ok: true, invited: acct.invited, active: head })
 }

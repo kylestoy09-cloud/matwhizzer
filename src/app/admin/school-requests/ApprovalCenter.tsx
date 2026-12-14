@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { ApprovalTab, Recipient, Template, TemplateKey } from '@/lib/approvalTemplates'
-import { MessageCenter, draftFrom, sameWho, EMPTY_DRAFT, type Draft } from './MessageCenter'
+import { MessageCenter, SavedWords, draftFrom, sameWho, EMPTY_DRAFT, type Draft } from './MessageCenter'
 import { SchoolRequestsClient } from './SchoolRequestsClient'
 import { SchoolUploads } from './SchoolUploads'
 import { AccountRequests } from './AccountRequests'
@@ -73,6 +73,9 @@ export function ApprovalCenter() {
           )}
           {(coaches?.length ?? 0) > 1 && <button onClick={() => acc.setDraft({ ...acc.draft, to: [...new Map(coaches!.filter(c => c.active).map(c => [c.user_id, coachWho(c)])).values()], why: undefined })} className="mt-2 text-xs text-slate-600 underline">Message every school account</button>}
           <MessageCenter tab="access" templates={templates} draft={acc.draft} setDraft={acc.setDraft} reloadTemplates={load} />
+          {/* what goes out by itself when access is given (Kyle 2026-12-14) */}
+          <SavedWords k="access_existing" title="Automatic email: an existing account is given school access" help="Goes out by itself the moment you approve someone who already has a Mat Whizzer account (a brand-new account gets the set-your-password email instead)." templates={templates} reloadTemplates={load} />
+          <SavedWords k="access_popup" title="Pop-up: your account now has school access" help="Shown once, the next time they sign in. Its Show me button opens their menu with School Access Panel lit up and a note pointing at it." templates={templates} reloadTemplates={load} />
         </>)}
       </div>
     </div>

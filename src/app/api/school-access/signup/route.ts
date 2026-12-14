@@ -7,6 +7,7 @@
 //          email's account is used) with access to that school's program(s); a new account gets the set-your-password
 //          email, so only the person who reads that inbox can get in. → { matched: true, invited }
 //        → not matched: saved in account_requests and emailed to Kyle (Admin → School Requests). → { matched: false }
+import { schoolAccessGranted } from '@/lib/approvalMessages'
 import { NextRequest, NextResponse } from 'next/server'
 import { Resend } from 'resend'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -77,6 +78,7 @@ export async function POST(req: NextRequest) {
       const r = await grantSchoolAccess(db, acct.userId, g.school, g.programs, 'owner', 'create login (on file)')
       if ('error' in r) return bad(r.error!, 500)
     }
+    for (const g of grants) await schoolAccessGranted(db, { user_id: acct.userId, name, school: g.schoolName, programs: g.programs }, 'create login (on file)', !acct.invited)
     await logAdmin(db, { admin_email: email, action: 'school_account_self_signup', entity_type: 'user', entity_id: acct.userId, details: { name, grants, invited: acct.invited } })
     return NextResponse.json({ ok: true, matched: true, invited: acct.invited, what })
   }
