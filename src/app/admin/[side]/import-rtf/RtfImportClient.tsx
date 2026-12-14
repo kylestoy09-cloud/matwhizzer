@@ -412,6 +412,9 @@ export function RtfImportClient() {
         firstFlagR ? `${firstFlagR.name}|${firstFlagR.date_raw}` :
         firstAnyR  ? `${firstAnyR.name}|${firstAnyR.date_raw}` : null,
       )
+      // read the saved paste again, so the review is always what the reader makes of it today, with every pick kept
+      // (Kyle 2026-12-13: reopened Escape the Rock after a reader fix and "nothing is there to hit enter on")
+      handleMatch({ text: draft.text, year: draft.year, selected: draft.selected ?? [], schoolOverrides: draft.school_overrides ?? {}, tournamentTypes: draft.tournament_types ?? {} })
     }
   }
 
@@ -443,12 +446,13 @@ export function RtfImportClient() {
 
   // ── Step 2 → 3: match ────────────────────────────────────────────────────
 
-  function handleMatch() {
+  // `from`: a resumed draft's own values (state isn't set yet when Resume re-reads it)
+  function handleMatch(from?: { text: string; year: number; selected: string[]; schoolOverrides: typeof schoolOverrides; tournamentTypes: typeof tournamentTypes }) {
     setMatchError(null)
     startTransition(async () => {
       try {
       const data = await apiPost<{ reviewed: ReviewedTournament[] }>(
-        '/api/admin/rtf/match', { text, year, selected: [...selected], schoolOverrides, tournamentTypes, gender },
+        '/api/admin/rtf/match', from ? { ...from, gender } : { text, year, selected: [...selected], schoolOverrides, tournamentTypes, gender },
       )
       if (data.error) { setMatchError(data.error); return }
       setReviewed(data.reviewed)
@@ -470,7 +474,7 @@ export function RtfImportClient() {
           if (b.is_duplicate) bd[k][String(b.uid)] = true
         }
       }
-      setDates(d)
+      setDates(prev => (from ? { ...d, ...prev } : d))   // a resumed draft keeps the dates set on it
       setTournamentTypes(prev => ({ ...tt, ...prev }))
       setVenues(prev => ({ ...vv, ...prev }))
       setBoutRounds(br)
@@ -783,7 +787,7 @@ export function RtfImportClient() {
           <div className="flex items-center gap-3">
             <button onClick={() => setStep('input')} className="px-3 py-1.5 text-sm border border-slate-300 hover:border-black transition-colors">← Back</button>
             <button
-              onClick={handleMatch}
+              onClick={() => handleMatch()}
               disabled={selected.size === 0 || isPending}
               className="px-4 py-2 bg-black text-white text-sm font-medium disabled:opacity-40 hover:bg-slate-800 transition-colors flex items-center gap-2"
             >
