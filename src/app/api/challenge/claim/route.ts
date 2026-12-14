@@ -27,6 +27,17 @@ export async function POST(req: NextRequest) {
     if (!data) return NextResponse.json({ error: 'That prize was not found' }, { status: 404 })
     return NextResponse.json({ ok: true })
   }
+  // "Did it arrive?" (Kyle 2026-12-14), asked a week after the prize is marked mailed. Yes: the name, size and address
+  // are erased, and only the fact that it arrived is kept. Not yet: noted for Mat Whizzer, and asked again next time.
+  if (b.action === 'received' || b.action === 'not_received') {
+    const patch = b.action === 'received'
+      ? { received_at: new Date().toISOString(), full_name: null, shirt_size: null, address1: null, address2: null, city: null, state: null, zip: null }
+      : { receipt_no_at: new Date().toISOString() }
+    const { data, error } = await ctx.db.from('daily_challenge_claims').update(patch).eq('id', Number(b.id)).eq('player', ctx.player).eq('sandbox', ctx.sandbox).not('mailed_at', 'is', null).is('received_at', null).select('id').maybeSingle()
+    if (error) return NextResponse.json({ error: /received_at|receipt_no_at/.test(error.message) ? 'Not ready yet — try again later' : error.message }, { status: 500 })
+    if (!data) return NextResponse.json({ error: 'That prize was not found' }, { status: 404 })
+    return NextResponse.json({ ok: true })
+  }
   const f = (k: string) => String(b[k] ?? '').trim()
   // name, address, city, ZIP (Kyle 2026-12-07); a state is kept if one is sent
   if (!f('full_name') || !f('address1') || !f('city') || !f('zip')) return NextResponse.json({ error: 'Fill in your name, address, city and ZIP' }, { status: 400 })

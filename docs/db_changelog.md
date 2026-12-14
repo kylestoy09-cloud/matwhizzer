@@ -2,6 +2,13 @@
 
 ---
 
+## 2026-12-14 — daily_challenge_claims: winner message + receipt check
+
+- **Migration:** `docs/migrations/20261214_challenge_prize_receipt.sql`
+- **Change:** `ALTER TABLE daily_challenge_claims ADD COLUMN message_title text, message_body text, received_at timestamptz, receipt_no_at timestamptz`.
+- **Readers / writers:** admin Daily Challenge leaderboard "Message first place" (`/api/admin/challenge-winners`), the winner's prize pop-up and the "did it arrive?" pop-up (`src/components/challenge/WinnerNotice.tsx`, `/api/challenge/claim`). On "yes, it arrived" the row's full_name, shirt_size, address1, address2, city, state and zip are set to NULL.
+- **Status:** NOT RUN YET. Until it runs, messaging first place still emails and opens the prize form (the custom words aren't shown in the pop-up), and the "did it arrive?" answer can't be saved.
+
 ## 2026-12-14 — Approval Center reply templates (outreach_templates keys)
 
 - **Migration:** `docs/migrations/20261214_approval_center_templates.sql`

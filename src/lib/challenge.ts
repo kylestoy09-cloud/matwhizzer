@@ -11,6 +11,20 @@
 export type Db = { from: (t: string) => any; auth: { admin: { getUserById: (id: string) => Promise<any> } } }
 
 export const GRACE_MS = 1500
+// the prize (Kyle 2026-12-14): a winner's name, size and address are erased once they say it arrived; they are asked a
+// week after it is marked mailed
+export const RECEIPT_ASK_DAYS = 7
+export const PRIVACY_LINE = 'We only use this to mail your prize. Once you confirm it arrived, we delete your name, size and address.'
+export const FIRST_PLACE_MESSAGE = {
+  subject: 'You won {week} of the Mat Whizzer Daily Challenge!',
+  body: `Congratulations, {name}! You finished first in {week} of the Daily Challenge: the most correct answers in the least time.
+
+You won a Mat Whizzer t-shirt. To claim it, sign in at matwhizzer.com. A form will pop up asking for your shirt size, name and mailing address.
+
+${PRIVACY_LINE}
+
+Mat Whizzer`,
+}
 export const TZ = 'America/New_York'
 
 /** Today's date in Eastern time (YYYY-MM-DD). */

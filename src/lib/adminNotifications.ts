@@ -81,6 +81,9 @@ export async function adminNotifications(g: 'M' | 'F', db: Db): Promise<AdminNot
     else if (m.kind !== 'dual') out.push({ kind: 'Emailed result', title: 'An email came in that isn’t a dual result', detail: m.subject, at: m.received_at, href: `/admin/${side}/import` })
   }
 
+  // a winner who says the prize hasn't arrived a week after it was mailed (Kyle 2026-12-14)
+  const late = await rows<{ week_start: string; full_name: string | null; receipt_no_at: string }>(db.from('daily_challenge_claims').select('week_start, full_name, receipt_no_at').eq('sandbox', false).not('receipt_no_at', 'is', null).is('received_at', null))
+  for (const p of late) out.push({ kind: 'Prize not received', title: `Daily Challenge winner says the prize hasn’t arrived: ${p.full_name ?? 'winner'} (week of ${p.week_start})`, detail: null, at: p.receipt_no_at, href: `/admin/${side}/content/daily-challenge` })
   for (const p of prizes) out.push({ kind: 'Prize to mail', title: `Daily Challenge winner sent an address: ${p.full_name ?? 'winner'} (week of ${p.week_start})`, detail: null, at: p.submitted_at, href: `/admin/${side}/content/daily-challenge` })
 
   // a scorer's Help note from the score tool (Kyle 2026-12-14), until it's resolved on the Help Desk

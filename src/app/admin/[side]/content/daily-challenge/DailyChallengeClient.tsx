@@ -6,7 +6,7 @@
 // winners and their prize details. The research tabs hold the NJ boys wrestling history to write from.
 // (The Challenge Sandbox was removed 2026-12-07: Kyle — the Daily Challenge page does everything; the looks are tested
 // in the Aesthetic Tool's "View as".)
-import { weekName } from '@/lib/challenge'
+import { weekName, FIRST_PLACE_MESSAGE, RECEIPT_ASK_DAYS } from '@/lib/challenge'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAdminGender } from '@/components/admin/AdminGenderContext'
 import { PinsTab, LowSeedTab, SeedsTab } from './BoutsTabs'
@@ -241,7 +241,7 @@ function DayRow({ date, today, q, sandbox, editing, onEdit, onDone }: { date: st
 
 // ── Winners ──────────────────────────────────────────────────────────────────
 
-type Claim = { declined_at?: string | null; id: number; week_start: string; kind: 'top' | 'random'; name: string; email: string | null; notified_at: string | null; notify_error: string | null; full_name: string | null; shirt_size: string | null; address1: string | null; address2: string | null; city: string | null; state: string | null; zip: string | null; submitted_at: string | null; mailed_at: string | null }
+type Claim = { declined_at?: string | null; id: number; week_start: string; kind: 'top' | 'random'; name: string; email: string | null; notified_at: string | null; notify_error: string | null; full_name: string | null; shirt_size: string | null; address1: string | null; address2: string | null; city: string | null; state: string | null; zip: string | null; submitted_at: string | null; mailed_at: string | null; received_at?: string | null; receipt_no_at?: string | null }
 type Week = { week_start: string; top_correct: number | null; top_ms: number | null; entrants: number }
 
 // Winners (the challenge winners: most correct, least time) and Random Winners (drawn from everyone who played), each
@@ -252,6 +252,7 @@ function WinnersTab({ sandbox, kind }: { sandbox: boolean; kind: 'top' | 'random
   const load = useCallback(() => { fetch(`/api/admin/challenge-winners${sandbox ? '?sandbox=1' : ''}`).then(r => r.json()).then(setD) }, [sandbox])
   useEffect(() => { load() }, [load])
   async function mailed(c: Claim) {
+    if (!confirm(c.mailed_at ? 'Mark this prize NOT mailed?' : `Confirm the prize for ${c.full_name ?? c.name} was mailed? A week from now they are asked if it arrived.`)) return
     await fetch('/api/admin/challenge-winners', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, mailed: !c.mailed_at }) })
     load()
   }
@@ -274,22 +275,25 @@ function WinnersTab({ sandbox, kind }: { sandbox: boolean; kind: 'top' | 'random
       {pickMsg && <span className="text-xs font-semibold text-slate-700">{pickMsg}</span>}
     </div>
   )
-  if (!d.weeks.length) return <div className="space-y-3">{pickBar}<p className="text-sm text-slate-400">No week has been picked yet.</p></div>
+  // every picked week, and any week whose first place was messaged by hand before the pick (Kyle 2026-12-14)
+  const weeks: Week[] = [...d.weeks, ...[...new Set(d.claims.map(c => c.week_start))].filter(w => !d.weeks.some(x => x.week_start === w)).map(w => ({ week_start: w, top_correct: null, top_ms: null, entrants: -1 }))].sort((a, b) => b.week_start.localeCompare(a.week_start))
+  if (!weeks.length) return <div className="space-y-3">{pickBar}<p className="text-sm text-slate-400">No week has been picked yet.</p></div>
   return (
     <div className="space-y-4">
       {pickBar}
-      {d.weeks.map(w => {
+      {weeks.map(w => {
         const cs = d.claims.filter(c => c.week_start === w.week_start && c.kind === kind)
         return (
           <div key={w.week_start} className="border border-slate-200">
-            <p className="px-4 py-2 bg-slate-50 text-sm font-semibold border-b border-slate-200">{weekName(w.week_start)} · week of {dayLabel(w.week_start)} · {w.entrants} players</p>
-            {!cs.length && <p className="px-4 py-2 text-sm text-slate-400">{kind === 'top' ? 'No one answered right that week.' : 'No one to draw that week.'}</p>}
+            <p className="px-4 py-2 bg-slate-50 text-sm font-semibold border-b border-slate-200">{weekName(w.week_start)} · week of {dayLabel(w.week_start)} · {w.entrants < 0 ? 'not picked yet (first place messaged)' : `${w.entrants} players`}</p>
+            {!cs.length && <p className="px-4 py-2 text-sm text-slate-400">{w.entrants < 0 ? 'Not picked yet.' : kind === 'top' ? 'No one answered right that week.' : 'No one to draw that week.'}</p>}
             {cs.map(c => (
               <div key={c.id} className="px-4 py-2 text-sm border-b border-slate-100 last:border-0 flex gap-4 flex-wrap">
                 <div className="w-56"><b>{c.name}</b>{c.kind === 'top' && w.top_correct != null && <span className="text-slate-500"> ({w.top_correct} correct, {((w.top_ms ?? 0) / 1000).toFixed(2)}s)</span>}<div className="text-xs text-slate-400">{c.email ?? (sandbox ? 'sandbox player' : 'no email')}</div></div>
                 <div className="w-40 text-xs">{sandbox ? 'not emailed (sandbox)' : c.notified_at ? `emailed ${new Date(c.notified_at).toLocaleDateString()}` : <span className="text-red-600">email failed: {c.notify_error}</span>}</div>
-                <div className="flex-1 text-xs">{c.submitted_at ? <>{c.full_name} · size {c.shirt_size}<br />{c.address1}{c.address2 ? `, ${c.address2}` : ''}, {c.city}{c.state ? `, ${c.state}` : ''} {c.zip}</> : c.declined_at ? <span className="text-slate-500">said no thanks</span> : <span className="text-amber-700">waiting for size and address</span>}</div>
-                <label className="text-xs flex items-center gap-1"><input type="checkbox" checked={!!c.mailed_at} onChange={() => mailed(c)} disabled={!c.submitted_at} /> Mailed</label>
+                <div className="flex-1 text-xs">{c.received_at ? <span className="text-green-700">got it {new Date(c.received_at).toLocaleDateString()} · name, size and address deleted</span> : c.submitted_at ? <>{c.full_name} · size {c.shirt_size}<br />{c.address1}{c.address2 ? `, ${c.address2}` : ''}, {c.city}{c.state ? `, ${c.state}` : ''} {c.zip}</> : c.declined_at ? <span className="text-slate-500">said no thanks</span> : <span className="text-amber-700">waiting for size and address</span>}</div>
+                <label className="text-xs flex items-center gap-1"><input type="checkbox" checked={!!c.mailed_at} onChange={() => mailed(c)} disabled={!c.submitted_at || !!c.received_at} /> Mailed{c.mailed_at ? ` ${new Date(c.mailed_at).toLocaleDateString()}` : ''}</label>
+                {c.mailed_at && !c.received_at && <div className="w-full text-xs text-slate-500">{c.receipt_no_at ? <span className="font-semibold text-red-700">Said “not yet” on {new Date(c.receipt_no_at).toLocaleDateString()}. They are asked again each time they sign in.</span> : `They are asked if it arrived from ${new Date(Date.parse(c.mailed_at) + RECEIPT_ASK_DAYS * 864e5).toLocaleDateString()}; on yes, their name, size and address are deleted.`}</div>}
               </div>
             ))}
           </div>
@@ -307,29 +311,78 @@ function WinnersTab({ sandbox, kind }: { sandbox: boolean; kind: 'top' | 'random
 // The leaderboards (Kyle 2026-12-07): today, this week (Monday–Sunday; it starts over each Monday when the week's winners
 // are picked) and all time — most correct, then least time on the correct ones. Admins only: players see just their rank.
 type LbRow = { rank: number; name: string; correct: number; ms: number; answered: number }
+type Lb = { rows: LbRow[]; week: string; today: string; allWeeks?: string[]; over?: boolean; prize?: { first: boolean; notified_at: string | null; notify_error: string | null; submitted_at: string | null } | null; error?: string }
+// Kyle 2026-12-14: This week, Last week, All time, then any week of the season from the picker. On a finished week,
+// first place has a Message button: the words go to that player as an email and in the prize pop-up when they sign in.
 function LeaderboardTab({ sandbox }: { sandbox: boolean }) {
-  const [scope, setScope] = useState<'day' | 'week' | 'all'>('week')
-  const [d, setD] = useState<{ rows: LbRow[]; week: string; today: string; error?: string } | null>(null)
+  const [scope, setScope] = useState<'week' | 'last' | 'all' | 'pick'>('week')
+  const [pick, setPick] = useState('')
+  const [d, setD] = useState<Lb | null>(null)
+  const [n, setN] = useState(0)
+  const [box, setBox] = useState<{ subject: string; body: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
   useEffect(() => {
-    fetch(`/api/challenge/leaderboard?scope=${scope}${sandbox ? `&sandbox=1&asOf=${new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}&player=admin` : ''}`).then(r => r.json()).then(setD).catch(() => setD({ rows: [], week: '', today: '', error: 'Could not load' }))
-  }, [scope, sandbox])
-  const label = scope === 'day' ? `Today${d?.today ? ` · ${d.today}` : ''}` : scope === 'week' ? `This week${d?.week ? ` · ${weekName(d.week)}, from Monday ${d.week}` : ''}` : 'All time'
+    const q = scope === 'pick' ? `scope=week&week=${pick}` : `scope=${scope}`
+    fetch(`/api/challenge/leaderboard?${q}${sandbox ? `&sandbox=1&asOf=${new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}&player=admin` : ''}`).then(r => r.json()).then(setD).catch(() => setD({ rows: [], week: '', today: '', error: 'Could not load' }))
+  }, [scope, pick, sandbox, n])
+  const go = (k: typeof scope, w = '') => { setD(null); setBox(null); setNote(null); setPick(w); setScope(k) }
+  const label = scope === 'all' ? 'All time' : d?.week ? `${weekName(d.week)} · Monday ${dayLabel(d.week)} to Sunday` : ''
+  const btn = (on: boolean) => `border px-3 py-1 text-xs font-medium ${on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`
+  const canMessage = !sandbox && scope !== 'all' && !!d?.over && !!d.rows.length && d.rows[0].correct > 0 && (!d.prize || d.prize.first)
+  async function send() {
+    if (!box || !d) return
+    if (!confirm(`Send this to ${d.rows[0].name}? It goes by email, and pops up with the prize form the next time they sign in.`)) return
+    setBusy(true); setNote(null)
+    const r = await (await fetch('/api/admin/challenge-winners', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'notify_first', week: d.week, subject: box.subject, body: box.body }) })).json().catch(() => ({ error: 'Could not send it' }))
+    setBusy(false)
+    if (r.error) return setNote({ ok: false, text: r.error })
+    setNote({ ok: r.emailed, text: `${r.emailed ? `Emailed ${r.name}.` : `The email to ${r.name} did not go (${r.mailError}).`} The prize form pops up the next time they sign in${r.popupWords ? ', with your message' : ' (your words are not in the pop-up until docs/migrations/20261214_challenge_prize_receipt.sql is run)'}.` })
+    setBox(null); setN(x => x + 1)
+  }
+  const input = 'w-full border border-slate-300 px-2 py-1 text-sm'
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-1.5">
-        {(['day', 'week', 'all'] as const).map(k => <button key={k} onClick={() => { if (k !== scope) { setD(null); setScope(k) } }} className={`border px-3 py-1 text-xs font-medium ${scope === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>{k === 'day' ? 'Today' : k === 'week' ? 'This week' : 'All time'}</button>)}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button onClick={() => go('week')} className={btn(scope === 'week')}>This week</button>
+        <button onClick={() => go('last')} className={btn(scope === 'last')}>Last week</button>
+        <button onClick={() => go('all')} className={btn(scope === 'all')}>All time</button>
+        <select value={scope === 'pick' ? pick : ''} onChange={e => (e.target.value ? go('pick', e.target.value) : go('week'))} className={`${btn(scope === 'pick')} bg-white !text-slate-700`} aria-label="Pick a week">
+          <option value="">Pick a week…</option>
+          {(d?.allWeeks ?? (pick ? [pick] : [])).map(w => <option key={w} value={w}>{weekName(w)} · {dayLabel(w)}</option>)}
+        </select>
         <span className="ml-3 text-xs text-slate-500">{label}</span>
       </div>
-      {!d ? <p className="text-sm text-slate-400">Loading…</p> : d.error ? <p className="text-sm text-red-600">{d.error}</p> : !d.rows.length ? <p className="text-sm text-slate-500">Nobody has played yet.</p> : (
+      {!d ? <p className="text-sm text-slate-400">Loading…</p> : d.error ? <p className="text-sm text-red-600">{d.error}</p> : !d.rows.length ? <p className="text-sm text-slate-500">Nobody played.</p> : (
         <table className="text-sm">
-          <thead><tr className="border-b border-slate-200 text-left text-xs text-slate-500"><th className="px-3 py-1">#</th><th className="px-3 py-1">Player</th><th className="px-3 py-1">Right–wrong</th><th className="px-3 py-1">Time on right answers</th></tr></thead>
+          <thead><tr className="border-b border-slate-200 text-left text-xs text-slate-500"><th className="px-3 py-1">#</th><th className="px-3 py-1">Player</th><th className="px-3 py-1">Right–wrong</th><th className="px-3 py-1">Time on right answers</th><th className="px-3 py-1"></th></tr></thead>
           <tbody className="divide-y divide-slate-100">
             {d.rows.map(r => (
-              <tr key={r.rank}><td className="px-3 py-1 tabular-nums font-semibold">{r.rank}</td><td className="px-3 py-1">{r.name}</td><td className="px-3 py-1 tabular-nums">{r.correct}–{r.answered - r.correct}</td><td className="px-3 py-1 tabular-nums text-slate-600">{(r.ms / 1000).toFixed(2)}s</td></tr>
+              <tr key={r.rank}><td className="px-3 py-1 tabular-nums font-semibold">{r.rank}</td><td className="px-3 py-1">{r.name}</td><td className="px-3 py-1 tabular-nums">{r.correct}–{r.answered - r.correct}</td><td className="px-3 py-1 tabular-nums text-slate-600">{(r.ms / 1000).toFixed(2)}s</td>
+                <td className="px-3 py-1 text-xs">
+                  {r.rank === 1 && canMessage && <button onClick={() => { setNote(null); setBox(box ? null : { ...FIRST_PLACE_MESSAGE }) }} className="bg-red-700 px-2.5 py-0.5 font-semibold text-white">{d.prize?.notified_at ? 'Message first place again' : 'Message first place'}</button>}
+                  {r.rank === 1 && d.prize?.first && <span className="ml-2 text-slate-500">{d.prize.submitted_at ? 'sent their size and address' : d.prize.notified_at ? `messaged ${new Date(d.prize.notified_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · waiting for size and address` : d.prize.notify_error ? `email failed: ${d.prize.notify_error}` : ''}</span>}
+                </td>
+              </tr>
             ))}
           </tbody>
         </table>
       )}
+      {d && !sandbox && scope !== 'all' && !d.over && !!d.rows.length && <p className="text-xs text-slate-500">This week is still being played: first place can be messaged once it ends Sunday night.</p>}
+      {d?.prize && !d.prize.first && <p className="text-xs text-amber-700">This week’s winner was already picked and is not the first-place player (first place had already won this season). See the Winners tab.</p>}
+      {box && d && (
+        <div className="max-w-2xl space-y-2 border-2 border-slate-300 bg-white p-4">
+          <p className="text-sm font-bold text-slate-900">Message to {d.rows[0].name} · first place, {weekName(d.week)}</p>
+          <p className="text-xs text-slate-500">Goes by email with a “Sign in to claim your prize” button. The next time they sign in, these words pop up with the form for shirt size, name and mailing address. {'{name}'} and {'{week}'} are filled in.</p>
+          <input className={input} value={box.subject} onChange={e => setBox({ ...box, subject: e.target.value })} aria-label="Subject" />
+          <textarea className={`${input} h-56`} value={box.body} onChange={e => setBox({ ...box, body: e.target.value })} aria-label="Message" />
+          <div className="flex items-center gap-3">
+            <button disabled={busy || !box.subject.trim() || !box.body.trim()} onClick={send} className="bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{busy ? 'Sending…' : 'Send'}</button>
+            <button onClick={() => setBox(null)} className="text-sm text-slate-500 underline">Cancel</button>
+          </div>
+        </div>
+      )}
+      {note && <p className={`text-sm ${note.ok ? 'text-green-700' : 'text-red-700'}`}>{note.text}</p>}
     </div>
   )
 }

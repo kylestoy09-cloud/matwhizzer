@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { sandboxBody, sandboxQuery, type SandboxOpts } from './ChallengeCard'
-import { easternDate, weekStart, weekName } from '@/lib/challenge'
+import { easternDate, weekStart, weekName, PRIVACY_LINE } from '@/lib/challenge'
 
 const box = 'border border-slate-200 bg-white p-5'
 const input = 'border border-slate-300 px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-black'
@@ -142,6 +142,7 @@ export function ClaimForm({ sandbox, refresh = 0, demo }: { sandbox?: SandboxOpt
           {/* waive the prize (Kyle 2026-12-07: "give them an option to say no thanks") */}
           <button onClick={decline} className="border border-slate-400 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">No thanks, waive my prize</button>
         </div>
+        <p className="text-xs text-slate-600">{PRIVACY_LINE}</p>
         {msg && <p className={`text-sm ${msg.ok ? 'text-emerald-700' : 'text-red-600'}`}>{msg.text}</p>}
       </div>
       </div>
