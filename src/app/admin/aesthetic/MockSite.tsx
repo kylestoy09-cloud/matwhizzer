@@ -5,6 +5,7 @@
 // The schedule keeps its own page (calendars work differently).
 
 import { MockParentScoring } from './MockParentScoring'
+import { MockAccess } from './MockAccess'
 import { HomeBanner } from '@/components/site/HomeBannerBar'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { SitePageHeader } from '@/components/site/SitePageHeader'
@@ -46,7 +47,7 @@ export type MockLook = {
   girlsTile: (region: number) => TileColors
 }
 
-type Page = 'dual-result' | 'match-card' | 'conference' | 'group' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler' | 'live-scoring'
+type Page = 'access' | 'dual-result' | 'match-card' | 'conference' | 'group' | 'main' | 'tournament' | 'home' | 'schedule' | 'standings' | 'leaderboards' | 'tournaments' | 'ps-team' | 'ps-individual' | 'region' | 'district' | 'state' | 'h2h' | 'about' | 'school' | 'wrestler' | 'colleges' | 'college' | 'college-wrestler' | 'world-wrestler' | 'live-scoring'
 // as in HeaderNav: Standings opens on click and has a Group / Conference menu; Post Season is menu only
 const NAV: { key: Page | 'postseason'; label: string; menuOnly?: boolean; menu?: { key: Page; label: string; view?: string }[] }[] = [
   { key: 'schedule', label: 'Scores' },
@@ -465,6 +466,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     'college-wrestler': previews?.college && !girls ? previews.college.wrestler : null,
     'world-wrestler': previews?.world && !girls ? previews.world.wrestler : null,
     'live-scoring': <MockParentScoring />,
+    // sign-ups, approvals and prizes: the emails, pop-ups and menu demo people get (Kyle 2026-12-14)
+    'access': <MockAccess girls={girls} />,
     // the rankings hover on a match card (Kyle 2026-12-10, mock first): this side's next scheduled dual
     // the finished dual's flatter header (Kyle 2026-12-10, mock first)
     'dual-result': previews?.dualResult ? ((girls ? previews.dualResult.F : previews.dualResult.M) ?? <p className="text-sm text-slate-500">No wrestled dual yet.</p>) : null,
@@ -554,6 +557,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         <span className="font-semibold">Signed in as:</span>
         <label className="flex items-center gap-1"><input type="radio" checked={!asParent} onChange={() => { setAsParent(false); if (page === 'live-scoring') setPage('home') }} />A fan</label>
         <label className="flex items-center gap-1"><input type="radio" checked={asParent} onChange={() => { setAsParent(true); setPage('live-scoring') }} />A parent who scores (live 12-11)</label>
+        <button onClick={() => { setAsParent(false); setPage('access') }} className={`ml-2 border px-2.5 py-0.5 font-semibold ${page === 'access' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-400 bg-white text-slate-800'}`}>Approvals &amp; prizes: emails, pop-ups, menu demo (live 12-14)</button>
       </div>
       {/* Home Page Banner (Kyle 2026-12-09, mock first): this side's live banners take turns, one per visit */}
       {previews && page === 'home' && <HomeBanner />}
