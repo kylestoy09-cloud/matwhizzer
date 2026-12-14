@@ -18,7 +18,11 @@ import { WEIGHT_ORDER_BOYS, WEIGHT_ORDER_GIRLS } from '@/lib/hammerScore'
 
 type Side = 'M' | 'F'
 export type WeekBout = { date: string; opponent_id: string | null; opponent: string; won: boolean; weight: number | null; dir: 'up' | 'down' | null; opp_spot: number | null; state_spot: number | null; oos: boolean }
-export type WeekLine = { grade: string | null; record: { wins: number; losses: number }; bouts: WeekBout[]; arrows: { up: { won: number; lost: number }; down: { won: number; lost: number } }; triangles: number[]; circle: 'green' | 'red' | null }
+export type WeekLine = { grade: string | null; record: { wins: number; losses: number }; bouts: WeekBout[]; arrows: { up: { won: number; lost: number }; down: { won: number; lost: number } }; triangles: number[]; circle: 'green' | 'red' | null
+  // the WRR at the last ranking (saved with it; not ranked then: going into the week's first bout) and the change since
+  wrr_last: number | null; wrr_change: number | null
+  // losses this week to someone ranked behind (State order; out-of-state not counted): the row's "open me" flag (Kyle 2026-12-14)
+  lost_behind: { opponent: string; state_spot: number | null }[] }
 
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 const seasonLabel = (id: number) => `${id - 1}-${String(id).slice(2)}`
@@ -43,20 +47,23 @@ export async function whizWeekReport(db: SupabaseClient, g: Side, week: { season
   const out: Record<string, WeekLine> = {}
   if (!order.length) return out
   const ids = order.map(o => o.wrestler_id), spot = new Map(ids.map((id, i) => [id, i + 1])), stateSpot = new Map((ref ?? ids).map((id, i) => [id, i + 1]))
-  const { data: prev } = await db.from('individual_ranking_weeks').select('week_date').eq('season_id', week.season_id).eq('gender', g).eq('week_number', week.week_number - 1).maybeSingle()
+  const { data: prev } = await db.from('individual_ranking_weeks').select('id, week_date').eq('season_id', week.season_id).eq('gender', g).eq('week_number', week.week_number - 1).maybeSingle()
   const from = prev?.week_date ? addDays(prev.week_date, 1) : addDays(week.week_date, -6), to = week.week_date
   const season = seasonLabel(week.season_id)
   // the season's bouts of everyone on the board (the week's for grades and arrows; all of them for triangles)
-  type Log = { wrestler_id: string; match_date: string; match_source: string; source_id: string; opponent_wrestler_id: string | null; is_winner: boolean }
+  type Log = { wrestler_id: string; match_date: string; match_source: string; source_id: string; opponent_wrestler_id: string | null; is_winner: boolean; pre_match_hammer: number | null }
   const log: Log[] = []
   for (let i = 0; i < ids.length; i += 150) {
     for (let f = 0; ; f += 1000) {
-      const { data } = await db.from('wrestler_match_score_log').select('wrestler_id, match_date, match_source, source_id, opponent_wrestler_id, is_winner').eq('season', season).eq('gender', g).lte('match_date', to).in('wrestler_id', ids.slice(i, i + 150)).order('id').range(f, f + 999)
+      const { data } = await db.from('wrestler_match_score_log').select('wrestler_id, match_date, match_source, source_id, opponent_wrestler_id, is_winner, pre_match_hammer').eq('season', season).eq('gender', g).lte('match_date', to).in('wrestler_id', ids.slice(i, i + 150)).order('id').range(f, f + 999)
       log.push(...((data ?? []) as Log[]))
       if ((data ?? []).length < 1000) break
     }
   }
   const week_ = log.filter(l => l.match_date >= from && l.match_date <= to)
+  // each one's WRR at the last ranking
+  const lastWrr = new Map<string, number>()
+  if (prev?.id) for (let i = 0; i < ids.length; i += 300) { const { data } = await db.from('individual_rankings').select('wrestler_id, hammer_score_snapshot').eq('week_id', prev.id).in('wrestler_id', ids.slice(i, i + 300)).not('hammer_score_snapshot', 'is', null).limit(5000); for (const r of data ?? []) if (!lastWrr.has(r.wrestler_id)) lastWrr.set(r.wrestler_id, Number(r.hammer_score_snapshot)) }
   // each bout's weight, from its dual or tournament
   const weightOf = new Map<string, number>()
   const dualIds = [...new Set(week_.filter(l => l.match_source === 'dual_meet').map(l => l.source_id))], tourIds = [...new Set(week_.filter(l => l.match_source === 'tournament_bout').map(l => l.source_id))]
@@ -94,7 +101,10 @@ export async function whizWeekReport(db: SupabaseClient, g: Side, week: { season
     const arrows = { up: { won: 0, lost: 0 }, down: { won: 0, lost: 0 } }
     for (const b of bouts) if (b.dir) arrows[b.dir][b.won ? 'won' : 'lost']++
     const above = order.slice(0, i), below = order.slice(i + 1)
+    const wrrLast = lastWrr.get(o.wrestler_id) ?? (mine[0]?.pre_match_hammer != null ? Number(mine[0].pre_match_hammer) : null)
     out[o.wrestler_id] = {
+      lost_behind: bouts.filter(b => !b.oos && !b.won && !(b.state_spot != null && b.state_spot < me)).map(b => ({ opponent: b.opponent, state_spot: b.state_spot })),
+      wrr_last: wrrLast, wrr_change: wrrLast == null ? null : Math.round((o.wrr - wrrLast) * 100) / 100,
       grade: gradeOf(bouts.filter(b => !b.oos).map(b => ({ won: b.won, ahead: b.state_spot != null && b.state_spot < me }))),
       record: { wins: bouts.filter(b => b.won).length, losses: bouts.filter(b => !b.won).length }, bouts, arrows,
       triangles: tri.map((t, k) => (t.includes(o.wrestler_id) ? k + 1 : 0)).filter(Boolean),

@@ -11,11 +11,11 @@ import { RATING_SHORT } from '@/lib/rating'
 type Week = { id: number; week_number: number; week_date: string; publish_at: string | null; ready_at: string | null; published_at: string | null; submitted: string[]; notices: string[] }
 type Finish = { district: number | null; region: number | null; state: number | null }
 type Row = { wrestler_id: string; name: string; grade: string | null; school: string | null; whiz: number | null; prev_whiz: number | null; wrr: number; wrr_rank: number; parts: { postseason: number; tournament: number; match: number }; finish: Finish; offseason: { rank: number; score: number } | null }
-type WeekLine = { grade: string | null; record: { wins: number; losses: number }; bouts: { date: string; opponent_id: string | null; opponent: string; won: boolean; weight: number | null; dir: 'up' | 'down' | null; opp_spot: number | null; state_spot: number | null; oos: boolean }[]; arrows: { up: { won: number; lost: number }; down: { won: number; lost: number } }; triangles: number[]; circle: 'green' | 'red' | null }
+type WeekLine = { grade: string | null; record: { wins: number; losses: number }; bouts: { date: string; opponent_id: string | null; opponent: string; won: boolean; weight: number | null; dir: 'up' | 'down' | null; opp_spot: number | null; state_spot: number | null; oos: boolean }[]; arrows: { up: { won: number; lost: number }; down: { won: number; lost: number } }; triangles: number[]; circle: 'green' | 'red' | null; wrr_last?: number | null; wrr_change?: number | null; lost_behind?: { opponent: string; state_spot: number | null }[] }
 type Predict = { pred: Record<string, number> | null; weeks: number; accuracy: { week: number; miss: number }[] }
 type Board = { predict?: Predict; report?: Record<string, WeekLine>; depth?: number; rows: Row[]; saved: boolean; submitted: boolean; source: string; unplaced: number; notices: { id: number; message: string; created_at: string }[]; week: { published_at: string | null } }
-type Match = { date: string; opponent_id: string | null; opponent: string; opponent_school: string | null; opponent_whiz: { rank: number; weight: number; section: string } | null; opponent_wrr: number; expected: string; actual: string; vs: 'above' | 'below' | 'met' }
-type Detail = { record: { wins: number; losses: number; from: string; to: string }; notableWins: Match[]; notableLosses: Match[]; matches: Match[] }
+type Match = { date: string; opponent_id: string | null; opponent: string; opponent_school: string | null; opponent_whiz: { rank: number; weight: number; section: string } | null; opponent_wrr: number; expected: string; actual: string; vs: 'above' | 'below' | 'met'; score?: number; steps?: number; won?: boolean; event?: string | null }
+type Detail = { record: { wins: number; losses: number; from: string; to: string }; notableWins: Match[]; notableLosses: Match[]; matches: Match[]; week?: Match[]; weekScore?: number; finishes?: { tournament: string; place: number; weight: number; date: string }[]; rating?: { now: number | null; last: number | null; change: number | null } }
 
 const TOP = 25
 // weight 0 is pound-for-pound (Kyle 2026-12-05: State and P4P boards)
@@ -229,7 +229,7 @@ export function WhizRankWorkbench() {
           <table className="min-w-full">
             <thead className="border-b border-slate-200 bg-slate-50"><tr>
               <th className={th}></th><th className={th}>Whiz</th><th className={th} title="Predicted spot, from how past weeks moved after results like this week's">Pred</th><th className={th}>Last Wk</th><th className={th}>Wrestler</th><th className={th}>School</th>
-              <th className={th}>{RATING_SHORT} #</th><th className={th}>{RATING_SHORT}</th><th className={th} title="The week's grade (since the last ranking)">Wk</th><th className={th} title="Postseason part (0–50)">PS</th><th className={th} title="Tournament part (0–20)">Tour</th><th className={th} title="Match part (0–30)">Match</th><th className={th}>Dist</th><th className={th}>Reg</th><th className={th}>State</th><th className={th}>Off-Season</th><th className={th}></th>
+              <th className={th}>{RATING_SHORT} #</th><th className={th}>{RATING_SHORT}</th><th className={th} title="Change in the rating since the last ranking">Δ</th><th className={th} title="The week's grade (since the last ranking)">Wk</th><th className={th} title="Postseason part (0–50)">PS</th><th className={th} title="Tournament part (0–20)">Tour</th><th className={th} title="Match part (0–30)">Match</th><th className={th}>Dist</th><th className={th}>Reg</th><th className={th}>State</th><th className={th}>Off-Season</th><th className={th}></th>
             </tr></thead>
             <tbody>
               {shown.map((r, i) => {
@@ -253,7 +253,7 @@ export function WhizRankWorkbench() {
                         {r.prev_whiz ?? '—'}
                         {i < cut && r.prev_whiz != null && r.prev_whiz !== i + 1 && <span className={`ml-1 text-[11px] ${r.prev_whiz > i + 1 ? 'text-emerald-600' : 'text-red-600'}`}>{r.prev_whiz > i + 1 ? `▲${r.prev_whiz - i - 1}` : `▼${i + 1 - r.prev_whiz}`}</span>}
                       </td>
-                      <td className={td}><Link href={`/admin/${side}/wrestlers/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link>{r.grade && <span className="ml-1 text-xs text-slate-400">{r.grade}</span>}<Marks w={board?.report?.[r.wrestler_id]} /></td>
+                      <td className={td}><Link href={`/admin/${side}/wrestlers/${r.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link>{r.grade && <span className="ml-1 text-xs text-slate-400">{r.grade}</span>}<Marks w={board?.report?.[r.wrestler_id]} />{(() => { const lb = board?.report?.[r.wrestler_id]?.lost_behind ?? []; return lb.length ? <button onClick={() => toggle(r)} title={`Lost to someone ranked behind: ${lb.map(x => `${x.opponent}${x.state_spot ? ` (#${x.state_spot} State)` : ' (not on the State board)'}`).join(', ')}`} className="ml-1.5 rounded bg-red-600 px-1.5 text-[11px] font-bold text-white">Lost to behind{lb.length > 1 ? ` ×${lb.length}` : ''}</button> : null })()}</td>
                       <td className={`${td} text-slate-600`}>{r.school ?? '—'}</td>
                       <td className={`${td} tabular-nums`}>{r.wrr_rank}</td>
                       <td className={`${td} tabular-nums`}>
@@ -261,6 +261,7 @@ export function WhizRankWorkbench() {
                         {(() => { const above = shown.slice(0, i).some(x => r.wrr > x.wrr), below = shown.slice(i + 1).some(x => r.wrr < x.wrr); return above || below ? <span title={above ? 'WRR higher than someone ranked ahead' : 'WRR lower than someone ranked behind'} className={`mr-1 inline-block h-2.5 w-2.5 rounded-full ${above ? 'bg-emerald-500' : 'bg-red-500'}`} /> : null })()}
                         {r.wrr.toFixed(1)}
                       </td>
+                      <td className={`${td} tabular-nums`}>{(() => { const c = board?.report?.[r.wrestler_id]?.wrr_change; return c == null ? <span className="text-slate-300">—</span> : <span title={`${RATING_SHORT} at the last ranking: ${(board?.report?.[r.wrestler_id]?.wrr_last ?? 0).toFixed(2)}`} className={c > 0 ? 'font-semibold text-emerald-700' : c < 0 ? 'font-semibold text-red-700' : 'text-slate-400'}>{c > 0 ? '+' : ''}{c.toFixed(2)}</span> })()}</td>
                       <td className={td}>{(() => { const w = board?.report?.[r.wrestler_id]; return w?.grade ? <span title={`${w.record.wins}-${w.record.losses} this week`} className={`inline-block min-w-[1.6rem] rounded px-1 text-center text-xs font-bold text-white ${GRADE_COLOR[w.grade] ?? 'bg-slate-400'}`}>{w.grade}</span> : <span className="text-slate-300">—</span> })()}</td>
                       <td className={`${td} tabular-nums text-slate-500`}>{r.parts.postseason.toFixed(1)}</td>
                       <td className={`${td} tabular-nums text-slate-500`}>{r.parts.tournament.toFixed(1)}</td>
@@ -272,7 +273,7 @@ export function WhizRankWorkbench() {
                       <td className={td}><button onClick={() => toggle(r)} className="text-xs text-slate-500 underline">{open === r.wrestler_id ? 'hide' : 'matches ▾'}</button></td>
                     </tr>
                     {open === r.wrestler_id && (
-                      <tr><td colSpan={17} className="bg-slate-50 px-4 py-2">
+                      <tr><td colSpan={18} className="bg-slate-50 px-4 py-2">
                         {(() => { const w = board?.report?.[r.wrestler_id]; return w && (
                           <div className="mb-2 text-xs">
                             <p className="font-semibold text-slate-700">This week (since the last ranking): {w.record.wins}-{w.record.losses}{w.grade ? ` · grade ${w.grade}` : ''}</p>
@@ -289,7 +290,36 @@ export function WhizRankWorkbench() {
                         ) })()}
                         {!d || d === 'loading' ? <p className="text-xs text-slate-400">Loading…</p> : (
                           <div className="space-y-1.5">
-                            <p className="text-xs font-semibold text-slate-700">Last 7 days ({fmtDay(d.record.from)} – {fmtDay(d.record.to)}): {d.record.wins}-{d.record.losses}</p>
+                            {/* the week in full (Kyle 2026-12-14): rating change, record, tournament finishes, and each bout with its
+                                result, WRR score, the opponent's WRR coming in, and how far above or below expected it was */}
+                            <div className="border border-slate-200 bg-white p-2 text-xs">
+                              <p className="font-semibold text-slate-800">
+                                Since the last ranking ({fmtDay(d.record.from)} – {fmtDay(d.record.to)}): {d.record.wins}-{d.record.losses}
+                                {d.rating && d.rating.change != null && <span className="ml-3 font-normal text-slate-600">{RATING_SHORT} {d.rating.last?.toFixed(2)} → {d.rating.now?.toFixed(2)} <b className={d.rating.change > 0 ? 'text-emerald-700' : d.rating.change < 0 ? 'text-red-700' : 'text-slate-500'}>({d.rating.change > 0 ? '+' : ''}{d.rating.change.toFixed(2)})</b></span>}
+                                {d.week && d.week.length > 0 && <span className="ml-3 font-normal text-slate-600">average bout score <b>{((d.weekScore ?? 0) / d.week.length).toFixed(2)}</b></span>}
+                              </p>
+                              <p className="mt-0.5 text-slate-700"><span className="font-semibold">Tournaments:</span> {d.finishes?.length ? d.finishes.map((f, j) => <span key={j} className="mr-3">{ord(f.place)} at {f.weight} · {f.tournament}</span>) : <span className="text-slate-400">no placement on file this week</span>}</p>
+                              {!d.week?.length ? <p className="mt-1 text-slate-400">No rated bouts this week.</p> : (
+                                <table className="mt-1">
+                                  <thead><tr>{['Date', 'Event', '', 'Result', 'Opponent', `Opp ${RATING_SHORT} coming in`, 'Expected', 'Against expected', `${RATING_SHORT} score`].map((h, j) => <th key={j} className="px-2 py-0.5 text-left font-semibold text-slate-500">{h}</th>)}</tr></thead>
+                                  <tbody>
+                                    {d.week.map((m, j) => (
+                                      <tr key={j} className="border-t border-slate-200">
+                                        <td className="px-2 py-0.5 tabular-nums text-slate-500">{fmtDay(m.date)}</td>
+                                        <td className="px-2 py-0.5 text-slate-500">{m.event ?? '—'}</td>
+                                        <td className={`px-2 py-0.5 font-bold ${m.won ? 'text-emerald-700' : 'text-red-700'}`}>{m.won ? 'W' : 'L'}</td>
+                                        <td className="px-2 py-0.5 font-medium">{m.actual}</td>
+                                        <td className="px-2 py-0.5">{m.opponent}{m.opponent_school && <span className="text-slate-400"> · {m.opponent_school}</span>}{m.opponent_whiz && <span className="text-slate-400"> · #{m.opponent_whiz.rank} {m.opponent_whiz.section}</span>}</td>
+                                        <td className="px-2 py-0.5 tabular-nums">{m.opponent_wrr.toFixed(2)}</td>
+                                        <td className="px-2 py-0.5 text-slate-500">{m.expected}</td>
+                                        <td className={`px-2 py-0.5 font-semibold ${(m.steps ?? 0) > 0 ? 'text-emerald-600' : (m.steps ?? 0) < 0 ? 'text-red-600' : 'text-slate-400'}`}>{(m.steps ?? 0) > 0 ? `▲ better by ${m.steps} level${m.steps === 1 ? '' : 's'}` : (m.steps ?? 0) < 0 ? `▼ worse by ${-(m.steps ?? 0)} level${m.steps === -1 ? '' : 's'}` : '= as expected'}</td>
+                                        <td className={`px-2 py-0.5 tabular-nums font-semibold ${(m.score ?? 0) > 0 ? 'text-emerald-700' : (m.score ?? 0) < 0 ? 'text-red-700' : 'text-slate-500'}`}>{(m.score ?? 0).toFixed(2)}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              )}
+                            </div>
                             {[['Notable wins', d.notableWins, 'text-emerald-700'], ['Notable losses', d.notableLosses, 'text-red-700']].map(([label, list, color]) => (
                               <div key={label as string} className="text-xs">
                                 <span className={`font-semibold ${color}`}>{label as string} (last 20):</span>{' '}

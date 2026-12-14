@@ -360,19 +360,25 @@ export type WhizMatch = {
   date: string; opponent_id: string | null; opponent: string; opponent_school: string | null
   opponent_whiz: { rank: number; weight: number; section: string } | null; opponent_wrr: number
   expected: string; actual: string; vs: 'above' | 'below' | 'met'
+  // Kyle 2026-12-14: the bout's WRR score (what it added or took away), how many result levels it beat (+) or missed (−)
+  // the expected result by, and whether it was won
+  score: number; steps: number; won: boolean; event: string | null
 }
+export type WhizFinish = { tournament: string; place: number; weight: number; date: string }
 
 /** A wrestler's row drop-down: their record for the 7 days before the ranking (Kyle 2026-11-17), up to 3 notable
  *  wins and 3 notable losses from their last 20 rated bouts, and the recent bouts against expectation — the expected
  *  result from the WRR gap before the bout (getExpectedOutcomeRank), the actual result, and whether it beat or fell
  *  short of that. Notable win = beat the strongest opponents (highest WRR before the bout); notable loss = lost when
  *  expected to do better, the furthest below expectation first. Opponent Whiz Rank = this week's (else last week's). */
-export async function wrestlerMatches(db: SupabaseClient, g: Side, weekId: number, wrestlerId: string, limit = 10): Promise<{ record: { wins: number; losses: number; from: string; to: string }; notableWins: WhizMatch[]; notableLosses: WhizMatch[]; matches: WhizMatch[] }> {
+export async function wrestlerMatches(db: SupabaseClient, g: Side, weekId: number, wrestlerId: string, limit = 10): Promise<{ record: { wins: number; losses: number; from: string; to: string }; notableWins: WhizMatch[]; notableLosses: WhizMatch[]; matches: WhizMatch[]; week: WhizMatch[]; weekScore: number; finishes: WhizFinish[]; rating: { now: number | null; last: number | null; change: number | null } }> {
   const { data: wk } = await db.from('individual_ranking_weeks').select('season_id, week_number, week_date').eq('id', weekId).maybeSingle()
   if (!wk) throw new Error('Week not found')
-  const from = addDays(wk.week_date, -6), to = wk.week_date
+  // the week: since the last ranking (the day after its date), as the board's grades count it; week 1: the 7 days before
+  const { data: prevWk } = await db.from('individual_ranking_weeks').select('id, week_date').eq('season_id', wk.season_id).eq('gender', g).eq('week_number', wk.week_number - 1).maybeSingle()
+  const from = prevWk?.week_date ? addDays(prevWk.week_date, 1) : addDays(wk.week_date, -6), to = wk.week_date
   const { data: log, error } = await db.from('wrestler_match_score_log')
-    .select('match_date, opponent_wrestler_id, pre_match_hammer, opponent_pre_match_hammer, outcome_rank, is_winner')
+    .select('match_date, match_source, source_id, opponent_wrestler_id, pre_match_hammer, opponent_pre_match_hammer, outcome_rank, is_winner, score_earned')
     .eq('wrestler_id', wrestlerId).lte('match_date', to).order('match_date', { ascending: false }).limit(200)
   if (error) throw new Error(`wrestler_match_score_log: ${error.message}`)
   const rows = log ?? []
@@ -384,7 +390,7 @@ export async function wrestlerMatches(db: SupabaseClient, g: Side, weekId: numbe
   const lossesWorst = last20.filter(r => !r.is_winner && miss(r) > 0).sort((a, b) => miss(b) - miss(a)).slice(0, 3)
   const recent = rows.slice(0, limit)
 
-  const oppIds = [...new Set([...recent, ...winsBest, ...lossesWorst].map(r => r.opponent_wrestler_id).filter(Boolean) as string[])]
+  const oppIds = [...new Set([...recent, ...week, ...winsBest, ...lossesWorst].map(r => r.opponent_wrestler_id).filter(Boolean) as string[])]
   const [{ data: opps }, oppSchools, { data: ranks }] = await Promise.all([
     oppIds.length ? db.from('wrestlers').select('id, first_name, last_name, suffix').in('id', oppIds) : Promise.resolve({ data: [] as { id: string; first_name: string; last_name: string; suffix: string | null }[] }),
     schoolsOfWrestlers(db, oppIds),
@@ -409,11 +415,40 @@ export async function wrestlerMatches(db: SupabaseClient, g: Side, weekId: numbe
       opponent_wrr: Number(r.opponent_pre_match_hammer),
       expected: OUTCOME_LABELS[exp], actual: OUTCOME_LABELS[r.outcome_rank],
       vs: r.outcome_rank < exp ? 'above' : r.outcome_rank > exp ? 'below' : 'met',
+      score: Number(r.score_earned ?? 0), steps: exp - r.outcome_rank, won: !!r.is_winner,
+      event: r.match_source === 'tournament_bout' ? eventOf.get(r.source_id) ?? 'Tournament' : r.match_source === 'dual_meet' ? 'Dual' : null,
     }
   }
+  // the week's tournaments: each bout's event name, and how the wrestler finished (placements)
+  const eventOf = new Map<string, string>()
+  const finishes: WhizFinish[] = []
+  {
+    const tT = g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments', bT = g === 'F' ? 'tournament_bouts_girls' : 'tournament_bouts'
+    const tb = week.filter(r => r.match_source === 'tournament_bout').map(r => r.source_id as string)
+    const { data: bs } = tb.length ? await db.from(bT).select('id, in_season_tournament_id').in('id', tb) : { data: [] as { id: string; in_season_tournament_id: string }[] }
+    const { data: pl } = await db.from('tournament_placements').select('in_season_tournament_id, place, weight_class').eq('wrestler_id', wrestlerId)
+    const tids = [...new Set([...(bs ?? []).map(b => b.in_season_tournament_id), ...(pl ?? []).map(p => p.in_season_tournament_id)].filter(Boolean))] as string[]
+    const { data: ts } = tids.length ? await db.from(tT).select('id, name, start_date, end_date').in('id', tids) : { data: [] as { id: string; name: string; start_date: string; end_date: string | null }[] }
+    const tn = new Map((ts ?? []).map(t => [t.id, t]))
+    for (const b of bs ?? []) { const t = tn.get(b.in_season_tournament_id); if (t) eventOf.set(b.id, t.name) }
+    for (const p of pl ?? []) { const t = tn.get(p.in_season_tournament_id); const day = t ? t.end_date ?? t.start_date : null; if (t && day && day >= from && t.start_date <= to) finishes.push({ tournament: t.name, place: p.place, weight: Number(p.weight_class), date: day }) }
+  }
+  // the rating now against the last ranking: the WRR saved with that ranking; not ranked then: the WRR going into the
+  // week's first bout
+  const season = `${wk.season_id - 1}-${String(wk.season_id).slice(2)}`
+  const [{ data: nowRow }, { data: snaps }] = await Promise.all([
+    db.from('wrestler_hammer_scores').select('hammer_score').eq('wrestler_id', wrestlerId).eq('season', season).eq('gender', g).maybeSingle(),
+    prevWk ? db.from('individual_rankings').select('hammer_score_snapshot').eq('week_id', prevWk.id).eq('wrestler_id', wrestlerId).not('hammer_score_snapshot', 'is', null).limit(1) : Promise.resolve({ data: [] as { hammer_score_snapshot: number }[] }),
+  ])
+  const firstOfWeek = [...week].sort((a, b) => a.match_date.localeCompare(b.match_date))[0]
+  const now = nowRow ? Number(nowRow.hammer_score) : null
+  const last = snaps?.[0] ? Number(snaps[0].hammer_score_snapshot) : firstOfWeek ? Number(firstOfWeek.pre_match_hammer) : now
+  const weekAsc = [...week].sort((a, b) => a.match_date.localeCompare(b.match_date))
   return {
     record: { wins: week.filter(r => r.is_winner).length, losses: week.filter(r => !r.is_winner).length, from, to },
     notableWins: winsBest.map(toMatch), notableLosses: lossesWorst.map(toMatch), matches: recent.map(toMatch),
+    week: weekAsc.map(toMatch), weekScore: Math.round(weekAsc.reduce((n, r) => n + Number(r.score_earned ?? 0), 0) * 100) / 100, finishes,
+    rating: { now, last, change: now != null && last != null ? Math.round((now - last) * 100) / 100 : null },
   }
 }
 
