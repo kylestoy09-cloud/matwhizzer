@@ -35,7 +35,9 @@ export async function POST(req: NextRequest) {
       .filter(Boolean)
   )]
 
-  const matchOpts = gender && seasonId ? { gender, seasonId } : undefined
+  // the side alone is enough: the matcher then uses that side's working season for names and merges (2026-12-13: the
+  // tournament team-list paste sent no season, so the side was dropped and a merged team was offered as two schools)
+  const matchOpts = gender ? { gender, ...(seasonId ? { seasonId } : {}) } : undefined
 
   try {
     const results = await Promise.all(unique.map(name => matchSchoolNames(name, matchOpts)))

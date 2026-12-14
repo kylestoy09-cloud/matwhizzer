@@ -361,6 +361,26 @@ async function matchCore(
     }
   }
 
+  // ── 0b2. A merged program named by its schools in any spelling ("Fair Lawn Elmwood", "Fair Lawn-Elmwood Park",
+  //         "Elmwood/Fair Lawn"): every word belongs to the program, and two or more of its schools are named. One
+  //         program only. (Kyle 2026-12-13: a pasted team list asked him to pick Fair Lawn or Elmwood for the merged team.)
+  if (merged.size) {
+    const words = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w && !['hs', 'high', 'school', 'regional', 'and', 'the', 'coop', 'co', 'op'].includes(w))
+    const rawWords = words(raw)
+    const programs = new Map<number, number[]>()   // carrier → its schools
+    for (const [p, c] of merged) programs.set(c, [...(programs.get(c) ?? [c]), p])
+    const hits: number[] = []
+    for (const [carrier, members] of programs) {
+      const sets = members.map(id => new Set(words(allNjSchools.find(x => x.id === id)?.display_name ?? '')))
+      const all = new Set([...sets.flatMap(x => [...x]), ...words(seasonNames.get(carrier) ?? '')])
+      if (!rawWords.length || !rawWords.every(w => all.has(w))) continue
+      // a school is named when one of its own words (not shared with another school of the program) is there
+      const named = sets.filter((own, i) => [...own].some(w => rawWords.includes(w) && !sets.some((o, j) => j !== i && o.has(w)))).length
+      if (named >= 2) hits.push(carrier)
+    }
+    if (hits.length === 1) { const sch = allNjSchools.find(x => x.id === hits[0]); if (sch) return njExactResult(raw, sch) }
+  }
+
   // ── 0c. A school merged into another this season, by its own name: found here (it is off the season's list), and
   //        matchSchoolNames then answers with the school that carries it
   if (merged.size) {
