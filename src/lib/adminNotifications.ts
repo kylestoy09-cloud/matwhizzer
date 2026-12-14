@@ -82,7 +82,7 @@ export async function adminNotifications(g: 'M' | 'F', db: Db): Promise<AdminNot
   }
 
   // a winner who says the prize hasn't arrived a week after it was mailed (Kyle 2026-12-14)
-  const late = await rows<{ week_start: string; full_name: string | null; receipt_no_at: string }>(db.from('daily_challenge_claims').select('week_start, full_name, receipt_no_at').eq('sandbox', false).not('receipt_no_at', 'is', null).is('received_at', null))
+  const late = await rows<{ week_start: string; full_name: string | null; receipt_no_at: string }>(db.from('daily_challenge_claims').select('week_start, full_name, receipt_no_at').eq('sandbox', false).not('receipt_no_at', 'is', null).is('received_at', null).not('address1', 'is', null))
   for (const p of late) out.push({ kind: 'Prize not received', title: `Daily Challenge winner says the prize hasn’t arrived: ${p.full_name ?? 'winner'} (week of ${p.week_start})`, detail: null, at: p.receipt_no_at, href: `/admin/${side}/content/daily-challenge` })
   for (const p of prizes) out.push({ kind: 'Prize to mail', title: `Daily Challenge winner sent an address: ${p.full_name ?? 'winner'} (week of ${p.week_start})`, detail: null, at: p.submitted_at, href: `/admin/${side}/content/daily-challenge` })
 

@@ -14,7 +14,18 @@ export const GRACE_MS = 1500
 // the prize (Kyle 2026-12-14): a winner's name, size and address are erased once they say it arrived; they are asked a
 // week after it is marked mailed
 export const RECEIPT_ASK_DAYS = 7
-export const PRIVACY_LINE = 'We only use this to mail your prize. Once you confirm it arrived, we delete your name, size and address.'
+// a winner who never answers: their name, size and address are erased by themselves this long after mailing (Kyle
+// 2026-12-14: "automatically delete after 45 days"). The hourly job does it (/api/cron/publish).
+export const DETAILS_KEPT_DAYS = 45
+
+/** erases the name, size and address of every prize mailed more than DETAILS_KEPT_DAYS ago; returns how many */
+export async function purgeOldPrizeDetails(db: Db, now = new Date()): Promise<number> {
+  const cutoff = new Date(now.getTime() - DETAILS_KEPT_DAYS * 864e5).toISOString()
+  const { data } = await db.from('daily_challenge_claims').update({ full_name: null, shirt_size: null, address1: null, address2: null, city: null, state: null, zip: null })
+    .lt('mailed_at', cutoff).not('address1', 'is', null).select('id')
+  return (data ?? []).length
+}
+export const PRIVACY_LINE = 'We only use this to mail your prize. Once you confirm it arrived, we delete your name, size and address.'   // (and by themselves 45 days after mailing if nobody answers)
 // the three prize messages Kyle sets (Daily Challenge → Leaderboard → Prize form & messages); these are the starting
 // words. first / random: sent to a winner as an email and shown above the prize form when they sign in ({name} {week}).
 // form: the words on the prize form itself (subject = the line above the boxes).
@@ -24,7 +35,7 @@ export const CHALLENGE_MESSAGES: Record<ChallengeMessageKey, { subject: string; 
     subject: 'You won {week} of the Mat Whizzer Daily Challenge!',
     body: `Congratulations, {name}! You finished first in {week} of the Daily Challenge: the most correct answers in the least time.
 
-You won a Mat Whizzer t-shirt. To claim it, sign in at matwhizzer.com. A form will pop up asking for your shirt size, name and mailing address.
+You won a Mat Whizzer hat and t-shirt. To claim them, sign in at matwhizzer.com. A form will pop up asking for your shirt size, name and mailing address.
 
 Mat Whizzer`,
   },
@@ -32,13 +43,13 @@ Mat Whizzer`,
     subject: 'Your name was drawn in the Mat Whizzer Daily Challenge!',
     body: `Congratulations, {name}! Your name was drawn from everyone who played {week} of the Daily Challenge.
 
-You won a Mat Whizzer t-shirt. To claim it, sign in at matwhizzer.com. A form will pop up asking for your shirt size, name and mailing address.
+You won a Mat Whizzer hat and t-shirt. To claim them, sign in at matwhizzer.com. A form will pop up asking for your shirt size, name and mailing address.
 
 Mat Whizzer`,
   },
   form: {
     subject: 'Tell us your shirt size and where to send it.',
-    body: `Your prize is a Mat Whizzer t-shirt.
+    body: `Your prize is a Mat Whizzer hat and t-shirt.
 
 ${PRIVACY_LINE}`,
   },

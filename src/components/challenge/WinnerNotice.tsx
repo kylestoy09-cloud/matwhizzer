@@ -9,7 +9,7 @@ import { usePathname } from 'next/navigation'
 import { weekName, weekStart, easternDate, RECEIPT_ASK_DAYS } from '@/lib/challenge'
 import { ClaimForm } from './ChallengeExtras'
 
-type PopClaim = { id: number; week_start: string; kind: 'top' | 'random'; submitted_at: string | null; declined_at?: string | null; mailed_at?: string | null; received_at?: string | null; message_title?: string | null; message_body?: string | null }
+type PopClaim = { id: number; week_start: string; kind: 'top' | 'random'; submitted_at: string | null; declined_at?: string | null; mailed_at?: string | null; received_at?: string | null; address1?: string | null; message_title?: string | null; message_body?: string | null }
 const seen = (k: string) => { try { return !!sessionStorage.getItem(`mw-prize-${k}`) } catch { return false } }
 const later = (k: string) => { try { sessionStorage.setItem(`mw-prize-${k}`, '1') } catch { /* private mode */ } }
 
@@ -35,7 +35,7 @@ export function WinnerNotice({ demo, onClaim }: { demo?: 'top' | 'random'; onCla
         const o = all.filter(c => !c.submitted_at && !c.declined_at)
         setOpen(o.length); if (o[0]) { setKind(o[0].kind); setWeek(o[0].week_start) }
         setPop(o[0] && !seen(`claim${o[0].id}`) ? o[0] : null)
-        const due = all.find(c => c.mailed_at && !c.received_at && Date.now() - Date.parse(c.mailed_at) >= RECEIPT_ASK_DAYS * 864e5)
+        const due = all.find(c => c.mailed_at && !c.received_at && c.address1 && Date.now() - Date.parse(c.mailed_at) >= RECEIPT_ASK_DAYS * 864e5)
         setAsk(due && !seen(`got${due.id}`) ? due : null)
       })
       .catch(() => {})
