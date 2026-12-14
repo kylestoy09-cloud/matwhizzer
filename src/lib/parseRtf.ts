@@ -1394,10 +1394,16 @@ function parseTeamScores(lines: string[]): { teamScores: ParsedTeamScore[]; bout
 function extractVenueBlock(lines: string[], startIdx: number, endIdx: number): { venue_name: string | null; venue_address: string | null } {
   const STOP_LOWER = new Set(['round results', 'yes', 'no', 'weight', 'summary', 'stats', 'tw event'])
   const vLines: string[] = []
+  // TrackWrestling's own page menu, copied along with a results page ("Teams / Divisions / Weights / Wrestlers / Matches /
+  // Dashboard" under the event's name): not a venue. Read as one, it had no "NJ" in it, so the event was treated as out
+  // of state and every school had to be confirmed (2026-12-14: Lancer Kickoff, Blue Devil Classic, Blue Knight)
+  const NAV = new Set(['teams', 'divisions', 'weights', 'wrestlers', 'matches', 'dashboard', 'brackets', 'team scores', 'results'])
+  let nav = 0
 
   for (let i = startIdx; i < endIdx; i++) {
     const line = cleanLine(lines[i])
     if (!line) continue
+    if (NAV.has(line.toLowerCase())) { nav++; continue }
     if (STOP_LOWER.has(line.toLowerCase())) break
     if (DATE_ONLY_RE.test(line)) continue  // skip date lines that bleed in from split headers
     if (ROUND_GROUP_RE.test(line) || TW_META_RE.test(line)) break
@@ -1410,7 +1416,8 @@ function extractVenueBlock(lines: string[], startIdx: number, endIdx: number): {
     vLines.push(line)
   }
 
-  if (!vLines.length) return { venue_name: null, venue_address: null }
+  // with the menu there, what is left above it is the event's own name, not a venue
+  if (!vLines.length || (nav >= 3 && vLines.length <= 1)) return { venue_name: null, venue_address: null }
   return {
     venue_name: vLines[0],
     venue_address: vLines.slice(1).join(', ') || null,

@@ -369,6 +369,9 @@ export async function POST(req: NextRequest) {
 
       const bq = await client.from(boutTable).select('id', { count: 'exact', head: true }).eq('in_season_tournament_id', tid)
       const hasBouts = (bq.count ?? 0) > 0
+      // a record with no results yet takes this import's format (2026-12-14: Lancer Kickoff was made as an empty
+      // 'full_bracket' shell, then filled from a match list, and its page kept the bracket layout)
+      if (!hasBouts && t.source_format) await client.from(istTable).update({ source_format: t.source_format }).eq('id', tid).neq('source_format', t.source_format)
 
       if (hasBouts && !force) {
         const plRowsRaw = t.placements.map(p => {
@@ -626,6 +629,18 @@ export async function POST(req: NextRequest) {
           if (pm.confidence === 'exact' || pm.confidence === 'high') nj_wid = pm.wrestlerId
         }
         plRowsRaw.push({ in_season_tournament_id: tid, weight_class: p.weight_class, place: p.place, bracket: p.bracket, wrestler_name_raw: p.wrestler_name, school_name_raw: p.school_name, school_id: ps?.school_id ?? null, wrestler_id: nj_wid })
+      }
+      // the placer is the wrestler of his own bouts here: the profile settled in review (picked or newly made), which
+      // the name matcher alone can miss (2026-12-14: Lancer Kickoff's 113 champion showed as "Unknown" on the podium)
+      {
+        const key = (w: unknown, n: unknown) => `${w}|${String(n ?? '').normalize('NFD').toLowerCase().replace(/[^a-z]/g, '')}`
+        const { data: saved } = await client.from(boutTable).select('weight_class, wrestler1_id, wrestler2_id, wrestler1_name_raw, wrestler2_name_raw').eq('in_season_tournament_id', tid).limit(5000)
+        const inBout = new Map<string, string>()
+        for (const b of (saved ?? []) as { weight_class: number; wrestler1_id: string | null; wrestler2_id: string | null; wrestler1_name_raw: string | null; wrestler2_name_raw: string | null }[]) {
+          if (b.wrestler1_id) inBout.set(key(b.weight_class, b.wrestler1_name_raw), b.wrestler1_id)
+          if (b.wrestler2_id) inBout.set(key(b.weight_class, b.wrestler2_name_raw), b.wrestler2_id)
+        }
+        for (const r of plRowsRaw) r.wrestler_id = inBout.get(key(r.weight_class, r.wrestler_name_raw)) ?? r.wrestler_id
       }
       const placements_parsed = plRowsRaw.length
       const seenPl = new Set<string>()
