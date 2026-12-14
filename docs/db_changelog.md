@@ -7,7 +7,7 @@
 - **Migration:** `docs/migrations/20261214_outreach_templates_any_key.sql`
 - **Change:** `ALTER TABLE outreach_templates DROP CONSTRAINT outreach_templates_key_check`. The code lists the keys; the primary key still keeps one row per message.
 - **Readers / writers:** every saved message. First new key: `access_existing` (the automatic "your account now has school access" email, worded on Approval Center → School Access).
-- **Status:** NOT RUN YET. Until it runs the automatic email goes out with its starting words; saving new wording says to run this.
+- **Status:** run by Kyle 2026-12-14 (verify returned 0).
 
 ## 2026-12-14 — Daily Challenge prize messages + more than one random winner a week
 
