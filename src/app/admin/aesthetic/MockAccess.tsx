@@ -7,7 +7,7 @@
 //   Parent scoring: src/components/site/ScoringCoursePopup.tsx, src/app/whizzer-scoring-101/ScoreCourse.tsx
 //   Prizes: src/components/challenge/WinnerNotice.tsx, ClaimForm
 import { Fragment, useEffect, useState } from 'react'
-import { JOIN_CLASS, LiveScoringJoinStyle, LiveScoringJoinNote } from '@/components/site/LiveScoringJoin'
+import { JOIN_CLASS, JoinLabel, LiveScoringJoinStyle, LiveScoringJoinNote } from '@/components/site/LiveScoringJoin'
 import { APPROVAL_TEMPLATES, buttonAfter, fillTemplate, type Template, type TemplateKey } from '@/lib/approvalTemplates'
 import { CHALLENGE_MESSAGES, type ChallengeMessageKey } from '@/lib/challenge'
 import { ClaimForm } from '@/components/challenge/ChallengeExtras'
@@ -170,14 +170,14 @@ export function ParentOnboarding({ girls, at = 1 }: { girls: boolean; at?: numbe
             <div className="flex justify-center bg-black/50 p-6"><div className="w-full max-w-md border border-slate-300 bg-white shadow-xl"><div className="bg-slate-900 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-amber-300">Whizzer Scoring 101</div><div className="px-5 py-5 text-center"><div className="text-4xl">🎓</div><h2 className="mt-2 text-xl font-bold text-slate-900">Congrats, scoring grad!</h2><p className="mt-2 text-sm text-slate-700">You finished every lesson and scored your practice bout. Accept scoring access and Live Scoring opens on your account.</p><button onClick={() => { setGrad(true); setJoin(n => n + 1) }} className="mt-4 bg-emerald-700 px-5 py-2 text-sm font-bold text-white">Accept scoring access</button></div></div></div>
           )}
         </Step>
-        <Step n={at + 5} title="Live Scoring joins their menu" note="They land on the home page and the Live Scoring tab slides into the front of the header row and glows, with a line saying it’s new. Played once. Press Accept in the step above, or Replay.">
+        <Step n={at + 5} title="Live Scoring joins their menu" note="They land on the home page and the Live Scoring tab pushes its way into the front of the header row: two arms shove the rest of the menu over in three heaves, it pops, then glows, with a line saying it’s new. Played once. Press Accept in the step above, or Replay.">
           <div key={join}>
             {join > 0 && <LiveScoringJoinStyle />}
             <div className={girls ? 'bg-rose-900' : 'bg-slate-900'}>
               {join > 0 && note && <LiveScoringJoinNote onClose={() => setNote(false)} />}
               <div className={`${girls ? 'bg-rose-800' : 'bg-slate-800'} overflow-x-auto border-b border-black`}>
                 <div className="flex items-center gap-0.5 whitespace-nowrap px-3 py-1.5">
-                  {join > 0 && <span className={`px-3 py-1 text-sm text-white/70 ${JOIN_CLASS}`}>Live Scoring</span>}
+                  {join > 0 && <span className={`px-3 py-1 text-sm text-white/70 ${JOIN_CLASS}`}><JoinLabel on>Live Scoring</JoinLabel></span>}
                   {['Home', 'Schedule', 'Standings', 'Leaderboards', 'Tournaments', 'Post Season', 'H2H', 'Insight'].map((l, n) => <span key={l} className={`px-3 py-1 text-sm ${n === 0 ? 'font-semibold text-white underline underline-offset-4' : 'text-white/70'}`}>{l}</span>)}
                 </div>
               </div>

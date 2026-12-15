@@ -7,7 +7,7 @@
 import { MockParentScoring } from './MockParentScoring'
 import { MockAccess, ParentFlowOverlay } from './MockAccess'
 import { ScoreCourse } from '@/app/whizzer-scoring-101/ScoreCourse'
-import { JOIN_CLASS, LiveScoringJoinStyle, LiveScoringJoinNote } from '@/components/site/LiveScoringJoin'
+import { JOIN_CLASS, JoinLabel, LiveScoringJoinStyle, LiveScoringJoinNote } from '@/components/site/LiveScoringJoin'
 import { HomeBanner } from '@/components/site/HomeBannerBar'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { SitePageHeader } from '@/components/site/SitePageHeader'
@@ -523,7 +523,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
             {(asParent ? [{ key: 'live-scoring' as Page, label: 'Live Scoring' }, ...NAV] : NAV).map(n => {
               const active = n.key === 'postseason' ? ['ps-team', 'ps-individual', 'region', 'district', 'state'].includes(page) : page === n.key
               const cls = `px-3 py-1 text-sm transition-colors rounded-none ${active ? 'text-white font-semibold underline underline-offset-4' : 'text-white/70 hover:text-white hover:bg-white/10'}`
-              if (!n.menu) return <button key={n.key} onClick={() => { setPage(n.key as Page); setMenu(null) }} className={`${cls} ${joinNew && n.key === 'live-scoring' ? JOIN_CLASS : ''}`}>{n.label}</button>
+              if (!n.menu) return <button key={n.key} onClick={() => { setPage(n.key as Page); setMenu(null) }} className={`${cls} ${joinNew && n.key === 'live-scoring' ? JOIN_CLASS : ''}`}><JoinLabel on={joinNew && n.key === 'live-scoring'}>{n.label}</JoinLabel></button>
               return (
                 <div key={n.key} className="relative" onMouseEnter={() => setMenu(n.key)} onMouseLeave={() => setMenu(null)}>
                   <button onClick={() => (n.menuOnly ? setMenu(m => (m === n.key ? null : n.key)) : (setPage(n.key as Page), setMenu(null)))} className={cls}>

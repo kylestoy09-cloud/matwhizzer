@@ -78,8 +78,8 @@ export function ScoreTool({ matchId, weightClass, sideA, sideB, onComplete, defa
   return (
     <div>
       <ScoreModeBar mode={mode} onMode={pick} dark user={user} />
-      {/* a new mode starts the bout over: the log of one mode doesn't fit another */}
-      <LiveScoringPanel key={`${matchId}-${mode}`} matchId={matchId} weightClass={weightClass} sideA={sideA} sideB={sideB} onComplete={onComplete} mode={mode} />
+      {/* a new mode keeps the bout (Kyle 2026-12-14): every score stays, only how the next ones are entered changes */}
+      <LiveScoringPanel key={matchId} matchId={matchId} weightClass={weightClass} sideA={sideA} sideB={sideB} onComplete={onComplete} mode={mode} />
     </div>
   )
 }

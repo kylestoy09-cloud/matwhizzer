@@ -11,7 +11,7 @@ import { createSupabaseBrowser } from '@/lib/supabase/client'
 import { ScoreTicker } from '@/components/site/ScoreTicker'
 import type { User } from '@supabase/supabase-js'
 import { Bebas_Neue } from 'next/font/google'
-import { JOIN_FLAG, JOIN_CLASS, LiveScoringJoinStyle, LiveScoringJoinNote } from '@/components/site/LiveScoringJoin'
+import { JOIN_FLAG, JOIN_CLASS, JoinLabel, LiveScoringJoinStyle, LiveScoringJoinNote } from '@/components/site/LiveScoringJoin'
 
 const bebas = Bebas_Neue({ weight: '400', subsets: ['latin'] })
 
@@ -431,7 +431,7 @@ setWrestlers(wrestlerRes.rows ?? [])
                 href={item.href}
                 className={`${itemClass} ${scoreNew && item.href === '/score' ? JOIN_CLASS : ''}`}
               >
-                {item.label}
+                <JoinLabel on={scoreNew && item.href === '/score'}>{item.label}</JoinLabel>
               </Link>
             )
             if (!item.menu) return link

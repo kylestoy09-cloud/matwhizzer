@@ -142,20 +142,35 @@ type Side = { name: string | null; school: string; logo: string | null; school_i
 
 // ─── Numpad ─────────────────────────────────────────────────────────────────────
 
-function Numpad({ onDigit, onBack, onConfirm }: {
+function Numpad({ onDigit, onBack, onConfirm, small }: {
   onDigit: (d: string) => void
   onBack: () => void
   onConfirm: () => void
+  small?: boolean
 }) {
-  const cellCls = 'bg-zinc-700 text-zinc-100 font-bold text-xl rounded p-3 hover:bg-zinc-600 active:bg-zinc-500 transition-colors'
+  const cellCls = `bg-zinc-700 text-zinc-100 font-bold rounded hover:bg-zinc-600 active:bg-zinc-500 transition-colors ${small ? 'text-base p-1.5' : 'text-xl p-3'}`
   return (
-    <div className="grid grid-cols-3 gap-2">
+    <div className={`grid grid-cols-3 ${small ? 'gap-1' : 'gap-2'}`}>
       {['7','8','9','4','5','6','1','2','3'].map(d => (
         <button key={d} onClick={() => onDigit(d)} className={cellCls}>{d}</button>
       ))}
-      <button onClick={onBack} className={cellCls + ' text-base'}>⌫</button>
+      <button onClick={onBack} className={cellCls + (small ? ' text-sm' : ' text-base')}>⌫</button>
       <button onClick={() => onDigit('0')} className={cellCls}>0</button>
-      <button onClick={onConfirm} className="bg-emerald-700 text-emerald-200 font-bold text-xl rounded p-3 hover:bg-emerald-600 active:bg-emerald-500 transition-colors">✓</button>
+      <button onClick={onConfirm} className={`bg-emerald-700 text-emerald-200 font-bold rounded hover:bg-emerald-600 active:bg-emerald-500 transition-colors ${small ? 'text-base p-1.5' : 'text-xl p-3'}`}>✓</button>
+    </div>
+  )
+}
+
+// ─── A time, typed (Kyle 2026-12-14: "if i am entering the time, give me a keypad to enter the time", never arrows) ───
+// The digits fill in from the right, like a microwave: 1, 3, 0 is 1:30; 4, 5 is 0:45. Up to 9:59.
+const timeDigits = (secs: number) => { const s = Math.max(0, Math.min(599, Math.round(secs))); return String(Math.floor(s / 60) * 100 + (s % 60)).replace(/^0+/, '') }
+const digitsSecs = (d: string) => { const n = parseInt(d || '0', 10); return Math.floor(n / 100) * 60 + (n % 100) }
+const digitsShow = (d: string) => { const x = (d || '').padStart(3, '0'); return `${x[0]}:${x.slice(1)}` }
+function TimePad({ digits, onDigits, onConfirm, small }: { digits: string; onDigits: (d: string) => void; onConfirm: () => void; small?: boolean }) {
+  return (
+    <div className="space-y-2">
+      <div data-time-typed className={`bg-black text-center font-black tabular-nums text-zinc-100 ${small ? 'py-1 text-2xl' : 'py-3 text-4xl'}`}>{digitsShow(digits)}</div>
+      <Numpad small={small} onDigit={d => onDigits((digits + d).replace(/^0+/, '').slice(0, 3))} onBack={() => onDigits(digits.slice(0, -1))} onConfirm={onConfirm} />
     </div>
   )
 }
@@ -174,9 +189,8 @@ function QuickEntry({ sideA, sideB, onComplete, onBack }: {
   const [awayScore, setAwayScore] = useState<number | null>(null)
   const [homeScore, setHomeScore] = useState<number | null>(null)
   const [winner, setWinner] = useState<'a' | 'b' | null>(null)
-  const [timeMin, setTimeMin] = useState(0)
-  const [timeSec, setTimeSec] = useState(0)
-  const [timeStep, setTimeStep] = useState<1 | 10>(1)
+  const [timeTyped, setTimeTyped] = useState('')   // the fall / tech fall time, typed on the keypad
+  const timeTotal = digitsSecs(timeTyped)
   const [num, setNum] = useState('')
   const [tfWin, setTfWin] = useState<number | null>(null)   // a tech fall's winner points, then the loser's (Kyle 2026-12-08)
 
@@ -197,23 +211,16 @@ function QuickEntry({ sideA, sideB, onComplete, onBack }: {
     } else if (step === 'tf_score') {
       setTfWin(n); setNum(''); setStep('tf_loser')
     } else if (step === 'tf_loser') {
-      onComplete(winner!, 'TF', { winnerScore: tfWin || null, loserScore: n, fallTimeSeconds: timeMin * 60 + timeSec || null })
+      onComplete(winner!, 'TF', { winnerScore: tfWin || null, loserScore: n, fallTimeSeconds: timeTotal || null })
     }
   }
 
   function confirmTime() {
     if (rt === 'FALL') {
-      onComplete(winner!, 'FALL', { fallTimeSeconds: timeMin * 60 + timeSec || null })
+      onComplete(winner!, 'FALL', { fallTimeSeconds: timeTotal || null })
     } else {
       setNum(''); setStep('tf_score')
     }
-  }
-
-  function adjustTime(delta: number) {
-    const total = timeMin * 60 + timeSec
-    const next = Math.max(0, Math.min(599, total + delta))
-    setTimeMin(Math.floor(next / 60))
-    setTimeSec(next % 60)
   }
 
   function goBack() {
@@ -329,48 +336,8 @@ function QuickEntry({ sideA, sideB, onComplete, onBack }: {
           <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 text-center">
             {rt === 'FALL' ? 'Fall Time' : 'Tech Fall Time'}
           </p>
-          {/* Time display — min always ±1, sec controlled by toggle */}
-          <div className="flex items-center justify-center gap-4 bg-black py-3">
-            {/* Minutes — always ±1 */}
-            <div className="flex flex-col items-center gap-1">
-              <button onClick={() => setTimeMin(m => Math.min(m + 1, 9))}
-                className="text-zinc-400 hover:text-amber-400 text-base px-2 py-1">▲</button>
-              <span className="text-3xl font-black tabular-nums text-zinc-100 w-10 text-center">{timeMin}</span>
-              <button onClick={() => setTimeMin(m => Math.max(m - 1, 0))}
-                className="text-zinc-400 hover:text-amber-400 text-base px-2 py-1">▼</button>
-            </div>
-            <span className="text-2xl font-bold text-zinc-500 self-center">:</span>
-            {/* Seconds — step controlled by toggle */}
-            <div className="flex flex-col items-center gap-1">
-              <button onClick={() => adjustTime(timeStep)}
-                className="flex items-center gap-1 text-zinc-400 hover:text-amber-400 transition-colors px-2 py-1">
-                <span className="text-base">▲</span>
-                {timeStep === 10 && <span className="text-[9px] font-bold text-zinc-500">+10</span>}
-              </button>
-              <span className="text-3xl font-black tabular-nums text-zinc-100 w-14 text-center">{String(timeSec).padStart(2, '0')}</span>
-              <button onClick={() => adjustTime(-timeStep)}
-                className="flex items-center gap-1 text-zinc-400 hover:text-amber-400 transition-colors px-2 py-1">
-                {timeStep === 10 && <span className="text-[9px] font-bold text-zinc-500">-10</span>}
-                <span className="text-base">▼</span>
-              </button>
-            </div>
-          </div>
-          {/* Seconds step-size toggle */}
-          <div className="flex gap-2">
-            <button onClick={() => setTimeStep(1)}
-              className={`flex-1 py-1.5 text-xs font-bold rounded transition-colors ${timeStep === 1 ? 'bg-amber-400 text-black' : 'bg-zinc-700 text-zinc-300 hover:bg-zinc-600'}`}>
-              ±1s
-            </button>
-            <button onClick={() => setTimeStep(10)}
-              className={`flex-1 py-1.5 text-xs font-bold rounded transition-colors ${timeStep === 10 ? 'bg-amber-400 text-black' : 'bg-zinc-700 text-zinc-300 hover:bg-zinc-600'}`}>
-              ±10s
-            </button>
-          </div>
-          <p className="text-[9px] text-zinc-500 text-center">{winner === 'a' ? awayName : homeName} wins</p>
-          <button onClick={confirmTime}
-            className="w-full py-2.5 text-sm font-bold bg-emerald-800 text-emerald-200 rounded hover:bg-emerald-700 transition-colors">
-            Confirm {rt === 'FALL' ? 'Fall' : 'Time'} →
-          </button>
+          <p className="text-[9px] text-zinc-500 text-center">{winner === 'a' ? awayName : homeName} wins · type the time (1, 3, 0 is 1:30), then ✓</p>
+          <TimePad digits={timeTyped} onDigits={setTimeTyped} onConfirm={confirmTime} />
         </div>
       )}
 
@@ -423,7 +390,7 @@ export function LiveScoringPanel({
   const [flipFlow, setFlipFlow] = useState<FlipFlow | null>(null)
   const [pendingA, setPendingA] = useState<number | null>(null)
   const [pendingB, setPendingB] = useState<number | null>(null)
-  const [pinState, setPinState] = useState<{ wrestler: 'a' | 'b'; min: number; sec: number } | null>(null)
+  const [pinState, setPinState] = useState<{ wrestler: 'a' | 'b'; digits: string } | null>(null)
   const [actions, setActions]   = useState<ScoringAction[]>([])
   const [boutOver, setBoutOver] = useState(false)
   const [techFall, setTechFall] = useState(false)
@@ -577,7 +544,7 @@ export function LiveScoringPanel({
       if (!isOnTop(wrestler, posRef.current)) return
       setRunning(false)
       const elapsed = periodDuration(periodRef.current) - timeRef.current
-      setPinState({ wrestler, min: Math.floor(elapsed / 60), sec: elapsed % 60 })
+      setPinState({ wrestler, digits: timeDigits(elapsed) })
       return
     }
     if (!availablePoints(wrestler, posRef.current).has(pts)) return
@@ -625,7 +592,8 @@ export function LiveScoringPanel({
 
   function confirmPin() {
     if (!pinState) return
-    const { wrestler, min, sec } = pinState
+    const { wrestler } = pinState
+    const at = Math.min(digitsSecs(pinState.digits), periodDuration(periodRef.current)), min = Math.floor(at / 60), sec = at % 60
     finishAction(wrestler, 6, `Fall @ ${min}:${String(sec).padStart(2, '0')}`, mode === 'stats' ? null : min * 60 + sec)
     setPinState(null)
   }
@@ -664,11 +632,9 @@ export function LiveScoringPanel({
     }])
   }
 
-  function deleteAction(id: string) { setActions(prev => prev.filter(a => a.id !== id)) }
-
-  function undoLastAction() {
-    const next = actions.slice(0, -1)
-    // Rebuild position from how this period started, then replay only this period's actions
+  // the pad after its list of scores changes (undo, a score removed): position from how this period started plus this
+  // period's scores, and a bout that had ended opens again when nothing ends it any more
+  function applyActions(next: ScoringAction[]) {
     const cur = String(periodRef.current)
     let pos: Position = periodStartPos.current[cur] ?? 'neutral'
     for (const a of next) {
@@ -689,6 +655,25 @@ export function LiveScoringPanel({
       setTechFall(false)
     }
   }
+
+  function undoLastAction() { setFixing(null); applyActions(actions.slice(0, -1)) }
+
+  // Fixing one score in the record (Kyle 2026-12-14: "undo and reenter in match, but also being able to go back and
+  // manually adjust by entering in numbers"): tap its row, then type a new time or remove it
+  const [fixing, setFixing] = useState<{ id: string; digits: string } | null>(null)
+  function removeAction(id: string) { setFixing(null); applyActions(actions.filter(a => a.id !== id)) }
+  function saveTime() {
+    if (!fixing) return
+    setActions(prev => prev.map(a => {
+      if (a.id !== fixing.id || a.timeSnap == null) return a
+      const t = Math.min(digitsSecs(fixing.digits), periodDuration(a.period))
+      return { ...a, timeSnap: t, label: a.label.startsWith('Fall') ? `Fall @ ${fmtTime(t)}` : a.label }
+    }))
+    setFixing(null)
+  }
+  // Switching the way of scoring in the middle of a bout keeps every score (Kyle 2026-12-14: "they can always just
+  // convert a timed match to an untimed match"): leaving the running clock stops it
+  useEffect(() => { if (mode !== 'clock') setRunning(false) }, [mode])
 
   // ── OT transitions ────────────────────────────────────────────────────────
 
@@ -783,22 +768,7 @@ export function LiveScoringPanel({
       return (
         <div className="bg-zinc-800 rounded-lg p-3 space-y-2">
           <p className="text-[10px] font-bold uppercase tracking-wider text-center text-amber-400">Pin Time</p>
-          <div className="flex items-center justify-center gap-2">
-            {(['min', 'sec'] as const).map((field, fi) => (
-              <div key={field} className="flex flex-col items-center gap-0.5">
-                <button
-                  onClick={() => setPinState(s => s && { ...s, [field]: Math.min(s[field] + 1, field === 'min' ? 9 : 59) })}
-                  className="text-zinc-400 hover:text-amber-400 text-sm px-1">▲</button>
-                <span className="text-2xl font-black tabular-nums text-zinc-100 w-8 text-center">
-                  {field === 'sec' ? String(pinState.sec).padStart(2, '0') : pinState.min}
-                </span>
-                <button
-                  onClick={() => setPinState(s => s && { ...s, [field]: Math.max(s[field] - 1, 0) })}
-                  className="text-zinc-400 hover:text-amber-400 text-sm px-1">▼</button>
-                {fi === 0 && <span className="text-xl font-bold text-zinc-500 absolute" style={{ marginLeft: '2.5rem' }}>:</span>}
-              </div>
-            ))}
-          </div>
+          <TimePad small digits={pinState.digits} onDigits={d => setPinState(s => s && { ...s, digits: d })} onConfirm={confirmPin} />
           <div className="flex gap-1.5">
             <button onClick={() => setPinState(null)}
               className="flex-1 py-1 text-[10px] text-zinc-400 hover:text-zinc-200 transition-colors">Cancel</button>
@@ -1417,6 +1387,23 @@ export function LiveScoringPanel({
             )}
           </div>
 
+          {(() => {
+            const f = fixing && actions.find(a => a.id === fixing.id)
+            if (!fixing || !f) return actions.length > 0 ? <p className="px-3 py-1 text-center text-[10px] text-zinc-400">Tap a score to fix its time or remove it.</p> : null
+            return (
+              <div data-record-fix className="space-y-2 border-b border-zinc-600 bg-zinc-800 p-3">
+                <p className="text-center text-[11px] font-bold text-amber-400">{periodShort(f.period)} · {f.label} · {f.wrestler === 'a' ? (sideA?.name ?? 'Away') : (sideB?.name ?? 'Home')}</p>
+                {f.timeSnap != null && (<>
+                  <p className="text-center text-[10px] text-zinc-400">Type the time into the period it happened (1, 3, 0 is 1:30), then ✓</p>
+                  <div className="mx-auto max-w-[220px]"><TimePad small digits={fixing.digits} onDigits={d => setFixing({ ...fixing, digits: d })} onConfirm={saveTime} /></div>
+                </>)}
+                <div className="flex gap-2">
+                  <button onClick={() => setFixing(null)} className="flex-1 py-1.5 text-[11px] text-zinc-300 hover:text-white">Cancel</button>
+                  <button onClick={() => removeAction(f.id)} className="flex-1 rounded border border-red-400 py-1.5 text-[11px] font-bold text-red-300 hover:bg-red-900/40">Remove this score</button>
+                </div>
+              </div>
+            )
+          })()}
           {actions.length === 0 ? (
             <p className="text-[11px] text-zinc-500 py-4 text-center">No scoring recorded</p>
           ) : (
@@ -1434,8 +1421,9 @@ export function LiveScoringPanel({
                       </div>
                     )}
                     <div
-                      className="group grid grid-cols-[1fr_44px_1fr] divide-x divide-zinc-600 border-b border-zinc-600 last:border-0 hover:bg-red-900/20 cursor-pointer transition-colors"
-                      onClick={() => deleteAction(action.id)} title="Click to delete">
+                      data-record-row={idx}
+                      className={`group grid grid-cols-[1fr_44px_1fr] divide-x divide-zinc-600 border-b border-zinc-600 last:border-0 hover:bg-amber-900/20 cursor-pointer transition-colors ${fixing?.id === action.id ? 'bg-amber-900/30' : ''}`}
+                      onClick={() => setFixing({ id: action.id, digits: action.timeSnap != null ? timeDigits(action.timeSnap) : '' })} title="Tap to fix its time or remove it">
 
                       <div className={`px-2 py-1.5 text-right ${action.wrestler !== 'a' ? 'opacity-0' : ''}`}>
                         <p className="text-[9px] text-zinc-400 tabular-nums">{fmtTime(action.timeSnap)}</p>
@@ -1447,7 +1435,7 @@ export function LiveScoringPanel({
                         <span className="text-xs font-black tabular-nums text-zinc-100">
                           {score.a}–{score.b}
                         </span>
-                        <span className="text-[9px] text-red-400 opacity-0 group-hover:opacity-100 transition-opacity">✕</span>
+                        <span className="text-[9px] text-amber-300 opacity-60 group-hover:opacity-100 transition-opacity">fix</span>
                       </div>
 
                       <div className={`px-2 py-1.5 ${action.wrestler !== 'b' ? 'opacity-0' : ''}`}>
