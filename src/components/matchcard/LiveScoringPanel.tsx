@@ -166,11 +166,12 @@ function Numpad({ onDigit, onBack, onConfirm, small }: {
 const timeDigits = (secs: number) => { const s = Math.max(0, Math.min(599, Math.round(secs))); return String(Math.floor(s / 60) * 100 + (s % 60)).replace(/^0+/, '') }
 const digitsSecs = (d: string) => { const n = parseInt(d || '0', 10); return Math.floor(n / 100) * 60 + (n % 100) }
 const digitsShow = (d: string) => { const x = (d || '').padStart(3, '0'); return `${x[0]}:${x.slice(1)}` }
-function TimePad({ digits, onDigits, onConfirm, small }: { digits: string; onDigits: (d: string) => void; onConfirm: () => void; small?: boolean }) {
+// fresh: the time showing was filled in for them, so the first key typed replaces it instead of adding to it
+function TimePad({ digits, fresh, onDigits, onConfirm, small }: { digits: string; fresh?: boolean; onDigits: (d: string) => void; onConfirm: () => void; small?: boolean }) {
   return (
     <div className="space-y-2">
       <div data-time-typed className={`bg-black text-center font-black tabular-nums text-zinc-100 ${small ? 'py-1 text-2xl' : 'py-3 text-4xl'}`}>{digitsShow(digits)}</div>
-      <Numpad small={small} onDigit={d => onDigits((digits + d).replace(/^0+/, '').slice(0, 3))} onBack={() => onDigits(digits.slice(0, -1))} onConfirm={onConfirm} />
+      <Numpad small={small} onDigit={d => onDigits(((fresh ? '' : digits) + d).replace(/^0+/, '').slice(0, 3))} onBack={() => onDigits(fresh ? '' : digits.slice(0, -1))} onConfirm={onConfirm} />
     </div>
   )
 }
@@ -390,7 +391,7 @@ export function LiveScoringPanel({
   const [flipFlow, setFlipFlow] = useState<FlipFlow | null>(null)
   const [pendingA, setPendingA] = useState<number | null>(null)
   const [pendingB, setPendingB] = useState<number | null>(null)
-  const [pinState, setPinState] = useState<{ wrestler: 'a' | 'b'; digits: string } | null>(null)
+  const [pinState, setPinState] = useState<{ wrestler: 'a' | 'b'; digits: string; fresh: boolean } | null>(null)
   const [actions, setActions]   = useState<ScoringAction[]>([])
   const [boutOver, setBoutOver] = useState(false)
   const [techFall, setTechFall] = useState(false)
@@ -544,7 +545,7 @@ export function LiveScoringPanel({
       if (!isOnTop(wrestler, posRef.current)) return
       setRunning(false)
       const elapsed = periodDuration(periodRef.current) - timeRef.current
-      setPinState({ wrestler, digits: timeDigits(elapsed) })
+      setPinState({ wrestler, digits: timeDigits(elapsed), fresh: true })
       return
     }
     if (!availablePoints(wrestler, posRef.current).has(pts)) return
@@ -660,7 +661,7 @@ export function LiveScoringPanel({
 
   // Fixing one score in the record (Kyle 2026-12-14: "undo and reenter in match, but also being able to go back and
   // manually adjust by entering in numbers"): tap its row, then type a new time or remove it
-  const [fixing, setFixing] = useState<{ id: string; digits: string } | null>(null)
+  const [fixing, setFixing] = useState<{ id: string; digits: string; fresh: boolean } | null>(null)
   function removeAction(id: string) { setFixing(null); applyActions(actions.filter(a => a.id !== id)) }
   function saveTime() {
     if (!fixing) return
@@ -768,7 +769,7 @@ export function LiveScoringPanel({
       return (
         <div className="bg-zinc-800 rounded-lg p-3 space-y-2">
           <p className="text-[10px] font-bold uppercase tracking-wider text-center text-amber-400">Pin Time</p>
-          <TimePad small digits={pinState.digits} onDigits={d => setPinState(s => s && { ...s, digits: d })} onConfirm={confirmPin} />
+          <TimePad small digits={pinState.digits} fresh={pinState.fresh} onDigits={d => setPinState(s => s && { ...s, digits: d, fresh: false })} onConfirm={confirmPin} />
           <div className="flex gap-1.5">
             <button onClick={() => setPinState(null)}
               className="flex-1 py-1 text-[10px] text-zinc-400 hover:text-zinc-200 transition-colors">Cancel</button>
@@ -1395,7 +1396,7 @@ export function LiveScoringPanel({
                 <p className="text-center text-[11px] font-bold text-amber-400">{periodShort(f.period)} · {f.label} · {f.wrestler === 'a' ? (sideA?.name ?? 'Away') : (sideB?.name ?? 'Home')}</p>
                 {f.timeSnap != null && (<>
                   <p className="text-center text-[10px] text-zinc-400">Type the time into the period it happened (1, 3, 0 is 1:30), then ✓</p>
-                  <div className="mx-auto max-w-[220px]"><TimePad small digits={fixing.digits} onDigits={d => setFixing({ ...fixing, digits: d })} onConfirm={saveTime} /></div>
+                  <div className="mx-auto max-w-[220px]"><TimePad small digits={fixing.digits} fresh={fixing.fresh} onDigits={d => setFixing({ ...fixing, digits: d, fresh: false })} onConfirm={saveTime} /></div>
                 </>)}
                 <div className="flex gap-2">
                   <button onClick={() => setFixing(null)} className="flex-1 py-1.5 text-[11px] text-zinc-300 hover:text-white">Cancel</button>
@@ -1423,7 +1424,7 @@ export function LiveScoringPanel({
                     <div
                       data-record-row={idx}
                       className={`group grid grid-cols-[1fr_44px_1fr] divide-x divide-zinc-600 border-b border-zinc-600 last:border-0 hover:bg-amber-900/20 cursor-pointer transition-colors ${fixing?.id === action.id ? 'bg-amber-900/30' : ''}`}
-                      onClick={() => setFixing({ id: action.id, digits: action.timeSnap != null ? timeDigits(action.timeSnap) : '' })} title="Tap to fix its time or remove it">
+                      onClick={() => setFixing({ id: action.id, digits: action.timeSnap != null ? timeDigits(action.timeSnap) : '', fresh: true })} title="Tap to fix its time or remove it">
 
                       <div className={`px-2 py-1.5 text-right ${action.wrestler !== 'a' ? 'opacity-0' : ''}`}>
                         <p className="text-[9px] text-zinc-400 tabular-nums">{fmtTime(action.timeSnap)}</p>
