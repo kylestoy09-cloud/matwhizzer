@@ -237,7 +237,9 @@ export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } 
       const { idx: i, busy: b, at: a } = live.current
       const st = LESSONS[a]?.steps[i]
       const el = !b && st ? find(st) : null
-      if (el && el.contains(t)) { void settle(i); return }
+      // the tool takes the press first; the step moves on right after (moving on inside this same press made the pad
+      // redraw before it heard the press, and the score was lost)
+      if (el && el.contains(t)) { live.current.busy = true; setTimeout(() => void settle(i), 0); return }
       e.stopPropagation(); e.preventDefault()
     }
     root.addEventListener('click', guard, true)
