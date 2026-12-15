@@ -209,9 +209,14 @@ export function SponsorBannersClient() {
             <input className={`${input} mt-0.5 block w-full font-normal text-slate-900`} value={thanks.message} maxLength={200} onChange={e => setThanks({ ...thanks, message: e.target.value })} />
           </label>
           <p className="mt-1 text-xs text-slate-500">These fill themselves in: <b>{'{company}'}</b> the sponsor, <b>{'{school}'}</b> the school, <b>{'{program}'}</b> Boys Wrestling or Girls Wrestling. <button className="text-blue-700 underline" onClick={() => setThanks({ ...thanks, message: DEFAULT_THANKS.message })}>Put the original back</button></p>
-          <label className="mt-3 block text-xs font-semibold text-slate-600">Font
-            <select className={`${input} mt-0.5 block font-normal text-slate-900`} value={thanks.font} onChange={e => setThanks({ ...thanks, font: e.target.value })}>{TITLE_FONT_NAMES.map(f => <option key={f} value={f}>{f}</option>)}</select>
-          </label>
+          <div className="mt-3 flex flex-wrap gap-4">
+            <label className="block text-xs font-semibold text-slate-600">Message font
+              <select className={`${input} mt-0.5 block font-normal text-slate-900`} value={thanks.font} onChange={e => setThanks({ ...thanks, font: e.target.value })}>{TITLE_FONT_NAMES.map(f => <option key={f} value={f}>{f}</option>)}</select>
+            </label>
+            <label className="block text-xs font-semibold text-slate-600">School name font
+              <select className={`${input} mt-0.5 block font-normal text-slate-900`} value={thanks.schoolFont ?? 'Site default'} onChange={e => setThanks({ ...thanks, schoolFont: e.target.value })}>{TITLE_FONT_NAMES.map(f => <option key={f} value={f}>{f === 'Site default' ? 'Same as the message' : f}</option>)}</select>
+            </label>
+          </div>
           <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">How it looks</p>
           <div className="mt-1 border border-slate-200 p-3">
             <div className="mx-auto flex aspect-[728/90] w-full max-w-[728px] items-center justify-center bg-slate-200 text-sm text-slate-500">a school sponsor’s banner</div>

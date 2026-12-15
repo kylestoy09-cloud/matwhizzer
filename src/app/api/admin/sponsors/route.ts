@@ -8,7 +8,7 @@
 //   POST json { action: 'banner_delete', id }
 //   POST json { action: 'split', page ('*' = whole site), seconds, slots, school_slots }
 //   POST json { action: 'split_reset', page }                       back to the whole-site numbers
-//   POST json { action: 'thanks', on, message, font }               the thank-you bar under a school sponsor's banner
+//   POST json { action: 'thanks', on, message, font, schoolFont }               the thank-you bar under a school sponsor's banner
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -128,7 +128,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true })
     }
     case 'thanks': {
-      const value = { on: b.on !== false, message: txt(b.message, 200) ?? '', font: typeof b.font === 'string' && LOOK_FONTS[b.font] ? b.font : 'Site default' }
+      const value = { on: b.on !== false, message: txt(b.message, 200) ?? '', font: typeof b.font === 'string' && LOOK_FONTS[b.font] ? b.font : 'Site default', schoolFont: typeof b.schoolFont === 'string' && LOOK_FONTS[b.schoolFont] ? b.schoolFont : 'Site default' }
       const { error } = await db.from('sponsor_settings').upsert({ key: 'thanks', value, updated_at: now, updated_by: who }, { onConflict: 'key' })
       if (error) return bad(/sponsor_settings|schema cache/.test(error.message) ? 'Run docs/migrations/20261215_sponsor_settings.sql first' : error.message, 500)
       await logAdmin(db, { admin_email: who, action: 'sponsor_thanks_save', entity_type: 'sponsor_setting', entity_id: 'thanks', details: value })

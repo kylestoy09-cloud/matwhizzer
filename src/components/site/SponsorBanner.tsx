@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fontStack, fontsCss } from '@/lib/siteLook'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { AD_PHONE, AD_SIZE, SPONSORS_LIVE, cyclePattern, isSponsorPage, pageFor, thanksText, DEFAULT_THANKS, type Ad, type AdFeed, type SchoolThanks, type ThanksLook } from '@/lib/sponsorPages'
+import { AD_PHONE, AD_SIZE, SPONSORS_LIVE, cyclePattern, isSponsorPage, pageFor, thanksParts, DEFAULT_THANKS, type Ad, type AdFeed, type SchoolThanks, type ThanksLook } from '@/lib/sponsorPages'
 
 /** the school ids the page links to (its pool), plus any a page names itself with data-sponsor-schools="1,2" */
 function schoolsOnPage(): number[] {
@@ -76,7 +76,7 @@ function Slot({ ad, page, count }: { ad: Ad; page: string; count: boolean }) {
  *  font come from Sponsor Banners → Thank-You Bar. */
 export function ThanksBar({ company, school, look }: { company: string; school: SchoolThanks; look?: ThanksLook }) {
   const l = look ?? DEFAULT_THANKS
-  const css = fontsCss([l.font])
+  const css = fontsCss([l.font, l.schoolFont])
   const logo = (flip: boolean) => school.logo
     // eslint-disable-next-line @next/next/no-img-element
     ? <img src={school.logo} alt="" className="h-6 w-6 shrink-0 object-contain" style={flip ? { transform: 'scaleX(-1)' } : undefined} />
@@ -85,7 +85,7 @@ export function ThanksBar({ company, school, look }: { company: string; school: 
     <div className="mx-auto mt-1 flex w-full max-w-[728px] items-center justify-center gap-2 px-2 py-0.5" style={{ backgroundColor: school.bg, color: school.text }} data-sponsor-thanks>
       {css && <link rel="stylesheet" href={css} />}
       {logo(school.faces === 'left')}
-      <p className="min-w-0 text-center text-xs font-semibold leading-tight sm:text-sm" style={{ fontFamily: fontStack(l.font) }}>{thanksText(l.message, company, school)}</p>
+      <p className="min-w-0 text-center text-xs font-semibold leading-tight sm:text-sm" style={{ fontFamily: fontStack(l.font) }}>{thanksParts(l.message, company, school).map((x, i) => (x.school ? <span key={i} style={{ fontFamily: fontStack(l.schoolFont) ?? (l.font !== 'Site default' ? 'inherit' : undefined) }}>{x.text}</span> : x.text))}</p>
       {logo(school.faces === 'right')}
     </div>
   )

@@ -31,7 +31,7 @@ export async function splitFor(db: Db, page: string): Promise<Split> {
 export async function thanksLook(db: Db): Promise<ThanksLook> {
   const { data } = await db.from('sponsor_settings').select('value').eq('key', 'thanks').maybeSingle()
   const v = (data?.value ?? {}) as Partial<ThanksLook>
-  return { on: v.on !== false, message: typeof v.message === 'string' && v.message.trim() ? v.message.trim().slice(0, 200) : DEFAULT_THANKS.message, font: typeof v.font === 'string' && LOOK_FONTS[v.font] ? v.font : DEFAULT_THANKS.font }
+  return { on: v.on !== false, message: typeof v.message === 'string' && v.message.trim() ? v.message.trim().slice(0, 200) : DEFAULT_THANKS.message, font: typeof v.font === 'string' && LOOK_FONTS[v.font] ? v.font : DEFAULT_THANKS.font, schoolFont: typeof v.schoolFont === 'string' && LOOK_FONTS[v.schoolFont] ? v.schoolFont : 'Site default' }
 }
 /** each school's thank-you bar look: header colors and logo as its school page draws them */
 export async function schoolThanks(db: Db, ids: number[], g: 'M' | 'F'): Promise<Map<number, SchoolThanks>> {

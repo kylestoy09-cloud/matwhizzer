@@ -88,8 +88,14 @@ export type Ad = { id: string; name: string; img: string; img_phone: string | nu
  *  (schools.logo_direction, set in Admin → Schools → Mascot Directory; null = not set, so neither end is flipped) */
 export type SchoolThanks = { name: string; program: string; bg: string; text: string; logo: string | null; faces?: 'left' | 'right' | null }
 /** the thank-you bar's wording and font, set on Sponsor Banners → Thank-You Bar. {company} {school} {program} are filled in. */
-export type ThanksLook = { on: boolean; message: string; font: string }
-export const DEFAULT_THANKS: ThanksLook = { on: true, message: 'Thanks {company} for supporting {school} {program}', font: 'Site default' }
+export type ThanksLook = { on: boolean; message: string; font: string; schoolFont?: string }
+export const DEFAULT_THANKS: ThanksLook = { on: true, message: 'Thanks {company} for supporting {school} {program}', font: 'Site default', schoolFont: 'Site default' }
+/** the message in pieces, so the school's name can wear its own font (Kyle 2026-12-15: "let me have two fonts - i want
+ *  the school to be a different font"): school = true marks the school's name */
+export function thanksParts(message: string, company: string, s: Pick<SchoolThanks, 'name' | 'program'>): { text: string; school: boolean }[] {
+  const fill = (t: string) => t.replace(/\{company\}/gi, company).replace(/\{program\}/gi, s.program).replace(/\s+/g, ' ')
+  return (message || DEFAULT_THANKS.message).split(/(\{school\})/i).map(t => (/^\{school\}$/i.test(t) ? { text: s.name, school: true } : { text: fill(t), school: false })).filter(x => x.text)
+}
 export const thanksText = (message: string, company: string, s: Pick<SchoolThanks, 'name' | 'program'>) =>
   (message || DEFAULT_THANKS.message).replace(/\{company\}/gi, company).replace(/\{school\}/gi, s.name).replace(/\{program\}/gi, s.program).replace(/\s+/g, ' ').trim()
 export type AdFeed = Split & { whizzer: Ad[]; schools: { school_id: number; ads: Ad[]; thanks?: SchoolThanks }[]; thanksLook?: ThanksLook; look?: SchoolThanks | null }
