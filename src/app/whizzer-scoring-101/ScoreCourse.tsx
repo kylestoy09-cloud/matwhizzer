@@ -205,12 +205,14 @@ export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } 
   // waited for with the clock flying
   useEffect(() => {
     if (!step || !isPress || busy) { setSpot(null); return }
-    let stop = false, missed = 0
+    let stop = false, missed = 0, shown = false
     const look = () => {
       if (stop) return
       const el = find(step), root = stage.current
       if (el && root) {
         missed = 0
+        // on a phone the button can be below the screen: bring it (and room for the box) into view, once a step
+        if (!shown) { shown = true; el.scrollIntoView({ block: 'center', behavior: 'smooth' }) }
         setSpeed(v => (v === 12 ? FROZEN : v))
         const s = root.getBoundingClientRect(), r = el.getBoundingClientRect()
         setSpot(o => (o && Math.abs(o.x - (r.left - s.left)) < 1 && Math.abs(o.y - (r.top - s.top)) < 1 && Math.abs(o.w - r.width) < 1 ? o : { x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height }))
