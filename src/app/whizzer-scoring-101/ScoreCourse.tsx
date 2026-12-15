@@ -3,9 +3,13 @@
 // how to score a match by actually scoring it ... then have them score a fake match - they will have to sit through
 // this entire mini course once before being allowed to score").
 //
-// It works THE score tool itself (ScoreModeBar + the pad), not a copy: a pointer clicks the real buttons, found by
-// their words. So a change to the tool shows here too, and a renamed button stops a lesson with a plain "couldn't
-// find" line: after changing the tool, play each lesson once (scripts/check-one-score-tool.mjs lists the words used).
+// CLICK-THROUGH (Kyle 2026-12-14: "the person clicks each step themselves ... in the box that opens showing them the
+// step they can click next or previous and go both ways"). Each step lights up one button on THE score tool itself
+// (ScoreModeBar + the pad, not a copy) and opens a box beside it saying what to press and why. The person presses the
+// lit button (nothing else on the pad answers), or Next to have it pressed for them; Previous goes back a step (the
+// bout is rebuilt up to that step). Buttons are found by their words, so a change to the tool shows here too, and a
+// renamed button stops a lesson with a plain "couldn't find" line: after changing the tool, click through each lesson
+// once (scripts/check-one-score-tool.mjs lists the words used).
 //
 // Lessons: 1 the four ways · 2 running clock to a decision · 3 time estimates to a pin · 4 stats only to a tech fall ·
 // 5 final score only · 6 your turn (score a practice bout). Finishing all six marks the account (api/score-course).
@@ -19,7 +23,7 @@ const A = { name: 'Alex Carter', school: 'Away High', logo: null, bg_color: '#1d
 const B = { name: 'Ben Rivera', school: 'Home High', logo: null, bg_color: '#b91c1c' }
 const RESULT: Record<string, string> = { DEC: 'a decision', MD: 'a major decision', TF: 'a tech fall', FALL: 'a fall' }
 
-// one step of a lesson: say a line, click a button (by its words; side = that wrestler's half of the pad), or wait
+// one step of a lesson: a line to read, or a button to press (by its words; side = that wrestler's half of the pad)
 type Step =
   | { say: string; hold?: number }
   | { click: string; side?: 'a' | 'b'; nth?: number; say?: string; hold?: number; wait?: boolean }   // wait: until the button shows (the clock running out)
@@ -89,23 +93,30 @@ const PRACTICE = LESSONS.length
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
 
+const FROZEN = 1_000_000_000   // the clock stands still while a step waits for the person
+const who = (side?: 'a' | 'b') => (side === 'a' ? ' on Carter’s side' : side === 'b' ? ' on Rivera’s side' : '')
+/** what to press, in a few words */
+const ask = (st: Step) => ('firstAttack' in st ? `Press First Attack for ${st.firstAttack === 'a' ? 'Carter' : 'Rivera'}` : 'click' in st ? `Press ${st.click}${who(st.side)}` : '')
+
 // preview: run inside the Aesthetic Tool's click-through (nothing saved; Accept calls onAccept instead of going home)
 export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } = {}) {
   const [at, setAt] = useState(0)                       // lesson shown (PRACTICE = your turn)
+  const [idx, setIdx] = useState(-1)                    // step within the lesson: -1 = its intro, steps.length = done
   const [seen, setSeen] = useState<Set<number>>(new Set())
   const [mode, setMode] = useState<ScoreMode>('clock')
   const [boutKey, setBoutKey] = useState(0)
-  const [playing, setPlaying] = useState(false)
-  const [say, setSay] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)               // a press is settling, or the bout is being rebuilt (Previous)
   const [stuck, setStuck] = useState<string | null>(null)
-  const [cursor, setCursor] = useState<{ x: number; y: number; down: boolean } | null>(null)
+  const [spot, setSpot] = useState<{ x: number; y: number; w: number; h: number } | null>(null)   // the lit button, within the stage
   const [result, setResult] = useState<string | null>(null)
   const [practiced, setPracticed] = useState(false)
   const [saved, setSaved] = useState(false)
   const [back, setBack] = useState<string | null>(null)
-  const [fast, setFast] = useState(false)               // running a period out: the clock flies
+  const [speed, setSpeed] = useState(FROZEN)            // ms a clock second takes: frozen, a short run after a press, or flying to the period's end
   const stage = useRef<HTMLDivElement>(null)
   const run = useRef(0)
+  const live = useRef({ idx: -1, busy: false, at: 0 })
+  live.current = { idx, busy, at }
 
   useEffect(() => { const b = new URLSearchParams(location.search).get('back'); if (b && b.startsWith('/') && !b.startsWith('//')) setBack(b) }, [])
   useEffect(() => { if (preview) return; fetch('/api/score-course', { cache: 'no-store' }).then(r => r.json()).then(d => { if (d.done) { setSeen(new Set(LESSONS.map((_, i) => i))); setPracticed(true); setSaved(true) } }).catch(() => {}) }, [preview])
@@ -116,58 +127,124 @@ export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } 
     if ('firstAttack' in st) return root.querySelector<HTMLButtonElement>(`[data-first-attack="${st.firstAttack}"]:not(:disabled)`)
     if (!('click' in st)) return null
     const scope = st.side ? root.querySelector(`[data-side="${st.side}"]`) : root
-    const hits = [...(scope?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])].filter(b => norm(b.textContent) === norm(st.click))
+    const hits = [...(scope?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])].filter(b => !b.closest('[data-step-box]') && norm(b.textContent) === norm(st.click))
     return hits[st.nth ?? 0] ?? null
   }, [])
 
   const open = useCallback((i: number) => {
     run.current++
-    setPlaying(false); setCursor(null); setStuck(null); setResult(null); setFast(false)
-    setAt(i)
+    setBusy(false); setSpot(null); setStuck(null); setResult(null); setSpeed(FROZEN)
+    setAt(i); setIdx(-1)
     setMode(i < PRACTICE ? LESSONS[i].mode : 'estimate')
-    setSay(i < PRACTICE ? LESSONS[i].intro : null)
     setBoutKey(k => k + 1)
   }, [])
 
-  const play = useCallback(async () => {
-    const lesson = LESSONS[at]
-    if (!lesson) return
+  const lesson = LESSONS[at]
+  const isPractice = at === PRACTICE
+  const steps = lesson?.steps ?? []
+  const step = idx >= 0 && idx < steps.length ? steps[idx] : null
+  const isPress = !!step && ('click' in step || 'firstAttack' in step)
+  const waits = !!step && 'wait' in step && !!step.wait
+
+  /** after a step's button was pressed (by the person, or by Next): let the tool settle, run the clock a little so the
+   *  next score gets its own time, then on to the next step */
+  const settle = useCallback(async (from: number) => {
+    const id = run.current
+    setBusy(true); setSpot(null); setSpeed(45)
+    await wait(480)
+    if (run.current !== id) return
+    setSpeed(FROZEN); setBusy(false)
+    const n = LESSONS[live.current.at]?.steps.length ?? 0
+    setIdx(from + 1)
+    if (from + 1 >= n) setSeen(prev => new Set(prev).add(live.current.at))
+  }, [])
+
+  /** presses a step's button for them, waiting for it (the clock flying) when it comes with the period's end */
+  const press = useCallback(async (st: Step, id: number): Promise<boolean> => {
+    let el = find(st)
+    const w = 'wait' in st && !!st.wait
+    if (!el && w) setSpeed(12)
+    for (let n = 0; !el && n < (w ? 400 : 25); n++) { await wait(80); if (run.current !== id) return false; el = find(st) }
+    if (!el) { setSpeed(FROZEN); setStuck(`This lesson couldn’t find “${'click' in st ? st.click : 'First attack'}”. Use Help on the score tool to tell us.`); return false }
+    setSpeed(FROZEN)
+    el.click()
+    return true
+  }, [find])
+
+  // Next: the intro and reading steps just move on; a press step is pressed for them
+  const next = useCallback(async () => {
+    if (live.current.busy) return
+    const i = live.current.idx, st = LESSONS[live.current.at]?.steps[i]
+    if (i < 0 || !st || !('click' in st || 'firstAttack' in st)) { setIdx(i + 1); return }
+    const id = run.current
+    setBusy(true)
+    if (await press(st, id)) await settle(i); else setBusy(false)
+  }, [press, settle])
+
+  // Previous: the bout is started over and pressed back up to the step before (the tool has no "un-press")
+  const prev = useCallback(async () => {
+    if (live.current.busy) return
+    const to = live.current.idx - 1, l = LESSONS[live.current.at]
+    if (!l || to < -1) return
     const id = ++run.current
-    setMode(lesson.mode); setBoutKey(k => k + 1); setResult(null); setStuck(null); setSay(lesson.intro); setPlaying(true)
-    await wait(2600)
-    for (const st of lesson.steps) {
+    setBusy(true); setSpot(null); setStuck(null); setResult(null); setSpeed(FROZEN)
+    setMode(l.mode); setBoutKey(k => k + 1)
+    await wait(260)
+    for (let n = 0; n < to; n++) {
       if (run.current !== id) return
-      if (!('click' in st) && !('firstAttack' in st)) { setSay(st.say); await wait(st.hold ?? 2500); continue }
-      // the button: there now, or (wait) once the clock gets to it
-      let el = find(st)
-      const waits = 'wait' in st && !!st.wait
-      if (!el && waits) { setFast(true); setCursor(null) }
-      for (let n = 0; !el && n < (waits ? 300 : 20); n++) { await wait(100); if (run.current !== id) return; el = find(st) }
-      setFast(false)
-      if (!el) { setStuck(`This lesson couldn’t find “${'click' in st ? st.click : 'First attack'}”. Use Help on the score tool to tell us.`); setPlaying(false); setCursor(null); return }
-      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-      await wait(120)
-      const s = stage.current!.getBoundingClientRect(), r = el.getBoundingClientRect()
-      if (st.say) setSay(st.say)
-      setCursor({ x: r.left - s.left + r.width / 2, y: r.top - s.top + r.height / 2, down: false })
-      await wait(700)
-      if (run.current !== id) return
-      setCursor(c => c && { ...c, down: true })
-      // the pad redraws its buttons as the clock ticks: click the one on the page now, not the one pointed at
-      const now = find(st)
-      if (!now) { setStuck(`This lesson couldn’t press “${'click' in st ? st.click : 'First attack'}”. Use Help on the score tool to tell us.`); setPlaying(false); setCursor(null); return }
-      now.click()
-      await wait(180)
-      setCursor(c => c && { ...c, down: false })
-      await wait(st.hold ?? 1200)
+      const st = l.steps[n]
+      if (!('click' in st || 'firstAttack' in st)) continue
+      if (!(await press(st, id))) { setBusy(false); return }
+      setSpeed(45); await wait(160); setSpeed(FROZEN)
     }
     if (run.current !== id) return
-    setCursor(null); setPlaying(false)
-    setSeen(prev => new Set(prev).add(at))
-  }, [at, find])
+    setIdx(to); setBusy(false)
+  }, [press])
 
-  // every lesson watched and the practice bout scored: the account is marked
-  // every lesson watched and the practice bout scored: the graduate pop-up; Accept scoring access marks the account
+  // the step's button: found, lit up, and followed as the pad redraws; one that comes with the end of a period is
+  // waited for with the clock flying
+  useEffect(() => {
+    if (!step || !isPress || busy) { setSpot(null); return }
+    let stop = false, missed = 0
+    const look = () => {
+      if (stop) return
+      const el = find(step), root = stage.current
+      if (el && root) {
+        missed = 0
+        setSpeed(v => (v === 12 ? FROZEN : v))
+        const s = root.getBoundingClientRect(), r = el.getBoundingClientRect()
+        setSpot(o => (o && Math.abs(o.x - (r.left - s.left)) < 1 && Math.abs(o.y - (r.top - s.top)) < 1 && Math.abs(o.w - r.width) < 1 ? o : { x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height }))
+      } else {
+        setSpot(null)
+        if (waits) setSpeed(12)
+        else if (++missed > 40) setStuck(`This lesson couldn’t find “${'click' in step ? step.click : 'First attack'}”. Press Previous, or use Help on the score tool to tell us.`)
+      }
+    }
+    look()
+    const t = setInterval(look, 120)
+    return () => { stop = true; clearInterval(t) }
+  }, [step, isPress, busy, waits, find, boutKey])
+
+  // in a lesson only the lit button answers a press (and the step box); everything else on the tool is held still.
+  // A press the course makes itself (Next, Previous) isn't a person's, so it goes through.
+  useEffect(() => {
+    const root = stage.current
+    if (!root || isPractice) return
+    const guard = (e: MouseEvent) => {
+      if (!e.isTrusted) return
+      const t = e.target as Node
+      if ((t as Element).closest?.('[data-step-box]')) return
+      const { idx: i, busy: b, at: a } = live.current
+      const st = LESSONS[a]?.steps[i]
+      const el = !b && st ? find(st) : null
+      if (el && el.contains(t)) { void settle(i); return }
+      e.stopPropagation(); e.preventDefault()
+    }
+    root.addEventListener('click', guard, true)
+    return () => root.removeEventListener('click', guard, true)
+  }, [isPractice, find, settle])
+
+  // every lesson clicked through and the practice bout scored: the graduate pop-up; Accept scoring access marks the account
   const allSeen = seen.size >= LESSONS.length
   const [accepting, setAccepting] = useState(false)
   const [grad, setGrad] = useState(false)
@@ -184,18 +261,24 @@ export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } 
   }
 
   const done = (w: 'a' | 'b', rt: string, x?: BoutExtra) => {
-    const who = w === 'a' ? A.name : B.name
-    setResult(`${who} wins by ${RESULT[rt] ?? rt}${x?.winnerScore != null ? `, ${x.winnerScore}–${x.loserScore ?? 0}` : ''}${x?.fallTimeSeconds ? ` at ${Math.floor(x.fallTimeSeconds / 60)}:${String(x.fallTimeSeconds % 60).padStart(2, '0')}` : ''}. In a real dual this is saved to the weight and the team score.`)
+    const name = w === 'a' ? A.name : B.name
+    setResult(`${name} wins by ${RESULT[rt] ?? rt}${x?.winnerScore != null ? `, ${x.winnerScore}–${x.loserScore ?? 0}` : ''}${x?.fallTimeSeconds ? ` at ${Math.floor(x.fallTimeSeconds / 60)}:${String(x.fallTimeSeconds % 60).padStart(2, '0')}` : ''}. In a real dual this is saved to the weight and the team score.`)
     if (at === PRACTICE) setPracticed(true)
   }
 
-  const lesson = LESSONS[at]
-  const isPractice = at === PRACTICE
+  // the step box: beside the lit button (under it, or over it low on the pad); with nothing lit, at the top of the pad
+  const finished = !isPractice && idx >= steps.length
+  const stageH = stage.current?.offsetHeight ?? 600, stageW = stage.current?.offsetWidth ?? 448
+  const BOX = Math.min(280, stageW - 12)
+  const boxStyle: React.CSSProperties = spot
+    ? { width: BOX, left: Math.max(6, Math.min(spot.x + spot.w / 2 - BOX / 2, stageW - BOX - 6)), ...(spot.y > stageH * 0.55 ? { bottom: stageH - spot.y + 12 } : { top: spot.y + spot.h + 12 }) }
+    : { width: BOX, left: Math.max(6, (stageW - BOX) / 2), top: 64 }
+  const nextLabel = idx < 0 ? 'Start →' : 'Next →'
   return (
     <div className="mx-auto max-w-5xl px-3 py-5">
       <h1 className="text-2xl font-bold">Whizzer Scoring 101</h1>
       {preview && !saved && <button onClick={() => { setSeen(new Set(LESSONS.map((_, i) => i))); setPracticed(true) }} className="mt-1 border border-amber-500 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">Preview only: skip to the end (a real parent has to finish every lesson and the practice bout)</button>}
-      <p className="mt-1 text-sm text-slate-600">How to score a match on Mat Whizzer: five short lessons on the real score tool, then you score a practice bout. You do this once before your first match.</p>
+      <p className="mt-1 text-sm text-slate-600">How to score a match on Mat Whizzer: five short lessons on the real score tool, then you score a practice bout. Each step lights up a button: press it, or use Next and Previous in the box. You do this once before your first match.</p>
       {grad && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md border border-slate-300 bg-white shadow-xl">
@@ -238,32 +321,41 @@ export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } 
 
         {/* the tool */}
         <div>
-          <div className="mb-2 flex min-h-[76px] flex-wrap items-center gap-3 border border-slate-200 bg-white px-3 py-2">
-            <p className="min-w-0 flex-1 text-sm">{stuck ? <span className="text-red-700">{stuck}</span> : isPractice
-              ? (result ?? 'Your turn. Pick a way to score above the pad and score this bout however you like. It isn’t saved anywhere.')
-              : (result && !playing ? result : say)}</p>
-            {!isPractice && (playing
-              ? <button onClick={() => { run.current++; setPlaying(false); setCursor(null); setFast(false) }} className="border border-slate-400 bg-white px-3 py-1.5 text-sm font-semibold">Stop</button>
-              : <button onClick={play} className="bg-slate-900 px-4 py-1.5 text-sm font-semibold text-white">{seen.has(at) ? 'Play again' : 'Play lesson'}</button>)}
-            {!isPractice && !playing && seen.has(at) && <button onClick={() => open(at + 1 < PRACTICE ? at + 1 : PRACTICE)} className="bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white">{at + 1 < PRACTICE ? 'Next lesson →' : 'Your turn →'}</button>}
-            {isPractice && result && <button onClick={() => { setResult(null); setBoutKey(k => k + 1) }} className="border border-slate-400 bg-white px-3 py-1.5 text-sm font-semibold">Score another</button>}
-          </div>
+          {isPractice && (
+            <div className="mb-2 flex min-h-[60px] flex-wrap items-center gap-3 border border-slate-200 bg-white px-3 py-2">
+              <p className="min-w-0 flex-1 text-sm">{result ?? 'Your turn. Pick a way to score above the pad and score this bout however you like. It isn’t saved anywhere.'}</p>
+              {result && <button onClick={() => { setResult(null); setBoutKey(k => k + 1) }} className="border border-slate-400 bg-white px-3 py-1.5 text-sm font-semibold">Score another</button>}
+            </div>
+          )}
 
           <div ref={stage} className="relative mx-auto max-w-md bg-zinc-900">
             <ScoreModeBar mode={mode} onMode={m => { { setMode(m); if (isPractice) { setResult(null); setBoutKey(k => k + 1) } } }} dark noHelp />
             <div className="relative">
-              <LiveScoringPanel key={`${at}-${boutKey}-${mode}`} matchId={`course-${at}-${boutKey}`} weightClass="132" sideA={A} sideB={B} mode={mode} clockSpeed={isPractice ? 1000 : fast ? 12 : 140} onComplete={done} />
+              <LiveScoringPanel key={`${at}-${boutKey}-${mode}`} matchId={`course-${at}-${boutKey}`} weightClass="132" sideA={A} sideB={B} mode={mode} clockSpeed={isPractice ? 1000 : speed} onComplete={done} />
             </div>
-            {/* while a lesson plays, only the pointer clicks */}
-            {playing && <div className="absolute inset-0 z-[60]" />}
-            {cursor && (
-              <div className="pointer-events-none absolute z-[70] transition-all duration-700 ease-in-out" style={{ left: cursor.x, top: cursor.y }}>
-                <span className={`absolute -left-4 -top-4 h-8 w-8 rounded-full border-2 border-white bg-amber-400/40 transition-transform duration-150 ${cursor.down ? 'scale-75 bg-amber-300/80' : ''}`} />
-                <svg width="22" height="22" viewBox="0 0 24 24" className="relative drop-shadow"><path d="M4 2l15 9-6.5 1.5L16 20l-3 1.5-3.5-7.5L5 18z" fill="#fff" stroke="#111" strokeWidth="1.5" /></svg>
+            {/* the lit button */}
+            {!isPractice && spot && <div data-step-spot className="pointer-events-none absolute z-[60] animate-pulse rounded ring-4 ring-amber-300 ring-offset-2 ring-offset-zinc-900" style={{ left: spot.x, top: spot.y, width: spot.w, height: spot.h }} />}
+            {/* the step box */}
+            {!isPractice && lesson && (
+              <div data-step-box className="absolute z-[70] border-2 border-amber-400 bg-white p-3 text-left text-slate-900 shadow-2xl" style={boxStyle}>
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{lesson.title} · {idx < 0 ? 'start' : finished ? 'done' : `step ${idx + 1} of ${steps.length}`}</p>
+                {stuck ? <p className="mt-1 text-sm text-red-700">{stuck}</p>
+                  : idx < 0 ? <p className="mt-1 text-sm">{lesson.intro}</p>
+                  : finished ? <p className="mt-1 text-sm">{result ?? 'That’s this lesson.'}</p>
+                  : (<>
+                    {isPress && <p className="mt-1 text-sm font-bold">{busy ? 'One moment…' : !spot && waits ? 'The clock is running out the period…' : `${ask(step!)}.`}</p>}
+                    {step && 'say' in step && step.say && <p className="mt-1 text-sm">{step.say}</p>}
+                  </>)}
+                <div className="mt-2 flex items-center gap-2">
+                  <button disabled={busy || idx < 0} onClick={prev} className="border border-slate-400 px-3 py-1 text-xs font-semibold disabled:opacity-40">← Previous</button>
+                  {finished
+                    ? <button onClick={() => open(at + 1 < PRACTICE ? at + 1 : PRACTICE)} className="ml-auto bg-emerald-700 px-3 py-1 text-xs font-semibold text-white">{at + 1 < PRACTICE ? 'Next lesson →' : 'Your turn →'}</button>
+                    : <button disabled={busy || !!stuck} onClick={next} className="ml-auto bg-slate-900 px-3 py-1 text-xs font-semibold text-white disabled:opacity-40">{nextLabel}</button>}
+                </div>
               </div>
             )}
           </div>
-          {!isPractice && lesson && <p className="mt-2 text-center text-xs text-slate-500">Lesson {at + 1} of {LESSONS.length}: {lesson.title}. This is the same tool you score with.</p>}
+          {!isPractice && lesson && <p className="mt-2 text-center text-xs text-slate-500">Lesson {at + 1} of {LESSONS.length}: {lesson.title}. This is the same tool you score with. <button onClick={() => open(at)} className="underline">Start this lesson over</button></p>}
         </div>
       </div>
     </div>
