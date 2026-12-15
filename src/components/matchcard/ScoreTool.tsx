@@ -39,13 +39,16 @@ export function ScoreModeBar({ mode, onMode, dark, user, noHelp }: { mode: Score
   const link = dark ? 'text-amber-300 underline' : 'text-blue-700 underline'
   return (
     <div data-score-bar className={`px-3 py-1.5 text-[11px] ${dark ? 'bg-zinc-900 text-zinc-300' : 'border-b border-slate-200'}`}>
-      <div className="flex flex-wrap items-center gap-1">
-        <span className={dark ? 'text-zinc-400' : 'text-slate-500'}>Score bouts with:</span>
-        {SCORE_MODE_INFO.map(([m, l]) => <button key={m} onClick={() => onMode(m)} className={`px-2 py-0.5 ${mode === m ? on : off}`}>{l}</button>)}
+      {/* Kyle 2026-12-14: "Score bouts with" on top, then the four ways across one row under it, all four on the same row */}
+      <div className="flex items-center gap-3">
+        <span className={`font-semibold ${dark ? 'text-zinc-300' : 'text-slate-600'}`}>Score bouts with:</span>
         <span className="ml-auto flex items-center gap-3">
-          {COURSE_LIVE && <a href={COURSE_PATH} target="_blank" rel="noreferrer" className={link}>How to score (Scoring 101)</a>}
+          {COURSE_LIVE && <a href={COURSE_PATH} target="_blank" rel="noreferrer" className={link}>Whizzer Scoring 101</a>}
           {!noHelp && user?.signedIn && <button onClick={() => { setHelpOpen(o => !o); setSent(null) }} className={link}>Help</button>}
         </span>
+      </div>
+      <div className="mt-1 grid grid-cols-4 gap-1">
+        {SCORE_MODE_INFO.map(([m, l]) => <button key={m} onClick={() => onMode(m)} className={`px-1 py-1 text-center leading-tight ${mode === m ? on : off}`}>{l}</button>)}
       </div>
       {helpOpen && (
         <div className="mt-2 space-y-1">

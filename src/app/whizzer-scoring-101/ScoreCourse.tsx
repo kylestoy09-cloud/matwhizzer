@@ -231,7 +231,7 @@ export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } 
             <li className="border border-emerald-300 bg-emerald-50 px-3 py-2 text-emerald-900">
               <b>You’re a scoring grad.</b>
               {!saved ? <button onClick={() => setGrad(true)} className="mt-1 block font-semibold underline">Accept scoring access →</button>
-                : back ? <a href={back} className="mt-1 block font-semibold underline">Go to your match →</a> : <span className="mt-1 block text-xs">You can come back here any time from the “How to score” link on the tool.</span>}
+                : back ? <a href={back} className="mt-1 block font-semibold underline">Go to your match →</a> : <span className="mt-1 block text-xs">You can come back here any time from the Whizzer Scoring 101 link on the tool.</span>}
             </li>
           )}
         </ol>
