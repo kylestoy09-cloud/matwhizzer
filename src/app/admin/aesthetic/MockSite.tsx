@@ -9,7 +9,7 @@ import { MockAccess, ParentFlowOverlay } from './MockAccess'
 import { ScoreCourse } from '@/app/whizzer-scoring-101/ScoreCourse'
 import { JOIN_CLASS, JoinLabel, LiveScoringJoinStyle, LiveScoringJoinNote } from '@/components/site/LiveScoringJoin'
 import { HomeBanner } from '@/components/site/HomeBannerBar'
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode, useMemo } from 'react'
 import { SitePageHeader } from '@/components/site/SitePageHeader'
 import { SiteTabs } from '@/components/site/SiteTabs'
 import { NumberTileGrid, type NumberTile } from '@/components/site/NumberTileGrid'
@@ -30,6 +30,8 @@ import { OffseasonBoard } from '@/components/site/OffseasonBoard'
 import type { OffseasonBoardData } from '@/lib/offseasonPublic'
 import { BOYS_DOCS_2027, GIRLS_DOCS_2027 } from '@/app/(site)/about/njsiaaDocs2027'
 import { Bebas_Neue } from 'next/font/google'
+import { SponsorBanner, demoFeed } from '@/components/site/SponsorBanner'
+import type { SchoolThanks } from '@/lib/sponsorPages'
 
 // the header tagline under the logo (Kyle 2026-12-04, mock first)
 const bebas = Bebas_Neue({ weight: '400', subsets: ['latin'] })
@@ -234,6 +236,8 @@ const JAMBOREES: Record<string, (string | number)[][]> = {
 // Previews of live pages with new parts switched on (Kyle 2026-11-13; all live 2026-11-14): the real school profile (Trophy Case) and
 // wrestler profile (2026 Offseason table, match order), rendered on the server, and the Insight Off-Season board
 export type MockPreviews = {
+  // two real schools per side for the sponsor thank-you bar (their header colors and logo)
+  sponsorThanks?: { M: SchoolThanks[]; F: SchoolThanks[] }
   // the newest 7 Things edition that is out, per side (as the live home page reads it)
   sevenThings?: { M: PublicEdition | null; F: PublicEdition | null }
   matchCard?: { M: ReactNode; F: ReactNode }
@@ -268,6 +272,8 @@ function openMock(params: Record<string, string>) {
 
 export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; aboutRows?: CalendarRow[]; previews?: MockPreviews }) {
   const [page, setPage] = useState<Page>('home')   // opens on the home page, as the site does (Kyle 2026-12-06)
+  const [thanksDemo, setThanksDemo] = useState(true)
+  const [faces, setFaces] = useState<'right' | 'left'>('right')
   // signed in as a parent who scores for a team (Kyle 2026-12-11): the Live Scoring tab first, as live
   const [asParent, setAsParent] = useState(false)
   // the parent click-through (Kyle 2026-12-14): approval email → the site's pop-up → the course → Accept → home, with
@@ -305,6 +311,11 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
   const [homeView, setHomeView] = useState<'desktop' | 'mobile'>('desktop')   // the home page mock: phone width too
   const [teamSection, setTeamSection] = useState('')
   const P = girls ? 'Girls' : 'Boys'
+  // the thank-you bar's sample: two real schools of this side, each with one made-up sponsor, 5 seconds a turn
+  const thanksFeed = useMemo(() => {
+    const t = previews?.sponsorThanks?.[girls ? 'F' : 'M'] ?? []
+    return { ...demoFeed(t.length ? t.map((_, i) => ['Main Street Pizza', 'Garden State Auto'][i] ?? `Sponsor ${i + 1}`) : ['Main Street Pizza'], t.length ? t : [{ name: 'Sample High', program: `${girls ? 'Girls' : 'Boys'} Wrestling`, bg: '#1a1a2e', text: '#ffffff', logo: null }]), seconds: 5 }
+  }, [previews, girls])
   const tile = (r: number) => (girls ? look.girlsTile(r) : look.boysTile(r))
   const accent = tile(girls ? 3 : 7)          // weight, conference and State buttons: boys region 7, girls region 3
   const nRegions = girls ? 4 : 8, nDistricts = girls ? 12 : 32
@@ -559,12 +570,19 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
         <span className="font-semibold text-amber-900">Not live yet:</span>
         {/* The 7 Things Hub email button came off this bar 2026-12-15 (Kyle: the email list is on hold) */}
-        <span className="text-slate-500">nothing waiting</span>
+        <button onClick={() => setThanksDemo(v => !v)} className={`border px-2.5 py-0.5 font-semibold ${thanksDemo ? 'border-amber-700 bg-amber-700 text-white' : 'border-amber-700 bg-white text-amber-900'}`}>Sponsor thank-you bar (sample sponsors, 5-second turns): {thanksDemo ? 'showing' : 'hidden'}</button>
+        {thanksDemo && <label className="flex items-center gap-1">The logos as drawn look
+          <select value={faces} onChange={e => setFaces(e.target.value as 'right' | 'left')} className="border border-slate-300 bg-white px-1 py-0.5"><option value="right">right (the right-hand one is flipped)</option><option value="left">left (the left-hand one is flipped)</option></select>
+        </label>}
       </div>
       {/* the "Signed in as" row (a parent who scores, the approval click-through, Approvals & prizes) came off 2026-12-15:
           all of it is live, and Kyle found it still listed here */}
       {/* Home Page Banner (Kyle 2026-12-09, mock first): this side's live banners take turns, one per visit */}
       {previews && page === 'home' && <HomeBanner />}
+      {/* Sponsor thank-you bar (Kyle 2026-12-15, mock first): a slim bar in the school's colors under a school sponsor's
+          banner, the school's logo on each end facing in. Made-up sponsors for two real schools; a Whizzer sponsor's
+          turn has no bar. Every mock page shows it. */}
+      {thanksDemo && !flow && <div className="bg-white"><SponsorBanner page="home" demo={thanksFeed} thanksBar logoFaces={faces} /></div>}
       {/* the click-through's place on the way (each screen is clicked through as the parent would) */}
       {(flow || joinNew) && (
         <div className="flex flex-wrap items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-4 py-1.5 text-xs text-emerald-900">

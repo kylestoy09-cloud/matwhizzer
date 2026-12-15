@@ -6,7 +6,7 @@
 // banner isn't there. Times shown are tallied and sent about once a minute; a click goes through /api/sponsors/go.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { AD_PHONE, AD_SIZE, SPONSORS_LIVE, cyclePattern, isSponsorPage, pageFor, type Ad, type AdFeed } from '@/lib/sponsorPages'
+import { AD_PHONE, AD_SIZE, SPONSORS_LIVE, cyclePattern, isSponsorPage, pageFor, type Ad, type AdFeed, type SchoolThanks } from '@/lib/sponsorPages'
 
 /** the school ids the page links to (its pool), plus any a page names itself with data-sponsor-schools="1,2" */
 function schoolsOnPage(): number[] {
@@ -24,6 +24,7 @@ function sideOfPage(): 'M' | 'F' {
 /** the turns, forever: each school turn goes to a school of the pool picked at random, then that school's next sponsor */
 function useRotation(feed: AdFeed | null) {
   const [ad, setAd] = useState<Ad | null>(null)
+  const [thanks, setThanks] = useState<SchoolThanks | null>(null)
   const [tick, setTick] = useState(0)
   const state = useRef({ at: 0, w: 0, s: new Map<number, number>() })
   useEffect(() => { state.current = { at: 0, w: Math.floor(Math.random() * 1000), s: new Map() } }, [feed])
@@ -42,15 +43,15 @@ function useRotation(feed: AdFeed | null) {
         const pick = schools[Math.floor(Math.random() * schools.length)]
         const n = st.s.has(pick.school_id) ? st.s.get(pick.school_id)! + 1 : Math.floor(Math.random() * pick.ads.length)
         st.s.set(pick.school_id, n)
-        setAd(pick.ads[n % pick.ads.length])
-      } else setAd(feed.whizzer[st.w++ % feed.whizzer.length])
+        setAd(pick.ads[n % pick.ads.length]); setThanks(pick.thanks ?? null)
+      } else { setAd(feed.whizzer[st.w++ % feed.whizzer.length]); setThanks(null) }
       setTick(t => t + 1)
     }
     turn()
     const iv = setInterval(turn, feed.seconds * 1000)
     return () => clearInterval(iv)
   }, [feed])
-  return { ad, tick }
+  return { ad, tick, thanks }
 }
 
 function Slot({ ad, page, count }: { ad: Ad; page: string; count: boolean }) {
@@ -67,9 +68,27 @@ function Slot({ ad, page, count }: { ad: Ad; page: string; count: boolean }) {
     : <div className={box} aria-label={`Sponsor: ${ad.name}`} data-sponsor-ad={ad.id}>{pic}</div>
 }
 
+/** the thank-you bar under a school sponsor's banner (Kyle 2026-12-15: "a slim bar under each ad ... same colors as the
+ *  school whose sponsor is up ... the school logo on each end so that any face logos are looking to each other"): the
+ *  logo on the left looks right and the one on the right looks left. `faces` = the way the school's logo looks as
+ *  drawn; the end that would look away is mirrored. Aesthetic Tool only until Kyle approves. */
+export function ThanksBar({ company, school, faces = 'right' }: { company: string; school: SchoolThanks; faces?: 'right' | 'left' }) {
+  const logo = (flip: boolean) => school.logo
+    // eslint-disable-next-line @next/next/no-img-element
+    ? <img src={school.logo} alt="" className="h-6 w-6 shrink-0 object-contain" style={flip ? { transform: 'scaleX(-1)' } : undefined} />
+    : <span className="h-6 w-6 shrink-0" />
+  return (
+    <div className="mx-auto mt-1 flex w-full max-w-[728px] items-center justify-between gap-2 px-2 py-0.5" style={{ backgroundColor: school.bg, color: school.text }} data-sponsor-thanks>
+      {logo(faces === 'left')}
+      <p className="min-w-0 flex-1 text-center text-xs font-semibold leading-tight sm:text-sm">Thanks {company} for supporting {school.name} {school.program}</p>
+      {logo(faces === 'right')}
+    </div>
+  )
+}
+
 /** the banner. `page` fixes the page key (the home pages place their own, under the home bar); `demo` shows a made-up
  *  feed and counts nothing (Aesthetic Tool). */
-export function SponsorBanner({ page: fixed, demo, skipHome }: { page?: string; demo?: AdFeed; skipHome?: boolean }) {
+export function SponsorBanner({ page: fixed, demo, skipHome, thanksBar, logoFaces }: { page?: string; demo?: AdFeed; skipHome?: boolean; thanksBar?: boolean; logoFaces?: 'right' | 'left' }) {
   const pathname = usePathname() ?? '/'
   const search = useSearchParams()?.toString() ?? ''
   // a page whose tabs aren't in its address says which one is open (H2H: Wrestlers / Teams) with a 'mw-sponsor-page' event
@@ -112,7 +131,7 @@ export function SponsorBanner({ page: fixed, demo, skipHome }: { page?: string; 
     return () => { gone = true; clearTimeout(t1); clearTimeout(t2) }
   }, [on, page, pathname, demo, skipHome, where?.gender])
 
-  const { ad, tick } = useRotation(feed)
+  const { ad, tick, thanks } = useRotation(feed)
 
   // times shown: one per turn while the tab is in front, sent each minute and when the page is left
   const tally = useRef<Record<string, number>>({})
@@ -134,16 +153,16 @@ export function SponsorBanner({ page: fixed, demo, skipHome }: { page?: string; 
 
   if (!on || !page || (skipHome && page === 'home' && !demo)) return null
   if (!ad) return keep ? <div className="px-3 py-2" aria-hidden><div className="mx-auto w-full max-w-[728px] aspect-[728/90]" /></div> : null
-  return <div className="px-3 py-2" data-sponsor-banner={page}><Slot ad={ad} page={page} count={!demo} /></div>
+  return <div className="px-3 py-2" data-sponsor-banner={page}><Slot ad={ad} page={page} count={!demo} />{thanksBar && thanks && <ThanksBar company={ad.name} school={thanks} faces={logoFaces} />}</div>
 }
 
 /** made-up ads for the Aesthetic Tool: plain colored boxes with the sponsor's name */
-export function demoFeed(schoolNames: string[] = ['School sponsor 1', 'School sponsor 2']): AdFeed {
+export function demoFeed(schoolNames: string[] = ['School sponsor 1', 'School sponsor 2'], thanks: SchoolThanks[] = []): AdFeed {
   const box = (name: string, bg: string, w = AD_SIZE.w, h = AD_SIZE.h) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${bg}"/><text x="50%" y="54%" font-family="Arial, sans-serif" font-size="${Math.round(h * 0.34)}" font-weight="700" fill="#fff" text-anchor="middle" dominant-baseline="middle">${name}</text></svg>`)}`
   const mk = (id: string, name: string, bg: string): Ad => ({ id, name, img: box(name, bg), img_phone: box(name, bg, AD_PHONE.w, AD_PHONE.h), link: null })
   return {
     seconds: 4, slots: 6, school_slots: 4,
     whizzer: [mk('w1', 'Mat Whizzer sponsor A', '#0f172a'), mk('w2', 'Mat Whizzer sponsor B', '#7c2d12')],
-    schools: schoolNames.map((n, i) => ({ school_id: i + 1, ads: [mk(`s${i}`, n, ['#14532d', '#1e3a8a', '#581c87'][i % 3])] })),
+    schools: schoolNames.map((n, i) => ({ school_id: i + 1, ads: [mk(`s${i}`, n, ['#14532d', '#1e3a8a', '#581c87'][i % 3])], thanks: thanks[i] })),
   }
 }

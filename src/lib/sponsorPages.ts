@@ -83,6 +83,9 @@ export function pageFor(pathname: string, search = ''): { page: string; gender: 
 
 // what the banner gets
 export type Ad = { id: string; name: string; img: string; img_phone: string | null; link: string | null }
-export type AdFeed = Split & { whizzer: Ad[]; schools: { school_id: number; ads: Ad[] }[] }
+/** the school a sponsor's turn belongs to, for the thank-you bar under its banner (Kyle 2026-12-15; Aesthetic Tool only
+ *  for now): the school's header colors and logo, and "School Boys/Girls Wrestling" */
+export type SchoolThanks = { name: string; program: string; bg: string; text: string; logo: string | null }
+export type AdFeed = Split & { whizzer: Ad[]; schools: { school_id: number; ads: Ad[]; thanks?: SchoolThanks }[] }
 /** the standard sizes: a leaderboard on a computer, a mobile banner on a phone */
 export const AD_SIZE = { w: 728, h: 90 }, AD_PHONE = { w: 320, h: 50 }
