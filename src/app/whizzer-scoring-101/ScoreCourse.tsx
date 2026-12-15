@@ -11,8 +11,9 @@
 // renamed button stops a lesson with a plain "couldn't find" line: after changing the tool, click through each lesson
 // once (scripts/check-one-score-tool.mjs lists the words used).
 //
-// Lessons: 1 the four ways · 2 running clock to a decision · 3 fixing a mistake (undo, a score's time, switching out of
-// the clock mid-bout) · 4 time estimates to a pin · 5 stats only to a tech fall · 6 final score only · then your turn
+// Lessons: 1 opening the match (Score this dual, then the first weight: Kyle 2026-12-15 "you never go over setting the
+// first weight - that should be step one since that opens the match") · 2 the four ways · 3 running clock to a decision · 4 fixing a mistake (undo, a score's time, switching out of
+// the clock mid-bout) · 5 time estimates to a pin · 6 stats only to a tech fall · 7 final score only · then your turn
 // (score a practice bout). Finishing them all marks the account (api/score-course).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { JOIN_FLAG } from '@/components/site/LiveScoringJoin'
@@ -30,9 +31,15 @@ type Step =
   | { click: string; side?: 'a' | 'b'; nth?: number; say?: string; hold?: number; wait?: boolean }   // wait: until the button shows (the clock running out)
   | { firstAttack: 'a' | 'b'; say?: string; hold?: number }
   | { row: number; say?: string }   // a line of the Score Record (0 = the newest)
+  | { choose: string; say?: string }   // the Start at list: pick this weight
 type Lesson = { key: string; title: string; mode: ScoreMode; intro: string; steps: Step[] }
 
 const LESSONS: Lesson[] = [
+  { key: 'open', title: 'Opening the match', mode: 'clock', intro: 'Before any bout is scored, you open the match on its card and tell it which weight goes first. Do this first, every match.', steps: [
+    { click: 'Score this dual', say: 'On the match’s card, Score this dual opens it for you. From here it’s live for everyone following along.' },
+    { choose: '126', say: 'A dual doesn’t always start at the lightest weight. Ask the table which weight is first, then set Start at. This one starts at 126: pick 126.' },
+    { click: 'Score', nth: 0, say: 'The card now runs in order from 126. Score opens that weight’s pad. The next lessons show how to use it.' },
+  ] },
   { key: 'ways', title: 'Four ways to score', mode: 'clock', intro: 'There are four ways to score a bout. Pick the one that fits how much you can keep up with. You can switch any time, even in the middle of a bout: the score stays.', steps: [
     { click: 'Running clock', say: 'Running clock: you run the match clock. Every score is stamped with the time on it. The most complete stats.', hold: 4200 },
     { click: 'Time estimates', say: 'Time estimates: no clock to run. Tap the score, then pick about when it happened.', hold: 4200 },
@@ -109,11 +116,59 @@ const PRACTICE = LESSONS.length
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
 const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
 
+// Lesson 1's match card: the strip a scorer sees on a real match (LiveDual.tsx: "Score this dual", "Start at", a Score
+// button per weight), with made-up wrestlers and nothing saved. Its words are the real card's.
+const CARD_WEIGHTS = [106, 113, 120, 126, 132, 138, 144, 150, 157, 165, 175, 190, 215, 285]
+function PracticeCard() {
+  const [on, setOn] = useState(false)
+  const [first, setFirst] = useState(106)
+  const [opened, setOpened] = useState<number | null>(null)
+  const at = CARD_WEIGHTS.indexOf(first), order = [...CARD_WEIGHTS.slice(at), ...CARD_WEIGHTS.slice(0, at)]
+  if (!on) return (
+    <div className="bg-white p-3 text-xs text-slate-900">
+      <div className="mb-2 flex items-center justify-between bg-slate-900 px-3 py-2 text-white"><b>Away High</b><span className="text-[10px] uppercase tracking-wider text-slate-300">Today · 6:00 PM</span><b>Home High</b></div>
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2">
+        <span className="font-semibold text-amber-900">Live scoring</span><span className="text-slate-600">Not started.</span>
+        <button onClick={() => setOn(true)} className="ml-auto bg-slate-900 px-3 py-1 font-semibold text-white">Score this dual</button>
+      </div>
+    </div>
+  )
+  return (
+    <div className="bg-white p-3 text-xs text-slate-900">
+      <div className="rounded-lg border border-green-600">
+        <div className="flex flex-wrap items-center gap-2 border-b border-green-200 bg-green-50 px-3 py-2">
+          <span className="font-semibold text-green-900">● You’re scoring this dual — it’s live for everyone</span>
+          <label className="flex items-center gap-1 text-slate-600">Start at
+            <select data-start-at value={first} onChange={e => { setFirst(Number(e.target.value)); setOpened(null) }} className="border border-slate-300 bg-white px-1 py-0.5 text-[11px]">
+              {CARD_WEIGHTS.map(w => <option key={w} value={w}>{w}</option>)}
+            </select>
+          </label>
+          <span className="text-slate-600">14 weights to go</span>
+        </div>
+        <table className="w-full table-fixed">
+          <tbody className="divide-y divide-slate-100">
+            {order.slice(0, 4).map((w, n) => (
+              <tr key={w}>
+                <td className="px-2 py-1.5">Away wrestler {n + 1}</td>
+                <td className="w-24 px-1 py-1.5 text-center"><div className="font-semibold tabular-nums">{w}</div>
+                  <button onClick={() => setOpened(w)} className="bg-black px-2 py-0.5 text-[10px] font-bold text-amber-300">{opened === w ? 'close' : 'Score'}</button></td>
+                <td className="px-2 py-1.5 text-right">Home wrestler {n + 1}</td>
+              </tr>
+            ))}
+            <tr><td colSpan={3} className="px-2 py-1 text-center text-[10px] text-slate-400">…then {order.slice(4, 7).join(', ')} and on, back around to {order[order.length - 1]}</td></tr>
+          </tbody>
+        </table>
+        {opened != null && <p className="border-t border-slate-200 bg-zinc-900 px-3 py-3 text-center text-[11px] text-amber-300">The {opened} lb pad opens here.</p>}
+      </div>
+    </div>
+  )
+}
+
 const FROZEN = 1_000_000_000   // the clock stands still while a step waits for the person
 const who = (side?: 'a' | 'b') => (side === 'a' ? ' on Carter’s side' : side === 'b' ? ' on Rivera’s side' : '')
 /** what to press, in a few words */
-const nameOf = (st: Step) => ('click' in st ? st.click : 'row' in st ? 'the score in the Score Record' : 'First attack')
-const ask = (st: Step) => ('row' in st ? 'Tap the lit score in the Score Record' : 'firstAttack' in st ? `Press First Attack for ${st.firstAttack === 'a' ? 'Carter' : 'Rivera'}` : 'click' in st ? `Press ${st.click}${who(st.side)}` : '')
+const nameOf = (st: Step) => ('click' in st ? st.click : 'row' in st ? 'the score in the Score Record' : 'choose' in st ? 'Start at' : 'First attack')
+const ask = (st: Step) => ('choose' in st ? `Set Start at to ${st.choose}` : 'row' in st ? 'Tap the lit score in the Score Record' : 'firstAttack' in st ? `Press First Attack for ${st.firstAttack === 'a' ? 'Carter' : 'Rivera'}` : 'click' in st ? `Press ${st.click}${who(st.side)}` : '')
 
 // preview: run inside the Aesthetic Tool's click-through (nothing saved; Accept calls onAccept instead of going home)
 export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } = {}) {
@@ -148,6 +203,7 @@ export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } 
     if (!root) return null
     if ('firstAttack' in st) return root.querySelector<HTMLButtonElement>(`[data-first-attack="${st.firstAttack}"]:not(:disabled)`)
     if ('row' in st) return root.querySelector<HTMLElement>(`[data-record-row="${st.row}"]`)
+    if ('choose' in st) return root.querySelector<HTMLElement>('[data-start-at]')
     if (!('click' in st)) return null
     const scope = st.side ? root.querySelector(`[data-side="${st.side}"]`) : root
     const hits = [...(scope?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])].filter(b => !b.closest('[data-step-box]') && norm(b.textContent) === norm(st.click))
@@ -166,7 +222,7 @@ export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } 
   const isPractice = at === PRACTICE
   const steps = lesson?.steps ?? []
   const step = idx >= 0 && idx < steps.length ? steps[idx] : null
-  const isPress = !!step && ('click' in step || 'firstAttack' in step || 'row' in step)
+  const isPress = !!step && ('click' in step || 'firstAttack' in step || 'row' in step || 'choose' in step)
   const waits = !!step && 'wait' in step && !!step.wait
 
   /** after a step's button was pressed (by the person, or by Next): let the tool settle, run the clock a little so the
@@ -190,7 +246,11 @@ export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } 
     for (let n = 0; !el && n < (w ? 400 : 25); n++) { await wait(80); if (run.current !== id) return false; el = find(st) }
     if (!el) { setSpeed(FROZEN); setStuck(`This lesson couldn’t find “${nameOf(st)}”. Use Help on the score tool to tell us.`); return false }
     setSpeed(FROZEN)
-    el.click()
+    if ('choose' in st) {
+      // set the list the way a person would, so the page hears it
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, st.choose)
+      el.dispatchEvent(new Event('change', { bubbles: true }))
+    } else el.click()
     return true
   }, [find])
 
@@ -198,7 +258,7 @@ export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } 
   const next = useCallback(async () => {
     if (live.current.busy) return
     const i = live.current.idx, st = LESSONS[live.current.at]?.steps[i]
-    if (i < 0 || !st || !('click' in st || 'firstAttack' in st || 'row' in st)) { setIdx(i + 1); return }
+    if (i < 0 || !st || !('click' in st || 'firstAttack' in st || 'row' in st || 'choose' in st)) { setIdx(i + 1); return }
     const id = run.current
     setBusy(true)
     if (await press(st, id)) await settle(i); else setBusy(false)
@@ -216,7 +276,7 @@ export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } 
     for (let n = 0; n < to; n++) {
       if (run.current !== id) return
       const st = l.steps[n]
-      if (!('click' in st || 'firstAttack' in st || 'row' in st)) continue
+      if (!('click' in st || 'firstAttack' in st || 'row' in st || 'choose' in st)) continue
       if (!(await press(st, id))) { setBusy(false); return }
       setSpeed(45); await wait(160); setSpeed(FROZEN)
     }
@@ -264,11 +324,19 @@ export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } 
       const el = !b && st ? find(st) : null
       // the tool takes the press first; the step moves on right after (moving on inside this same press made the pad
       // redraw before it heard the press, and the score was lost)
+      if (el && el.contains(t) && st && 'choose' in st) return
       if (el && el.contains(t)) { live.current.busy = true; setTimeout(() => void settle(i), 0); return }
       e.stopPropagation(); e.preventDefault()
     }
+    const picked = (e: Event) => {
+      if (!e.isTrusted) return
+      const { idx: i, busy: b, at: a } = live.current
+      const st = LESSONS[a]?.steps[i]
+      if (!b && st && 'choose' in st && (e.target as HTMLSelectElement).value === st.choose) { live.current.busy = true; setTimeout(() => void settle(i), 0) }
+    }
     root.addEventListener('click', guard, true)
-    return () => root.removeEventListener('click', guard, true)
+    root.addEventListener('change', picked, true)
+    return () => { root.removeEventListener('click', guard, true); root.removeEventListener('change', picked, true) }
   }, [isPractice, find, settle])
 
   // every lesson clicked through and the practice bout scored: the graduate pop-up; Accept scoring access marks the account
@@ -321,7 +389,7 @@ export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } 
       )}
       <h1 className="mt-1 text-2xl font-bold">Whizzer Scoring 101</h1>
       {preview && !saved && <button onClick={() => { setSeen(new Set(LESSONS.map((_, i) => i))); setPracticed(true) }} className="mt-1 border border-amber-500 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">Preview only: skip to the end (a real parent has to finish every lesson and the practice bout)</button>}
-      <p className="mt-1 text-sm text-slate-600">How to score a match on Mat Whizzer: six short lessons on the real score tool, then you score a practice bout. Each step lights up a button: press it, or use Next and Previous in the box. You do this once before your first match.</p>
+      <p className="mt-1 text-sm text-slate-600">How to score a match on Mat Whizzer: seven short lessons on the real score tool, then you score a practice bout. Each step lights up a button: press it, or use Next and Previous in the box. You do this once before your first match.</p>
       {grad && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md border border-slate-300 bg-white shadow-xl">
@@ -372,10 +440,12 @@ export function ScoreCourse({ preview }: { preview?: { onAccept: () => void } } 
           )}
 
           <div ref={stage} className="relative mx-auto max-w-md bg-zinc-900">
+            {lesson?.key === 'open' ? <PracticeCard key={boutKey} /> : (<>
             <ScoreModeBar mode={mode} onMode={setMode} dark noHelp />
             <div className="relative">
               <LiveScoringPanel key={`${at}-${boutKey}`} matchId={`course-${at}-${boutKey}`} weightClass="132" sideA={A} sideB={B} mode={mode} clockSpeed={isPractice ? 1000 : speed} onComplete={done} />
             </div>
+            </>)}
             {/* the lit button */}
             {!isPractice && spot && <div data-step-spot className="pointer-events-none absolute z-[60] animate-pulse rounded ring-4 ring-amber-300 ring-offset-2 ring-offset-zinc-900" style={{ left: spot.x, top: spot.y, width: spot.w, height: spot.h }} />}
             {/* the step box */}

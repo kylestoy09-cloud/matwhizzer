@@ -17,7 +17,7 @@ for (const f of files) {
   if (f !== 'src/lib/scoreModes.ts' && /'clock'\s*,\s*'estimate'|'clock'\s*\|\s*'estimate'|\['estimate',/.test(s)) bad.push(`${f}: writes out the scoring modes again. Read them from src/lib/scoreModes.ts.`)
 }
 // the words the course clicks
-const tool = ['src/components/matchcard/LiveScoringPanel.tsx', 'src/components/matchcard/ScoreTool.tsx', 'src/lib/scoreModes.ts'].map(f => readFileSync(f, 'utf8')).join('\n')
+const tool = ['src/components/matchcard/LiveScoringPanel.tsx', 'src/components/matchcard/ScoreTool.tsx', 'src/components/matchcard/LiveDual.tsx', 'src/lib/scoreModes.ts'].map(f => readFileSync(f, 'utf8')).join('\n')
 const course = readFileSync('src/app/whizzer-scoring-101/ScoreCourse.tsx', 'utf8')
 const DYNAMIC = new Set(['Rivera', 'Carter', '0:00–0:30', '0:30–1:00', '1:01–1:30', '+1', '+2', '+3', '+4', '7', '4', 'Top', 'Bottom', 'neutral'])   // names, time frames, digits and the choices built in a loop
 for (const m of course.matchAll(/click: '([^']+)'/g)) {
