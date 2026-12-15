@@ -23,7 +23,7 @@ function DualPhoneMock({ id }: { id: string }) {
   return (
     <div className="space-y-8">
       <div>
-        <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a phone (the change)</p>
+        <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a phone</p>
         <div className="mx-auto w-[406px] rounded-[2.5rem] border-8 border-slate-900 bg-slate-900 shadow-xl">
           <iframe src={`/mock-frame/dual-result?id=${encodeURIComponent(id)}`} title="Dual result on a phone" className="block h-[844px] w-[390px] rounded-[2rem] bg-white" />
         </div>
@@ -111,15 +111,15 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
     offseason: { M: boysBoard, F: girlsBoard },
     school: {
       M: <>{/* the school header on a phone (Kyle 2026-12-10: Follow anchored right, no "Your school") */}
-        <div className="py-6"><p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a phone (the change: Follow on the header&apos;s right edge)</p>
+        <div className="py-6"><p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a phone</p>
           <div className="mx-auto w-[406px] rounded-[2.5rem] border-8 border-slate-900 bg-slate-900 shadow-xl"><iframe src={`/mock-frame/school?id=${encodeURIComponent(String(pick.ms))}&g=boys&ran=1`} title="School page on a phone" className="block h-[844px] w-[390px] rounded-[2rem] bg-white" /></div>
           <p className="mb-2 mt-8 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a computer</p></div>
-        <SchoolProfileCore schoolParam={pick.ms} gender="boys" activeTab="ranked" preview={{ mergedNote: true, trophyCase: true, localTabs: true, grads: true, follow: true, ranked: true, allTimeLineup: true, followRight: true, schoolRan: true }} /></>,
+        <SchoolProfileCore schoolParam={pick.ms} gender="boys" activeTab="ranked" preview={{ mergedNote: true, trophyCase: true, localTabs: true, grads: true, follow: true, ranked: true, allTimeLineup: true, followRight: true, sponsors: true, schoolRan: true }} /></>,
       F: <>{/* the school header on a phone (Kyle 2026-12-10: Follow anchored right, no "Your school") */}
-        <div className="py-6"><p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a phone (the change: Follow on the header&apos;s right edge)</p>
+        <div className="py-6"><p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a phone</p>
           <div className="mx-auto w-[406px] rounded-[2.5rem] border-8 border-slate-900 bg-slate-900 shadow-xl"><iframe src={`/mock-frame/school?id=${encodeURIComponent(String(pick.fs))}&g=girls&ran=1`} title="School page on a phone" className="block h-[844px] w-[390px] rounded-[2rem] bg-white" /></div>
           <p className="mb-2 mt-8 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a computer</p></div>
-        <SchoolProfileCore schoolParam={pick.fs} gender="girls" activeTab="ranked" preview={{ mergedNote: true, trophyCase: true, localTabs: true, grads: true, follow: true, ranked: true, allTimeLineup: true, followRight: true, schoolRan: true }} /></>,
+        <SchoolProfileCore schoolParam={pick.fs} gender="girls" activeTab="ranked" preview={{ mergedNote: true, trophyCase: true, localTabs: true, grads: true, follow: true, ranked: true, allTimeLineup: true, followRight: true, sponsors: true, schoolRan: true }} /></>,
     },
     wrestler: {
       M: <WrestlerProfileCore wrestlerId={pick.mw} preview={{ offseason: true, order: true, fresh: true, career: true, seeHidden: true, world: true, tabs: true, follow: true }} />,

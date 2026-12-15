@@ -97,3 +97,10 @@ export function cleanLink(v: unknown): string | null {
   const u = /^https?:\/\//i.test(s) ? s : `https://${s}`
   try { const x = new URL(u); return x.protocol === 'http:' || x.protocol === 'https:' ? x.toString() : null } catch { return null }
 }
+
+/** every sponsor of a school program, for the school page's Sponsors tab (Kyle 2026-12-15: "that page will always list
+ *  all of a school's sponsors"): each banner that is on, wherever it travels and whatever the school waived */
+export async function schoolSponsors(db: Db, schoolId: number, g: 'M' | 'F'): Promise<Ad[]> {
+  const { data, error } = await db.from('sponsor_banners').select('*').eq('owner', 'school').eq('school_id', schoolId).eq('active', true).in('side', [g, 'B']).order('sponsor_name')
+  return error ? [] : ((data ?? []) as BannerRow[]).map(b => ad(b, b.sponsor_name ?? 'Sponsor'))
+}

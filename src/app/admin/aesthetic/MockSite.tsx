@@ -434,7 +434,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
     // H2H as live; the team faceoff's match-result-card header waiting on Kyle (2026-12-10), shown in a phone frame first
     h2h: previews ? <div className="-mx-4 -my-8 sm:-mx-8">
       <div className="py-6">
-        <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a phone (the change: Teams → pick two schools and a past season)</p>
+        <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-500">On a phone</p>
         <div className="mx-auto w-[406px] rounded-[2.5rem] border-8 border-slate-900 bg-slate-900 shadow-xl">
           <iframe key={girls ? 'F' : 'M'} src={`/mock-frame/h2h?g=${girls ? 'F' : 'M'}`} title="Head to Head on a phone" className="block h-[844px] w-[390px] rounded-[2rem] bg-white" />
         </div>
@@ -566,14 +566,8 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         <a href="/admin/sponsor-banners" className="underline text-blue-700">Sponsor Banners control center</a>
         <a href="/schoolaccess/sponsors" className="underline text-blue-700">The schools’ Sponsor Banners page (demo)</a>
       </div>
-      {/* who's looking (Kyle 2026-12-11): a parent scorer gets the Live Scoring tab, first */}
-      <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-slate-50 px-4 py-1.5 text-xs text-slate-700">
-        <span className="font-semibold">Signed in as:</span>
-        <label className="flex items-center gap-1"><input type="radio" checked={!asParent} onChange={() => { setAsParent(false); setJoinNew(false); setFlow(null); if (page === 'live-scoring') setPage('home') }} />A fan</label>
-        <label className="flex items-center gap-1"><input type="radio" checked={asParent} onChange={() => { setAsParent(true); setPage('live-scoring') }} />A parent who scores (live 12-11)</label>
-        <button onClick={startFlow} className={`ml-2 border px-2.5 py-0.5 font-semibold ${flow ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-700 bg-white text-emerald-800'}`}>▶ A parent just approved: click through it (live 12-14)</button>
-        <button onClick={() => { setFlow(null); setAsParent(false); setPage('access') }} className={`ml-2 border px-2.5 py-0.5 font-semibold ${page === 'access' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-400 bg-white text-slate-800'}`}>Approvals &amp; prizes: emails, pop-ups, menu demo (live 12-14)</button>
-      </div>
+      {/* the "Signed in as" row (a parent who scores, the approval click-through, Approvals & prizes) came off 2026-12-15:
+          all of it is live, and Kyle found it still listed here */}
       {/* Home Page Banner (Kyle 2026-12-09, mock first): this side's live banners take turns, one per visit */}
       {previews && page === 'home' && <HomeBanner />}
       {/* Sponsor banner (Kyle 2026-12-15, mock first; src/lib/sponsorPages.ts): made-up sponsors at 4 seconds a turn so the

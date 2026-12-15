@@ -2,6 +2,8 @@
 import { AllTimeLineup } from '@/components/site/AllTimeLineup'
 
 import { ProfileNews } from '@/components/site/ProfileNews'
+import { demoFeed } from '@/components/site/SponsorBanner'
+import type { Ad } from '@/lib/sponsorPages'
 import type { ProfileNewsItem } from '@/lib/sevenThingsNews'
 import { StatBoard, BoardCell } from '@/components/site/StatBoard'
 import { NjwhLink } from '@/components/site/NjwhLink'
@@ -222,7 +224,7 @@ export function SchoolTabs({
   totalPts, totalWins, stateMedalists, tourneyLabel,
   activeSeason: activeSeason,
   basePath,
-  trophy, grads = null, localTabs = false, rankBoxes, upcoming = null, rankedTab = false, rankedSchoolId, news = null, allTimeTab = false,
+  trophy, grads = null, localTabs = false, rankBoxes, upcoming = null, rankedTab = false, rankedSchoolId, news = null, allTimeTab = false, sponsors = null, sponsorsSample = false,
 }: {
   school: string; gender: string; activeTab: string; primaryColor: string
   schoolData: SchoolData
@@ -244,6 +246,10 @@ export function SchoolTabs({
   // the News tab, after Schedule (Kyle 2026-12-09; the Aesthetic Tool mock first): 7 Things items that tag the school and
   // its weekly team rankings, newest first (null = no tab)
   news?: ProfileNewsItem[] | null
+  // the Sponsors tab, last (Kyle 2026-12-15): every sponsor the school entered in School Profile → Sponsor Banners. Only
+  // for a school with one; sponsorsSample (Aesthetic Tool) fills in made-up ones
+  sponsors?: Ad[] | null
+  sponsorsSample?: boolean
   trophy?: TrophyCaseData | null
   grads?: SchoolGrads | null
   localTabs?: boolean
@@ -259,7 +265,8 @@ export function SchoolTabs({
   // Grads (Kyle 2026-12-01): only for a school with a wrestler in the college or world data
   const hasGrads = !!grads && (grads.college.length > 0 || grads.world.length > 0)
   const base = TABS.flatMap(t => (t.id === 'leaders' && rankedTab ? [t, { id: 'ranked', label: 'Ranked' }] : t.id === 'schedule' && news ? [t, { id: 'news', label: 'News' }] : t.id === 'postseason' && allTimeTab ? [t, { id: 'alltime', label: 'All-time Lineup' }] : [t]))
-  const tabs = [...base, ...(trophy ? [{ id: 'trophy', label: 'Trophy Case' }] : []), ...(hasGrads ? [{ id: 'grads', label: 'Grads' }] : [])]
+  const sponsorList = sponsors?.length ? sponsors : sponsorsSample ? demoFeed(['Sample sponsor 1', 'Sample sponsor 2', 'Sample sponsor 3']).schools.flatMap(x => x.ads) : []
+  const tabs = [...base, ...(trophy ? [{ id: 'trophy', label: 'Trophy Case' }] : []), ...(hasGrads ? [{ id: 'grads', label: 'Grads' }] : []), ...(sponsorList.length ? [{ id: 'sponsors', label: 'Sponsors' }] : [])]
   const [gradsSub, setGradsSub] = useState<'college' | 'world'>(grads?.college.length ? 'college' : 'world')
   const [gradsLevel, setGradsLevel] = useState('year')   // By year first (2026-12-01)
   const [trophySub, setTrophySub] = useState<'team' | 'individual'>('team')
@@ -1171,6 +1178,25 @@ export function SchoolTabs({
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {/* ── Tab: Sponsors ── */}
+      {activeTab === 'sponsors' && sponsorList.length > 0 && (
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">{schoolData.display_name} sponsors</h2>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            {sponsorList.map(a => {
+              const card = (<>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={a.img} alt={a.name} className="block aspect-[728/90] w-full border border-slate-200 object-contain" />
+                <span className="mt-1 block text-sm font-semibold text-slate-900">{a.name}</span>
+              </>)
+              return a.link
+                ? <a key={a.id} href={`/api/sponsors/go?id=${a.id}&p=school`} target="_blank" rel="noopener sponsored nofollow" className="block hover:opacity-90">{card}</a>
+                : <div key={a.id}>{card}</div>
+            })}
+          </div>
         </div>
       )}
 

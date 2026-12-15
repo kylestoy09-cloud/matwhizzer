@@ -160,8 +160,8 @@ export function AestheticClient({ aboutRows, previews, previewPicker, brackets, 
           <label className="flex items-center gap-2"><input type="checkbox" checked={s.showLogo} onChange={e => set('showLogo', e.target.checked)} /> Small logo above the title</label>
           <label className="block">Site header
             <select value={s.headerLayout} onChange={e => set('headerLayout', e.target.value as Settings['headerLayout'])} className="mt-1 block w-full border border-slate-300 px-1 py-1">
-              <option value="proposed">Proposed: hamburger left of logo, Boys / Girls left of search</option>
-              <option value="live">Live: as on the site now</option>
+              <option value="proposed">Hamburger left of logo, Boys / Girls left of search (on the site)</option>
+              <option value="live">Old layout: hamburger on the right</option>
             </select>
           </label>
           <label className="block">Title font

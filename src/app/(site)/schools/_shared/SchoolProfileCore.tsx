@@ -1,6 +1,8 @@
 import { addGrades } from '@/lib/gradeNames'
 import { supabase } from '@/lib/supabase/public-cached'
 import { loadSchoolGrads } from '@/lib/schoolGrads'
+import { schoolSponsors } from '@/lib/sponsors'
+import { SPONSORS_LIVE } from '@/lib/sponsorPages'
 import { getSeasonLabel, getSeasons } from '@/lib/seasons-server'
 import { workingSeason, liveSeasonId } from '@/lib/seasons'
 import Link from 'next/link'
@@ -116,7 +118,7 @@ export async function SchoolProfileCore({
   gender: 'boys' | 'girls'
   activeTab: string
   // the Trophy Case tab (Kyle 2026-11-13; live 2026-11-14: the site routes pass it); tabs that switch in place (the Aesthetic Tool)
-  preview?: { trophyCase?: boolean; localTabs?: boolean; grads?: boolean; upcoming?: boolean; teamRank?: boolean; follow?: boolean; ranked?: boolean; allTimeLineup?: boolean; followRight?: boolean; frame?: boolean; mergedNote?: boolean; schoolRan?: boolean }
+  preview?: { sponsors?: boolean; trophyCase?: boolean; localTabs?: boolean; grads?: boolean; upcoming?: boolean; teamRank?: boolean; follow?: boolean; ranked?: boolean; allTimeLineup?: boolean; followRight?: boolean; frame?: boolean; mergedNote?: boolean; schoolRan?: boolean }
 }) {
   const schoolId = parseInt(schoolParam, 10)
   if (!schoolId) notFound()
@@ -488,6 +490,9 @@ export async function SchoolProfileCore({
           grads={preview?.grads ? await loadSchoolGrads(schoolId, genderCode === 'F' ? 'F' : 'M', !!preview?.localTabs) : null}
           rankBoxes={{ power: powerBox, conference: confBox, section: sectionBox, state: stateBox, ...(genderCode === 'F' ? {} : { group: groupBox }) /* girls have no groups (Kyle 2026-12-07) */ }}
           localTabs={preview?.localTabs}
+          // the Sponsors tab (Kyle 2026-12-15): every sponsor the school entered. With the banners: off the public site until
+          // SPONSORS_LIVE; the Aesthetic Tool shows it (made-up sponsors when the school has none)
+          sponsors={SPONSORS_LIVE || preview?.sponsors ? await schoolSponsors(createSupabaseAdmin(), schoolId, genderCode === 'F' ? 'F' : 'M') : null} sponsorsSample={!!preview?.sponsors}
           upcoming={preview?.upcoming ? await loadSchoolUpcoming(schoolId, genderCode, season) : null}
           // this season's rankings only, read for the co-op the page belongs to (code review 2026-12-07)
           rankedTab={!!preview?.ranked && rankSeason} rankedSchoolId={dataSchoolId} allTimeTab={!!preview?.allTimeLineup}
