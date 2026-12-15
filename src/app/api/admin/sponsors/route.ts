@@ -8,10 +8,13 @@
 //   POST json { action: 'banner_delete', id }
 //   POST json { action: 'split', page ('*' = whole site), seconds, slots, school_slots }
 //   POST json { action: 'split_reset', page }                       back to the whole-site numbers
+//   POST json { action: 'thanks', on, message, font }               the thank-you bar under a school sponsor's banner
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { logAdmin } from '@/lib/adminLog'
+import { thanksLook, schoolThanks } from '@/lib/sponsors'
+import { LOOK_FONTS } from '@/lib/siteLook'
 import { NEEDS_SPONSOR_TABLES, bannerTotals, cleanLink, noSponsorTables, uploadBannerImage, type BannerRow } from '@/lib/sponsors'
 import { cleanSplit, isSponsorPage } from '@/lib/sponsorPages'
 
@@ -35,7 +38,9 @@ export async function GET() {
   if (sp.error) return NextResponse.json({ sponsors: [], banners: [], splits: [], schoolBanners: 0, needsMigration: true })
   const rows = (bn.data ?? []) as BannerRow[]
   const totals = await bannerTotals(db, rows.map(r => r.id))
-  return NextResponse.json({ sponsors: sp.data ?? [], banners: rows.map(r => ({ ...r, ...(totals.get(r.id) ?? { shows: 0, clicks: 0, shows30: 0, clicks30: 0 }) })), splits: spl.data ?? [], schoolBanners: sch.count ?? 0 })
+  // the thank-you bar's saved look, and Cedar Grove (60) as the sample school on the tab
+  const [thanks, sample] = await Promise.all([thanksLook(db), schoolThanks(db, [60], 'M')])
+  return NextResponse.json({ thanks, thanksSample: sample.get(60) ?? null, sponsors: sp.data ?? [], banners: rows.map(r => ({ ...r, ...(totals.get(r.id) ?? { shows: 0, clicks: 0, shows30: 0, clicks30: 0 }) })), splits: spl.data ?? [], schoolBanners: sch.count ?? 0 })
 }
 
 export async function POST(req: NextRequest) {
@@ -120,6 +125,13 @@ export async function POST(req: NextRequest) {
       const { error } = await db.from('sponsor_page_splits').upsert({ page, ...s, updated_at: now, updated_by: who }, { onConflict: 'page' })
       if (error) return fail(error.message)
       await logAdmin(db, { admin_email: who, action: 'sponsor_split_save', entity_type: 'sponsor_page', entity_id: page, details: s })
+      return NextResponse.json({ ok: true })
+    }
+    case 'thanks': {
+      const value = { on: b.on !== false, message: txt(b.message, 200) ?? '', font: typeof b.font === 'string' && LOOK_FONTS[b.font] ? b.font : 'Site default' }
+      const { error } = await db.from('sponsor_settings').upsert({ key: 'thanks', value, updated_at: now, updated_by: who }, { onConflict: 'key' })
+      if (error) return bad(/sponsor_settings|schema cache/.test(error.message) ? 'Run docs/migrations/20261215_sponsor_settings.sql first' : error.message, 500)
+      await logAdmin(db, { admin_email: who, action: 'sponsor_thanks_save', entity_type: 'sponsor_setting', entity_id: 'thanks', details: value })
       return NextResponse.json({ ok: true })
     }
     case 'split_reset': {

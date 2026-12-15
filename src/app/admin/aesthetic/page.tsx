@@ -35,7 +35,6 @@ function DualPhoneMock({ id }: { id: string }) {
     </div>
   )
 }
-import { schoolBanner } from '@/lib/schoolBanner'
 import { easternDate } from '@/lib/challenge'
 
 export const dynamic = 'force-dynamic'
@@ -96,15 +95,7 @@ export default async function AestheticToolPage({ searchParams }: { searchParams
     return (data?.[0]?.id as string | undefined) ?? null
   }
   const [dualM, dualF] = await Promise.all([sp.dr ? Promise.resolve(sp.dr) : lastDual('dual_meets'), lastDual('dual_meets_girls')])
-  // the sponsor thank-you bar's two sample schools per side: the school picked above and Cedar Grove (60), with their
-  // header colors and logo as the school page draws them
-  const thanksOf = async (g: 'M' | 'F', ids: number[]) => {
-    const { data: rows } = await createSupabaseAdmin().from('schools').select('id, display_name, primary_color, secondary_color, color_tertiary, header_background, logo_url').in('id', ids.filter(n => Number.isInteger(n)))
-    return ids.flatMap(id => { const r = (rows ?? []).find(x => x.id === id); if (!r) return []; const c = schoolBanner(r.header_background, r.primary_color, r.secondary_color, r.color_tertiary); return [{ name: r.display_name as string, program: `${g === 'F' ? 'Girls' : 'Boys'} Wrestling`, bg: c.bg, text: c.text, logo: (r.logo_url as string | null) ?? null }] })
-  }
-  const sponsorThanks = { M: await thanksOf('M', [Number(pick.ms), 60]), F: await thanksOf('F', [Number(pick.fs), 60]) }
   const previews = {
-    sponsorThanks,
     sevenThings: { M: sevenM, F: sevenF },
     dualResult: {
       M: dualM ? <DualPhoneMock id={dualM} /> : null,

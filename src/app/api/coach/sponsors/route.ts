@@ -1,6 +1,6 @@
 // School Profile → Sponsor Banners (Kyle 2026-12-15): a school program's own sponsors. They go live at once (Kyle:
 // "i trust the schools"). The split (how many turns schools get) is Mat Whizzer's and can't be changed here.
-//   GET  ?school_id&program → { banners (with times shown + clicks), waived: [page], split, both }
+//   GET  ?school_id&program → { banners (with times shown + clicks), waived: [page], split, both, previewMeet }
 //   POST form { school_id, program, name, side (program or 'B' with both programs), link, pages, file, file_phone? }
 //   PUT  json { school_id, program, id, name?, link?, pages?, side?, active? }  ·  or { waive: page, on }
 //   DELETE ?school_id&program&id
@@ -33,7 +33,9 @@ export async function GET(req: NextRequest) {
   if (error) return NextResponse.json({ banners: [], waived: [], split: await splitFor(db, 'school'), both: g.both, needsMigration: true })
   const rows = (data ?? []) as BannerRow[]
   const [totals, { data: wv }, split] = await Promise.all([bannerTotals(db, rows.map(r => r.id)), db.from('sponsor_school_waivers').select('page').eq('school_id', g.schoolId).eq('program', g.program), splitFor(db, 'school')])
-  return NextResponse.json({ banners: rows.map(r => ({ ...r, ...(totals.get(r.id) ?? { shows: 0, clicks: 0, shows30: 0, clicks30: 0 }) })), waived: (wv ?? []).map(w => w.page), split, both: g.both })
+  // the preview's score card: this team's newest dual
+  const { data: meet } = await db.from(g.program === 'F' ? 'dual_meets_girls' : 'dual_meets').select('id').or(`team1_school_id.eq.${g.schoolId},team2_school_id.eq.${g.schoolId}`).order('meet_date', { ascending: false }).limit(1).maybeSingle()
+  return NextResponse.json({ previewMeet: meet?.id ?? null, banners: rows.map(r => ({ ...r, ...(totals.get(r.id) ?? { shows: 0, clicks: 0, shows30: 0, clicks30: 0 }) })), waived: (wv ?? []).map(w => w.page), split, both: g.both })
 }
 
 export async function POST(req: NextRequest) {

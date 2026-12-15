@@ -2,7 +2,9 @@
 // Admin → Banners → Sponsor Banners (Kyle 2026-12-15). Two tabs: Whizzer Sponsors (the sponsor list, and their banners)
 // and Page Splits (seconds a sponsor sits, turns per cycle, how many go to schools). Rules: src/lib/sponsorPages.ts.
 import { useCallback, useEffect, useState } from 'react'
-import { DEFAULT_SPLIT, SPONSORS_LIVE, SPONSOR_PAGES, cleanSplit, cyclePattern, pageLabel, type Split } from '@/lib/sponsorPages'
+import { DEFAULT_SPLIT, DEFAULT_THANKS, SPONSORS_LIVE, SPONSOR_PAGES, cleanSplit, cyclePattern, pageLabel, type SchoolThanks, type Split, type ThanksLook } from '@/lib/sponsorPages'
+import { TITLE_FONT_NAMES } from '@/lib/siteLook'
+import { ThanksBar } from '@/components/site/SponsorBanner'
 
 type Sponsor = { id: string; name: string; contact: string | null; phone: string | null; email: string | null; package: string | null; notes: string | null; starts_on: string | null; ends_on: string | null; active: boolean }
 type Banner = { id: string; sponsor_id: string; side: 'M' | 'F' | 'B'; image_url: string; image_phone_url: string | null; link_url: string | null; pages: string[]; active: boolean; shows: number; clicks: number; shows30: number; clicks30: number }
@@ -27,13 +29,15 @@ function PagePicker({ value, onChange, poolOnly }: { value: string[]; onChange: 
 }
 
 export function SponsorBannersClient() {
-  const [tab, setTab] = useState<'sponsors' | 'splits'>('sponsors')
+  const [tab, setTab] = useState<'sponsors' | 'splits' | 'thanks'>('sponsors')
   const [sub, setSub] = useState<'list' | 'banners'>('list')
   const [sponsors, setSponsors] = useState<Sponsor[]>([]), [banners, setBanners] = useState<Banner[]>([]), [splits, setSplits] = useState<SplitRow[]>([])
   const [schoolBanners, setSchoolBanners] = useState(0)
   const [needs, setNeeds] = useState(false), [loaded, setLoaded] = useState(false)
+  // the thank-you bar under a school sponsor's banner: its wording and font
+  const [thanks, setThanks] = useState<ThanksLook>(DEFAULT_THANKS), [thanksSample, setThanksSample] = useState<SchoolThanks | null>(null)
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const load = useCallback(() => fetch('/api/admin/sponsors', { cache: 'no-store' }).then(r => r.json()).then(d => { setSponsors(d.sponsors ?? []); setBanners(d.banners ?? []); setSplits(d.splits ?? []); setSchoolBanners(d.schoolBanners ?? 0); setNeeds(!!d.needsMigration); setLoaded(true) }), [])
+  const load = useCallback(() => fetch('/api/admin/sponsors', { cache: 'no-store' }).then(r => r.json()).then(d => { setSponsors(d.sponsors ?? []); setBanners(d.banners ?? []); setSplits(d.splits ?? []); setSchoolBanners(d.schoolBanners ?? 0); if (d.thanks) setThanks(d.thanks); setThanksSample(d.thanksSample ?? null); setNeeds(!!d.needsMigration); setLoaded(true) }), [])
   useEffect(() => { load() }, [load])
   const send = async (body: Record<string, unknown> | FormData, done?: string) => {
     setBusy(true); setMsg(null)
@@ -81,6 +85,7 @@ export function SponsorBannersClient() {
       <div className="mt-4 flex border-b border-slate-200">
         <button className={tabBtn(tab === 'sponsors')} onClick={() => setTab('sponsors')}>Whizzer Sponsors</button>
         <button className={tabBtn(tab === 'splits')} onClick={() => setTab('splits')}>Page Splits</button>
+        <button className={tabBtn(tab === 'thanks')} onClick={() => setTab('thanks')}>Thank-You Bar</button>
       </div>
 
       {tab === 'sponsors' && (
@@ -193,6 +198,27 @@ export function SponsorBannersClient() {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {tab === 'thanks' && (
+        <div className="mt-3 max-w-3xl">
+          <p className="text-sm text-slate-600">The slim bar under a school sponsor’s banner, in that school’s colors with its logo on each side. Your own sponsors’ turns have no bar.</p>
+          <label className="mt-3 flex items-center gap-1.5 text-sm font-semibold"><input type="checkbox" checked={thanks.on} onChange={e => setThanks({ ...thanks, on: e.target.checked })} />Show the thank-you bar</label>
+          <label className="mt-3 block text-xs font-semibold text-slate-600">Message
+            <input className={`${input} mt-0.5 block w-full font-normal text-slate-900`} value={thanks.message} maxLength={200} onChange={e => setThanks({ ...thanks, message: e.target.value })} />
+          </label>
+          <p className="mt-1 text-xs text-slate-500">These fill themselves in: <b>{'{company}'}</b> the sponsor, <b>{'{school}'}</b> the school, <b>{'{program}'}</b> Boys Wrestling or Girls Wrestling. <button className="text-blue-700 underline" onClick={() => setThanks({ ...thanks, message: DEFAULT_THANKS.message })}>Put the original back</button></p>
+          <label className="mt-3 block text-xs font-semibold text-slate-600">Font
+            <select className={`${input} mt-0.5 block font-normal text-slate-900`} value={thanks.font} onChange={e => setThanks({ ...thanks, font: e.target.value })}>{TITLE_FONT_NAMES.map(f => <option key={f} value={f}>{f}</option>)}</select>
+          </label>
+          <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">How it looks</p>
+          <div className="mt-1 border border-slate-200 p-3">
+            <div className="mx-auto flex aspect-[728/90] w-full max-w-[728px] items-center justify-center bg-slate-200 text-sm text-slate-500">a school sponsor’s banner</div>
+            <ThanksBar company="Main Street Pizza" school={thanksSample ?? { name: 'Sample High', program: 'Boys Wrestling', bg: '#1a1a2e', text: '#ffffff', logo: null }} look={thanks} />
+          </div>
+          <p className="mt-1 text-xs text-slate-500">Which way each logo is mirrored follows the school’s “logo faces” setting in Schools → Mascot Directory. A school with none set isn’t mirrored.</p>
+          <button className={`${btn} mt-3`} disabled={busy} onClick={() => send({ action: 'thanks', ...thanks }, 'Saved. It’s on the site within a couple of minutes.')}>Save</button>
         </div>
       )}
 

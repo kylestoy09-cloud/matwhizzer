@@ -5,8 +5,9 @@
 // `school_slots` of its `slots` turns to the schools' sponsors and the rest to Mat Whizzer's. With nothing to show the
 // banner isn't there. Times shown are tallied and sent about once a minute; a click goes through /api/sponsors/go.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { fontStack, fontsCss } from '@/lib/siteLook'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { AD_PHONE, AD_SIZE, SPONSORS_LIVE, cyclePattern, isSponsorPage, pageFor, type Ad, type AdFeed, type SchoolThanks } from '@/lib/sponsorPages'
+import { AD_PHONE, AD_SIZE, SPONSORS_LIVE, cyclePattern, isSponsorPage, pageFor, thanksText, DEFAULT_THANKS, type Ad, type AdFeed, type SchoolThanks, type ThanksLook } from '@/lib/sponsorPages'
 
 /** the school ids the page links to (its pool), plus any a page names itself with data-sponsor-schools="1,2" */
 function schoolsOnPage(): number[] {
@@ -69,26 +70,30 @@ function Slot({ ad, page, count }: { ad: Ad; page: string; count: boolean }) {
 }
 
 /** the thank-you bar under a school sponsor's banner (Kyle 2026-12-15: "a slim bar under each ad ... same colors as the
- *  school whose sponsor is up ... the school logo on each end so that any face logos are looking to each other"): the
- *  logo on the left looks right and the one on the right looks left. `faces` = the way the school's logo looks as
- *  drawn; the end that would look away is mirrored. Aesthetic Tool only until Kyle approves. */
-export function ThanksBar({ company, school, faces = 'right' }: { company: string; school: SchoolThanks; faces?: 'right' | 'left' }) {
+ *  school whose sponsor is up ... the school logo on each end so that any face logos are looking to each other"; live
+ *  the same day). The logos sit tight to the words. A logo that looks right as drawn is mirrored on the right-hand end,
+ *  one that looks left on the left-hand end (schools.logo_direction; not set = neither is mirrored). The wording and
+ *  font come from Sponsor Banners → Thank-You Bar. */
+export function ThanksBar({ company, school, look }: { company: string; school: SchoolThanks; look?: ThanksLook }) {
+  const l = look ?? DEFAULT_THANKS
+  const css = fontsCss([l.font])
   const logo = (flip: boolean) => school.logo
     // eslint-disable-next-line @next/next/no-img-element
     ? <img src={school.logo} alt="" className="h-6 w-6 shrink-0 object-contain" style={flip ? { transform: 'scaleX(-1)' } : undefined} />
-    : <span className="h-6 w-6 shrink-0" />
+    : null
   return (
-    <div className="mx-auto mt-1 flex w-full max-w-[728px] items-center justify-between gap-2 px-2 py-0.5" style={{ backgroundColor: school.bg, color: school.text }} data-sponsor-thanks>
-      {logo(faces === 'left')}
-      <p className="min-w-0 flex-1 text-center text-xs font-semibold leading-tight sm:text-sm">Thanks {company} for supporting {school.name} {school.program}</p>
-      {logo(faces === 'right')}
+    <div className="mx-auto mt-1 flex w-full max-w-[728px] items-center justify-center gap-2 px-2 py-0.5" style={{ backgroundColor: school.bg, color: school.text }} data-sponsor-thanks>
+      {css && <link rel="stylesheet" href={css} />}
+      {logo(school.faces === 'left')}
+      <p className="min-w-0 text-center text-xs font-semibold leading-tight sm:text-sm" style={{ fontFamily: fontStack(l.font) }}>{thanksText(l.message, company, school)}</p>
+      {logo(school.faces === 'right')}
     </div>
   )
 }
 
 /** the banner. `page` fixes the page key (the home pages place their own, under the home bar); `demo` shows a made-up
  *  feed and counts nothing (Aesthetic Tool). */
-export function SponsorBanner({ page: fixed, demo, skipHome, thanksBar, logoFaces }: { page?: string; demo?: AdFeed; skipHome?: boolean; thanksBar?: boolean; logoFaces?: 'right' | 'left' }) {
+export function SponsorBanner({ page: fixed, demo, skipHome }: { page?: string; demo?: AdFeed; skipHome?: boolean }) {
   const pathname = usePathname() ?? '/'
   const search = useSearchParams()?.toString() ?? ''
   // a page whose tabs aren't in its address says which one is open (H2H: Wrestlers / Teams) with a 'mw-sponsor-page' event
@@ -100,8 +105,22 @@ export function SponsorBanner({ page: fixed, demo, skipHome, thanksBar, logoFace
     return () => window.removeEventListener('mw-sponsor-page', hear)
   }, [pathname])
   const where = useMemo(() => { const w = pageFor(pathname, search); return fixed ? { page: fixed, gender: w?.gender ?? null } : w && said ? { ...w, page: said } : w }, [pathname, search, fixed, said])
-  const preview = search.includes('sponsor_preview=1')
-  const on = !!demo || SPONSORS_LIVE || preview
+  // a school previewing a banner (School Profile → Sponsor Banners): the page is opened with the picture to show,
+  // ?sponsor_draft=<its address>&sponsor_name=&sponsor_school=<id>&sponsor_g=M|F (&sponsor_draft_phone=). Only that
+  // banner shows, with the school's thank-you bar; nothing is counted. The picture must be one this browser is holding
+  // (blob:) or one already uploaded to the sponsor bucket.
+  const draft = useMemo(() => {
+    const q = new URLSearchParams(search)
+    const ok = (u: string | null) => (u && (u.startsWith(`blob:${typeof window === 'undefined' ? '' : window.location.origin}`) || /^https:\/\/[a-z0-9]+\.supabase\.co\/storage\/v1\/object\/public\/sponsor-banners\//.test(u)) ? u : null)
+    const img = ok(q.get('sponsor_draft'))
+    return img ? { img, phone: ok(q.get('sponsor_draft_phone')), name: (q.get('sponsor_name') ?? 'Sponsor').slice(0, 120), school: Number(q.get('sponsor_school')) || 0, g: q.get('sponsor_g') === 'F' ? 'F' : 'M' } : null
+  }, [search])
+  const [draftLook, setDraftLook] = useState<{ look: SchoolThanks | null; thanksLook?: ThanksLook } | null>(null)
+  useEffect(() => {
+    if (!draft?.school) return
+    fetch(`/api/sponsors?look=${draft.school}&g=${draft.g}`).then(r => r.json()).then(setDraftLook).catch(() => {})
+  }, [draft?.school, draft?.g])
+  const on = !!demo || SPONSORS_LIVE
   const page = where?.page ?? null
   const [feed, setFeed] = useState<AdFeed | null>(demo ?? null)
   // the space is kept only where the last look found a sponsor, so pages don't jump when one loads
@@ -110,7 +129,7 @@ export function SponsorBanner({ page: fixed, demo, skipHome, thanksBar, logoFace
   useEffect(() => {
     if (demo) { setFeed(demo); return }
     setFeed(null)
-    if (!on || !page || (skipHome && page === 'home')) return
+    if (draft || !on || !page || (skipHome && page === 'home')) return
     try { setKeep(sessionStorage.getItem(`mw-sp-${page}`) === '1') } catch { /* private mode */ }
     let gone = false, last = ''
     const load = () => {
@@ -129,7 +148,7 @@ export function SponsorBanner({ page: fixed, demo, skipHome, thanksBar, logoFace
     // once the page's own data has had a moment to draw its school links, and once more for slow lists
     const t1 = setTimeout(load, 900), t2 = setTimeout(load, 4000)
     return () => { gone = true; clearTimeout(t1); clearTimeout(t2) }
-  }, [on, page, pathname, demo, skipHome, where?.gender])
+  }, [on, page, pathname, demo, skipHome, where?.gender, draft])
 
   const { ad, tick, thanks } = useRotation(feed)
 
@@ -152,8 +171,14 @@ export function SponsorBanner({ page: fixed, demo, skipHome, thanksBar, logoFace
   }, [page, demo])
 
   if (!on || !page || (skipHome && page === 'home' && !demo)) return null
+  if (draft) return (
+    <div className="px-3 py-2" data-sponsor-banner={page}>
+      <Slot ad={{ id: 'draft', name: draft.name, img: draft.img, img_phone: draft.phone, link: null }} page={page} count={false} />
+      {draftLook?.look && draftLook.thanksLook?.on !== false && <ThanksBar company={draft.name} school={draftLook.look} look={draftLook.thanksLook} />}
+    </div>
+  )
   if (!ad) return keep ? <div className="px-3 py-2" aria-hidden><div className="mx-auto w-full max-w-[728px] aspect-[728/90]" /></div> : null
-  return <div className="px-3 py-2" data-sponsor-banner={page}><Slot ad={ad} page={page} count={!demo} />{thanksBar && thanks && <ThanksBar company={ad.name} school={thanks} faces={logoFaces} />}</div>
+  return <div className="px-3 py-2" data-sponsor-banner={page}><Slot ad={ad} page={page} count={!demo} />{thanks && feed?.thanksLook?.on !== false && <ThanksBar company={ad.name} school={thanks} look={feed?.thanksLook} />}</div>
 }
 
 /** made-up ads for the Aesthetic Tool: plain colored boxes with the sponsor's name */

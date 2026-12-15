@@ -2,7 +2,9 @@
 // Rules + page list: src/lib/sponsorPages.ts. Tables: docs/migrations/20261215_sponsor_banners.sql.
 import { randomUUID } from 'crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { DEFAULT_SPLIT, cleanSplit, type Ad, type AdFeed, type Split } from '@/lib/sponsorPages'
+import { DEFAULT_SPLIT, DEFAULT_THANKS, cleanSplit, type Ad, type AdFeed, type SchoolThanks, type Split, type ThanksLook } from '@/lib/sponsorPages'
+import { schoolBanner } from '@/lib/schoolBanner'
+import { LOOK_FONTS } from '@/lib/siteLook'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any, any, any>
@@ -23,6 +25,24 @@ export async function splitFor(db: Db, page: string): Promise<Split> {
   const { data } = await db.from('sponsor_page_splits').select('page, seconds, slots, school_slots').in('page', [page, '*'])
   const row = (data ?? []).find(r => r.page === page) ?? (data ?? []).find(r => r.page === '*')
   return row ? cleanSplit(row) : DEFAULT_SPLIT
+}
+
+/** the thank-you bar's saved wording and font (defaults before docs/migrations/20261215_sponsor_settings.sql) */
+export async function thanksLook(db: Db): Promise<ThanksLook> {
+  const { data } = await db.from('sponsor_settings').select('value').eq('key', 'thanks').maybeSingle()
+  const v = (data?.value ?? {}) as Partial<ThanksLook>
+  return { on: v.on !== false, message: typeof v.message === 'string' && v.message.trim() ? v.message.trim().slice(0, 200) : DEFAULT_THANKS.message, font: typeof v.font === 'string' && LOOK_FONTS[v.font] ? v.font : DEFAULT_THANKS.font }
+}
+/** each school's thank-you bar look: header colors and logo as its school page draws them */
+export async function schoolThanks(db: Db, ids: number[], g: 'M' | 'F'): Promise<Map<number, SchoolThanks>> {
+  const out = new Map<number, SchoolThanks>()
+  if (!ids.length) return out
+  const { data } = await db.from('schools').select('id, display_name, primary_color, secondary_color, color_tertiary, header_background, logo_url, logo_direction').in('id', ids)
+  for (const r of data ?? []) {
+    const c = schoolBanner(r.header_background, r.primary_color, r.secondary_color, r.color_tertiary)
+    out.set(r.id as number, { name: r.display_name as string, program: `${g === 'F' ? 'Girls' : 'Boys'} Wrestling`, bg: c.bg, text: c.text, logo: (r.logo_url as string | null) ?? null, faces: r.logo_direction === 'left' || r.logo_direction === 'right' ? r.logo_direction : null })
+  }
+  return out
 }
 
 /** everything a page's banner may show: the Whizzer sponsors for it, and each school's sponsors for it */
@@ -51,7 +71,11 @@ export async function adFeed(db: Db, page: string, g: 'M' | 'F', schoolIds: numb
     // a big pool (the standings): a random 30 schools per answer, at most 12 banners each
     schools = [...by.entries()].sort(() => Math.random() - 0.5).slice(0, 30).map(([school_id, ads]) => ({ school_id, ads: ads.sort(() => Math.random() - 0.5).slice(0, 12) }))
   }
-  return { ...split, whizzer, schools }
+  if (!schools.length) return { ...split, whizzer, schools }
+  const look = await thanksLook(db)
+  if (!look.on) return { ...split, whizzer, schools }
+  const th = await schoolThanks(db, schools.map(s => s.school_id), g)
+  return { ...split, whizzer, schools: schools.map(s => ({ ...s, thanks: th.get(s.school_id) })), thanksLook: look }
 }
 
 /** shown / clicked, added to today's count (never fails the caller) */

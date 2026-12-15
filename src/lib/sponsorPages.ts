@@ -83,9 +83,15 @@ export function pageFor(pathname: string, search = ''): { page: string; gender: 
 
 // what the banner gets
 export type Ad = { id: string; name: string; img: string; img_phone: string | null; link: string | null }
-/** the school a sponsor's turn belongs to, for the thank-you bar under its banner (Kyle 2026-12-15; Aesthetic Tool only
- *  for now): the school's header colors and logo, and "School Boys/Girls Wrestling" */
-export type SchoolThanks = { name: string; program: string; bg: string; text: string; logo: string | null }
-export type AdFeed = Split & { whizzer: Ad[]; schools: { school_id: number; ads: Ad[]; thanks?: SchoolThanks }[] }
+/** the school a sponsor's turn belongs to, for the thank-you bar under its banner (Kyle 2026-12-15, live the same day):
+ *  the school's header colors and logo, "Boys Wrestling" / "Girls Wrestling", and the way its logo looks as drawn
+ *  (schools.logo_direction, set in Admin → Schools → Mascot Directory; null = not set, so neither end is flipped) */
+export type SchoolThanks = { name: string; program: string; bg: string; text: string; logo: string | null; faces?: 'left' | 'right' | null }
+/** the thank-you bar's wording and font, set on Sponsor Banners → Thank-You Bar. {company} {school} {program} are filled in. */
+export type ThanksLook = { on: boolean; message: string; font: string }
+export const DEFAULT_THANKS: ThanksLook = { on: true, message: 'Thanks {company} for supporting {school} {program}', font: 'Site default' }
+export const thanksText = (message: string, company: string, s: Pick<SchoolThanks, 'name' | 'program'>) =>
+  (message || DEFAULT_THANKS.message).replace(/\{company\}/gi, company).replace(/\{school\}/gi, s.name).replace(/\{program\}/gi, s.program).replace(/\s+/g, ' ').trim()
+export type AdFeed = Split & { whizzer: Ad[]; schools: { school_id: number; ads: Ad[]; thanks?: SchoolThanks }[]; thanksLook?: ThanksLook; look?: SchoolThanks | null }
 /** the standard sizes: a leaderboard on a computer, a mobile banner on a phone */
 export const AD_SIZE = { w: 728, h: 90 }, AD_PHONE = { w: 320, h: 50 }

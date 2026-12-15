@@ -2,6 +2,13 @@
 
 ---
 
+## 2026-12-15 — sponsor_settings (thank-you bar wording and font)
+
+- **Migration:** `docs/migrations/20261215_sponsor_settings.sql`
+- **Change:** new table `sponsor_settings (key, value jsonb, updated_at, updated_by)`; RLS on, GRANT ALL to service_role. Row `thanks` = `{ on, message, font }`.
+- **Readers / writers:** `src/lib/sponsors.ts` (`thanksLook`), `/api/admin/sponsors` (action `thanks`), the sponsor feed. Also read (no change): `schools.logo_direction` for which logo is mirrored.
+- **Status:** NOT RUN YET (Kyle runs it; until then the bar uses the original wording and the site font, and Save says to run it).
+
 ## 2026-12-15 — Sponsor banners
 
 - **Migration:** `docs/migrations/20261215_sponsor_banners.sql`

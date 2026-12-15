@@ -11,6 +11,35 @@ const POOL = SPONSOR_PAGES.filter(p => p.pool)
 const input = 'border border-slate-300 bg-white px-2 py-1.5 text-sm'
 const btn = 'bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40'
 
+/** how a banner will look on the site (Kyle 2026-12-15: "give them a preview of how it will look on the site - show it
+ *  on their page, score card and standings"): the real pages in phone-size frames, with this banner in the banner's
+ *  place and the school's thank-you bar under it. Nothing is saved or counted by looking. */
+function SitePreview({ img, phone, name, schoolId, program, meet }: { img: string; phone: string | null; name: string; schoolId: number; program: 'M' | 'F'; meet: string | null }) {
+  const side = program === 'F' ? 'girls' : 'boys'
+  const q = `sponsor_draft=${encodeURIComponent(img)}${phone ? `&sponsor_draft_phone=${encodeURIComponent(phone)}` : ''}&sponsor_name=${encodeURIComponent(name || 'Your sponsor')}&sponsor_school=${schoolId}&sponsor_g=${program}`
+  const pages = [
+    { label: 'Your school page', href: `/${side}/schools/${schoolId}?${q}` },
+    ...(meet ? [{ label: 'A score card', href: `/meets/${meet}?${q}` }] : []),
+    { label: 'Standings', href: `/${side}/standings?${q}` },
+  ]
+  return (
+    <div className="mt-2 border border-slate-300 bg-white p-3">
+      <p className="text-sm font-bold">How it will look on the site</p>
+      <p className="text-xs text-slate-500">On a phone. Open one full size to see it on a computer.</p>
+      <div className="mt-2 flex gap-4 overflow-x-auto pb-2">
+        {pages.map(p => (
+          <div key={p.label} className="shrink-0">
+            <p className="text-xs font-semibold text-slate-700">{p.label} <a href={p.href} target="_blank" rel="noreferrer" className="ml-1 font-normal text-blue-700 underline">full size</a></p>
+            <div className="mt-1 h-[420px] w-[244px] overflow-hidden rounded-xl border-4 border-slate-900">
+              <iframe src={p.href} title={p.label} className="h-[672px] w-[390px] origin-top-left bg-white" style={{ transform: 'scale(0.605)' }} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function Travels({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
   return (
     <div>
@@ -27,14 +56,18 @@ export function CoachSponsors({ schoolId, program, demo }: { schoolId: number; p
   const [banners, setBanners] = useState<Banner[]>([]), [waived, setWaived] = useState<string[]>([])
   const [split, setSplit] = useState<Split>(DEFAULT_SPLIT), [both, setBoth] = useState(false)
   const [needs, setNeeds] = useState(false), [loaded, setLoaded] = useState(!!demo)
+  const [meet, setMeet] = useState<string | null>(null)
+  // the picked files as pictures this browser can show (the preview frames read them)
+  const [pick, setPick] = useState<{ img: string | null; phone: string | null }>({ img: null, phone: null })
+  const [seeing, setSeeing] = useState<string | null>(null)
   const [busy, setBusy] = useState(false), [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
   const qs = `school_id=${schoolId}&program=${program}`
-  const load = useCallback(() => { if (demo) return Promise.resolve(); return fetch(`/api/coach/sponsors?${qs}`, { cache: 'no-store' }).then(r => r.json()).then(d => { setBanners(d.banners ?? []); setWaived(d.waived ?? []); if (d.split) setSplit(d.split); setBoth(!!d.both); setNeeds(!!d.needsMigration); setLoaded(true) }) }, [demo, qs])
+  const load = useCallback(() => { if (demo) return Promise.resolve(); return fetch(`/api/coach/sponsors?${qs}`, { cache: 'no-store' }).then(r => r.json()).then(d => { setBanners(d.banners ?? []); setWaived(d.waived ?? []); if (d.split) setSplit(d.split); setBoth(!!d.both); setMeet(d.previewMeet ?? null); setNeeds(!!d.needsMigration); setLoaded(true) }) }, [demo, qs])
   useEffect(() => { load() }, [load])
 
   const [nb, setNb] = useState<{ name: string; link: string; pages: string[]; side: 'M' | 'F' | 'B'; file: File | null; phone: File | null }>({ name: '', link: '', pages: [], side: program, file: null, phone: null })
   const [formKey, setFormKey] = useState(0)
-  const reset = () => { setNb({ name: '', link: '', pages: [], side: program, file: null, phone: null }); setFormKey(k => k + 1) }
+  const reset = () => { setPick({ img: null, phone: null }); setNb({ name: '', link: '', pages: [], side: program, file: null, phone: null }); setFormKey(k => k + 1) }
   const add = async () => {
     if (!nb.name.trim() || !nb.file) return
     if (demo) {
@@ -86,11 +119,12 @@ export function CoachSponsors({ schoolId, program, demo }: { schoolId: number; p
         <div className="mt-2 space-y-2">
           <label className="block text-xs font-semibold text-slate-600">Sponsor’s name<input className={`${input} mt-0.5 block w-full font-normal text-slate-900`} value={nb.name} maxLength={120} onChange={e => setNb({ ...nb, name: e.target.value })} /></label>
           <label className="block text-xs font-semibold text-slate-600">Link (where a tap goes)<input className={`${input} mt-0.5 block w-full font-normal text-slate-900`} value={nb.link} onChange={e => setNb({ ...nb, link: e.target.value })} placeholder="https://" /></label>
-          <label className="block text-xs font-semibold text-slate-600">Banner image, 728 × 90<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="mt-0.5 block text-sm font-normal" onChange={e => setNb({ ...nb, file: e.target.files?.[0] ?? null })} /></label>
-          <label className="block text-xs font-semibold text-slate-600">Phone image, 320 × 50 (optional)<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="mt-0.5 block text-sm font-normal" onChange={e => setNb({ ...nb, phone: e.target.files?.[0] ?? null })} /></label>
+          <label className="block text-xs font-semibold text-slate-600">Banner image, 728 × 90<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="mt-0.5 block text-sm font-normal" onChange={e => { const f = e.target.files?.[0] ?? null; setNb({ ...nb, file: f }); setPick(p => ({ ...p, img: f ? URL.createObjectURL(f) : null })) }} /></label>
+          <label className="block text-xs font-semibold text-slate-600">Phone image, 320 × 50 (optional)<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="mt-0.5 block text-sm font-normal" onChange={e => { const f = e.target.files?.[0] ?? null; setNb({ ...nb, phone: f }); setPick(p => ({ ...p, phone: f ? URL.createObjectURL(f) : null })) }} /></label>
           <p className="text-xs text-slate-500">Without a phone image the big one is shrunk to fit a phone. JPG, PNG, WebP or GIF, up to 2 MB.</p>
           {both && <label className="block text-xs font-semibold text-slate-600">Program<select className={`${input} mt-0.5 block font-normal text-slate-900`} value={nb.side} onChange={e => setNb({ ...nb, side: e.target.value as 'M' | 'F' | 'B' })}><option value={program}>{program === 'F' ? 'Girls' : 'Boys'} only</option><option value="B">Boys and girls</option></select></label>}
           <Travels value={nb.pages} onChange={pages => setNb({ ...nb, pages })} />
+          {pick.img && <SitePreview img={pick.img} phone={pick.phone} name={nb.name} schoolId={schoolId} program={program} meet={meet} />}
           <button className={btn} disabled={busy || !nb.name.trim() || !nb.file} onClick={add}>Add sponsor</button>
         </div>
       </div>
@@ -109,8 +143,10 @@ export function CoachSponsors({ schoolId, program, demo }: { schoolId: number; p
             <div className="mt-2 flex gap-4 text-sm">
               <button className="text-blue-700 underline" onClick={() => { setOpen(open === b.id ? null : b.id); setDraft({ name: b.sponsor_name ?? '', link: b.link_url ?? '', pages: b.pages, side: b.side }) }}>{open === b.id ? 'Close' : 'Change'}</button>
               <button className="text-blue-700 underline" onClick={() => put({ id: b.id, active: !b.active }, () => setBanners(x => x.map(y => (y.id === b.id ? { ...y, active: !y.active } : y))))}>{b.active ? 'Turn off' : 'Turn on'}</button>
+              <button className="text-blue-700 underline" onClick={() => setSeeing(seeing === b.id ? null : b.id)}>{seeing === b.id ? 'Hide preview' : 'Preview on the site'}</button>
               <button className="text-red-700 underline" onClick={() => del(b)}>Delete</button>
             </div>
+            {seeing === b.id && <SitePreview img={b.image_url} phone={b.image_phone_url} name={b.sponsor_name ?? ''} schoolId={schoolId} program={program} meet={meet} />}
             {open === b.id && (
               <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
                 <label className="block text-xs font-semibold text-slate-600">Sponsor’s name<input className={`${input} mt-0.5 block w-full font-normal text-slate-900`} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
