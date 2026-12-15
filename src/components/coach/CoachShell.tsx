@@ -1,7 +1,7 @@
 'use client'
 // The coach area's frame (Kyle 2026-12-11: "the back end wil look like the admin back end - but limited to one gender
 // and one program"): a top bar with the school and program, and the pages — Users, School, Roster, Schedule, Score, Results,
-// Stats, Coaches Corner, Import, Downloads — down the left (across the top on a phone).
+// Stats, Coaches Corner, Import, Downloads, Help — down the left (across the top on a phone).
 // The ☰ at the top left (Kyle 2026-12-11: "a hamburger in the top left so that it drops down to go to setting or back to
 // the site").
 import Link from 'next/link'
@@ -19,6 +19,7 @@ export const COACH_PAGES = [
   { key: 'corner', label: 'Coaches Corner' },
   { key: 'import', label: 'Import' },
   { key: 'downloads', label: 'Downloads' },
+  { key: 'help', label: 'Help' },
 ] as const
 
 /** Boys / Girls switch (Kyle 2026-12-11: one coach can run both programs). Real area: only the programs this login runs,

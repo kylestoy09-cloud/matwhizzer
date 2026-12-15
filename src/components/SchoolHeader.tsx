@@ -27,6 +27,8 @@ export interface SchoolHeaderProps {
   colorTertiary: string | null
   headerBackground: string | null
   logoUrl: string | null
+  // the School Ran badge under the logo (Kyle 2026-12-15, mock first): a program with a school access account runs its page
+  schoolRan?: boolean
   gender: 'boys' | 'girls'
   activeTab: string
   activeSeason: number
@@ -92,6 +94,7 @@ export function SchoolHeader({
   stateRank = null,
   followRight = false,
   otherProgramHref,
+  schoolRan = false,
 }: SchoolHeaderProps) {
   // the banner's colors (src/lib/schoolBanner.ts — the home page's My Schools rows use the same)
   const { bg: bgColor, text: textColor } = schoolBanner(headerBackground, colorPrimary, colorSecondary, colorTertiary)
@@ -114,11 +117,17 @@ export function SchoolHeader({
           the bar scrolls away with its links; frozen from sm up, as live */}
       <div data-school-bar className={`${followRight ? 'relative sm:sticky' : 'sticky'} z-20 w-full ${followRight ? 'sm:shadow-md sm:top-[var(--header-h)]' : 'shadow-md'}`} style={{ ...(followRight ? {} : { top: 'var(--header-h)' }), backgroundColor: bgColor }}>   {/* top only where it is frozen: a relative bar with top moved down over its links (Kyle 2026-12-10) */}
         <div className="px-4 sm:px-6 py-3 sm:py-4 flex items-center gap-4">
-          <div className="w-14 h-14 md:w-16 md:h-16 rounded-full bg-white/10 flex items-center justify-center shrink-0 p-1.5">
-            {logoSrc ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={logoSrc} alt="" aria-hidden="true" className="w-full h-full object-contain" />
-            ) : null}
+          <div className="w-14 md:w-16 shrink-0">
+            <div className="w-14 h-14 md:w-16 md:h-16 rounded-full bg-white/10 flex items-center justify-center p-1.5">
+              {logoSrc ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={logoSrc} alt="" aria-hidden="true" className="w-full h-full object-contain" />
+              ) : null}
+            </div>
+            {/* School Ran (Kyle 2026-12-15): the shoes, in the header's font color, 110% of the logo circle's width */}
+            {schoolRan && <div data-school-ran role="img" aria-label="School Ran: this school runs its own page" title="School Ran: this school runs its own page"
+              className="mt-1" style={{ width: '110%', marginLeft: '-5%', aspectRatio: '874 / 351', backgroundColor: textColor,
+                WebkitMaskImage: 'url(/badges/school-ran.png)', maskImage: 'url(/badges/school-ran.png)', WebkitMaskSize: 'contain', maskSize: 'contain', WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskPosition: 'center' }} />}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-3">

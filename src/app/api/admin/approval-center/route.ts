@@ -1,13 +1,15 @@
 // Approval Center (Kyle 2026-12-14): the replies and the people behind each tab. Admin only.
 //   GET  → { templates, coaches: [{ user_id, school_id, school, program, name, email, access, active, course_done }] }
 //   PUT  { key, subject, body } → saves a reply's words
+//   PUT  { key?: custom key, tab, label, subject, body } → adds a template of your own (no key) or changes one
+//   DELETE ?key=custom key → removes a template of your own
 //   POST { key?, subject, body, recipients: [{ user_id?, email?, name?, school?, team? }] } → sends to each (email + site pop-up)
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { logAdmin } from '@/lib/adminLog'
-import { isTemplateKey, loadTemplates, saveTemplate, sendApprovalMessage } from '@/lib/approvalMessages'
-import { templateDefault, type Recipient } from '@/lib/approvalTemplates'
+import { deleteCustomTemplate, isTemplateKey, loadTemplates, saveCustomTemplate, saveTemplate, sendApprovalMessage } from '@/lib/approvalMessages'
+import { isCustomKey, templateDefault, type ApprovalTab, type Recipient } from '@/lib/approvalTemplates'
 
 export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
@@ -36,14 +38,38 @@ export async function GET() {
 export async function PUT(req: NextRequest) {
   const me = await getAdminUser()
   if (!me) return bad('Unauthorized', 401)
-  const b = await req.json().catch(() => ({})) as { key?: string; subject?: string; body?: string }
-  if (!isTemplateKey(b.key)) return bad('Unknown reply')
+  const b = await req.json().catch(() => ({})) as { key?: string; subject?: string; body?: string; tab?: string; label?: string }
   const subject = String(b.subject ?? '').trim().slice(0, 150), body = String(b.body ?? '').trim().slice(0, 5000)
   if (!subject || !body) return bad('A subject and a message')
   const db = createSupabaseAdmin()
+  // a template of your own: new (a tab and a name, no key) or changed
+  if (b.label !== undefined || isCustomKey(b.key)) {
+    const label = String(b.label ?? '').trim().slice(0, 60)
+    const tab = (isCustomKey(b.key) ? b.key.split(':')[1] : b.tab) as ApprovalTab
+    if (!['requests', 'parents', 'access'].includes(tab)) return bad('Which tab?')
+    if (!label) return bad('Give the template a name')
+    if (b.key && !isCustomKey(b.key)) return bad('Unknown template')
+    const r = await saveCustomTemplate(db, isCustomKey(b.key) ? b.key : null, tab, label, subject, body)
+    if (r.error) return bad(r.error, 409)
+    await logAdmin(db, { admin_email: me.email ?? null, action: 'approval_center_template_saved', entity_type: 'outreach_template', entity_id: r.key, details: { label, subject, added: !b.key } })
+    return NextResponse.json({ ok: true, key: r.key })
+  }
+  if (!isTemplateKey(b.key)) return bad('Unknown reply')
   const err = await saveTemplate(db, b.key, subject, body)
   if (err) return bad(err, 409)
   await logAdmin(db, { admin_email: me.email ?? null, action: 'approval_center_template_saved', entity_type: 'outreach_template', entity_id: b.key, details: { subject } })
+  return NextResponse.json({ ok: true })
+}
+
+export async function DELETE(req: NextRequest) {
+  const me = await getAdminUser()
+  if (!me) return bad('Unauthorized', 401)
+  const key = req.nextUrl.searchParams.get('key')
+  if (!isCustomKey(key)) return bad('Only a template you added can be deleted')
+  const db = createSupabaseAdmin()
+  const err = await deleteCustomTemplate(db, key)
+  if (err) return bad(err, 500)
+  await logAdmin(db, { admin_email: me.email ?? null, action: 'approval_center_template_deleted', entity_type: 'outreach_template', entity_id: key, details: {} })
   return NextResponse.json({ ok: true })
 }
 

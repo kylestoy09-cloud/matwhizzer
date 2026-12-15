@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fillTemplate, type ApprovalTab, type Recipient, type Template, type TemplateKey } from '@/lib/approvalTemplates'
 
-export type Draft = { to: Recipient[]; key: TemplateKey | null; subject: string; body: string; why?: string }
+export type Draft = { to: Recipient[]; key: Template['key'] | null; subject: string; body: string; why?: string }
 export const EMPTY_DRAFT: Draft = { to: [], key: null, subject: '', body: '' }
 /** the draft a reply starts as, for these people */
 export const draftFrom = (templates: Template[], key: TemplateKey, to: Recipient[], why?: string): Draft => {
@@ -34,10 +34,27 @@ export function MessageCenter({ tab, templates, draft, setDraft, reloadTemplates
     setNote({ ok: !r.failed?.length, text: `Sent to ${r.sent}: ${r.emailed} by email${r.popups ? `, ${r.popups} as a pop-up on the site` : ''}.${r.failed?.length ? ` Not sent: ${r.failed.join('; ')}` : ''}` })
     if (!r.failed?.length) setDraft(EMPTY_DRAFT)
   }
+  // templates of your own (Kyle 2026-12-15): the words in the box, saved under a name; they join the Reply list
+  const picked = mine.find(t => t.key === draft.key)
+  const [naming, setNaming] = useState<null | 'new' | 'rename'>(null)
+  const [label, setLabel] = useState('')
+  const saveNamed = async () => {
+    if (!label.trim() || !draft.subject.trim() || !draft.body.trim()) return
+    const r = await fetch('/api/admin/approval-center', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: naming === 'rename' ? draft.key : undefined, tab, label, subject: draft.subject, body: draft.body }) }).then(x => x.json()).catch(() => ({ error: 'Couldn’t save it' }))
+    if (r.error) return setNote({ ok: false, text: r.error })
+    setNote({ ok: true, text: naming === 'rename' ? 'Template saved.' : `“${label.trim()}” is now in the Reply list.` })
+    setDraft({ ...draft, key: r.key }); setNaming(null); setLabel(''); reloadTemplates()
+  }
+  const removeTemplate = async () => {
+    if (!picked?.custom || !window.confirm(`Delete the template “${picked.label}”? Messages already sent are not touched.`)) return
+    const r = await fetch(`/api/admin/approval-center?key=${encodeURIComponent(picked.key)}`, { method: 'DELETE' }).then(x => x.json()).catch(() => ({ error: 'Couldn’t delete it' }))
+    if (r.error) return setNote({ ok: false, text: r.error })
+    setNote({ ok: true, text: 'Template deleted.' }); setDraft({ ...draft, key: null }); reloadTemplates()
+  }
   const saveWords = async () => {
     if (!draft.key) return
     if (!window.confirm('Save these words as the template for this reply? Every future one starts from them.')) return
-    const r = await fetch('/api/admin/approval-center', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: draft.key, subject: draft.subject, body: draft.body }) }).then(x => x.json()).catch(() => ({ error: 'Couldn’t save it' }))
+    const r = await fetch('/api/admin/approval-center', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: draft.key, label: picked?.custom ? picked.label : undefined, subject: draft.subject, body: draft.body }) }).then(x => x.json()).catch(() => ({ error: 'Couldn’t save it' }))
     setNote(r.error ? { ok: false, text: r.error } : { ok: true, text: 'Saved as the template.' })
     if (!r.error) reloadTemplates()
   }
@@ -62,7 +79,7 @@ export function MessageCenter({ tab, templates, draft, setDraft, reloadTemplates
         <label className="flex flex-wrap items-center gap-2 text-sm"><b>Reply:</b>
           <select value={draft.key ?? ''} onChange={e => pick(e.target.value)} className="border border-slate-300 bg-white px-2 py-1 text-sm">
             <option value="">Blank message</option>
-            {mine.map(t => <option key={t.key} value={t.key}>{t.label}{t.saved ? '' : ' (starting draft)'}</option>)}
+            {mine.map(t => <option key={t.key} value={t.key}>{t.custom ? '★ ' : ''}{t.label}{t.saved ? '' : ' (starting draft)'}</option>)}
           </select>
         </label>
         <input className={input} value={draft.subject} onChange={e => setDraft({ ...draft, subject: e.target.value })} placeholder="Subject" aria-label="Subject" />
@@ -71,8 +88,20 @@ export function MessageCenter({ tab, templates, draft, setDraft, reloadTemplates
         <div className="flex flex-wrap items-center gap-2">
           <button disabled={busy || !draft.to.length || !draft.subject.trim() || !draft.body.trim()} onClick={send} className="bg-emerald-700 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">{busy ? 'Sending…' : `Send${draft.to.length > 1 ? ` to ${draft.to.length}` : ''}`}</button>
           {draft.key && <button onClick={saveWords} className="border border-slate-300 px-3 py-1.5 text-sm">Save these words as the template</button>}
+          <button disabled={!draft.subject.trim() || !draft.body.trim()} onClick={() => { setNaming('new'); setLabel('') }} className="border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40" title="Write the subject and message first">＋ Save as a new template</button>
+          {picked?.custom && <button onClick={() => { setNaming('rename'); setLabel(picked.label) }} className="text-sm text-slate-600 underline">Rename</button>}
+          {picked?.custom && <button onClick={removeTemplate} className="text-sm text-red-700 underline">Delete this template</button>}
           {(draft.to.length > 0 || draft.body) && <button onClick={() => { setDraft(EMPTY_DRAFT); setNote(null) }} className="text-sm text-slate-500 underline">Clear</button>}
         </div>
+        {naming && (
+          <div className="flex flex-wrap items-center gap-2 border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
+            <b>{naming === 'new' ? 'Name the new template:' : 'New name:'}</b>
+            <input autoFocus value={label} onChange={e => setLabel(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void saveNamed() }} maxLength={60} placeholder="e.g. School approved" className="border border-slate-300 bg-white px-2 py-1 text-sm" aria-label="Template name" />
+            <button disabled={!label.trim()} onClick={saveNamed} className="bg-slate-900 px-3 py-1 text-xs font-semibold text-white disabled:opacity-40">Save</button>
+            <button onClick={() => setNaming(null)} className="text-xs text-slate-500 underline">Cancel</button>
+            <span className="text-xs text-slate-500">It saves the subject and message now in the box, for this tab.</span>
+          </div>
+        )}
         {note && <p className={`text-sm ${note.ok ? 'text-green-700' : 'text-red-700'}`}>{note.text}</p>}
       </div>
     </section>

@@ -90,5 +90,9 @@ export async function adminNotifications(g: 'M' | 'F', db: Db): Promise<AdminNot
   for (const t of await rows<{ description: string; submitted_by_name: string | null; submitted_by_email: string; created_at: string }>(db.from('help_desk_tickets').select('description, submitted_by_name, submitted_by_email, created_at').eq('status', 'open').like('description', '[Score tool]%')))
     out.push({ kind: 'Score tool help', title: `${t.submitted_by_name ?? t.submitted_by_email} needs help with the score tool`, detail: t.description.replace('[Score tool] ', '').slice(0, 300), at: t.created_at, href: '/admin/help-desk' })
 
+  // a coach's note from the school area's Help page (Kyle 2026-12-15; it is also emailed to info@matwhizzer.com)
+  for (const t of await rows<{ description: string; submitted_by_name: string | null; submitted_by_email: string; created_at: string }>(db.from('help_desk_tickets').select('description, submitted_by_name, submitted_by_email, created_at').eq('status', 'open').like('description', '[School area]%')))
+    out.push({ kind: 'School area help', title: `${t.submitted_by_name ?? t.submitted_by_email} sent a note from the school area`, detail: t.description.replace('[School area] ', '').slice(0, 300), at: t.created_at, href: '/admin/help-desk' })
+
   return out.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
 }

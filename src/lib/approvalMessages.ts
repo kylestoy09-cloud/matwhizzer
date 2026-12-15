@@ -4,7 +4,7 @@ import { Resend } from 'resend'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logAdmin } from '@/lib/adminLog'
 import { linkify } from '@/lib/outreach'
-import { APPROVAL_TEMPLATES, buttonAfter, fillTemplate, templateDefault, type Recipient, type Template, type TemplateKey } from '@/lib/approvalTemplates'
+import { APPROVAL_TEMPLATES, buttonAfter, fillTemplate, isCustomKey, templateDefault, type ApprovalTab, type CustomKey, type Recipient, type Template, type TemplateKey } from '@/lib/approvalTemplates'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any, any, any>
@@ -17,7 +17,27 @@ export const isTemplateKey = (k: unknown): k is TemplateKey => APPROVAL_TEMPLATE
 export async function loadTemplates(db: Db): Promise<Template[]> {
   const { data } = await db.from('outreach_templates').select('key, subject, body').in('key', APPROVAL_TEMPLATES.map(t => t.key))
   const saved = new Map((data ?? []).map(r => [r.key as string, r]))
-  return APPROVAL_TEMPLATES.map(t => { const s = saved.get(t.key); return s ? { ...t, subject: s.subject as string, body: s.body as string, saved: true } : { ...t, saved: false } })
+  const built = APPROVAL_TEMPLATES.map(t => { const s = saved.get(t.key); return s ? { ...t, subject: s.subject as string, body: s.body as string, saved: true } : { ...t, saved: false } })
+  return [...built, ...(await loadCustom(db))]
+}
+/** the templates added by hand, oldest first (none until docs/migrations/20261215_outreach_templates_label.sql is run) */
+async function loadCustom(db: Db): Promise<Template[]> {
+  const { data, error } = await db.from('outreach_templates').select('key, label, subject, body, updated_at').like('key', 'custom:%').order('updated_at')
+  if (error) return []
+  return (data ?? []).filter(r => isCustomKey(r.key)).map(r => ({ key: r.key as CustomKey, custom: true, tab: (r.key as string).split(':')[1] as ApprovalTab, label: (r.label as string | null) || 'Template', subject: r.subject as string, body: r.body as string, saved: true }))
+}
+const NEEDS_LABEL = 'Run docs/migrations/20261215_outreach_templates_label.sql first. Until then you can still write the message in the box and send.'
+/** adds a template (key null) or changes one: its name and words */
+export async function saveCustomTemplate(db: Db, key: CustomKey | null, tab: ApprovalTab, label: string, subject: string, body: string): Promise<{ key?: CustomKey; error?: string }> {
+  const k = key ?? (`custom:${tab}:${Math.random().toString(36).slice(2, 12).padEnd(8, '0')}` as CustomKey)
+  const row = { key: k, label, subject, body, updated_at: new Date().toISOString() }
+  const { error } = key ? await db.from('outreach_templates').update({ label, subject, body }).eq('key', k) : await db.from('outreach_templates').insert(row)
+  if (error) return { error: /label/.test(error.message) ? NEEDS_LABEL : error.message }
+  return { key: k }
+}
+export async function deleteCustomTemplate(db: Db, key: CustomKey): Promise<string | null> {
+  const { error } = await db.from('outreach_templates').delete().eq('key', key)
+  return error?.message ?? null
 }
 export async function loadTemplate(db: Db, key: TemplateKey): Promise<Template> {
   const { data } = await db.from('outreach_templates').select('subject, body').eq('key', key).maybeSingle()

@@ -7,6 +7,7 @@
 //   Parent scoring: src/components/site/ScoringCoursePopup.tsx, src/app/whizzer-scoring-101/ScoreCourse.tsx
 //   Prizes: src/components/challenge/WinnerNotice.tsx, ClaimForm
 import { Fragment, useEffect, useState } from 'react'
+import { MediaContactBox } from '@/components/site/MediaContactAsk'
 import { JOIN_CLASS, JoinLabel, LiveScoringJoinStyle, LiveScoringJoinNote } from '@/components/site/LiveScoringJoin'
 import { APPROVAL_TEMPLATES, buttonAfter, fillTemplate, type Template, type TemplateKey } from '@/lib/approvalTemplates'
 import { CHALLENGE_MESSAGES, type ChallengeMessageKey } from '@/lib/challenge'
@@ -121,7 +122,19 @@ export function MockAccess({ girls }: { girls: boolean }) {
           </div>
           {!menu && <p className="mt-1 text-xs text-slate-500">Press Show me in step 5, or the menu button here.</p>}
         </Step>
-        <Step n={7} title="On your side" note="Their account moves from the Users tab to the Schools tab on User Profiles, and shows under School accounts on the Approval Center.">
+        <Step n={7} title="Media contact pop-up" note="Once a day when they come to the site signed in, until they press Yes or it has been asked 10 times. It stops for good once you tick Media contact for the program in School Contacts.">
+          <MediaDemo school={`${who.school} ${girls ? 'girls' : 'boys'}`} />
+        </Step>
+        <Step n={8} title="Help, in their school area" note="A new Help item under Downloads in the side bar. The form emails info@matwhizzer.com (replying answers the coach) and shows in your notifications.">
+          <div className="max-w-md border border-slate-300 bg-white p-4 text-sm">
+            <b className="text-base">Help</b>
+            <p className="mt-1 text-slate-600">Something not working, or a question? Send it here. It goes to info@matwhizzer.com with your name and school, and we answer by email.</p>
+            <div className="mt-2 border border-slate-300 px-2 py-1.5 text-slate-400">What’s it about? Roster, schedule, scoring, an import…</div>
+            <div className="mt-2 h-20 border border-slate-300 px-2 py-1.5 text-slate-400">Your message</div>
+            <span className="mt-2 inline-block bg-emerald-700 px-5 py-1.5 font-semibold text-white">Send</span>
+          </div>
+        </Step>
+        <Step n={9} title="On your side" note="Their account moves from the Users tab to the Schools tab on User Profiles, and shows under School accounts on the Approval Center.">
           <div className="border border-slate-200 bg-white px-3 py-1.5 text-sm"><b>{who.school}</b> <span className="text-slate-500">· {girls ? 'Girls' : 'Boys'}</span> &nbsp; {who.name} <span className="text-xs text-slate-500">pat@example.com</span> &nbsp; <span className="text-xs">Head coach / AD</span></div>
         </Step>
       </div>)}
@@ -228,6 +241,26 @@ export function ParentFlowOverlay({ step, girls, onNext, onClose }: { step: 'ema
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** both media contact pop-ups, with what each answer does */
+function MediaDemo({ school }: { school: string }) {
+  const [said, setSaid] = useState<Record<string, string>>({})
+  const rows = [
+    ['ask', 'The question', { yes: 'Yes: not asked again. If they then wrestle a dual and you still haven’t ticked Media contact, they get the second pop-up.', no: 'No: asked again the next day they visit, up to 10 times.' }],
+    ['missing', 'After a Yes, when they have wrestled and no results reached us', { yes: 'Yes: the watch starts over from today.', no: 'Not yet: back to the daily question.' }],
+  ] as const
+  return (
+    <div className="grid gap-6 md:grid-cols-2">
+      {rows.map(([k, title, what]) => (
+        <div key={k}>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</p>
+          <MediaContactBox inline show={k} schools={[school]} onAnswer={a => setSaid({ ...said, [k]: what[a] })} />
+          <p className="mt-1 min-h-[2.5rem] text-xs text-emerald-800">{said[k] ?? 'Press Yes or No to see what happens.'}</p>
+        </div>
+      ))}
     </div>
   )
 }

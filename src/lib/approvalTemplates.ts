@@ -6,7 +6,11 @@
 // {name} {school} {team} are filled in for each person when it is sent. No server code in this file (the page reads it).
 export type ApprovalTab = 'requests' | 'parents' | 'access'
 export type TemplateKey = 'access_existing' | 'access_popup' | 'scoring_on' | 'scoring_off' | 'scoring_course' | 'access_on' | 'access_declined' | 'request_done' | 'request_declined' | 'upload_done'
-export type Template = { key: TemplateKey; tab: ApprovalTab; label: string; subject: string; body: string; saved?: boolean; popupOnly?: boolean; auto?: boolean; link?: { text: string; href: string } }
+// a template Kyle added himself on a tab (2026-12-15: "i need a way to add templates"): saved in outreach_templates
+// under custom:<tab>:<id>, with its name in the label column
+export type CustomKey = `custom:${ApprovalTab}:${string}`
+export const isCustomKey = (k: unknown): k is CustomKey => typeof k === 'string' && /^custom:(requests|parents|access):[a-z0-9]{6,20}$/.test(k)
+export type Template = { key: TemplateKey | CustomKey; custom?: boolean; tab: ApprovalTab; label: string; subject: string; body: string; saved?: boolean; popupOnly?: boolean; auto?: boolean; link?: { text: string; href: string } }
 export const COURSE_NAME = 'Whizzer Scoring 101'
 
 export const APPROVAL_TEMPLATES: Template[] = [
