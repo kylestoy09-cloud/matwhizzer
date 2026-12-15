@@ -7,7 +7,7 @@
 - **Migration:** `docs/migrations/20261215_live_new_wrestler.sql`
 - **Change:** `ALTER TABLE live_bouts ADD COLUMN away_new_name text, home_new_name text`.
 - **Readers / writers:** `src/lib/liveDual.ts` (setLineup writes it; liveState shows it to the scorer and admins; unready lets a dual finalize with one; finalize leaves that side's wrestler id empty on `dual_meet_matches(_girls)` and puts the typed name in the existing `wrestler_a_name_raw` / `wrestler_b_name_raw`). The public live feed shows TBD, never the typed name. Admin notification "New wrestler to add" lists them until the official bout has a wrestler.
-- **Status:** NOT RUN YET (Kyle runs it; until then picking New Wrestler says to run it, and everything else works as before).
+- **Status:** run by Kyle 2026-12-15 (verify returned 2).
 
 ## 2026-12-15 — outreach_templates: a name for each template
 
