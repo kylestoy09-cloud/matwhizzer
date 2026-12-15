@@ -30,7 +30,6 @@ import { OffseasonBoard } from '@/components/site/OffseasonBoard'
 import type { OffseasonBoardData } from '@/lib/offseasonPublic'
 import { BOYS_DOCS_2027, GIRLS_DOCS_2027 } from '@/app/(site)/about/njsiaaDocs2027'
 import { Bebas_Neue } from 'next/font/google'
-import { SponsorBanner, demoFeed } from '@/components/site/SponsorBanner'
 
 // the header tagline under the logo (Kyle 2026-12-04, mock first)
 const bebas = Bebas_Neue({ weight: '400', subsets: ['latin'] })
@@ -267,10 +266,8 @@ function openMock(params: Record<string, string>) {
   window.location.href = `/admin/aesthetic?${q.toString()}`
 }
 
-const SPONSOR_DEMO = demoFeed(['A school’s sponsor', 'Another school’s sponsor'])
 export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; aboutRows?: CalendarRow[]; previews?: MockPreviews }) {
   const [page, setPage] = useState<Page>('home')   // opens on the home page, as the site does (Kyle 2026-12-06)
-  const [sponsorDemo, setSponsorDemo] = useState(true)
   // signed in as a parent who scores for a team (Kyle 2026-12-11): the Live Scoring tab first, as live
   const [asParent, setAsParent] = useState(false)
   // the parent click-through (Kyle 2026-12-14): approval email → the site's pop-up → the course → Accept → home, with
@@ -562,17 +559,12 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
         <span className="font-semibold text-amber-900">Not live yet:</span>
         {/* The 7 Things Hub email button came off this bar 2026-12-15 (Kyle: the email list is on hold) */}
-        <button onClick={() => setSponsorDemo(v => !v)} className={`border px-2.5 py-0.5 font-semibold ${sponsorDemo ? 'border-amber-700 bg-amber-700 text-white' : 'border-amber-700 bg-white text-amber-900'}`}>Sponsor banner (sample sponsors, 4-second turns): {sponsorDemo ? 'showing' : 'hidden'}</button>
-        <a href="/admin/sponsor-banners" className="underline text-blue-700">Sponsor Banners control center</a>
-        <a href="/schoolaccess/sponsors" className="underline text-blue-700">The schools’ Sponsor Banners page (demo)</a>
+        <span className="text-slate-500">nothing waiting</span>
       </div>
       {/* the "Signed in as" row (a parent who scores, the approval click-through, Approvals & prizes) came off 2026-12-15:
           all of it is live, and Kyle found it still listed here */}
       {/* Home Page Banner (Kyle 2026-12-09, mock first): this side's live banners take turns, one per visit */}
       {previews && page === 'home' && <HomeBanner />}
-      {/* Sponsor banner (Kyle 2026-12-15, mock first; src/lib/sponsorPages.ts): made-up sponsors at 4 seconds a turn so the
-          order shows (school, school, Whizzer, school, school, Whizzer). Under the home bar on the home page. */}
-      {sponsorDemo && !flow && <div className="bg-white"><SponsorBanner page="home" demo={SPONSOR_DEMO} /></div>}
       {/* the click-through's place on the way (each screen is clicked through as the parent would) */}
       {(flow || joinNew) && (
         <div className="flex flex-wrap items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-4 py-1.5 text-xs text-emerald-900">

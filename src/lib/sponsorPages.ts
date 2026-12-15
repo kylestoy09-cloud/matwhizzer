@@ -10,9 +10,8 @@
 //     at all the banner isn't there.
 // No server code here: the admin page, the school's page and the banner all read it.
 
-/** OFF until Kyle approves the look in the Aesthetic Tool (public layout changes are mock first). While off, the banner
- *  shows only in the Aesthetic Tool and on a real page opened with ?sponsor_preview=1. */
-export const SPONSORS_LIVE = false
+/** LIVE 2026-12-15 (Kyle: "looks great, let's ship"). ?sponsor_preview=1 no longer matters. */
+export const SPONSORS_LIVE = true
 
 export type SponsorPage = { key: string; label: string; pool: boolean }
 export const SPONSOR_PAGES: SponsorPage[] = [
