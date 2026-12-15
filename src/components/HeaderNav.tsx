@@ -357,7 +357,7 @@ setWrestlers(wrestlerRes.rows ?? [])
                       {menuDemo && (
                         <div className={`absolute top-0 z-50 w-56 border border-emerald-700 bg-white p-3 text-left shadow-xl ${proposed ? 'left-full ml-2' : 'right-full mr-2'} max-sm:static max-sm:m-0 max-sm:w-full`}>
                           <p className="text-sm font-bold text-slate-900">This is new</p>
-                          <p className="mt-1 text-xs text-slate-700">School Access Panel is in this menu whenever you’re signed in. It opens your school area.</p>
+                          <p className="mt-1 text-xs text-slate-700">School Access Panel is in this menu whenever you’re signed in. It opens your School Profile.</p>
                           <button onClick={() => setMenuDemo(false)} className="mt-2 bg-black px-3 py-1 text-xs font-semibold text-white">Got it</button>
                         </div>
                       )}

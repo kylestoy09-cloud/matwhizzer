@@ -25,29 +25,32 @@ export function MediaContactAsk() {
   return <MediaContactBox show={m.show} schools={m.schools} onAnswer={answer} />
 }
 
-/** the pop-up itself (the Aesthetic Tool shows it too) */
+/** the pop-up itself (the Aesthetic Tool shows it too). Kyle 2026-12-15: the first version "looks gross" and the
+ *  follow-up was "aggressive" ("don't say you told us you did something but didn't"): a short question, the address on its
+ *  own line, the how-to link, and two equal buttons. */
 export function MediaContactBox({ show, schools, onAnswer, inline }: { show: 'ask' | 'missing'; schools: string[]; onAnswer: (a: 'yes' | 'no') => void; inline?: boolean }) {
-  const who = schools.length ? schools.join(' and ') : 'your program'
+  const who = schools.length ? schools.join(' and ') : null
   const card = (
-    <div className="w-full max-w-md border border-slate-300 bg-white shadow-xl">
-      <div className="bg-slate-900 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white">Message from Mat Whizzer</div>
-      <div className="px-4 py-3">
+    <div className="w-full max-w-sm overflow-hidden rounded-xl bg-white shadow-2xl ring-1 ring-black/10">
+      <div className="h-1.5 bg-amber-400" />
+      <div className="px-6 pb-5 pt-5 text-center">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">TrackWrestling{who ? ` · ${who}` : ''}</p>
         {show === 'ask' ? (<>
-          <h2 className="text-lg font-bold text-slate-900">Have you added info@matwhizzer.com as a MEDIA CONTACT on TrackWrestling yet?</h2>
-          <p className="mt-2 text-sm text-slate-700">It’s how {who} sends results to Mat Whizzer after every match.</p>
+          <h2 className="mt-2 text-xl font-bold leading-snug text-slate-900">Is Mat Whizzer one of your media contacts?</h2>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">Add us on TrackWrestling and your results reach Mat Whizzer after every match.</p>
         </>) : (<>
-          <h2 className="text-lg font-bold text-slate-900">We haven’t received your results</h2>
-          <p className="mt-2 text-sm text-slate-700">You told us info@matwhizzer.com was added as a MEDIA CONTACT on TrackWrestling, but {who} has wrestled since and no results have reached us. So Mat Whizzer isn’t marked as a media contact yet.</p>
-          <p className="mt-2 text-sm font-semibold text-slate-900">Is info@matwhizzer.com added as a media contact now?</p>
+          <h2 className="mt-2 text-xl font-bold leading-snug text-slate-900">We didn’t receive your latest results from Track</h2>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">Are you sure we’re listed as a media contact?</p>
         </>)}
-        <a href={MEDIA_HOW_TO} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold text-sky-700 underline">How to add a media contact on TrackWrestling →</a>
-        <div className="mt-4 flex items-center gap-3">
-          <button onClick={() => onAnswer('yes')} className="bg-emerald-700 px-5 py-1.5 text-sm font-semibold text-white">Yes</button>
-          <button onClick={() => onAnswer('no')} className="border border-slate-400 px-5 py-1.5 text-sm font-semibold text-slate-700">{show === 'ask' ? 'No' : 'Not yet'}</button>
+        <p className="mx-auto mt-4 w-fit rounded-md bg-slate-100 px-3 py-1.5 font-mono text-sm font-semibold text-slate-900">info@matwhizzer.com</p>
+        <a href={MEDIA_HOW_TO} target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm font-medium text-sky-700 underline underline-offset-2">How to add a media contact on TrackWrestling</a>
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          <button onClick={() => onAnswer('no')} className="rounded-md border border-slate-300 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">{show === 'ask' ? 'Not yet' : 'I’ll check'}</button>
+          <button onClick={() => onAnswer('yes')} className="rounded-md bg-slate-900 py-2 text-sm font-semibold text-white hover:bg-slate-800">{show === 'ask' ? 'Yes, added' : 'Yes, we’re listed'}</button>
         </div>
       </div>
     </div>
   )
   if (inline) return card
-  return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">{card}</div>
+  return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true">{card}</div>
 }

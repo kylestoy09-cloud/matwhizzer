@@ -27,7 +27,7 @@ export interface SchoolHeaderProps {
   colorTertiary: string | null
   headerBackground: string | null
   logoUrl: string | null
-  // the School Ran badge under the logo (Kyle 2026-12-15, mock first): a program with a school access account runs its page
+  // the School Ran badge under the logo (Kyle 2026-12-15, live): a program with a school access account runs its page
   schoolRan?: boolean
   gender: 'boys' | 'girls'
   activeTab: string

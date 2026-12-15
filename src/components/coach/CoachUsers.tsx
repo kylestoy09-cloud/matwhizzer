@@ -42,7 +42,7 @@ export function CoachUsers({ schoolId, program, side }: { schoolId: number; prog
     const d = await call('/api/coach/users', 'POST', { email })
     if (d) {
       setEmail('')
-      setMsg({ ok: true, text: `${d.invited ? 'Invite sent' : 'Added'}. ${d.active ? 'They can sign in to the coach area now.' : 'The head coach turns them on before they can get in.'}` })
+      setMsg({ ok: true, text: `${d.invited ? 'Invite sent' : 'Added'}. ${d.active ? 'They can sign in to the School Profile now.' : 'The head coach turns them on before they can get in.'}` })
       load()
     }
   }
@@ -55,7 +55,7 @@ export function CoachUsers({ schoolId, program, side }: { schoolId: number; prog
 
       <section className="space-y-3">
         <div>
-          <h2 className="font-semibold">Who can use this coach area</h2>
+          <h2 className="font-semibold">Who can use this School Profile</h2>
           <p className="text-xs text-slate-500">Assistants, scorers, team managers. {head ? 'You’re the head coach: you turn users on and off.' : 'Anyone you add starts off until the head coach turns them on.'}</p>
         </div>
         {/* on a phone each row stacks (Kyle 2026-12-11: "some of the tables are wider than the phone") */}

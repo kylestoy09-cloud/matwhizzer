@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
   const b = await req.json().catch(() => ({}))
   const schoolId = Number(b.school_id), program = b.program === 'F' ? 'F' : b.program === 'M' ? 'M' : null
   const c = Number.isInteger(schoolId) ? await requireCoach(schoolId, program) : null
-  if (!c) return NextResponse.json({ error: 'Sign in to your school area to send this' }, { status: 401 })
+  if (!c) return NextResponse.json({ error: 'Sign in to your School Profile to send this' }, { status: 401 })
   const about = String(b.about ?? '').trim().slice(0, 120), text = String(b.text ?? '').trim().slice(0, 4000)
   if (text.length < 5) return NextResponse.json({ error: 'Tell us a little more' }, { status: 400 })
   const db = createSupabaseAdmin()
@@ -29,10 +29,10 @@ export async function POST(req: NextRequest) {
   ])
   const school = `${s?.display_name ?? `School ${schoolId}`} ${program === 'F' ? 'girls' : 'boys'}`
   const name = (app?.display_name as string | null) ?? null
-  const subject = `School area help: ${school}${about ? ` · ${about}` : ''}`.slice(0, 150)
+  const subject = `School Profile help: ${school}${about ? ` · ${about}` : ''}`.slice(0, 150)
   const { error: mailErr } = await new Resend(process.env.RESEND_API_KEY).emails.send({
     from: 'Mat Whizzer <noreply@matwhizzer.com>', to: TO, ...(c.email ? { replyTo: c.email } : {}), subject,
-    html: `<p><b>${esc(name ?? 'A coach')}</b>${c.email ? ` (${esc(c.email)})` : ''} · ${esc(school)}</p>${about ? `<p><b>About:</b> ${esc(about)}</p>` : ''}<p>${esc(text).replace(/\n/g, '<br>')}</p><p style="color:#64748b;font-size:12px">Sent from the school area’s Help page. Reply to this email to answer them.</p>`,
+    html: `<p><b>${esc(name ?? 'A coach')}</b>${c.email ? ` (${esc(c.email)})` : ''} · ${esc(school)}</p>${about ? `<p><b>About:</b> ${esc(about)}</p>` : ''}<p>${esc(text).replace(/\n/g, '<br>')}</p><p style="color:#64748b;font-size:12px">Sent from the School Profile’s Help page. Reply to this email to answer them.</p>`,
     text: `${name ?? 'A coach'}${c.email ? ` (${c.email})` : ''} · ${school}\n${about ? `About: ${about}\n` : ''}\n${text}`,
   })
   if (mailErr) console.error('[coach help] Resend error:', mailErr)

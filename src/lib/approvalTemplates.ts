@@ -40,7 +40,7 @@ Live scoring for {school} {team} is turned off on your Mat Whizzer account. Ever
 If you think this is a mistake, reply through the Feedback page on the site.
 
 Mat Whizzer` },
-  { key: 'access_on', tab: 'access', label: 'School access approved', link: { text: 'Open your school area', href: '/coach' },
+  { key: 'access_on', tab: 'access', label: 'School access approved', link: { text: 'Open your School Profile', href: '/coach' },
     subject: 'Your Mat Whizzer account for {school} {team} is ready',
     body: `Hi {name},
 
@@ -49,13 +49,13 @@ Your Mat Whizzer school account for {school} {team} wrestling is approved.
 Mat Whizzer` },
   // sent BY ITSELF (Kyle 2026-12-14: "they should get an email letting them know their account now has school access"):
   // an account that already existed gets no set-your-password email, so this is how it hears. Worded on the School Access tab.
-  { key: 'access_existing', tab: 'access', label: 'Automatic email: an existing account is given school access', auto: true, link: { text: 'Open your school area', href: '/coach' },
+  { key: 'access_existing', tab: 'access', label: 'Automatic email: an existing account is given school access', auto: true, link: { text: 'Open your School Profile', href: '/coach' },
     subject: 'Your Mat Whizzer account now has school access',
     body: `Hi {name},
 
 Your Mat Whizzer account now has school access for {school} {team} wrestling.
 
-Sign in at matwhizzer.com with the email and password you already use, then open your school area: https://matwhizzer.com/coach
+Sign in at matwhizzer.com with the email and password you already use, then open your School Profile: https://matwhizzer.com/coach
 
 Mat Whizzer` },
   { key: 'access_popup', tab: 'access', label: 'Pop-up: your account now has school access', popupOnly: true, link: { text: 'Show me where it is', href: '/coach' },
@@ -76,7 +76,7 @@ Mat Whizzer` },
 
 Your request for {school} {team} on Mat Whizzer is done. The change is live on the site now.
 
-If anything still looks wrong, send another request from your school area.
+If anything still looks wrong, send another request from your School Profile.
 
 Mat Whizzer` },
   { key: 'request_declined', tab: 'requests', label: 'Request not made',
@@ -85,7 +85,7 @@ Mat Whizzer` },
 
 We looked at your request for {school} {team} and didn’t make the change. 
 
-If you have more to go on (a result sheet, a bracket, a photo), send it from your school area and we’ll look again.
+If you have more to go on (a result sheet, a bracket, a photo), send it from your School Profile and we’ll look again.
 
 Mat Whizzer` },
   { key: 'upload_done', tab: 'requests', label: 'History upload added',

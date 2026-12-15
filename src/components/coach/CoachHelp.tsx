@@ -11,7 +11,7 @@ export function CoachHelp({ schoolId, program, demo }: { schoolId: number; progr
   const send = async () => {
     if (text.trim().length < 5) return
     // the demo area (/schoolaccess) sends nothing
-    if (demo) { setAbout(''); setText(''); setNote({ ok: true, text: 'In your real school area this is sent to Mat Whizzer. Nothing was sent from the demo.' }); return }
+    if (demo) { setAbout(''); setText(''); setNote({ ok: true, text: 'In your real School Profile this is sent to Mat Whizzer. Nothing was sent from the demo.' }); return }
     setBusy(true); setNote(null)
     const r = await fetch('/api/coach/help', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ school_id: schoolId, program, about, text }) }).then(x => x.json()).catch(() => ({ error: 'It couldn’t be sent. Email info@matwhizzer.com directly.' }))
     setBusy(false)

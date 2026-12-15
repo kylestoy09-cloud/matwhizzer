@@ -99,12 +99,12 @@ export function MockAccess({ girls }: { girls: boolean }) {
             </Popup>
           ) : null}
         </Step>
-        <Step n={6} title="The demo: their menu opens by itself" note="The account menu at the top of the site, with School Access Panel lit up and a note pointing at it. It stays in their menu from then on and opens their school area.">
+        <Step n={6} title="The demo: their menu opens by itself" note="The account menu at the top of the site, with School Access Panel lit up and a note pointing at it. It stays in their menu from then on and opens their School Profile.">
           <div className={`flex min-h-64 items-start justify-end gap-2 p-3 ${girls ? 'bg-rose-900' : 'bg-slate-900'}`}>
             {menu && demo && (
               <div className="mt-[68px] w-56 border border-emerald-700 bg-white p-3 text-left shadow-xl">
                 <p className="text-sm font-bold text-slate-900">This is new</p>
-                <p className="mt-1 text-xs text-slate-700">School Access Panel is in this menu whenever you’re signed in. It opens your school area.</p>
+                <p className="mt-1 text-xs text-slate-700">School Access Panel is in this menu whenever you’re signed in. It opens your School Profile.</p>
                 <button onClick={() => setDemo(false)} className="mt-2 bg-black px-3 py-1 text-xs font-semibold text-white">Got it</button>
               </div>
             )}
@@ -125,7 +125,7 @@ export function MockAccess({ girls }: { girls: boolean }) {
         <Step n={7} title="Media contact pop-up" note="Once a day when they come to the site signed in, until they press Yes or it has been asked 10 times. It stops for good once you tick Media contact for the program in School Contacts, or once the program live scores a match with our score tool.">
           <MediaDemo school={`${who.school} ${girls ? 'girls' : 'boys'}`} />
         </Step>
-        <Step n={8} title="Help, in their school area" note="A new Help item under Downloads in the side bar. The form emails info@matwhizzer.com (replying answers the coach) and shows in your notifications.">
+        <Step n={8} title="Help, in their School Profile" note="A new Help item under Downloads in the side bar. The form emails info@matwhizzer.com (replying answers the coach) and shows in your notifications.">
           <div className="max-w-md border border-slate-300 bg-white p-4 text-sm">
             <b className="text-base">Help</b>
             <p className="mt-1 text-slate-600">Something not working, or a question? Send it here. It goes to info@matwhizzer.com with your name and school, and we answer by email.</p>
@@ -249,8 +249,8 @@ export function ParentFlowOverlay({ step, girls, onNext, onClose }: { step: 'ema
 function MediaDemo({ school }: { school: string }) {
   const [said, setSaid] = useState<Record<string, string>>({})
   const rows = [
-    ['ask', 'The question', { yes: 'Yes: not asked again. If they then wrestle a dual and you still haven’t ticked Media contact, they get the second pop-up.', no: 'No: asked again the next day they visit, up to 10 times.' }],
-    ['missing', 'After a Yes, when they have wrestled and no results reached us', { yes: 'Yes: the watch starts over from today.', no: 'Not yet: back to the daily question.' }],
+    ['ask', 'The question', { yes: 'Yes, added: not asked again. If they then wrestle a dual and you still haven’t ticked Media contact, they get the second pop-up.', no: 'Not yet: asked again the next day they visit, up to 10 times.' }],
+    ['missing', 'After a Yes, when they have wrestled and no results reached us', { yes: 'Yes, we’re listed: the watch starts over from today.', no: 'I’ll check: back to the daily question.' }],
   ] as const
   return (
     <div className="grid gap-6 md:grid-cols-2">
@@ -258,7 +258,7 @@ function MediaDemo({ school }: { school: string }) {
         <div key={k}>
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</p>
           <MediaContactBox inline show={k} schools={[school]} onAnswer={a => setSaid({ ...said, [k]: what[a] })} />
-          <p className="mt-1 min-h-[2.5rem] text-xs text-emerald-800">{said[k] ?? 'Press Yes or No to see what happens.'}</p>
+          <p className="mt-1 min-h-[2.5rem] text-xs text-emerald-800">{said[k] ?? 'Press a button to see what happens.'}</p>
         </div>
       ))}
     </div>

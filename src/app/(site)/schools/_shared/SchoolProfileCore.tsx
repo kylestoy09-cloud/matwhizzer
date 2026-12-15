@@ -354,11 +354,15 @@ export async function SchoolProfileCore({
     }
   }
 
+  // School Ran (Kyle 2026-12-15, live): this program has at least one school access account, so the school runs its page
+  const { count: ranBy } = await createSupabaseAdmin().from('school_access').select('user_id', { count: 'exact', head: true }).eq('school_id', schoolId).eq('program', genderCode)
+  const schoolRan = !!preview?.schoolRan || (ranBy ?? 0) > 0
+
   return (
     <>
       <SchoolHeader
         followRight={!!preview?.followRight}
-        schoolRan={!!preview?.schoolRan}
+        schoolRan={schoolRan}
         otherProgramHref={preview?.frame ? `/mock-frame/school?id=${encodeURIComponent(schoolParam)}&g=${gender === 'boys' ? 'girls' : 'boys'}` : undefined}
         schoolId={profile.id}
         schoolParam={schoolParam}

@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
   const db = createSupabaseAdmin()
   const { data: sch } = await db.from('schools').select('display_name').eq('id', school).maybeSingle()
   const head = isHeadCoach(c, school, program)
-  const acct = await findOrInviteSchoolUser(db, email, `${c.email ?? 'Your coach'} added you to the Mat Whizzer coach area for ${sch?.display_name ?? 'your school'} ${program === 'F' ? 'girls' : 'boys'} wrestling. Set your password to get started.${head ? '' : ' The head coach turns your access on.'}`)
+  const acct = await findOrInviteSchoolUser(db, email, `${c.email ?? 'Your coach'} added you to the Mat Whizzer School Profile for ${sch?.display_name ?? 'your school'} ${program === 'F' ? 'girls' : 'boys'} wrestling. Set your password to get started.${head ? '' : ' The head coach turns your access on.'}`)
   if ('error' in acct) return bad(acct.error)
   const { data: had } = await db.from('school_access').select('access').eq('user_id', acct.userId).eq('school_id', school).eq('program', program).maybeSingle()
   if (had) return bad(had.access === 'owner' ? 'That’s a head coach of this program already' : 'They already have access: turn them on below')

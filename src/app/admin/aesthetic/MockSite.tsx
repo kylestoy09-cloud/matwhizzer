@@ -559,8 +559,6 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
         <span className="font-semibold text-amber-900">Not live yet:</span>
         <a href={`/admin/${girls ? 'girls' : 'boys'}/content/article-hub`} target="_blank" rel="noreferrer" className="underline">7 Things Hub · Email button (preview, Send me a test)</a>
-        {/* School Ran badge (Kyle 2026-12-15, mock first): the shoes under the logo, shown on Cedar Grove (school 60) */}
-        <a href="/admin/aesthetic?page=school&ms=60" className="underline">School Ran badge · Cedar Grove school page</a>
         <button onClick={() => { setFlow(null); setAsParent(false); setPage('access') }} className="underline">Media contact pop-up (Approvals &amp; prizes → School access)</button>
       </div>
       {/* who's looking (Kyle 2026-12-11): a parent scorer gets the Live Scoring tab, first */}

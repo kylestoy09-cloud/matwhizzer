@@ -10,7 +10,7 @@ export const INVITE_DEFAULT: InviteTemplate = {
   subject: 'Your Mat Whizzer coach account for {school} {team} wrestling',
   body: `You've been set up with a Mat Whizzer coach account for {school} {team} wrestling.
 
-Set your password with the button below and you'll land in your coach area, where you run your roster, schedule, results and Message from the Coach.
+Set your password with the button below and you'll land in your School Profile, where you run your roster, schedule, results and Message from the Coach.
 
 Kyle Stoy
 Mat Whizzer`,
