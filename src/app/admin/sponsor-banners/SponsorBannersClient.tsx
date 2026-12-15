@@ -1,0 +1,232 @@
+'use client'
+// Admin → Banners → Sponsor Banners (Kyle 2026-12-15). Two tabs: Whizzer Sponsors (the sponsor list, and their banners)
+// and Page Splits (seconds a sponsor sits, turns per cycle, how many go to schools). Rules: src/lib/sponsorPages.ts.
+import { useCallback, useEffect, useState } from 'react'
+import { DEFAULT_SPLIT, SPONSORS_LIVE, SPONSOR_PAGES, cleanSplit, cyclePattern, pageLabel, type Split } from '@/lib/sponsorPages'
+
+type Sponsor = { id: string; name: string; contact: string | null; phone: string | null; email: string | null; package: string | null; notes: string | null; starts_on: string | null; ends_on: string | null; active: boolean }
+type Banner = { id: string; sponsor_id: string; side: 'M' | 'F' | 'B'; image_url: string; image_phone_url: string | null; link_url: string | null; pages: string[]; active: boolean; shows: number; clicks: number; shows30: number; clicks30: number }
+type SplitRow = Split & { page: string }
+const BLANK: Omit<Sponsor, 'id'> = { name: '', contact: '', phone: '', email: '', package: '', notes: '', starts_on: '', ends_on: '', active: true }
+const input = 'border border-slate-300 bg-white px-2 py-1 text-sm'
+const btn = 'bg-slate-900 px-3 py-1 text-sm font-semibold text-white disabled:opacity-40'
+const th = 'px-3 py-1 text-left font-semibold', td = 'px-3 py-1 align-top'
+const SIDE = { M: 'Boys', F: 'Girls', B: 'Boys + Girls' }
+const PREVIEW: Record<string, string> = { home: '/boys', scores: '/boys/schedule', standings: '/boys/standings', leaders: '/boys/leaderboards', tournaments: '/boys/tournaments', post_individual: '/boys/postseason', post_team: '/postseason/team', h2h_wrestler: '/boys/h2h', daily_report: '/boys/insight/daily-report', rankings: '/boys/insight/rankings', world: '/boys/insight/world-stage', about: '/boys/insight/about' }
+
+function PagePicker({ value, onChange, poolOnly }: { value: string[]; onChange: (v: string[]) => void; poolOnly?: boolean }) {
+  const list = SPONSOR_PAGES.filter(p => !poolOnly || p.pool)
+  return (
+    <div>
+      <label className="flex items-center gap-1.5 text-sm font-semibold"><input type="checkbox" checked={!value.length} onChange={() => onChange([])} />Every page</label>
+      <div className="mt-1 grid grid-cols-2 gap-x-4 gap-y-0.5 sm:grid-cols-3">
+        {list.map(p => <label key={p.key} className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={value.includes(p.key)} onChange={() => onChange(value.includes(p.key) ? value.filter(k => k !== p.key) : [...value, p.key])} />{p.label}</label>)}
+      </div>
+    </div>
+  )
+}
+
+export function SponsorBannersClient() {
+  const [tab, setTab] = useState<'sponsors' | 'splits'>('sponsors')
+  const [sub, setSub] = useState<'list' | 'banners'>('list')
+  const [sponsors, setSponsors] = useState<Sponsor[]>([]), [banners, setBanners] = useState<Banner[]>([]), [splits, setSplits] = useState<SplitRow[]>([])
+  const [schoolBanners, setSchoolBanners] = useState(0)
+  const [needs, setNeeds] = useState(false), [loaded, setLoaded] = useState(false)
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const load = useCallback(() => fetch('/api/admin/sponsors', { cache: 'no-store' }).then(r => r.json()).then(d => { setSponsors(d.sponsors ?? []); setBanners(d.banners ?? []); setSplits(d.splits ?? []); setSchoolBanners(d.schoolBanners ?? 0); setNeeds(!!d.needsMigration); setLoaded(true) }), [])
+  useEffect(() => { load() }, [load])
+  const send = async (body: Record<string, unknown> | FormData, done?: string) => {
+    setBusy(true); setMsg(null)
+    const r = await fetch('/api/admin/sponsors', body instanceof FormData ? { method: 'POST', body } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json()).catch(() => ({ error: 'Couldn’t reach the server' }))
+    setBusy(false)
+    if (r.error) { setMsg({ ok: false, text: r.error }); return false }
+    if (done) setMsg({ ok: true, text: done })
+    await load(); return true
+  }
+
+  // the sponsor being added or edited
+  const [edit, setEdit] = useState<(Omit<Sponsor, 'id'> & { id?: string }) | null>(null)
+  const saveSponsor = async () => { if (edit && await send({ action: 'sponsor', ...edit }, 'Saved.')) setEdit(null) }
+  // a new banner
+  const [nb, setNb] = useState<{ sponsor_id: string; side: 'M' | 'F' | 'B'; link: string; pages: string[]; file: File | null; phone: File | null }>({ sponsor_id: '', side: 'B', link: '', pages: [], file: null, phone: null })
+  const [formKey, setFormKey] = useState(0)
+  const addBanner = async () => {
+    const f = new FormData()
+    f.set('action', 'banner'); f.set('sponsor_id', nb.sponsor_id); f.set('side', nb.side); f.set('link', nb.link); f.set('pages', nb.pages.join(','))
+    if (nb.file) f.set('file', nb.file)
+    if (nb.phone) f.set('file_phone', nb.phone)
+    if (await send(f, 'Banner added.')) { setNb({ sponsor_id: nb.sponsor_id, side: 'B', link: '', pages: [], file: null, phone: null }); setFormKey(k => k + 1) }
+  }
+  const [open, setOpen] = useState<string | null>(null)
+  const [draft, setDraft] = useState<{ link: string; pages: string[]; side: 'M' | 'F' | 'B' }>({ link: '', pages: [], side: 'B' })
+  const name = (id: string) => sponsors.find(s => s.id === id)?.name ?? 'Sponsor'
+  const stat = (sid: string) => banners.filter(b => b.sponsor_id === sid).reduce((a, b) => ({ n: a.n + 1, shows: a.shows + b.shows, clicks: a.clicks + b.clicks }), { n: 0, shows: 0, clicks: 0 })
+  const tabBtn = (on: boolean) => `px-4 py-2 text-sm font-semibold border-b-2 ${on ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`
+
+  // Page Splits
+  const site: Split = cleanSplit(splits.find(s => s.page === '*') ?? DEFAULT_SPLIT)
+  const [sd, setSd] = useState<Record<string, { seconds: string; slots: string; school_slots: string }>>({})
+  const rowOf = (page: string) => { const own = splits.find(s => s.page === page); const base = own ? cleanSplit(own) : site; return sd[page] ?? { seconds: String(base.seconds), slots: String(base.slots), school_slots: String(base.school_slots) } }
+  const setRow = (page: string, k: 'seconds' | 'slots' | 'school_slots', v: string) => setSd(d => ({ ...d, [page]: { ...rowOf(page), [k]: v.replace(/\D/g, '').slice(0, 3) } }))
+  const saveSplit = async (page: string) => { const r = rowOf(page); if (await send({ action: 'split', page, seconds: Number(r.seconds), slots: Number(r.slots), school_slots: Number(r.school_slots) }, 'Saved.')) setSd(d => { const n = { ...d }; delete n[page]; return n }) }
+  const num = 'w-14 border border-slate-300 bg-white px-1.5 py-0.5 text-sm text-center'
+
+  return (
+    <div className="max-w-6xl p-6">
+      <h1 className="text-2xl font-bold text-slate-900">Sponsor Banners</h1>
+      <p className="mt-1 text-sm text-slate-600">One ad-size banner at the top of every public page. Your sponsors and the schools’ sponsors take turns on it.</p>
+      {!SPONSORS_LIVE && <p className="mt-2 border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">Not on the public site yet. See it in the Aesthetic Tool, or open any page with <b>?sponsor_preview=1</b> at the end of its address to see your real banners there.</p>}
+      {needs && <p className="mt-2 text-sm font-semibold text-red-700">Run docs/migrations/20261215_sponsor_banners.sql first.</p>}
+      {msg && <p className={`mt-2 text-sm ${msg.ok ? 'text-emerald-700' : 'text-red-700'}`}>{msg.text}</p>}
+      <div className="mt-4 flex border-b border-slate-200">
+        <button className={tabBtn(tab === 'sponsors')} onClick={() => setTab('sponsors')}>Whizzer Sponsors</button>
+        <button className={tabBtn(tab === 'splits')} onClick={() => setTab('splits')}>Page Splits</button>
+      </div>
+
+      {tab === 'sponsors' && (
+        <div className="mt-3">
+          <div className="flex gap-2 text-sm">
+            <button onClick={() => setSub('list')} className={`border px-3 py-1 font-semibold ${sub === 'list' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>Sponsor list ({sponsors.length})</button>
+            <button onClick={() => setSub('banners')} className={`border px-3 py-1 font-semibold ${sub === 'banners' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>Banners ({banners.length})</button>
+          </div>
+
+          {sub === 'list' && (
+            <div className="mt-3">
+              {!edit && <button className={btn} onClick={() => setEdit({ ...BLANK })}>＋ Add a sponsor</button>}
+              {edit && (
+                <div className="border border-slate-300 bg-slate-50 p-3">
+                  <p className="text-sm font-bold">{edit.id ? 'Edit sponsor' : 'New sponsor'}</p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {([['name', 'Company'], ['contact', 'Contact'], ['phone', 'Phone'], ['email', 'Email'], ['package', 'Package']] as const).map(([k, label]) => (
+                      <label key={k} className="text-xs font-semibold text-slate-600">{label}<input className={`${input} mt-0.5 block w-full font-normal text-slate-900`} value={edit[k] ?? ''} onChange={e => setEdit({ ...edit, [k]: e.target.value })} /></label>
+                    ))}
+                    <label className="text-xs font-semibold text-slate-600">First day (optional)<input type="date" className={`${input} mt-0.5 block w-full font-normal text-slate-900`} value={edit.starts_on ?? ''} onChange={e => setEdit({ ...edit, starts_on: e.target.value })} /></label>
+                    <label className="text-xs font-semibold text-slate-600">Last day (optional)<input type="date" className={`${input} mt-0.5 block w-full font-normal text-slate-900`} value={edit.ends_on ?? ''} onChange={e => setEdit({ ...edit, ends_on: e.target.value })} /></label>
+                    <label className="text-xs font-semibold text-slate-600 sm:col-span-2">Notes<input className={`${input} mt-0.5 block w-full font-normal text-slate-900`} value={edit.notes ?? ''} onChange={e => setEdit({ ...edit, notes: e.target.value })} /></label>
+                  </div>
+                  <label className="mt-2 flex items-center gap-1.5 text-sm"><input type="checkbox" checked={edit.active} onChange={e => setEdit({ ...edit, active: e.target.checked })} />On (its banners run)</label>
+                  <div className="mt-2 flex gap-2"><button className={btn} disabled={busy || !edit.name.trim()} onClick={saveSponsor}>Save</button><button className="text-sm text-slate-600 underline" onClick={() => setEdit(null)}>Cancel</button></div>
+                </div>
+              )}
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full border border-slate-200 text-sm">
+                  <thead className="bg-slate-100"><tr><th className={th}>Sponsor</th><th className={th}>Contact</th><th className={th}>Phone</th><th className={th}>Email</th><th className={th}>Package</th><th className={th}>Runs</th><th className={th}>Banners</th><th className={th}>Times shown</th><th className={th}>Clicks</th><th className={th}></th></tr></thead>
+                  <tbody>
+                    {sponsors.map(s => { const t = stat(s.id); return (
+                      <tr key={s.id} className="border-t border-slate-200">
+                        <td className={`${td} font-semibold`}>{s.name}{!s.active && <span className="ml-1 text-xs font-normal text-red-700">off</span>}</td>
+                        <td className={td}>{s.contact}</td><td className={td}>{s.phone}</td><td className={td}>{s.email}</td><td className={td}>{s.package}</td>
+                        <td className={td}>{s.starts_on || s.ends_on ? `${s.starts_on ?? '…'} to ${s.ends_on ?? '…'}` : 'Always'}</td>
+                        <td className={td}>{t.n}</td><td className={td}>{t.shows.toLocaleString()}</td><td className={td}>{t.clicks.toLocaleString()}</td>
+                        <td className={`${td} whitespace-nowrap`}>
+                          <button className="text-blue-700 underline" onClick={() => setEdit({ ...s })}>Edit</button>
+                          <button className="ml-3 text-red-700 underline" onClick={() => { if (window.confirm(`Delete ${s.name}?\n\nIts ${t.n} banner${t.n === 1 ? '' : 's'} and their counts go with it.`)) send({ action: 'sponsor_delete', id: s.id }, 'Deleted.') }}>Delete</button>
+                        </td>
+                      </tr>
+                    ) })}
+                    {loaded && !sponsors.length && <tr><td className={`${td} text-slate-500`} colSpan={10}>No sponsors yet.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-2 text-xs text-slate-500">Schools have {schoolBanners} banner{schoolBanners === 1 ? '' : 's'} of their own (School Profile → Sponsor Banners).</p>
+            </div>
+          )}
+
+          {sub === 'banners' && (
+            <div className="mt-3">
+              <div className="border border-slate-300 bg-slate-50 p-3" key={formKey}>
+                <p className="text-sm font-bold">New banner</p>
+                {!sponsors.length ? <p className="mt-1 text-sm text-slate-600">Add a sponsor on the Sponsor list first.</p> : (
+                  <div className="mt-2 space-y-2">
+                    <div className="flex flex-wrap items-end gap-3">
+                      <label className="text-xs font-semibold text-slate-600">Sponsor<select className={`${input} mt-0.5 block font-normal text-slate-900`} value={nb.sponsor_id} onChange={e => setNb({ ...nb, sponsor_id: e.target.value })}><option value="">— pick —</option>{sponsors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+                      <label className="text-xs font-semibold text-slate-600">Side<select className={`${input} mt-0.5 block font-normal text-slate-900`} value={nb.side} onChange={e => setNb({ ...nb, side: e.target.value as 'M' | 'F' | 'B' })}><option value="B">Boys + Girls</option><option value="M">Boys</option><option value="F">Girls</option></select></label>
+                      <label className="min-w-0 flex-1 text-xs font-semibold text-slate-600">Link (where a click goes)<input className={`${input} mt-0.5 block w-full font-normal text-slate-900`} value={nb.link} onChange={e => setNb({ ...nb, link: e.target.value })} placeholder="https://" /></label>
+                    </div>
+                    <div className="flex flex-wrap gap-4">
+                      <label className="text-xs font-semibold text-slate-600">Banner image, 728 × 90<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="mt-0.5 block text-sm font-normal" onChange={e => setNb({ ...nb, file: e.target.files?.[0] ?? null })} /></label>
+                      <label className="text-xs font-semibold text-slate-600">Phone image, 320 × 50 (optional)<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="mt-0.5 block text-sm font-normal" onChange={e => setNb({ ...nb, phone: e.target.files?.[0] ?? null })} /></label>
+                    </div>
+                    <p className="text-xs text-slate-500">Without a phone image the big one is shrunk to fit a phone (small type gets hard to read). JPG, PNG, WebP or GIF, up to 2 MB.</p>
+                    <div><p className="text-xs font-semibold text-slate-600">Sponsor of</p><PagePicker value={nb.pages} onChange={pages => setNb({ ...nb, pages })} /></div>
+                    <button className={btn} disabled={busy || !nb.sponsor_id || !nb.file} onClick={addBanner}>Add banner</button>
+                  </div>
+                )}
+              </div>
+              <div className="mt-4 space-y-3">
+                {banners.map(b => (
+                  <div key={b.id} className={`border p-3 ${b.active ? 'border-slate-200' : 'border-slate-200 bg-slate-50 opacity-70'}`}>
+                    <div className="flex flex-wrap items-start gap-3">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={b.image_url} alt="" className="h-[45px] w-[364px] max-w-full border border-slate-200 object-contain" />
+                      {b.image_phone_url && (/* eslint-disable-next-line @next/next/no-img-element */<img src={b.image_phone_url} alt="" className="h-[25px] w-[160px] border border-slate-200 object-contain" />)}
+                      <div className="min-w-0 flex-1 text-sm">
+                        <p className="font-semibold">{name(b.sponsor_id)} <span className="font-normal text-slate-500">· {SIDE[b.side]}{!b.active && ' · off'}</span></p>
+                        <p className="text-slate-600">{b.pages.length ? b.pages.map(pageLabel).join(', ') : 'Every page'}</p>
+                        <p className="truncate text-slate-600">{b.link_url ?? 'No link'}</p>
+                        <p className="mt-1"><b>{b.shows.toLocaleString()}</b> times shown · <b>{b.clicks.toLocaleString()}</b> clicks <span className="text-slate-500">(last 30 days: {b.shows30.toLocaleString()} shown, {b.clicks30.toLocaleString()} clicks)</span></p>
+                      </div>
+                      <div className="flex gap-3 whitespace-nowrap text-sm">
+                        <button className="text-blue-700 underline" onClick={() => { setOpen(open === b.id ? null : b.id); setDraft({ link: b.link_url ?? '', pages: b.pages, side: b.side }) }}>{open === b.id ? 'Close' : 'Edit'}</button>
+                        <button className="text-blue-700 underline" onClick={() => send({ action: 'banner_update', id: b.id, active: !b.active })}>{b.active ? 'Turn off' : 'Turn on'}</button>
+                        <button className="text-red-700 underline" onClick={() => { if (window.confirm('Delete this banner and its counts?')) send({ action: 'banner_delete', id: b.id }, 'Deleted.') }}>Delete</button>
+                      </div>
+                    </div>
+                    {open === b.id && (
+                      <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
+                        <div className="flex flex-wrap items-end gap-3">
+                          <label className="text-xs font-semibold text-slate-600">Side<select className={`${input} mt-0.5 block font-normal text-slate-900`} value={draft.side} onChange={e => setDraft({ ...draft, side: e.target.value as 'M' | 'F' | 'B' })}><option value="B">Boys + Girls</option><option value="M">Boys</option><option value="F">Girls</option></select></label>
+                          <label className="min-w-0 flex-1 text-xs font-semibold text-slate-600">Link<input className={`${input} mt-0.5 block w-full font-normal text-slate-900`} value={draft.link} onChange={e => setDraft({ ...draft, link: e.target.value })} /></label>
+                        </div>
+                        <PagePicker value={draft.pages} onChange={pages => setDraft({ ...draft, pages })} />
+                        <div className="flex flex-wrap items-center gap-4">
+                          <button className={btn} disabled={busy} onClick={async () => { if (await send({ action: 'banner_update', id: b.id, ...draft }, 'Saved.')) setOpen(null) }}>Save</button>
+                          {(['file', 'file_phone'] as const).map(k => (
+                            <label key={k} className="text-xs font-semibold text-slate-600">{k === 'file' ? 'Swap the image' : 'Swap / add the phone image'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="mt-0.5 block text-sm font-normal" onChange={e => { const file = e.target.files?.[0]; if (!file) return; const f = new FormData(); f.set('action', 'banner_image'); f.set('id', b.id); f.set(k, file); send(f, 'Image changed.') }} /></label>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {loaded && !banners.length && <p className="text-sm text-slate-500">No banners yet.</p>}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'splits' && (
+        <div className="mt-3">
+          <p className="text-sm text-slate-600">How long a sponsor sits on the banner, how many turns make a cycle, and how many of those go to the schools on the page. The rest are yours. A page left alone follows the whole-site line. When no school on a page has a sponsor (or they waived), every turn is yours.</p>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full border border-slate-200 text-sm">
+              <thead className="bg-slate-100"><tr><th className={th}>Page</th><th className={th}>Seconds a turn</th><th className={th}>Turns a cycle</th><th className={th}>School turns</th><th className={th}>Whizzer turns</th><th className={th}>Order</th><th className={th}></th></tr></thead>
+              <tbody>
+                {[{ key: '*', label: 'Whole site (default)', pool: true }, ...SPONSOR_PAGES].map(p => {
+                  const r = rowOf(p.key), own = p.key === '*' || splits.some(s => s.page === p.key), dirty = !!sd[p.key]
+                  const c = cleanSplit({ seconds: Number(r.seconds), slots: Number(r.slots), school_slots: p.pool ? Number(r.school_slots) : 0 })
+                  return (
+                    <tr key={p.key} className={`border-t border-slate-200 ${p.key === '*' ? 'bg-amber-50 font-semibold' : ''}`}>
+                      <td className={td}>{p.label}{p.key !== '*' && !own && <span className="ml-1 text-xs font-normal text-slate-400">follows site</span>}{PREVIEW[p.key] && <a className="ml-2 text-xs font-normal text-blue-700 underline" href={`${PREVIEW[p.key]}?sponsor_preview=1`} target="_blank" rel="noreferrer">preview</a>}</td>
+                      <td className={td}><input inputMode="numeric" className={num} value={r.seconds} onChange={e => setRow(p.key, 'seconds', e.target.value)} aria-label={`${p.label}: seconds`} /></td>
+                      <td className={td}><input inputMode="numeric" className={num} value={r.slots} onChange={e => setRow(p.key, 'slots', e.target.value)} aria-label={`${p.label}: turns`} /></td>
+                      <td className={td}>{p.pool ? <input inputMode="numeric" className={num} value={r.school_slots} onChange={e => setRow(p.key, 'school_slots', e.target.value)} aria-label={`${p.label}: school turns`} /> : <span className="text-slate-400">no schools here</span>}</td>
+                      <td className={td}>{c.slots - c.school_slots}</td>
+                      <td className={`${td} whitespace-nowrap font-mono text-xs font-normal`}>{cyclePattern(c).map(s => (s ? 'S' : 'W')).join(' ')}</td>
+                      <td className={`${td} whitespace-nowrap font-normal`}>
+                        <button className="text-blue-700 underline disabled:text-slate-300 disabled:no-underline" disabled={busy || !dirty} onClick={() => saveSplit(p.key)}>Save</button>
+                        {p.key !== '*' && own && <button className="ml-3 text-slate-600 underline" onClick={async () => { if (await send({ action: 'split_reset', page: p.key }, 'Back to the whole-site numbers.')) setSd(d => { const n = { ...d }; delete n[p.key]; return n }) }}>Follow site</button>}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">S = a school’s sponsor, W = a Whizzer sponsor. Seconds 3 to 120, turns 1 to 24.</p>
+        </div>
+      )}
+    </div>
+  )
+}

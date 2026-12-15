@@ -1,0 +1,21 @@
+// A page's sponsor banner (Kyle 2026-12-15): the Whizzer sponsors for the page and the sponsors of the schools on it.
+//   GET ?page=<key>&g=M|F&schools=1,2,3 → { seconds, slots, school_slots, whizzer: [ad], schools: [{ school_id, ads }] }
+// Read by the banner in the browser (public pages are shared copies, so nothing about it is rendered on the server).
+// Shared for 2 minutes at the CDN.
+import { NextRequest, NextResponse } from 'next/server'
+import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { adFeed } from '@/lib/sponsors'
+import { SPONSOR_PAGES, isSponsorPage } from '@/lib/sponsorPages'
+
+export const dynamic = 'force-dynamic'
+
+export async function GET(req: NextRequest) {
+  const q = req.nextUrl.searchParams
+  const page = q.get('page')
+  if (!isSponsorPage(page)) return NextResponse.json({ error: 'Unknown page' }, { status: 400 })
+  const g = q.get('g') === 'F' ? 'F' : 'M'
+  const pool = SPONSOR_PAGES.find(p => p.key === page)!.pool
+  const ids = pool ? [...new Set((q.get('schools') ?? '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 150) : []
+  const feed = await adFeed(createSupabaseAdmin(), page, g, ids)
+  return NextResponse.json(feed, { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=60' } })
+}

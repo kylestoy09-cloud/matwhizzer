@@ -1,5 +1,7 @@
 import { HomeTop } from '@/components/site/HomeTop'
 import { newestEdition } from '@/lib/sevenThingsPublic'
+import { Suspense } from 'react'
+import { SponsorBanner } from '@/components/site/SponsorBanner'
 import { BannerPreviewSlot, HomeBanner } from '@/components/site/HomeBannerBar'
 import { HomeVideo } from '@/components/site/HomeVideo'
 import { currentHomeVideo } from '@/lib/homeVideo'
@@ -18,6 +20,8 @@ export default async function GirlsPage() {
     <BannerPreviewSlot />
     {/* the Home Page Banner (Kyle 2026-12-10, approved from the mock: "ship the home page banner bar"): one live banner per visit */}
     <HomeBanner />
+    {/* the sponsor banner sits just below the home bar (Kyle 2026-12-15) */}
+    <Suspense fallback={null}><SponsorBanner page="home" /></Suspense>
     <div className="max-w-5xl mx-auto px-4 py-10">
       <div className="space-y-10">
         <HomeTop gender="F" next challenge edition={sevenThings} />

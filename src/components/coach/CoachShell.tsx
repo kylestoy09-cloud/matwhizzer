@@ -19,6 +19,7 @@ export const COACH_PAGES = [
   { key: 'corner', label: 'Coaches Corner' },
   { key: 'import', label: 'Import' },
   { key: 'downloads', label: 'Downloads' },
+  { key: 'sponsors', label: 'Sponsor Banners' },
   { key: 'help', label: 'Help' },
 ] as const
 

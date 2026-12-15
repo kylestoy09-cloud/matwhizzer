@@ -25,6 +25,7 @@ export const UNIVERSAL_ADMIN_SEGMENTS = [
   'page-layout',
   'homepage-test',
   'home-banners', // Admin Settings · Home Page Banner, site-wide (2026-12-10)
+  'sponsor-banners', // Banners · Sponsor Banners: the ad control center, both sides (2026-12-15)
   'aesthetic',
   'school-contacts', // Admin Settings · School Contacts, universal (2026-12-11)
   'school-requests', // Admin Settings · Approval Center (was School Requests): coaches' look changes + history disputes (2026-12-11)

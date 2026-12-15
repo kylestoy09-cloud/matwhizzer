@@ -2,6 +2,13 @@
 
 ---
 
+## 2026-12-15 — Sponsor banners
+
+- **Migration:** `docs/migrations/20261215_sponsor_banners.sql`
+- **Change:** new tables `sponsors`, `sponsor_banners`, `sponsor_page_splits` (seeded with the whole-site row: 15 s, 6 turns, 4 to schools), `sponsor_school_waivers`, `sponsor_banner_stats`; function `sponsor_banner_count` (service_role only); public storage bucket `sponsor-banners`. RLS on, no policies, GRANT ALL to service_role.
+- **Readers / writers:** `src/lib/sponsors.ts`; `/api/sponsors` (feed), `/api/sponsors/go` (click → count → link), `/api/sponsors/count` (times shown); `/api/admin/sponsors` (Admin → Banners → Sponsor Banners); `/api/coach/sponsors` (School Profile → Sponsor Banners). Banner: `src/components/site/SponsorBanner.tsx`, off the public site until `SPONSORS_LIVE` in `src/lib/sponsorPages.ts`.
+- **Status:** NOT RUN YET (Kyle runs it; until then both pages say so and no banner shows).
+
 ## 2026-12-15 — live_bouts: New Wrestler
 
 - **Migration:** `docs/migrations/20261215_live_new_wrestler.sql`

@@ -4,6 +4,8 @@ import { MessagePopup } from '@/components/site/MessagePopup'
 import { ScoringCoursePopup } from '@/components/site/ScoringCoursePopup'
 import { SchoolAccessWelcome } from '@/components/site/SchoolAccessWelcome'
 import { MediaContactAsk } from '@/components/site/MediaContactAsk'
+import { Suspense } from 'react'
+import { SponsorBanner } from '@/components/site/SponsorBanner'
 import { HeaderNav } from '@/components/HeaderNav'
 import { Footer } from '@/components/Footer'
 import { StagingBanner } from '@/components/StagingBanner'
@@ -28,7 +30,11 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       <ScoringCoursePopup />
       <SchoolAccessWelcome />
       <MediaContactAsk />
-      <main className="flex-1 relative z-10"><SiteRankHover>{children}</SiteRankHover></main>
+      <main className="flex-1 relative z-10">
+        {/* sponsor banner (src/lib/sponsorPages.ts; off the site until SPONSORS_LIVE). The home pages place their own, under the home bar */}
+        <Suspense fallback={null}><SponsorBanner skipHome /></Suspense>
+        <SiteRankHover>{children}</SiteRankHover>
+      </main>
       <div className="bg-white flex justify-center py-6 mt-8">
         <Image
           src="/images/Mat Whizzer Logo Navy - No Outline.png"

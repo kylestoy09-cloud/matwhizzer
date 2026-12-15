@@ -1,0 +1,132 @@
+// Admin → Banners → Sponsor Banners (Kyle 2026-12-15): Mat Whizzer's sponsors, their banners and the page splits.
+//   GET → { sponsors, banners (with times shown + clicks), splits, schoolBanners (count), needsMigration? }
+//   POST json { action: 'sponsor', id?, name, contact, phone, email, package, notes, starts_on, ends_on, active }
+//   POST json { action: 'sponsor_delete', id }                      its banners go with it
+//   POST form { action: 'banner', sponsor_id, side, link, pages (comma list), file, file_phone? }   a new banner
+//   POST json { action: 'banner_update', id, side?, link?, pages?, active? }
+//   POST form { action: 'banner_image', id, file?, file_phone? }    swap an image
+//   POST json { action: 'banner_delete', id }
+//   POST json { action: 'split', page ('*' = whole site), seconds, slots, school_slots }
+//   POST json { action: 'split_reset', page }                       back to the whole-site numbers
+import { NextRequest, NextResponse } from 'next/server'
+import { getAdminUser } from '@/lib/auth/isAdminUser'
+import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { logAdmin } from '@/lib/adminLog'
+import { NEEDS_SPONSOR_TABLES, bannerTotals, cleanLink, noSponsorTables, uploadBannerImage, type BannerRow } from '@/lib/sponsors'
+import { cleanSplit, isSponsorPage } from '@/lib/sponsorPages'
+
+export const dynamic = 'force-dynamic'
+const bad = (error: string, status = 400) => NextResponse.json({ error }, { status })
+const txt = (v: unknown, n = 200) => { const s = String(v ?? '').trim().slice(0, n); return s || null }
+const day = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? String(v) : null)
+const side = (v: unknown) => (v === 'M' || v === 'F' ? v : 'B')
+const pages = (v: unknown) => [...new Set((Array.isArray(v) ? v : String(v ?? '').split(',')).map(x => String(x).trim()).filter(isSponsorPage))]
+
+export async function GET() {
+  const user = await getAdminUser()
+  if (!user) return bad('Unauthorized', 401)
+  const db = createSupabaseAdmin()
+  const [sp, bn, spl, sch] = await Promise.all([
+    db.from('sponsors').select('*').order('name'),
+    db.from('sponsor_banners').select('*').eq('owner', 'whizzer').order('created_at'),
+    db.from('sponsor_page_splits').select('page, seconds, slots, school_slots'),
+    db.from('sponsor_banners').select('id', { count: 'exact', head: true }).eq('owner', 'school'),
+  ])
+  if (sp.error) return NextResponse.json({ sponsors: [], banners: [], splits: [], schoolBanners: 0, needsMigration: true })
+  const rows = (bn.data ?? []) as BannerRow[]
+  const totals = await bannerTotals(db, rows.map(r => r.id))
+  return NextResponse.json({ sponsors: sp.data ?? [], banners: rows.map(r => ({ ...r, ...(totals.get(r.id) ?? { shows: 0, clicks: 0, shows30: 0, clicks30: 0 }) })), splits: spl.data ?? [], schoolBanners: sch.count ?? 0 })
+}
+
+export async function POST(req: NextRequest) {
+  const user = await getAdminUser()
+  if (!user) return bad('Unauthorized', 401)
+  const db = createSupabaseAdmin()
+  const who = user.email ?? null, now = new Date().toISOString()
+  const fail = (m: string) => bad(noSponsorTables(m) ? NEEDS_SPONSOR_TABLES : m, 500)
+  const isForm = (req.headers.get('content-type') ?? '').includes('multipart/form-data')
+
+  if (isForm) {
+    const f = await req.formData()
+    const action = f.get('action')
+    if (action === 'banner') {
+      const sponsor_id = String(f.get('sponsor_id') ?? '')
+      if (!sponsor_id) return bad('Pick the sponsor')
+      const up = await uploadBannerImage(db, f.get('file') as File | null, 'whizzer')
+      if (up.error) return bad(up.error)
+      const phone = f.get('file_phone') as File | null
+      const up2 = phone && typeof phone !== 'string' && phone.size ? await uploadBannerImage(db, phone, 'whizzer') : {}
+      if (up2.error) return bad(`Phone image: ${up2.error}`)
+      const { data, error } = await db.from('sponsor_banners').insert({ owner: 'whizzer', sponsor_id, side: side(f.get('side')), image_url: up.url, image_phone_url: up2.url ?? null, link_url: cleanLink(f.get('link')), pages: pages(f.get('pages')), updated_by: who }).select('id').single()
+      if (error) return fail(error.message)
+      await logAdmin(db, { admin_email: who, action: 'sponsor_banner_add', entity_type: 'sponsor_banner', entity_id: data.id, details: { sponsor_id } })
+      return NextResponse.json({ ok: true, id: data.id })
+    }
+    if (action === 'banner_image') {
+      const id = String(f.get('id') ?? '')
+      const patch: Record<string, unknown> = { updated_at: now, updated_by: who }
+      for (const [field, col] of [['file', 'image_url'], ['file_phone', 'image_phone_url']] as const) {
+        const file = f.get(field) as File | null
+        if (!file || typeof file === 'string' || !file.size) continue
+        const up = await uploadBannerImage(db, file, 'whizzer')
+        if (up.error) return bad(up.error)
+        patch[col] = up.url
+      }
+      if (f.get('clear_phone') === '1') patch.image_phone_url = null
+      const { error } = await db.from('sponsor_banners').update(patch).eq('id', id).eq('owner', 'whizzer')
+      return error ? fail(error.message) : NextResponse.json({ ok: true })
+    }
+    return bad('Unknown action')
+  }
+
+  const b = await req.json().catch(() => ({})) as Record<string, unknown>
+  switch (b.action) {
+    case 'sponsor': {
+      const name = txt(b.name, 120)
+      if (!name) return bad('The sponsor needs a name')
+      const starts = day(b.starts_on), ends = day(b.ends_on)
+      if (starts && ends && ends < starts) return bad('The last day is before the first day')
+      const row = { name, contact: txt(b.contact), phone: txt(b.phone, 40), email: txt(b.email, 200), package: txt(b.package), notes: txt(b.notes, 2000), starts_on: starts, ends_on: ends, active: b.active !== false, updated_at: now, updated_by: who }
+      const r = b.id ? await db.from('sponsors').update(row).eq('id', String(b.id)).select('id').single() : await db.from('sponsors').insert(row).select('id').single()
+      if (r.error) return fail(r.error.message)
+      await logAdmin(db, { admin_email: who, action: b.id ? 'sponsor_save' : 'sponsor_add', entity_type: 'sponsor', entity_id: r.data.id, details: { name } })
+      return NextResponse.json({ ok: true, id: r.data.id })
+    }
+    case 'sponsor_delete': {
+      const { error } = await db.from('sponsors').delete().eq('id', String(b.id))
+      if (error) return fail(error.message)
+      await logAdmin(db, { admin_email: who, action: 'sponsor_delete', entity_type: 'sponsor', entity_id: String(b.id), details: {} })
+      return NextResponse.json({ ok: true })
+    }
+    case 'banner_update': {
+      const patch: Record<string, unknown> = { updated_at: now, updated_by: who }
+      if ('side' in b) patch.side = side(b.side)
+      if ('link' in b) patch.link_url = cleanLink(b.link)
+      if ('pages' in b) patch.pages = pages(b.pages)
+      if (typeof b.active === 'boolean') patch.active = b.active
+      const { error } = await db.from('sponsor_banners').update(patch).eq('id', String(b.id)).eq('owner', 'whizzer')
+      return error ? fail(error.message) : NextResponse.json({ ok: true })
+    }
+    case 'banner_delete': {
+      const { error } = await db.from('sponsor_banners').delete().eq('id', String(b.id)).eq('owner', 'whizzer')
+      if (error) return fail(error.message)
+      await logAdmin(db, { admin_email: who, action: 'sponsor_banner_delete', entity_type: 'sponsor_banner', entity_id: String(b.id), details: {} })
+      return NextResponse.json({ ok: true })
+    }
+    case 'split': {
+      const page = b.page === '*' ? '*' : isSponsorPage(b.page) ? b.page : null
+      if (!page) return bad('Unknown page')
+      const s = cleanSplit(b as never)
+      const { error } = await db.from('sponsor_page_splits').upsert({ page, ...s, updated_at: now, updated_by: who }, { onConflict: 'page' })
+      if (error) return fail(error.message)
+      await logAdmin(db, { admin_email: who, action: 'sponsor_split_save', entity_type: 'sponsor_page', entity_id: page, details: s })
+      return NextResponse.json({ ok: true })
+    }
+    case 'split_reset': {
+      if (!isSponsorPage(b.page)) return bad('Unknown page')
+      const { error } = await db.from('sponsor_page_splits').delete().eq('page', b.page)
+      return error ? fail(error.message) : NextResponse.json({ ok: true })
+    }
+  }
+  return bad('Unknown action')
+}

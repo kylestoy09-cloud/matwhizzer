@@ -154,6 +154,8 @@ export default function H2HPage({ gender = 'M', preview: pv }: { gender?: 'M' | 
   // Wrestlers | Teams (Kyle 2026-12-07: "let people pick teams and play with lineups and get predictions"; shipped from the
   // Aesthetic Tool the same day)
   const [tab, setTab] = useState<'wrestlers' | 'teams'>('wrestlers')
+  // the sponsor banner has a sponsor for each tab (src/components/site/SponsorBanner.tsx)
+  useEffect(() => { window.dispatchEvent(new CustomEvent('mw-sponsor-page', { detail: tab === 'teams' ? 'h2h_team' : 'h2h_wrestler' })) }, [tab])
   const [wrestlerA, setWrestlerA] = useState<WrestlerOption | null>(null)
   const [wrestlerB, setWrestlerB] = useState<WrestlerOption | null>(null)
   const [data, setData] = useState<H2HResponse | null>(null)

@@ -64,8 +64,8 @@ function buildUniversal(side: AdminSide, onChatClick?: () => void, onMicrocheckC
     groups: [{ items: [{ label: 'Finances', href: '/admin/finances' }] }],
   },
   {
-    id: 'banners', label: 'Banners', icon: icons.banners, future: true,
-    groups: [{ items: [{ label: 'Banner Manager', href: '#', future: true }] }],
+    id: 'banners', label: 'Banners', icon: icons.banners,
+    groups: [{ items: [{ label: 'Sponsor Banners', href: '/admin/sponsor-banners' }, { label: 'Home Page Banner', href: '/admin/home-banners' }] }],
   },
   {
     id: 'build-health', label: 'Build Health', icon: icons.buildHealth,

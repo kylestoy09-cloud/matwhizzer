@@ -14,6 +14,7 @@ import { CoachImport } from '@/components/coach/CoachImport'
 import { CoachDownloads } from '@/components/coach/CoachDownloads'
 import { CoachSettings } from '@/components/coach/CoachSettings'
 import { CoachHelp } from '@/components/coach/CoachHelp'
+import { CoachSponsors } from '@/components/coach/CoachSponsors'
 
 export default function Page() {
   const { page } = useParams<{ page: string }>()
@@ -29,6 +30,7 @@ export default function Page() {
     case 'corner': return <CoachCorner schoolId={p.schoolId} program={p.program} />
     case 'import': return <CoachImport schoolId={p.schoolId} program={p.program} />
     case 'downloads': return <CoachDownloads schoolId={p.schoolId} program={p.program} schoolName="Collingswood" />
+    case 'sponsors': return <CoachSponsors schoolId={p.schoolId} program={p.program} demo />
     case 'help': return <CoachHelp schoolId={p.schoolId} program={p.program} demo />
     case 'settings': return <CoachSettings schoolId={p.schoolId} program={p.program} email={DEMO_ME} scoringMode="estimate" />
   }

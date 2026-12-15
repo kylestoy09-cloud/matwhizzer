@@ -11,6 +11,8 @@ import { getSchoolLogos } from '@/lib/school-logos'
 import { SchoolLogoBadge } from '@/components/SchoolLogoBadge'
 import { HomeTop } from '@/components/site/HomeTop'
 import { newestEdition } from '@/lib/sevenThingsPublic'
+import { Suspense } from 'react'
+import { SponsorBanner } from '@/components/site/SponsorBanner'
 import { BannerPreviewSlot, HomeBanner } from '@/components/site/HomeBannerBar'
 import { HomeVideo } from '@/components/site/HomeVideo'
 import { currentHomeVideo } from '@/lib/homeVideo'
@@ -113,6 +115,8 @@ export default async function BoysPage({
     <BannerPreviewSlot />
     {/* the Home Page Banner (Kyle 2026-12-10, approved from the mock: "ship the home page banner bar"): one live banner per visit */}
     <HomeBanner />
+    {/* the sponsor banner sits just below the home bar (Kyle 2026-12-15) */}
+    <Suspense fallback={null}><SponsorBanner page="home" /></Suspense>
     {/* the 7 Things card (Kyle 2026-12-06: approved from the Aesthetic Tool mock); the score ticker is in the header */}
     {/* approved 2026-12-06 ("make all aesthetic updates live"): 7 Things with today's poll beside it (under it on a phone),
         My Schools / My Wrestlers under 7 Things; then the Classic Match of the Week when its switch is on */}
