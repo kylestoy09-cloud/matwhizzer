@@ -140,7 +140,12 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
     }
   }
   // a pick: a profile, open, or a Track roster kid with no profile yet ("r:<line>") — that one gets a profile first
+  // New Wrestler (Kyle 2026-12-15): someone not on the list. The name is asked for (it can be left blank); no profile
+  // is made: Mat Whizzer adds the wrestler off the official results
+  const [newAsk, setNewAsk] = useState<{ weight: number; side: 'a' | 'b'; name: string } | null>(null)
+  const addNew = () => { if (!newAsk) return; post({ action: 'lineup', weight: newAsk.weight, side: newAsk.side, wrestler_id: null, new_name: newAsk.name }); setNewAsk(null) }
   const pickWrestler = async (weight: number, side: 'a' | 'b', v: string) => {
+    if (v === 'new') { setNewAsk({ weight, side, name: '' }); return }
     let id: string | null = v === 'open' || !v ? null : v
     if (id?.startsWith('r:')) {
       setBusy(true)
@@ -221,14 +226,15 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
         <tbody className="divide-y divide-slate-100">
           {live!.bouts.map(b => {
             const pick = (side: 'a' | 'b') => {
-              const cur = side === 'a' ? (b.away_open ? 'open' : b.away_wrestler_id ?? '') : (b.home_open ? 'open' : b.home_wrestler_id ?? '')
+              const isNew = side === 'a' ? b.away_new : b.home_new
+              const cur = side === 'a' ? (b.away_open ? 'open' : b.away_wrestler_id ?? (isNew ? 'new' : '')) : (b.home_open ? 'open' : b.home_wrestler_id ?? (isNew ? 'new' : ''))
               const curName = side === 'a' ? b.away_name : b.home_name
               const list = opts[`${side}${b.weight}`] ?? []
               return (
                 <WrestlerSearch disabled={busy || !!b.winner} onOpen={() => loadOpts(b.weight)} align={side === 'b' ? 'right' : 'left'}
-                  current={cur === 'open' ? 'Open (forfeit)' : cur ? (curName ?? 'wrestler') : '— pick —'}
+                  current={cur === 'open' ? 'Open (forfeit)' : cur === 'new' ? `${curName ?? 'New Wrestler'}${curName && curName !== 'New Wrestler' ? ' (new)' : ''}` : cur ? (curName ?? 'wrestler') : '— pick —'}
                   options={list.filter(w => w.id !== cur).map(w => ({ value: w.id, label: `${w.first_name} ${w.last_name}`, hint: `${w.weight ?? ''}${w.new ? ' · new' : ''}`.trim() || undefined }))}
-                  extras={[{ value: 'open', label: 'Open (no one — forfeit)' }]}
+                  extras={[{ value: 'new', label: '＋ New Wrestler (not on this list)' }, { value: 'open', label: 'Open (no one — forfeit)' }]}
                   onPick={v => pickWrestler(b.weight, side, v)} />
               )
             }
@@ -247,6 +253,17 @@ export function LiveScorer({ card, gender, s, reload, me, awayId, homeId, awayNa
                 </td>
                 <td className="px-2 py-1">{pick('b')}</td>
               </tr>,
+              newAsk?.weight === b.weight ? (
+                <tr key={`${b.weight}-new`}><td colSpan={3} className="bg-amber-50 px-3 py-2">
+                  <p className="font-semibold text-amber-900">New Wrestler at {b.weight} for {newAsk.side === 'a' ? awayName : homeName}</p>
+                  <p className="text-slate-600">Type the name if you have it, or leave it as New Wrestler. Mat Whizzer adds the wrestler from the official results.</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <input autoFocus value={newAsk.name} onChange={e => setNewAsk({ ...newAsk, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') addNew() }} maxLength={60} placeholder="First and last name (optional)" aria-label="New wrestler's name" className="min-w-0 flex-1 border border-slate-300 bg-white px-2 py-1 text-sm" />
+                    <button disabled={busy} onClick={addNew} className="bg-slate-900 px-3 py-1 font-semibold text-white disabled:opacity-40">{newAsk.name.trim() ? 'Add' : 'Add as New Wrestler'}</button>
+                    <button onClick={() => setNewAsk(null)} className="text-slate-600 underline">Cancel</button>
+                  </div>
+                </td></tr>
+              ) : null,
               open === b.weight ? (
                 <tr key={`${b.weight}-panel`}><td colSpan={3} className="bg-zinc-900 p-2">
                   <LiveScoringPanel key={`${card}-${b.weight}`} matchId={`${card}-${b.weight}`} weightClass={String(b.weight)} mode={mode}

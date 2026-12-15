@@ -94,5 +94,22 @@ export async function adminNotifications(g: 'M' | 'F', db: Db): Promise<AdminNot
   for (const t of await rows<{ description: string; submitted_by_name: string | null; submitted_by_email: string; created_at: string }>(db.from('help_desk_tickets').select('description, submitted_by_name, submitted_by_email, created_at').eq('status', 'open').like('description', '[School area]%')))
     out.push({ kind: 'School Profile help', title: `${t.submitted_by_name ?? t.submitted_by_email} sent a note from their School Profile`, detail: t.description.replace('[School area] ', '').slice(0, 300), at: t.created_at, href: '/admin/help-desk' })
 
+  // New Wrestler in a live-scored dual (Kyle 2026-12-15: "we'll add off the official results"): listed once the dual is
+  // final, until its official bout has a wrestler on that side (edit the bout on the dual's page)
+  const fresh = await rows<{ card_id: string; weight: number; away_new_name: string | null; home_new_name: string | null }>(db.from('live_bouts').select('card_id, weight, away_new_name, home_new_name').or('away_new_name.not.is.null,home_new_name.not.is.null').limit(500))
+  if (fresh.length) {
+    const duals = await rows<{ card_id: string; dual_meet_id: string | null; meet_date: string; finalized_at: string | null }>(db.from('live_duals').select('card_id, dual_meet_id, meet_date, finalized_at').in('card_id', [...new Set(fresh.map(f => f.card_id))]).eq('gender', g).eq('status', 'final').not('dual_meet_id', 'is', null))
+    const byCard = new Map(duals.map(d => [d.card_id, d]))
+    const official = duals.length ? await rows<{ dual_meet_id: string; weight_class: number; wrestler_a_id: string | null; wrestler_b_id: string | null }>(db.from(g === 'F' ? 'dual_meet_matches_girls' : 'dual_meet_matches').select('dual_meet_id, weight_class, wrestler_a_id, wrestler_b_id').in('dual_meet_id', duals.map(d => d.dual_meet_id as string))) : []
+    for (const f of fresh) {
+      const d = byCard.get(f.card_id)
+      if (!d) continue
+      const o = official.find(x => x.dual_meet_id === d.dual_meet_id && Number(x.weight_class) === Number(f.weight))
+      // official bout: wrestler_a = home, wrestler_b = away
+      const open = [f.home_new_name && o && !o.wrestler_a_id ? f.home_new_name : null, f.away_new_name && o && !o.wrestler_b_id ? f.away_new_name : null].filter(Boolean)
+      for (const name of open) out.push({ kind: 'New wrestler to add', title: `Live-scored dual ${d.meet_date}: ${f.weight} lb has a New Wrestler${name !== 'New Wrestler' ? ` (typed: ${name})` : ''}`, detail: 'Add the wrestler from the official results, then set them on this bout.', at: d.finalized_at, href: `/meets/${d.dual_meet_id}` })
+    }
+  }
+
   return out.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
 }

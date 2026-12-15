@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
   let out: Record<string, unknown>
   if (b.action === 'claim') out = await claim(card, program, me, c.isAdmin && b.takeover === true, db)
   else if (b.action === 'heartbeat') out = await heartbeat(card, me.id, db)
-  else if (b.action === 'lineup') out = await setLineup(card, me.id, Number(b.weight), b.side === 'b' ? 'b' : 'a', b.wrestler_id ? String(b.wrestler_id) : null, db)
+  else if (b.action === 'lineup') out = await setLineup(card, me.id, Number(b.weight), b.side === 'b' ? 'b' : 'a', b.wrestler_id ? String(b.wrestler_id) : null, db, typeof b.new_name === 'string' ? b.new_name : null)
   else if (b.action === 'bout') out = await setBout(card, me.id, Number(b.weight), { winner: b.winner === 'a' || b.winner === 'b' ? b.winner : null, result_type: b.result_type, winner_score: b.winner_score ?? null, loser_score: b.loser_score ?? null, fall_time_seconds: b.fall_time_seconds ?? null, actions: b.actions, scoring_mode: b.scoring_mode }, db)
   else if (b.action === 'start') out = await setStart(card, me.id, Number(b.weight), db)
   // a parent's result waits for Mat Whizzer (Kyle 2026-12-11: "we will verify all parent input duals"); a coach's is final

@@ -3,7 +3,7 @@
 //   POST { card, gender, action, ... }
 //     claim { takeover? }                    start scoring / take over (409 'held' with the holder when someone is on it)
 //     heartbeat                              still here
-//     lineup { weight, side: 'a'|'b', wrestler_id | null }   null = open weight (a forfeit)
+//     lineup { weight, side: 'a'|'b', wrestler_id | null, new_name? }   null = open weight (a forfeit); new_name (even '') = a New Wrestler
 //     bout { weight, winner: 'a'|'b'|null, result_type, winner_score?, loser_score?, fall_time_seconds? }
 //     start { weight }                       the weight the dual starts at (the order wraps round from it)
 //     finalize                               the official dual (dual_meets + bouts, live_scored)
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
   let out: Record<string, unknown>
   if (b.action === 'claim') out = await claim(card, g, me, b.takeover === true, db)
   else if (b.action === 'heartbeat') out = await heartbeat(card, me.id, db)
-  else if (b.action === 'lineup') out = await setLineup(card, me.id, Number(b.weight), b.side === 'b' ? 'b' : 'a', b.wrestler_id ? String(b.wrestler_id) : null, db)
+  else if (b.action === 'lineup') out = await setLineup(card, me.id, Number(b.weight), b.side === 'b' ? 'b' : 'a', b.wrestler_id ? String(b.wrestler_id) : null, db, typeof b.new_name === 'string' ? b.new_name : null)
   else if (b.action === 'bout') out = await setBout(card, me.id, Number(b.weight), { winner: b.winner === 'a' || b.winner === 'b' ? b.winner : null, result_type: b.result_type, winner_score: b.winner_score ?? null, loser_score: b.loser_score ?? null, fall_time_seconds: b.fall_time_seconds ?? null, actions: b.actions, scoring_mode: b.scoring_mode }, db)
   else if (b.action === 'start') out = await setStart(card, me.id, Number(b.weight), db)
   else if (b.action === 'finalize') out = await finalize(card, me, db)

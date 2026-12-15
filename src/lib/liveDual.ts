@@ -40,12 +40,15 @@ export type LiveBout = {
   away_wrestler_id: string | null; home_wrestler_id: string | null; away_open: boolean; home_open: boolean
   winner: 'a' | 'b' | null; result_type: string | null; winner_score: number | null; loser_score: number | null; fall_time_seconds: number | null
   away_points: number; home_points: number
+  // New Wrestler (Kyle 2026-12-15): someone not on the list; the name typed, or "New Wrestler". No profile: Mat Whizzer
+  // adds the wrestler off the official results later (docs/migrations/20261215_live_new_wrestler.sql)
+  away_new_name?: string | null; home_new_name?: string | null
   actions?: LiveAction[] | null; scoring_mode?: ScoreMode | null
 }
 export type LiveState = {
   card_id: string; gender: 'M' | 'F'; status: 'live' | 'final'; away_score: number; home_score: number
   scorer: { email: string | null; seenAgo: number | null; holding: boolean }; dual_meet_id: string | null
-  bouts: (LiveBout & { away_name: string | null; home_name: string | null })[]
+  bouts: (LiveBout & { away_name: string | null; home_name: string | null; away_new?: boolean; home_new?: boolean })[]
   // team point deductions (Kyle 2026-12-11): side a = away, b = home; counted in the team score
   deductions: Deduction[]
   // parent scoring (Kyle 2026-12-11, docs/migrations/20261211_parent_dual_review.sql): a parent scored it; hidden = not live
@@ -79,7 +82,8 @@ export async function liveState(card: string, db: Db = createSupabaseAdmin()): P
     by_parent: !!d.by_parent, hidden: !!d.hidden, submitted_at: d.submitted_at ?? null,
     scorer: { email: d.scorer_email, seenAgo: seen, holding: d.status === 'live' && seen != null && seen < HOLD_MS },
     deductions: ded.map(x => ({ ...x, wrestler_name: x.wrestler_id ? nm.get(x.wrestler_id) ?? null : null, label: deductionLabel(x.reason, x.weight, x.wrestler_id ? nm.get(x.wrestler_id) ?? null : null) })),
-    bouts: (bouts ?? []).map(b => ({ ...b, away_points: Number(b.away_points), home_points: Number(b.home_points), away_name: b.away_wrestler_id ? nm.get(b.away_wrestler_id) ?? null : null, home_name: b.home_wrestler_id ? nm.get(b.home_wrestler_id) ?? null : null })),
+    bouts: (bouts ?? []).map(b => ({ ...b, away_points: Number(b.away_points), home_points: Number(b.home_points), away_name: b.away_wrestler_id ? nm.get(b.away_wrestler_id) ?? null : b.away_new_name ?? null, home_name: b.home_wrestler_id ? nm.get(b.home_wrestler_id) ?? null : b.home_new_name ?? null,
+      away_new: !b.away_wrestler_id && !!b.away_new_name, home_new: !b.home_wrestler_id && !!b.home_new_name })),
   }
 }
 
@@ -150,12 +154,20 @@ export async function setStart(card: string, userId: string, weight: number, db:
   return { ok: true }
 }
 
-/** a weight's lineup: a wrestler, or open (a forfeit) */
-export async function setLineup(card: string, userId: string, weight: number, side: 'a' | 'b', wrestlerId: string | null, db: Db = createSupabaseAdmin()) {
+export const NEW_WRESTLER = 'New Wrestler'
+/** a weight's lineup: a wrestler, open (a forfeit), or a New Wrestler (newName: the name typed, '' = none given) */
+export async function setLineup(card: string, userId: string, weight: number, side: 'a' | 'b', wrestlerId: string | null, db: Db = createSupabaseAdmin(), newName?: string | null) {
   const bad = await mine(card, userId, db)
   if (bad) return { error: bad }
-  const patch = side === 'a' ? { away_wrestler_id: wrestlerId, away_open: !wrestlerId } : { home_wrestler_id: wrestlerId, home_open: !wrestlerId }
-  const e = (await db.from('live_bouts').update({ ...patch, updated_at: new Date().toISOString() }).eq('card_id', card).eq('weight', weight)).error
+  const isNew = !wrestlerId && newName != null
+  const name = isNew ? (newName!.replace(/\s+/g, ' ').trim().slice(0, 60) || NEW_WRESTLER) : null
+  const patch = side === 'a' ? { away_wrestler_id: wrestlerId, away_open: !wrestlerId && !isNew } : { home_wrestler_id: wrestlerId, home_open: !wrestlerId && !isNew }
+  const now = new Date().toISOString()
+  let e = (await db.from('live_bouts').update({ ...patch, [side === 'a' ? 'away_new_name' : 'home_new_name']: name, updated_at: now }).eq('card_id', card).eq('weight', weight)).error
+  if (e && /new_name/.test(e.message)) {
+    if (isNew) return { error: 'Run docs/migrations/20261215_live_new_wrestler.sql first' }
+    e = (await db.from('live_bouts').update({ ...patch, updated_at: now }).eq('card_id', card).eq('weight', weight)).error
+  }
   if (e) return { error: e.message }
   return scoreOpenWeight(card, weight, db)
 }
@@ -164,14 +176,15 @@ export async function setLineup(card: string, userId: string, weight: number, si
  *  one side open, the other with a wrestler → a forfeit win (6) for the other side; both open → a double forfeit (0);
  *  a lineup that's no longer open clears the forfeit it had. A bout already wrestled is left alone. */
 export async function scoreOpenWeight(card: string, weight: number, db: Db = createSupabaseAdmin()) {
-  const { data: b, error } = await db.from('live_bouts').select('away_wrestler_id, home_wrestler_id, away_open, home_open, winner, result_type').eq('card_id', card).eq('weight', weight).maybeSingle()
+  const { data: b, error } = await db.from('live_bouts').select('*').eq('card_id', card).eq('weight', weight).maybeSingle()
   if (error || !b) return error ? { error: error.message } : { ok: true }
+  const awayHas = b.away_wrestler_id || b.away_new_name, homeHas = b.home_wrestler_id || b.home_new_name
   const auto = b.result_type === 'FORFEIT' || b.result_type === 'DFF'
   if (b.winner && !auto) return { ok: true }
   const want: { winner: 'a' | 'b' | null; rt: string | null } =
     b.away_open && b.home_open ? { winner: null, rt: 'DFF' }
-    : b.away_open && b.home_wrestler_id ? { winner: 'b', rt: 'FORFEIT' }
-    : b.home_open && b.away_wrestler_id ? { winner: 'a', rt: 'FORFEIT' }
+    : b.away_open && homeHas ? { winner: 'b', rt: 'FORFEIT' }
+    : b.home_open && awayHas ? { winner: 'a', rt: 'FORFEIT' }
     : { winner: null, rt: null }
   if (!want.rt && !auto) return { ok: true }
   const pts = want.winner ? POINTS.FORFEIT : 0
@@ -252,7 +265,9 @@ function unready(s: LiveState | null): string | null {
   if (open.length) return `${open.length} weight${open.length === 1 ? '' : 's'} not scored yet: ${open.map(b => b.weight).join(', ')}`
   // every result needs its wrestlers: both for a bout, the winner for a forfeit (rehearsal 2026-12-04: weights with no
   // projected wrestler could be scored with nobody on the line)
-  const who = s.bouts.filter(b => b.result_type !== 'DFF' && (b.result_type === 'FORFEIT' ? !(b.winner === 'a' ? b.away_wrestler_id : b.home_wrestler_id) : !b.away_wrestler_id || !b.home_wrestler_id))
+  // a New Wrestler counts as someone on the line (Kyle 2026-12-15: a coach can finalize with one; we add the profile after)
+  const has = (b: LiveState['bouts'][number], side: 'a' | 'b') => (side === 'a' ? !!b.away_wrestler_id || !!b.away_new : !!b.home_wrestler_id || !!b.home_new)
+  const who = s.bouts.filter(b => b.result_type !== 'DFF' && (b.result_type === 'FORFEIT' ? !has(b, b.winner === 'a' ? 'a' : 'b') : !has(b, 'a') || !has(b, 'b')))
   if (who.length) return `Pick the wrestlers first at ${who.map(b => b.weight).join(', ')}.`
   return null
 }
@@ -334,6 +349,10 @@ export async function finalize(card: string, user: { id: string; email: string |
     return {
       dual_meet_id: dualId, weight_class: b.weight, order_index: b.order_index,
       wrestler_a_id: homeW, wrestler_b_id: awayW, school_a_id: d.home_school_id, school_b_id: d.away_school_id,
+      // a New Wrestler has no profile yet: its side stays empty (the site shows TBD) and the name typed is kept, admin-only,
+      // for adding the wrestler off the official results. A bout a New Wrestler won has no winner_id until then; the team
+      // points are right either way.
+      ...(b.home_new ? { wrestler_a_name_raw: b.home_name } : {}), ...(b.away_new ? { wrestler_b_name_raw: b.away_name } : {}),
       winner_id: winnerId, result_type: DB_TYPE[b.result_type ?? ''] ?? b.result_type, result_detail: detail,
       fall_time_seconds: b.fall_time_seconds, winner_score: b.winner_score, loser_score: b.loser_score,
       team1_points: b.home_points, team2_points: b.away_points,
