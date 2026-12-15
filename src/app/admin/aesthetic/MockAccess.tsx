@@ -122,7 +122,7 @@ export function MockAccess({ girls }: { girls: boolean }) {
           </div>
           {!menu && <p className="mt-1 text-xs text-slate-500">Press Show me in step 5, or the menu button here.</p>}
         </Step>
-        <Step n={7} title="Media contact pop-up" note="Once a day when they come to the site signed in, until they press Yes or it has been asked 10 times. It stops for good once you tick Media contact for the program in School Contacts.">
+        <Step n={7} title="Media contact pop-up" note="Once a day when they come to the site signed in, until they press Yes or it has been asked 10 times. It stops for good once you tick Media contact for the program in School Contacts, or once the program live scores a match with our score tool.">
           <MediaDemo school={`${who.school} ${girls ? 'girls' : 'boys'}`} />
         </Step>
         <Step n={8} title="Help, in their school area" note="A new Help item under Downloads in the side bar. The form emails info@matwhizzer.com (replying answers the coach) and shows in your notifications.">

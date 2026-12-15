@@ -7,7 +7,7 @@
 - **Migration:** `docs/migrations/20261215_outreach_templates_label.sql`
 - **Change:** `ALTER TABLE outreach_templates ADD COLUMN IF NOT EXISTS label text`.
 - **Readers / writers:** Approval Center message centers (all three tabs): templates added by hand are saved under `custom:<tab>:<id>` with their name in `label` (`src/lib/approvalMessages.ts` loadCustom / saveCustomTemplate / deleteCustomTemplate). Built-in replies leave it null.
-- **Status:** NOT RUN YET (Kyle runs it; until then "Save as a new template" says to run it and everything else works).
+- **Status:** run by Kyle 2026-12-15 (verify returned 1).
 
 ## 2026-12-14 — outreach_templates: allowed-key rule dropped
 

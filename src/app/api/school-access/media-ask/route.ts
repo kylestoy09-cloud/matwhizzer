@@ -2,6 +2,9 @@
 // with school access when it comes to the site signed in, once a day, until it says Yes or has been asked 10 times.
 // After a Yes: if the program has wrestled a dual since and it still isn't marked a media contact (School Contacts →
 // Media contact, which Kyle ticks when results arrive by email), the next pop-up says the results never reached us.
+// A program that has live scored a match with our score tool is never asked (Kyle 2026-12-15: "if they live score one
+// match through our scoring app, stop showing them this"): its own coach, assistant or approved parent scored at least
+// one bout of one of its duals.
 // Kept on the account (user_metadata.media_ask): { n, last, yes_at, miss_n, miss_last }.
 //   GET  → { show: null | 'ask' | 'missing', schools: [names], left }
 //   POST { answer: 'yes' | 'no' } → saved
@@ -25,7 +28,25 @@ async function open(db: ReturnType<typeof createSupabaseAdmin>, userId: string) 
   if (!acc?.length) return []
   const { data: mc } = await db.from('school_program_partners').select('school_id, program, media_contact').in('school_id', acc.map(a => a.school_id as number))
   const done = new Set((mc ?? []).filter(m => m.media_contact).map(m => `${m.school_id}:${m.program}`))
-  return acc.filter(a => !done.has(`${a.school_id}:${a.program}`)).map(a => ({ school_id: a.school_id as number, program: a.program as 'M' | 'F' }))
+  const left = acc.filter(a => !done.has(`${a.school_id}:${a.program}`)).map(a => ({ school_id: a.school_id as number, program: a.program as 'M' | 'F' }))
+  const out: typeof left = []
+  for (const p of left) if (!(await hasLiveScored(db, p.school_id, p.program))) out.push(p)
+  return out
+}
+
+/** has this program live scored a match itself? (a dual of its own, scored by one of its people, with a bout decided) */
+async function hasLiveScored(db: ReturnType<typeof createSupabaseAdmin>, schoolId: number, program: 'M' | 'F') {
+  const { data: duals } = await db.from('live_duals').select('card_id, scorer_id').eq('gender', program).or(`away_school_id.eq.${schoolId},home_school_id.eq.${schoolId}`).not('scorer_id', 'is', null).limit(500)
+  if (!duals?.length) return false
+  const [{ data: coaches }, { data: team }] = await Promise.all([
+    db.from('school_access').select('user_id').eq('school_id', schoolId).eq('program', program),
+    db.from('school_team_members').select('user_id').eq('school_id', schoolId).eq('program', program).eq('can_score', true),
+  ])
+  const ours = new Set([...(coaches ?? []), ...(team ?? [])].map(r => r.user_id as string))
+  const cards = duals.filter(d => ours.has(d.scorer_id as string)).map(d => d.card_id as string)
+  if (!cards.length) return false
+  const { count } = await db.from('live_bouts').select('card_id', { count: 'exact', head: true }).in('card_id', cards).not('winner', 'is', null)
+  return (count ?? 0) > 0
 }
 
 export async function GET() {
@@ -45,7 +66,9 @@ export async function GET() {
     const since = a.yes_at.slice(0, 10)
     const missed: string[] = []
     for (const p of progs) {
-      const { count } = await db.from('dual_meets').select('id', { count: 'exact', head: true }).eq('gender', p.program).gt('meet_date', since).lte('meet_date', today())
+      // boys and girls duals are separate tables
+      const duals = p.program === 'F' ? db.from('dual_meets_girls').select('id', { count: 'exact', head: true }) : db.from('dual_meets').select('id', { count: 'exact', head: true }).eq('gender', 'M')
+      const { count } = await duals.gt('meet_date', since).lte('meet_date', today())
         .not('team1_score', 'is', null).or(`team1_school_id.eq.${p.school_id},team2_school_id.eq.${p.school_id}`)
       if ((count ?? 0) > 0) missed.push(`${name.get(p.school_id) ?? 'your school'} ${p.program === 'F' ? 'girls' : 'boys'}`)
     }
