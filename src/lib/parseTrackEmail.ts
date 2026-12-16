@@ -14,7 +14,10 @@
 // score stays the meet's score and the importer's own check shows a difference.
 import type { ParsedMeet, ParsedMatch } from './parseDualMeet'
 
-const HEAD = /^(.+?)\s+vs\.\s+(.+?)\s+on\s+(\d{1,2}\/\d{1,2}\/\d{4})\.?\s*$/
+// The first line of a dual. Track writes it more than one way ("A vs. B on 12/12/2026." and, from 2026-12-15,
+// "SHAWNEE @ CHERRY HILL WEST ON 12/15/2026."), so it is read by its ending alone: any line that closes with
+// "on <date>". The teams come from the score line, and a block with no score line and bouts is dropped below.
+const HEAD = /^\S.*\s+on\s+(\d{1,2}\/\d{1,2}\/\d{4})\.?\s*$/i
 const SCORE = /^(.+?)\s+\(([^()]+)\)\s+(\d+(?:\.\d+)?)\s+(.+?)\s+\(([^()]+)\)\s+(\d+(?:\.\d+)?)\s*$/
 const BOUT = /^(\d{2,3})\s*:\s*(.+)$/
 
@@ -54,7 +57,7 @@ export function parseTrackEmail(raw: string): ParsedMeet[] {
   const seen = new Set<string>()
   starts.forEach((at, n) => {
     const block = lines.slice(at, starts[n + 1] ?? lines.length)
-    const date = HEAD.exec(block[0])![3]
+    const date = HEAD.exec(block[0])![1]
     const sc = block.map(l => SCORE.exec(l)).find(Boolean)
     if (!sc) return
     const team1 = sc[1].trim(), code1 = sc[2].trim(), team2 = sc[4].trim(), code2 = sc[5].trim()
@@ -93,6 +96,27 @@ export function parseTrackEmail(raw: string): ParsedMeet[] {
   })
   return meets
 }
+
+const GIRLS_ONLY = new Set([100, 107, 114, 145, 152, 185, 235]), BOYS_ONLY = new Set([106, 113, 144, 150, 157, 175, 190, 215, 285])
+/** what emailed_results keeps about an email's text: a dual and its summary, or 'other' */
+export function emailedFields(body: string) {
+  const m = parseTrackEmail(body)[0]
+  const ws = (m?.matches ?? []).map(x => x.listedWeight ?? x.weightClass)
+  const gender = ws.some(w => GIRLS_ONLY.has(w)) ? 'F' as const : ws.some(w => BOYS_ONLY.has(w)) ? 'M' as const : null
+  const [mm, dd, yy] = (m?.date ?? '').split('/')
+  return {
+    meet: m ?? null, gender,
+    row: {
+      kind: m ? 'dual' : 'other', gender: m ? gender : null, track_dual_id: m ? trackDualId(body) : null,
+      meet_date: m && yy ? `${yy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}` : null,
+      team1: m?.team1Name ?? null, team2: m?.team2Name ?? null, team1_score: m?.team1Score ?? null, team2_score: m?.team2Score ?? null, bouts: m?.matches.length ?? null,
+    },
+  }
+}
+
+/** two emails carry the same result: same teams, score and bouts (the links at the foot differ on every send) */
+export const sameResult = (a: ParsedMeet | null | undefined, b: ParsedMeet | null | undefined) =>
+  !!a && !!b && JSON.stringify([a.date, a.team1Name, a.team2Name, a.team1Score, a.team2Score, a.matches]) === JSON.stringify([b.date, b.team1Name, b.team2Name, b.team1Score, b.team2Score, b.matches])
 
 /** the dual's TrackWrestling id, from the link at the foot of the email */
 export const trackDualId = (text: string) => /[?&]dualId=(\d+)/.exec(text)?.[1] ?? null

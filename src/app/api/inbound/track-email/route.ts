@@ -6,12 +6,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Resend } from 'resend'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { parseTrackEmail, trackDualId } from '@/lib/parseTrackEmail'
+import { emailedFields, sameResult } from '@/lib/parseTrackEmail'
 import { checkParentDual } from '@/lib/parentDualCheck'
 
 export const dynamic = 'force-dynamic'
 
-const GIRLS_ONLY = new Set([100, 107, 114, 145, 152, 185, 235]), BOYS_ONLY = new Set([106, 113, 144, 150, 157, 175, 190, 215, 285])
 const plain = (html: string) => html
   .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
   .replace(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (_, href, t) => (String(t).includes(href) ? t : `${t} (${href})`))
@@ -34,20 +33,29 @@ export async function POST(req: NextRequest) {
   const { data: mail, error } = await resend.emails.receiving.get(id)
   if (error || !mail) return NextResponse.json({ error: error?.message ?? 'email not found' }, { status: 502 })   // Resend sends it again
   const body = (mail.text?.trim() || (mail.html ? plain(mail.html) : '')).slice(0, 200_000)
-  const meets = parseTrackEmail(body), m = meets[0]
-  const ws = (m?.matches ?? []).map(x => x.listedWeight ?? x.weightClass)
-  const gender = ws.some(w => GIRLS_ONLY.has(w)) ? 'F' : ws.some(w => BOYS_ONLY.has(w)) ? 'M' : null
-  const [mm, dd, yy] = (m?.date ?? '').split('/')
-  const { error: e } = await createSupabaseAdmin().from('emailed_results').upsert({
-    email_id: id, from_addr: mail.from ?? event.data?.from ?? null, subject: mail.subject ?? event.data?.subject ?? null, body: body || '(no text)',
-    kind: m ? 'dual' : 'other', gender: m ? gender : null, track_dual_id: m ? trackDualId(body) : null,
-    meet_date: m && yy ? `${yy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}` : null,
-    team1: m?.team1Name ?? null, team2: m?.team2Name ?? null, team1_score: m?.team1Score ?? null, team2_score: m?.team2Score ?? null, bouts: m?.matches.length ?? null,
+  const { meet: m, gender, row } = emailedFields(body)
+  const db0 = createSupabaseAdmin()
+  // One dual can be emailed more than once (2026-12-15: Shawnee at Cherry Hill West came three times, the third with
+  // corrected bouts). The same result again is kept but put away. A changed result stays new and the earlier,
+  // still-open copies are put away, so only the latest version is listed.
+  let repeat = false
+  const stale: string[] = []
+  if (m && row.track_dual_id) {
+    const { data: prior } = await db0.from('emailed_results').select('email_id, body, status').eq('track_dual_id', row.track_dual_id).neq('email_id', id).limit(20)
+    for (const p of prior ?? []) {
+      if (sameResult(emailedFields(String(p.body)).meet, m)) { if (p.status !== 'dismissed') repeat = true }
+      else if (p.status === 'new') stale.push(p.email_id as string)
+    }
+  }
+  const { error: e } = await db0.from('emailed_results').upsert({
+    email_id: id, from_addr: mail.from ?? event.data?.from ?? null, subject: mail.subject ?? event.data?.subject ?? null, body: body || '(no text)', ...row,
+    ...(repeat ? { status: 'dismissed', handled_by: 'repeat of an earlier email', handled_at: new Date().toISOString() } : {}),
   }, { onConflict: 'email_id', ignoreDuplicates: true })
   if (e) return NextResponse.json({ error: e.message }, { status: 500 })
+  if (!repeat && stale.length) await db0.from('emailed_results').update({ status: 'dismissed', handled_by: 'replaced by a newer email', handled_at: new Date().toISOString() }).in('email_id', stale)
   // a dual a parent scored: checked against this result at once; what differs is posted from the email and listed for
   // review (src/lib/parentDualCheck.ts). The email is then handled. Never fails the webhook.
-  if (m) {
+  if (m && !repeat) {
     try {
       const db = createSupabaseAdmin()
       for (const g of gender ? [gender] as const : ['M', 'F'] as const) {
