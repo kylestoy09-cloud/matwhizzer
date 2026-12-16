@@ -29,7 +29,8 @@ import type { PeopleMatch, PeopleSchool, PeopleWrestler, TagHit } from '@/lib/se
 type People = { schools: PeopleSchool[]; wrestlers: PeopleWrestler[]; matches?: PeopleMatch[]; from: string[] }
 
 type Listed = { id: string; kind: string; title: string; covers_date: string | null; publish_at: string; issue: number | null; status: string }
-type HubData = { draft: Edition | null; editions: Listed[]; options: TabOptions; now: string }
+type MatchDay = { date: string; duals: number; tournaments: number }
+type HubData = { draft: Edition | null; editions: Listed[]; options: TabOptions; now: string; days?: MatchDay[] }
 
 const API = '/api/admin/seven-things'
 const todayEt = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
@@ -210,6 +211,7 @@ export function SevenThingsHubClient({ gender, matchDay }: { gender: 'M' | 'F'; 
 
       {top === 'article' ? (
         <>
+          <MatchDays days={hub.days ?? []} editions={hub.editions} draft={draft} openDate={ed?.kind === 'from_yesterday' ? ed.covers_date : null} busy={busy} onStart={d => { setSub('from_yesterday'); start('from_yesterday', d) }} />
           {/* From Yesterday | Blank — one draft at a time */}
           <div className="mb-4 flex gap-1">
             {([['from_yesterday', 'From Yesterday'], ['custom', 'Blank']] as const).map(([k, l]) => {
@@ -224,7 +226,7 @@ export function SevenThingsHubClient({ gender, matchDay }: { gender: 'M' | 'F'; 
             draft ? <p className="text-sm text-slate-500">The {draft.kind === 'custom' ? 'blank' : 'From Yesterday'} draft is open. Publish or discard it to start another.</p>
               : <StartPanel key={sub} kind={sub} busy={busy} onStart={start} day0={sub === 'from_yesterday' ? matchDay : undefined} />
           ) : (
-            <Workspace gender={gender} ed={ed} options={hub.options} patchEd={patchEd} patchTab={patchTab} active={articleTab} setActive={setArticleTab} />
+            <Workspace gender={gender} ed={ed} options={hub.options} days={hub.days ?? []} patchEd={patchEd} patchTab={patchTab} active={articleTab} setActive={setArticleTab} />
           )}
           <Published editions={hub.editions} openId={ed?.id} onOpen={id => run(async () => {
             const r = await fetch(`${API}?gender=${gender}&id=${id}`); const j = await r.json()
@@ -243,6 +245,48 @@ export function SevenThingsHubClient({ gender, matchDay }: { gender: 'M' | 'F'; 
   )
 }
 
+/** The match days (Kyle 2026-12-16: "im getting confused on what days matches are included since im late on reports — we
+ *  need a way to differentiate"): every day with a dual or tournament on file, newest first, and where its From
+ *  Yesterday stands: published (its No. and the day it went out), the open draft, or nothing yet with a Start button. */
+function MatchDays({ days, editions, draft, openDate, busy, onStart }: { days: MatchDay[]; editions: Listed[]; draft: Edition | null; openDate: string | null; busy: boolean; onStart: (date: string) => void }) {
+  const [all, setAll] = useState(false)
+  if (!days.length) return null
+  const fy = editions.filter(e => e.kind === 'from_yesterday')
+  const missing = days.filter(d => !fy.some(e => e.covers_date === d.date) && !(draft?.kind === 'from_yesterday' && draft.covers_date === d.date)).length
+  const shown = all ? days : days.slice(0, 10)
+  return (
+    <div className="mb-4 border border-slate-200">
+      <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 text-xs">
+        <b className="text-sm text-slate-800">Match days</b>
+        <span className="text-slate-500">{missing ? `${missing} with no From Yesterday` : 'every match day has a From Yesterday'}</span>
+        {days.length > 10 && <button className="ml-auto text-blue-700 underline" onClick={() => setAll(!all)}>{all ? 'Show the last 10' : `Show all ${days.length}`}</button>}
+      </div>
+      <table className="w-full text-sm">
+        <tbody>
+          {shown.map(d => {
+            const pub = fy.find(e => e.covers_date === d.date)
+            const isDraft = draft?.kind === 'from_yesterday' && draft.covers_date === d.date
+            return (
+              <tr key={d.date} className={`border-t border-slate-100 ${openDate === d.date ? 'bg-blue-50' : ''}`}>
+                <td className="px-3 py-1 font-semibold text-slate-800 whitespace-nowrap">{fmtDay(d.date)}</td>
+                <td className="px-3 py-1 text-slate-600 whitespace-nowrap">{d.duals} {d.duals === 1 ? 'dual' : 'duals'}{d.tournaments ? ` · ${d.tournaments} ${d.tournaments === 1 ? 'tournament' : 'tournaments'}` : ''}</td>
+                <td className="px-3 py-1">
+                  {pub ? <span className="text-slate-600"><span className="bg-green-100 px-1.5 text-xs font-semibold text-green-800">No. {pub.issue}</span> went out {fmtEastern(pub.publish_at)}</span>
+                    : isDraft ? <span className="bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">Draft open</span>
+                    : <>
+                        <span className="bg-red-100 px-1.5 text-xs font-semibold text-red-800">Not written</span>
+                        <button disabled={busy || !!draft} onClick={() => onStart(d.date)} title={draft ? 'A draft is open: publish or discard it first' : undefined} className="ml-2 text-xs text-blue-700 underline disabled:text-slate-400 disabled:no-underline">Start From Yesterday for this day</button>
+                      </>}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function StartPanel({ kind, busy, onStart, day0 }: { kind: 'from_yesterday' | 'custom'; busy: boolean; onStart: (k: 'from_yesterday' | 'custom', covers: string) => void; day0?: string }) {
   const [day, setDay] = useState(day0 ?? (kind === 'from_yesterday' ? yesterdayEt() : todayEt()))
   return (
@@ -257,7 +301,7 @@ function StartPanel({ kind, busy, onStart, day0 }: { kind: 'from_yesterday' | 'c
   )
 }
 
-function Workspace({ ed, gender, options, patchEd, patchTab, active: kept, setActive }: { ed: Edition; gender: 'M' | 'F'; options: TabOptions; patchEd: (f: (e: Edition) => Edition) => void; patchTab: (k: string, f: (t: Tab) => Tab) => void; active: string | null; setActive: (k: string) => void }) {
+function Workspace({ ed, gender, options, days, patchEd, patchTab, active: kept, setActive }: { ed: Edition; gender: 'M' | 'F'; options: TabOptions; days: MatchDay[]; patchEd: (f: (e: Edition) => Edition) => void; patchTab: (k: string, f: (t: Tab) => Tab) => void; active: string | null; setActive: (k: string) => void }) {
   const fy = ed.kind === 'from_yesterday'
   // the tab you were on; else the first one with writing in it; else the first one on
   const written = ed.tabs.find(t => t.things.some(x => x.replace(/<[^>]*>|&nbsp;/g, '').trim()))
@@ -295,8 +339,19 @@ function Workspace({ ed, gender, options, patchEd, patchTab, active: kept, setAc
     <label className="text-slate-600">Author <input value={ed.author ?? DEFAULT_AUTHOR} onChange={e => patchEd(x => ({ ...x, author: e.target.value }))} placeholder={DEFAULT_AUTHOR} className="ml-1 w-36 border border-slate-300 px-2 py-1 text-sm" /></label>
   )
 
+  // what this edition covers, said plainly (Kyle 2026-12-16: "im getting confused on what days matches are included")
+  const dayOn = ed.covers_date ? days.find(x => x.date === ed.covers_date) : undefined
+  const covers = ed.covers_date && (
+    <div className={`border px-3 py-1.5 text-sm ${dayOn ? 'border-slate-300 bg-slate-50 text-slate-800' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
+      <b>{fy ? 'Covers the matches of' : 'Report day:'} {fmtDay(ed.covers_date)}</b>
+      {dayOn ? <span className="ml-2 text-slate-600">{dayOn.duals} {dayOn.duals === 1 ? 'dual' : 'duals'}{dayOn.tournaments ? ` · ${dayOn.tournaments} ${dayOn.tournaments === 1 ? 'tournament' : 'tournaments'}` : ''} on file. Only that day&apos;s matches are in its Snap Shot, Daily Report and starter draft.</span>
+        : <span className="ml-2">No duals or tournaments are on file for this day{draft ? ': change the match day if this is the wrong one' : ''}.</span>}
+    </div>
+  )
+
   return (
     <div className="space-y-4">
+      {covers}
       {fy ? (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span className="font-semibold text-slate-800">Title: From Yesterday</span>
@@ -853,7 +908,7 @@ function Published({ editions, openId, onOpen, onPreview }: { editions: Listed[]
     <div className="mt-8">
       <h3 className="mb-2 text-sm font-bold text-slate-800">Published</h3>
       <table className="w-full border border-slate-200 text-sm">
-        <thead className="bg-slate-50"><tr>{['No.', 'Title', 'Goes out', '', ''].map((h, i) => <th key={i} className="px-3 py-1 text-left text-xs font-semibold uppercase text-slate-500">{h}</th>)}</tr></thead>
+        <thead className="bg-slate-50"><tr>{['No.', 'Title', 'Match day', 'Goes out', '', ''].map((h, i) => <th key={i} className="px-3 py-1 text-left text-xs font-semibold uppercase text-slate-500">{h}</th>)}</tr></thead>
         <tbody>
           {editions.map(e => {
             const isLive = Date.parse(e.publish_at) <= now
@@ -861,6 +916,7 @@ function Published({ editions, openId, onOpen, onPreview }: { editions: Listed[]
               <tr key={e.id} className={`border-t border-slate-100 ${e.id === openId ? 'bg-blue-50' : ''}`}>
                 <td className="px-3 py-1 font-mono">{e.issue}</td>
                 <td className="px-3 py-1">{e.title}</td>
+                <td className="px-3 py-1 text-slate-600">{e.covers_date ? fmtDay(e.covers_date) : ''}</td>
                 <td className="px-3 py-1 text-slate-600">{fmtEastern(e.publish_at)} {isLive ? <span className="ml-1 bg-green-100 px-1.5 text-xs font-semibold text-green-800">Live</span> : <span className="ml-1 bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">Scheduled</span>}</td>
                 <td className="px-3 py-1"><button onClick={() => onPreview(e.id)} className="text-xs text-blue-700 underline">Preview</button></td>
                 <td className="px-3 py-1"><button onClick={() => onOpen(e.id)} className="text-xs text-blue-700 underline">Edit</button></td>

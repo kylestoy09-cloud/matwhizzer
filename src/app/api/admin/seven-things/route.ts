@@ -90,7 +90,26 @@ export async function GET(req: NextRequest) {
       tabOptions(db, g, season.id),
     ])
     if (e1 || e2) return bad((e1 ?? e2)!.message, 500)
-    return NextResponse.json({ draft, editions: eds ?? [], options, season: season.id, now: new Date().toISOString() })
+    // the match days (Kyle 2026-12-16: "im getting confused on what days matches are included since im late on reports"):
+    // every day of the season through today with a dual or a tournament on file, so the hub can show which have an edition
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
+    const counts = new Map<string, { duals: number; tournaments: number }>()
+    const at = (d: string) => { if (!counts.has(d)) counts.set(d, { duals: 0, tournaments: 0 }); return counts.get(d)! }
+    for (let from = 0; ; from += 1000) {
+      const q = db.from(g === 'F' ? 'dual_meets_girls' : 'dual_meets').select(g === 'F' ? 'meet_date, meet_kind' : 'meet_date').eq('season_id', season.id).lte('meet_date', today).order('id').range(from, from + 999)
+      const { data, error } = await q
+      if (error) return bad(error.message, 500)
+      for (const m of (data ?? []) as unknown as { meet_date: string | null; meet_kind?: string | null }[]) if (m.meet_date && (g !== 'F' || !m.meet_kind || m.meet_kind === 'dual')) at(m.meet_date).duals++
+      if (!data || data.length < 1000) break
+    }
+    const { data: tours } = await db.from(g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments').select('start_date, end_date').eq('season', season.label).lte('start_date', today).limit(2000)
+    for (const t of (tours ?? []) as { start_date: string | null; end_date: string | null }[]) {
+      if (!t.start_date) continue
+      const end = t.end_date && t.end_date >= t.start_date ? (t.end_date > today ? today : t.end_date) : t.start_date
+      for (let d = t.start_date, n = 0; d <= end && n < 7; d = new Date(Date.parse(`${d}T12:00:00Z`) + 864e5).toISOString().slice(0, 10), n++) at(d).tournaments++
+    }
+    const days = [...counts].map(([date, c]) => ({ date, ...c })).sort((a, b) => b.date.localeCompare(a.date))
+    return NextResponse.json({ draft, editions: eds ?? [], options, season: season.id, days, now: new Date().toISOString() })
   } catch (e) {
     return bad(e instanceof Error ? e.message : String(e), 500)
   }

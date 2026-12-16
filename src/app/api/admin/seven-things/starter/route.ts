@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
       : scope.section === 'state' ? undefined
       : [...(await schoolSections(db as never, g))].filter(([, s]) => s === parseKey(key).value).map(([id]) => id)
     const totals = await snapshotTotals(db as never, g, season.id, date, ids)
-    const lines = await starterLines(db, g, season.id, date, label, data ?? null, totals.day, payload.tournaments ?? null)
+    const lines = await starterLines(db, g, season.id, date, label, data ?? null, totals.day, payload.tournaments ?? null, new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }))
     return NextResponse.json({ lines })
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 })

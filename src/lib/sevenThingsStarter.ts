@@ -24,11 +24,14 @@ const BY: Record<string, string> = { Fall: 'by fall', TF: 'by tech', MD: 'by maj
 const GOT: Record<string, string> = { Fall: 'the fall', TF: 'the tech', MD: 'the major', Dec: 'the decision', 'SV-1': 'the win in sudden victory', UTB: 'the win in the ultimate tiebreaker', TB: 'the win in a tiebreaker' }
 
 export async function starterLines(db: SupabaseClient, g: Side, seasonId: number, date: string, label: string,
-  data: SectionData | null, day: Totals | null, tournaments: TournamentsData | null): Promise<StarterLine[]> {
+  data: SectionData | null, day: Totals | null, tournaments: TournamentsData | null, today?: string): Promise<StarterLine[]> {
   const side = g === 'F' ? 'girls' : 'boys'
   const dow = new Date(`${date}T12:00:00Z`).getUTCDay()
   const night = dow === 6 || dow === 0 ? 'day' : 'night'
-  const when = dow === 6 ? 'on Saturday' : dow === 0 ? 'on Sunday' : 'last night'
+  // written late (Kyle 2026-12-16, behind on reports): more than a day after the match day, "last night" names the day
+  const late = !!today && (Date.parse(`${today}T12:00:00Z`) - Date.parse(`${date}T12:00:00Z`)) / 864e5 > 1.5
+  const dayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dow]
+  const when = dow === 6 || dow === 0 || late ? `on ${dayName}` : 'last night'
   const oos = (school: string) => /\((?:[^()]*,\s*)?[A-Z]{2}\)\s*$/.test(school)   // "William Penn (PA)", "Trinity High School (Camp Hill, PA)", a non-NJSIAA "(NJ)" prep
   const out: StarterLine[] = []
   const state = !label || /^state$/i.test(label)
