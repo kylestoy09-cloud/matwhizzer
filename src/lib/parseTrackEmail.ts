@@ -10,9 +10,9 @@
 //
 // The bout lines carry team codes; the score line says which school each code is, so every bout is given its
 // school's full name. The email prints no team points per bout: they are the standard ones for the result (6 fall /
-// forfeit / DQ / default, 5 tech fall, 4 major, 3 decision). A team deduction isn't in the email, so the printed team
-// score stays the meet's score and the importer's own check shows a difference.
-import type { ParsedMeet, ParsedMatch } from './parseDualMeet'
+// forfeit / DQ / default, 5 tech fall, 4 major, 3 decision). A team point deduction is a line of its own after the
+// bouts, in parentheses with the team's code first: "(ATCI Unsportmanlike Conduct at 150 -1.0)".
+import type { ParsedMeet, ParsedMatch, ParsedDeduction } from './parseDualMeet'
 
 // The first line of a dual. Track writes it more than one way ("A vs. B on 12/12/2026." and, from 2026-12-15,
 // "SHAWNEE @ CHERRY HILL WEST ON 12/15/2026."), so it is read by its ending alone: any line that closes with
@@ -20,6 +20,7 @@ import type { ParsedMeet, ParsedMatch } from './parseDualMeet'
 const HEAD = /^\S.*\s+on\s+(\d{1,2}\/\d{1,2}\/\d{4})\.?\s*$/i
 const SCORE = /^(.+?)\s+\(([^()]+)\)\s+(\d+(?:\.\d+)?)\s+(.+?)\s+\(([^()]+)\)\s+(\d+(?:\.\d+)?)\s*$/
 const BOUT = /^(\d{2,3})\s*:\s*(.+)$/
+const DEDUCT = /^\(\s*(\S+)\s+(.+?)\s+(-?\d+(?:\.\d+)?)\s*\)\s*$/
 
 function result(s: string): { resultType: string; resultDetail: string | null; pts: number } {
   s = s.trim()
@@ -88,8 +89,16 @@ export function parseTrackEmail(raw: string): ParsedMeet[] {
       })
     }
     if (!matches.length) return
+    // team point changes: "(CODE what happened -1.0)", for one of the two teams
+    const deductions: ParsedDeduction[] = []
+    for (const l of block) {
+      const d = DEDUCT.exec(l.trim())
+      if (!d || (d[1] !== code1 && d[1] !== code2)) continue
+      const pts = Number(d[3])
+      if (pts) deductions.push({ label: d[2].trim(), team1Points: d[1] === code1 ? pts : 0, team2Points: d[1] === code2 ? pts : 0 })
+    }
     const key = `${team1}|${team2}|${date}`
-    const meet: ParsedMeet = { rawText: block.join('\n').trim(), date, team1Name: team1, team2Name: team2, team1Score: Number(sc[3]), team2Score: Number(sc[6]), matches, deductions: [] }
+    const meet: ParsedMeet = { rawText: block.join('\n').trim(), date, team1Name: team1, team2Name: team2, team1Score: Number(sc[3]), team2Score: Number(sc[6]), matches, deductions }
     if (seen.has(key)) meet.isDuplicate = true
     seen.add(key)
     meets.push(meet)
@@ -116,7 +125,7 @@ export function emailedFields(body: string) {
 
 /** two emails carry the same result: same teams, score and bouts (the links at the foot differ on every send) */
 export const sameResult = (a: ParsedMeet | null | undefined, b: ParsedMeet | null | undefined) =>
-  !!a && !!b && JSON.stringify([a.date, a.team1Name, a.team2Name, a.team1Score, a.team2Score, a.matches]) === JSON.stringify([b.date, b.team1Name, b.team2Name, b.team1Score, b.team2Score, b.matches])
+  !!a && !!b && JSON.stringify([a.date, a.team1Name, a.team2Name, a.team1Score, a.team2Score, a.matches, a.deductions]) === JSON.stringify([b.date, b.team1Name, b.team2Name, b.team1Score, b.team2Score, b.matches, b.deductions])
 
 /** the dual's TrackWrestling id, from the link at the foot of the email */
 export const trackDualId = (text: string) => /[?&]dualId=(\d+)/.exec(text)?.[1] ?? null
