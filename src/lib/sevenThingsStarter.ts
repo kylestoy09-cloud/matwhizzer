@@ -29,7 +29,7 @@ export async function starterLines(db: SupabaseClient, g: Side, seasonId: number
   const dow = new Date(`${date}T12:00:00Z`).getUTCDay()
   const night = dow === 6 || dow === 0 ? 'day' : 'night'
   const when = dow === 6 ? 'on Saturday' : dow === 0 ? 'on Sunday' : 'last night'
-  const oos = (school: string) => /\([A-Z]{2}\)\s*$/.test(school)   // "William Penn (PA)": a team from another state
+  const oos = (school: string) => /\((?:[^()]*,\s*)?[A-Z]{2}\)\s*$/.test(school)   // "William Penn (PA)", "Trinity High School (Camp Hill, PA)", a non-NJSIAA "(NJ)" prep
   const out: StarterLine[] = []
   const state = !label || /^state$/i.test(label)
 
@@ -91,19 +91,26 @@ export async function starterLines(db: SupabaseClient, g: Side, seasonId: number
   if (one.length) {
     const lines = one.slice(0, 4).map(x => {
       const { w, l, score } = sides(x)
+      // against a team from another state: the result, plainly (Kyle 2026-12-16: "don't mark upsets for oos - we don't
+      // know the ranks - just talk about oos matches without ratings")
+      if (!w.rank && oos(w.name)) return `The ${ord(l.rank!)} ranked team in the state, ${S(l.name, l.id)}, fell to ${S(w.name, w.id)} ${score}. ${meetMarkHtml(x.dual_meet_id, 'match card')}`
       return w.rank
         ? `The ${ord(w.rank)} ranked team in the state, ${S(w.name, w.id)}, took down ${S(l.name, l.id)} ${score}. ${meetMarkHtml(x.dual_meet_id, 'match card')}`
         : `*** UPSET *** ${S(w.name, w.id)} took down the ${ord(l.rank!)} ranked team in the state, ${S(l.name, l.id)}, ${score}. ${meetMarkHtml(x.dual_meet_id, 'match card')}`
     })
     out.push({ what: `State ranked teams in action (${one.length})`, html: lines.join('<br>') })
   }
-  if (!both.length && !one.length && duals[0]) {
-    const { w, l, score } = sides(duals[0])
-    out.push({ what: 'Highest rated dual', html: `No state ranked teams were in action. The highest rated dual of the ${night} had ${S(w.name, w.id)} taking down ${S(l.name, l.id)} ${score}. ${meetMarkHtml(duals[0].dual_meet_id, 'match card')}` })
+  const njDual = duals.find(x => !oos(x.home_name) && !oos(x.away_name))
+  if (!both.length && !one.length && njDual) {
+    const { w, l, score } = sides(njDual)
+    out.push({ what: 'Highest rated dual', html: `No state ranked teams were in action. The highest rated dual of the ${night} had ${S(w.name, w.id)} taking down ${S(l.name, l.id)} ${score}. ${meetMarkHtml(njDual.dual_meet_id, 'match card')}` })
   }
 
   // ── 3. upsets ──
-  const ups = d.top_upsets_by_gap ?? []
+  // no highlight is about a team from another state (Kyle 2026-12-16: "never include highlights about out of state
+  // schools in this report"): their wrestlers have no ratings here, so an upset, a hardest match or a first win with one
+  // in it is left out, and the next one takes its place
+  const ups = (d.top_upsets_by_gap ?? []).filter(u => !oos(u.winner_school) && !oos(u.loser_school))
   if (ups[0]) {
     const u = ups[0]
     let html = `${who(u.winner_name, u.winner_id, u.winner_school)} had the biggest upset of the ${night}, taking down ${who(u.loser_name, u.loser_id, u.loser_school)} ${BY[u.result_type] ?? ''}`.trim() + '.'
@@ -113,13 +120,13 @@ export async function starterLines(db: SupabaseClient, g: Side, seasonId: number
   }
 
   // ── 4. the hardest match of the night ──
-  const top: RatedMatchRow | undefined = d.top_rated_matches?.[0]
+  const top: RatedMatchRow | undefined = (d.top_rated_matches ?? []).find(m => !oos(m.winner_school) && !oos(m.loser_school))
   if (top) {
     out.push({ what: 'Hardest match', html: `${who(top.winner_name, top.winner_id, top.winner_school)} had the hardest match of the ${night}, going up against ${who(top.loser_name, top.loser_id, top.loser_school)} at ${top.weight_class}. ${esc(lastName(top.winner_name))} got ${GOT[top.result_type] ?? 'the win'}.` })
   }
 
   // ── 5. quickest pin and tech ──
-  const pin = d.fastest_pin?.[0], tech = d.fastest_tech?.[0]
+  const pin = (d.fastest_pin ?? []).find(x => !oos(x.school_name)), tech = (d.fastest_tech ?? []).find(x => !oos(x.school_name))
   if (pin) {
     let html = `${W(pin.wrestler_name, pin.wrestler_id)} of ${S(pin.school_name)} only needed ${clock(pin.fall_time_sec)} to secure the quickest pin of the ${night}${pin.season_high ? ' and so far, the quickest pin of the year' : ''}.`
     if (tech) html += ` ${W(tech.wrestler_name, tech.wrestler_id)} of ${S(tech.school_name)} had the fastest tech fall${tech.season_high ? ' of the season' : ''}, racking up a 15 point advantage in ${clock(tech.fall_time_sec)}.`
@@ -140,35 +147,36 @@ export async function starterLines(db: SupabaseClient, g: Side, seasonId: number
   }
 
   // ── 7. the team with the most finishes ──
-  const stops = d.team_combined_stops?.[0]
+  const stops = (d.team_combined_stops ?? []).find(x => !oos(x.school_name))
   if (stops && stops.count > 1) {
     out.push({ what: 'Most finishes by a team', html: `${S(stops.school_name, stops.school_id)} led the ${night === 'day' ? 'day' : 'evening'}, ending ${stops.count} total matches early${stops.avg_time_sec != null ? ` with an average time of ${clock(Math.round(stops.avg_time_sec))}` : ''}.` })
   }
 
   // ── more: down to the wire, mat time, the most lopsided, streaks, tournaments ──
-  for (const f of (d.final_bout_wins ?? []).slice(0, 2)) {
+  for (const f of (d.final_bout_wins ?? []).filter(x => !oos(x.winning_school) && !oos(x.losing_school)).slice(0, 2)) {
     const nums = f.score.split(/[–-]/).map(Number).sort((x, y) => y - x)
     const ff = /^(for|ff|forfeit|m\.?for)/i.test(f.last_result_type)
     out.push({ what: 'Came down to the last bout', html: `${S(f.winning_school)} took their match with ${S(f.losing_school)} down to the wire, ${nums.join('-')}${nums[0] === nums[1] ? ' on criteria' : ''}. ${ff ? `A forfeit at ${f.last_weight_class} in the final bout of the ${night} decided it` : `${esc(f.last_winner_name)} got ${GOT[f.last_result_type] ?? 'the win'} at ${f.last_weight_class} in the final bout of the ${night} to secure the dub`}. ${meetMarkHtml(f.dual_meet_id, 'match card')}` })
   }
-  const quick = d.fastest_duals?.[0]
+  const quick = (d.fastest_duals ?? []).find(x => !oos(x.school1) && !oos(x.school2))
   if (quick && quick.bout_count >= (g === 'F' ? 6 : 10)) {
     out.push({ what: 'Least mat time in a dual', html: `Speaking of fast, the entire ${S(quick.school1)}/${S(quick.school2)} match had less than ${Math.floor(quick.total_seconds / 60) + 1} minutes of total action${quick.season_high ? ', the least of any dual this season' : ''}. ${meetMarkHtml(quick.dual_meet_id, 'match card')}` })
   }
   const lop = d.largest_margin
-  if (lop) {
+  if (lop && !oos(lop.winner_school) && !oos(lop.loser_school)) {
     const nums = lop.score.split(/[–-]/).map(Number).sort((x, y) => y - x)
     out.push({ what: 'Most lopsided dual', html: `${S(lop.winner_school)} had the most lopsided win of the ${night}, ${nums.join('-')} over ${S(lop.loser_school)}${lop.season_high ? ', the largest margin of the season' : ''}.` })
   }
   // a tournament school we can't match to one of ours is that event's code (never shown): the name goes without it
   const ofS = (school: string) => (schoolId.has(letters(school)) ? ` of ${S(school)}` : '')
   if (state && tournaments) {
-    const champ = tournaments.top_champs?.[0], low = tournaments.lowest_seed_wins?.[0], tu = tournaments.biggest_upset
+    const champ = (tournaments.top_champs ?? []).find(x => !oos(x.school_name)), low = (tournaments.lowest_seed_wins ?? []).find(x => !oos(x.school_name))
+    const tu = tournaments.biggest_upset && !oos(tournaments.biggest_upset.winner_school) && !oos(tournaments.biggest_upset.loser_school) ? tournaments.biggest_upset : null
     if (champ) out.push({ what: 'Toughest road to a title', html: `${W(champ.wrestler_name, champ.wrestler_id)}${ofS(champ.school_name)} had the toughest road to a title on the ${night}, winning ${champ.weight_class} at the ${esc(champ.tournament_name)}.` })
     if (low && low.seed > 2) out.push({ what: 'Lowest seed to win a title', html: `${W(low.wrestler_name, low.wrestler_id)}${ofS(low.school_name)} came in as the ${ord(low.seed)} seed at ${low.weight_class} and left the ${esc(low.tournament_name)} with the title.` })
     if (tu) out.push({ what: 'Biggest tournament upset', html: `The biggest upset on the tournament side came at the ${esc(tu.tournament_name)}, where ${esc(tu.winner_name)}${ofS(tu.winner_school)} took down ${esc(tu.loser_name)}${ofS(tu.loser_school)} ${BY[tu.result_type] ?? ''} at ${tu.weight_class}.`.replace(/\s+\./g, '.').replace(/\s+at /, ' at ') })
   }
-  const streak = d.streaks?.pin?.[0]
+  const streak = (d.streaks?.pin ?? []).find(x => !oos(x.school_name))
   if (streak && streak.streak_len >= 4) {
     out.push({ what: 'Longest pin streak (season to date: check that it grew this day)', html: `${W(streak.wrestler_name, streak.wrestler_id)} of ${S(streak.school_name, streak.school_id)} has now pinned ${streak.streak_len} straight, the longest active run in ${state ? 'the state' : esc(label)}.` })
   }
