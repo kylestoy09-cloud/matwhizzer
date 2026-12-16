@@ -350,6 +350,12 @@ function Workspace({ ed, gender, options, patchEd, patchTab, active: kept, setAc
           // side and the 7 things separately so that i can always see parts of the report and parts of 7 things")
           <div className="grid lg:sticky lg:top-0 lg:h-[calc(100vh-1rem)] lg:grid-cols-2 lg:divide-x lg:divide-slate-200">
             <div className="min-w-0 lg:overflow-y-auto">
+              <StarterCard key={`st-${ed.id}-${tab.key}`} tab={tab} gender={gender} date={ed.covers_date}
+                onFill={lines => patchTab(tab.key, t => {
+                  const things = [...t.things]
+                  for (const html of lines) { const i = things.findIndex(x => !plain(x)); if (i < 0) break; things[i] = html }
+                  return { ...t, things }
+                })} />
               <Boxes key={`${ed.id}-${tab.key}`} tab={tab} gender={gender} date={ed.covers_date} box={box} setBox={setBox}
                 tray={i => trays[trayKey(i)] ?? null} clearTray={i => setTrays(t => { const n = { ...t }; delete n[trayKey(i)]; return n })}
                 onChange={(things, tags) => patchTab(tab.key, t => ({ ...t, things, tags }))} />
@@ -705,6 +711,60 @@ function PeopleTray({ people, locked, onPut, onMatch, onClear }: { people: Peopl
       </div>}
       {!people.wrestlers.length && !people.schools.length && <p className="text-slate-500">No wrestlers or schools found in those lines.</p>}
       <p className="mt-1 text-[10px] text-slate-400">Click a name to drop it in where your cursor is. Change the words inside the highlight however you like (&quot;Prep&quot;, a nickname) — it stays one bold link. Ranking buttons show under the box once it&apos;s in. Match card drops in a green &quot;match card&quot; link to that dual — change its words however you like.</p>
+    </div>
+  )
+}
+
+/** Starter draft (Kyle 2026-12-16: "set up the 7 things articles for me so that i have something to go off of when i don't
+ *  have the time to dig into"): the things he tracks, each written from this tab's Snap Shot the way he has written it
+ *  (src/lib/sevenThingsStarter.ts). A line goes into the next empty box, names already tagged; nothing is saved or
+ *  published by this, and a box with writing in it is never touched. */
+function StarterCard({ tab, gender, date, onFill }: { tab: Tab; gender: 'M' | 'F'; date: string | null; onFill: (lines: string[]) => void }) {
+  const [lines, setLines] = useState<{ what: string; html: string }[] | null | 'loading'>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [used, setUsed] = useState<Set<number>>(new Set())
+  const [open, setOpen] = useState(false)
+  if (!date || !tab.on) return null
+  const empty = tab.things.filter(x => !plain(x)).length
+  const load = () => {
+    setOpen(true); setLines('loading'); setErr(null); setUsed(new Set())
+    fetch(`${API}/starter?gender=${gender}&date=${date}&key=${encodeURIComponent(tab.key)}&label=${encodeURIComponent(tab.label)}`).then(async r => {
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error ?? `Failed (${r.status})`)
+      setLines(j.lines ?? [])
+    }).catch(e => { setLines(null); setErr(e instanceof Error ? e.message : String(e)) })
+  }
+  const add = (idx: number[]) => { if (!Array.isArray(lines)) return; const take = idx.slice(0, empty); if (!take.length) return; onFill(take.map(i => lines[i].html)); setUsed(u => new Set([...u, ...take])) }
+  const sm = 'h-6 border border-slate-300 bg-white px-1.5 text-xs hover:bg-slate-100 disabled:opacity-40'
+  if (!open) return (
+    <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
+      <button onClick={load} className="border border-blue-700 bg-blue-600 px-2 py-0.5 font-semibold text-white hover:bg-blue-500">Starter draft…</button>
+      <span className="ml-2 text-slate-500">lines written from {tab.label}&apos;s Snap Shot for {fmtDay(date)}, to edit. Nothing is put in a box until you click.</span>
+    </div>
+  )
+  const left = Array.isArray(lines) ? lines.map((_, i) => i).filter(i => !used.has(i)) : []
+  return (
+    <div className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+      <div className="mb-1 flex flex-wrap items-center gap-1.5">
+        <b className="text-slate-700">Starter draft · {tab.label} · {fmtDay(date)}</b>
+        {Array.isArray(lines) && <button className={`${sm} border-blue-700 bg-blue-600 font-semibold text-white hover:bg-blue-500`} disabled={!empty || !left.length} onClick={() => add(left)}>Fill the {empty} empty {empty === 1 ? 'box' : 'boxes'}</button>}
+        <button className={sm} onClick={load} disabled={lines === 'loading'}>Rebuild</button>
+        <button className="ml-auto text-slate-500 underline" onClick={() => setOpen(false)}>Close</button>
+      </div>
+      {lines === 'loading' ? <p className="text-slate-500">Building the day&apos;s Snap Shot… ({gender === 'M' ? 'about 30 seconds' : 'about 10 seconds'})</p>
+        : err ? <p className="text-red-700">Couldn&apos;t build it: {err}</p>
+        : Array.isArray(lines) && !lines.length ? <p className="text-slate-500">Nothing on file for {tab.label} on this day.</p>
+        : Array.isArray(lines) && (
+          <ol className="space-y-1.5">
+            {lines.map((l, i) => (
+              <li key={i} className={`flex gap-2 ${used.has(i) ? 'opacity-40' : ''}`}>
+                <button className={`${sm} shrink-0`} disabled={used.has(i) || !empty} onClick={() => add([i])} title="Put this line in the next empty box">{used.has(i) ? 'In a box' : '+ box'}</button>
+                <div className="min-w-0"><div className="font-semibold text-slate-500">{l.what}</div><div className="text-slate-800 [&_mark]:bg-yellow-100" dangerouslySetInnerHTML={{ __html: l.html }} /></div>
+              </li>
+            ))}
+          </ol>
+        )}
+      {Array.isArray(lines) && lines.length > 0 && <p className="mt-1.5 text-slate-400">Every name and number is from the Snap Shot. These are starting lines: put them in boxes, then reorder and rewrite. Your opener is yours.</p>}
     </div>
   )
 }
