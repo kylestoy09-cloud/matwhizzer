@@ -7,7 +7,7 @@
 - **Migration:** `docs/migrations/20261215_girls_wrestler_home_schools.sql`
 - **Change:** new table `girls_wrestler_home_schools (season_id, wrestler_id, school_id, name, logo_url, …)`, PK (season_id, wrestler_id); RLS on, GRANT ALL to service_role. For Greater Egg Harbor Regional Girls Wrestling: the team is the girl's school for the season, this row is the school she represents (a school on file, or a name + logo only, as for ACIT). The team's member schools are `school_coops` rows (existing table).
 - **Readers / writers:** `src/lib/homeSchools.ts`; wrestler profile header (`WrestlerProfileCore`, `WrestlerHeader`), school page (`SchoolProfileCore`: a member school's page lists only its own girls), school search. Written by script for now.
-- **Status:** NOT RUN YET.
+- **Status:** run by Kyle 2026-12-15 (verify returned 1). Data: `scripts/gehr_girls_team_20261215.mts --apply` run 2026-12-15 (new school 1378; backup `docs/migrations/backups/20261215_gehr_girls_team.json`).
 
 ## 2026-12-15 — sponsor_settings (thank-you bar wording and font)
 

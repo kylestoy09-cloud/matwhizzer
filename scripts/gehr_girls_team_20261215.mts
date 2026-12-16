@@ -104,7 +104,7 @@ console.log(`  Absegami's co-op name row removed   ${nameRow.length} ("${nameRow
 console.log(`  Absegami on the girls list          "${listRow[0]?.display_name}" → "Absegami"`)
 console.log(`\nADD:`)
 console.log(`  the school, its logo, colors #2c3131 / #383a3b, district 12, region 12`)
-console.log(`  3 member rows (school_coops), head coach copied from Absegami: ${coach.map(c => c.name).join(', ') || 'none on file'}`)
+console.log(`  3 member rows (school_coops), head coach Samantha Dingfeld`)
 console.log(`  name matches at the team for        ${rosterIds.length} girls`)
 console.log(`  home-school tags                    ${tagged.filter(t => t.line?.wrestler_id).length} of ${COACH_LIST.length} on the coach's list`)
 for (const s of Object.keys(SCHOOL)) console.log(`      ${s.padEnd(12)} ${tagged.filter(t => t.school === s && t.line?.wrestler_id).length}`)
@@ -150,7 +150,8 @@ await run('girls profile', db.from('girls_school_profiles').insert({ school_id: 
 await run('district', db.from('girls_school_districts').insert({ school_id: NEW, season_id: SEASON, district_id: 12 }))
 await run('region', db.from('girls_school_regions').insert({ school_id: NEW, season_id: SEASON, region_id: 12 }))
 await run('aliases', db.from('school_aliases').insert([{ school_id: NEW, alias: NAME, alias_type: 'display_name' }, { school_id: NEW, alias: 'Greater Egg Harbor Regional Girls Wrestling', alias_type: 'display_name' }, { school_id: NEW, alias: 'Greater Egg Harbor', alias_type: 'display_name' }, { school_id: NEW, alias: 'GEHR', alias_type: 'abbreviation' }]))
-if (coach.length) await run('head coach', db.from('girls_coaches').insert(coach.map(c => ({ school_id: NEW, season_id: SEASON, name: c.name, title: c.title, email: c.email, phone: c.phone, is_active: true }))))
+// the team's head coach (Kyle 2026-12-15)
+await run('head coach', db.from('girls_coaches').insert({ school_id: NEW, season_id: SEASON, name: 'Samantha Dingfeld', title: 'Head Coach', email: process.env.GEHR_COACH_EMAIL ?? null, is_active: true }))
 
 // ── the three schools: part of the team this season ──────────────────────────────
 for (const m of MEMBERS) {
@@ -180,10 +181,8 @@ for (const e of events) {
   }
   await run(`event ${e.date_start} ${name}`, db.from('girls_schedule_events').update({ teams, key, name, host_school_id: swap(e.host_school_id), home_school_id: swap(e.home_school_id), away_school_id: swap(e.away_school_id) }).eq('id', e.id))
 }
-if (matchups.length) {
-  await run('pairings a', db.from('girls_schedule_matchups').update({ school_a: NEW }).in('id', matchups.filter(m => m.school_a === OLD).map(m => m.id)))
-  await run('pairings b', db.from('girls_schedule_matchups').update({ school_b: NEW }).in('id', matchups.filter(m => m.school_b === OLD).map(m => m.id)))
-}
+// pairings: school_a is the lower id (girls_schedule_matchups_check; the first run stopped here on 2026-12-15 and was finished by hand)
+for (const m of matchups) { const other = (m.school_a === OLD ? m.school_b : m.school_a) as number; await run(`pairing ${other}`, db.from('girls_schedule_matchups').update({ school_a: Math.min(other, NEW), school_b: Math.max(other, NEW) }).eq('id', m.id)) }
 if (listings.length) await run('Track schedule lines', db.from('girls_schedule_listings').update({ school_id: NEW }).in('id', listings.map(l => l.id)))
 for (const [t, list] of [['in_season_tournament_participants_girls', parts], ['in_season_tournament_draws_girls', draws], ['in_season_tournament_seeds_girls', seeds]] as const)
   if (list.length) await run(t, db.from(t).update({ school_id: NEW }).in('id', list.map(x => x.id)))
@@ -195,6 +194,17 @@ if (transfers.length) await run('transfer lines', db.from('girls_transfers').upd
 // later imports: these names at the team are these girls
 const names = roster.filter(r => r.wrestler_id).map(r => ({ raw_name: r.name as string, school_id: NEW, wrestler_id: r.wrestler_id as string }))
 if (names.length) await run('name matches', db.from('wrestler_name_aliases').upsert(names, { onConflict: 'raw_name,school_id' }))
+
+// Jesenya Campos (ACIT, sophomore; Kyle 2026-12-15): no profile on file, so one is made, as + New wrestler does
+const dupe = await rows(db.from('wrestlers').select('id').eq('gender', 'F').ilike('first_name', 'Jesenya').ilike('last_name', 'Campos'), 'dupe')
+if (dupe.length) die('Jesenya Campos already has a profile')
+const now = new Date().toISOString()
+const jc = await run('Jesenya Campos profile', db.from('wrestlers').insert({ first_name: 'Jesenya', last_name: 'Campos', gender: 'F', is_stub: false, is_oos: false, graduation_year: 2029, grade: 'So', grade_confirmed_at: now, grade_confirmed_source: 'manual' }).select('id').single())
+await run('her roster line', db.from('girls_season_rosters').insert({ season_id: SEASON, school_id: NEW, name: 'Jesenya Campos', weight: null, grade: 'So', wrestler_id: jc.id, match: 'wrestler', status: 'confirmed', reviewed_at: now, reviewed_by: BY }))
+await run('her school history', db.from('wrestler_school_history').insert({ wrestler_id: jc.id, school_id: NEW, start_date: now.slice(0, 10), is_confirmed_transfer: false, created_via: 'initial' }))
+await run('her name match', db.from('wrestler_name_aliases').upsert({ raw_name: 'Jesenya Campos', school_id: NEW, wrestler_id: jc.id }, { onConflict: 'raw_name,school_id' }))
+const campos = tagged.find(t => t.name === 'Jesenya Campos')!
+campos.line = { wrestler_id: jc.id }
 
 // ── each girl's own school ───────────────────────────────────────────────────────
 const tags = tagged.filter(t => t.line?.wrestler_id).map(t => {
