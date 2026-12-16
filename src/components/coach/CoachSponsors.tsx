@@ -3,7 +3,7 @@
 // pages. Upload the image, paste the link, choose where each sponsor travels (anywhere, or named pages), or waive a
 // page so Mat Whizzer's sponsors take the school's turns there. The split itself is Mat Whizzer's. Saved at once
 // (/api/coach/sponsors); the demo area keeps everything in the browser.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { DEFAULT_SPLIT, SPONSORS_LIVE, SPONSOR_PAGES, pageLabel, type Split } from '@/lib/sponsorPages'
 
 type Banner = { id: string; side: 'M' | 'F' | 'B'; sponsor_name: string | null; image_url: string; image_phone_url: string | null; link_url: string | null; pages: string[]; active: boolean; shows: number; clicks: number; shows30: number; clicks30: number }
@@ -22,19 +22,52 @@ function SitePreview({ img, phone, name, schoolId, program, meet }: { img: strin
     ...(meet ? [{ label: 'A score card', href: `/meets/${meet}?${q}` }] : []),
     { label: 'Standings', href: `/${side}/standings?${q}` },
   ]
+  // Kyle 2026-12-15: "give this a switch so you can see the desktop version and the mobile version"
+  const [view, setView] = useState<'phone' | 'computer'>('phone'), [at, setAt] = useState(0)
+  const box = useRef<HTMLDivElement>(null), [wide, setWide] = useState(0)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const fit = () => setWide(el.clientWidth)
+    fit()
+    const ro = new ResizeObserver(fit); ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const tab = (on: boolean) => `px-3 py-1 text-xs font-semibold border ${on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'}`
+  const scale = wide ? Math.min(1, wide / 1280) : 0.5
+  const shown = pages[Math.min(at, pages.length - 1)]
   return (
     <div className="mt-2 border border-slate-300 bg-white p-3">
-      <p className="text-sm font-bold">How it will look on the site</p>
-      <p className="text-xs text-slate-500">On a phone. Open one full size to see it on a computer.</p>
-      <div className="mt-2 flex gap-4 overflow-x-auto pb-2">
-        {pages.map(p => (
-          <div key={p.label} className="shrink-0">
-            <p className="text-xs font-semibold text-slate-700">{p.label} <a href={p.href} target="_blank" rel="noreferrer" className="ml-1 font-normal text-blue-700 underline">full size</a></p>
-            <div className="mt-1 h-[420px] w-[244px] overflow-hidden rounded-xl border-4 border-slate-900">
-              <iframe src={p.href} title={p.label} className="h-[672px] w-[390px] origin-top-left bg-white" style={{ transform: 'scale(0.605)' }} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-bold">How it will look on the site</p>
+        <div className="flex">
+          <button type="button" className={tab(view === 'phone')} onClick={() => setView('phone')}>Phone</button>
+          <button type="button" className={tab(view === 'computer')} onClick={() => setView('computer')}>Computer</button>
+        </div>
+      </div>
+      <div ref={box} className="mt-2">
+        {view === 'phone' ? (
+          <div className="flex gap-4 overflow-x-auto pb-2">
+            {pages.map(p => (
+              <div key={p.label} className="shrink-0">
+                <p className="text-xs font-semibold text-slate-700">{p.label} <a href={p.href} target="_blank" rel="noreferrer" className="ml-1 font-normal text-blue-700 underline">full size</a></p>
+                <div className="mt-1 h-[420px] w-[244px] overflow-hidden rounded-xl border-4 border-slate-900">
+                  <iframe src={p.href} title={p.label} className="h-[672px] w-[390px] origin-top-left bg-white" style={{ transform: 'scale(0.605)' }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              {pages.map((p, i) => <button key={p.label} type="button" className={tab(i === at)} onClick={() => setAt(i)}>{p.label}</button>)}
+              <a href={shown.href} target="_blank" rel="noreferrer" className="text-xs text-blue-700 underline">full size</a>
+            </div>
+            <div className="mt-2 overflow-hidden border-2 border-slate-900" style={{ height: Math.round(760 * scale) }}>
+              <iframe key={shown.href} src={shown.href} title={shown.label} className="h-[760px] w-[1280px] origin-top-left bg-white" style={{ transform: `scale(${scale})` }} />
             </div>
           </div>
-        ))}
+        )}
       </div>
     </div>
   )
