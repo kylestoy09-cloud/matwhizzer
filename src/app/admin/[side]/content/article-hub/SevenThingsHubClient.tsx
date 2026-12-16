@@ -197,8 +197,14 @@ export function SevenThingsHubClient({ gender, matchDay }: { gender: 'M' | 'F'; 
             <button disabled={busy} onClick={() => openPreview(ed.id)} className={`${btn} border-slate-300 bg-white hover:bg-slate-100`}>Preview</button>
             <button disabled={busy} onClick={() => openEmail(ed.id)} className={`${btn} border-slate-300 bg-white hover:bg-slate-100`}>Email</button>
             {ed.status === 'draft' && <button disabled={busy} onClick={publish} className={`${btn} border-blue-700 bg-blue-600 text-white hover:bg-blue-500`}>Publish</button>}
-            {editingPublished && !live && (
-              <button disabled={busy} onClick={() => run(async () => { const { edition } = await call<{ edition: Edition }>({ gender, action: 'unpublish', id: ed.id }); await refresh(edition) })} className={`${btn} border-slate-300 bg-white hover:bg-slate-100`}>Unpublish</button>
+            {editingPublished && (
+              <button disabled={busy} title={live ? 'Off the site and back to a draft you can fix and publish again' : undefined}
+                onClick={() => { if (!live || confirm('Take this edition off the site? It becomes the open draft again, and the editions after it move up a number.')) run(async () => { const { edition } = await call<{ edition: Edition }>({ gender, action: 'unpublish', id: ed.id }); await refresh(edition) }) }}
+                className={`${btn} border-slate-300 bg-white hover:bg-slate-100`}>{live ? 'Take down (back to draft)' : 'Unpublish'}</button>
+            )}
+            {editingPublished && (
+              <button disabled={busy} onClick={() => { if (confirm(`Delete "${ed.title || 'From Yesterday'}"${ed.issue ? ` (No. ${ed.issue})` : ''}? It comes off the site and out of the hub. The editions after it move up a number.`)) run(async () => { await call({ gender, action: 'delete', id: ed.id }); await refresh(null) }) }}
+                className={`${btn} border-red-300 bg-white text-red-700 hover:bg-red-50`}>Delete</button>
             )}
             {editingPublished && <button disabled={busy} onClick={() => refresh(null)} className={`${btn} border-slate-300 bg-white hover:bg-slate-100`}>Close</button>}
             {ed.status === 'draft' && (
@@ -354,7 +360,7 @@ function Workspace({ ed, gender, options, days, patchEd, patchTab, active: kept,
       {covers}
       {fy ? (
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="font-semibold text-slate-800">Title: From Yesterday</span>
+          <label className="font-semibold text-slate-800">Title <input value={ed.title} onChange={e => patchEd(x => ({ ...x, title: e.target.value }))} placeholder="From Yesterday" className="ml-1 w-56 border border-slate-300 px-2 py-1 text-sm font-normal" /></label>
           <label className="text-slate-600">Match day <input type="date" disabled={!draft} value={ed.covers_date ?? ''} onChange={e => patchEd(x => ({ ...x, covers_date: e.target.value }))} className="ml-1 border border-slate-300 px-2 py-1 font-mono text-sm" /></label>
           {authorBox}
           {ed.covers_date && <span className="text-xs text-slate-500">posts {fmtDay(new Date(Date.parse(`${ed.covers_date}T12:00:00Z`) + 864e5).toISOString().slice(0, 10))} at noon</span>}

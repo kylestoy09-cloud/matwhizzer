@@ -31,6 +31,14 @@ async function nextIssue(g: Side): Promise<number> {
   return Math.max(1, Number(top?.issue ?? 1)) + 1
 }
 
+/** an edition left the published list: the ones numbered after it move up one, so the numbers have no gap */
+async function closeIssueGap(g: Side, issue: number | null) {
+  if (issue == null) return
+  const db = createSupabaseAdmin()
+  const { data } = await db.from(table(g)).select('id, issue').eq('status', 'scheduled').gt('issue', issue).order('issue')
+  for (const e of (data ?? []) as { id: string; issue: number }[]) await db.from(table(g)).update({ issue: e.issue - 1 }).eq('id', e.id)
+}
+
 async function load(g: Side, id: string): Promise<Edition | null> {
   const { data, error } = await createSupabaseAdmin().from(table(g)).select('*').eq('id', id).maybeSingle()
   if (error) throw new Error(error.message)
@@ -147,7 +155,9 @@ export async function POST(req: NextRequest) {
       const fy = cur.kind === 'from_yesterday'
       const patch: Record<string, unknown> = {
         tabs: fy ? tabs.map((t: Tab) => ({ ...t, report_on: true })) : tabs,
-        title: fy ? FROM_YESTERDAY : String(b.title ?? cur.title).slice(0, 120),
+        // From Yesterday's title can be changed (Kyle 2026-12-16: "let me edit from yesterday as a title in case i am ever
+        // late"); left blank it is From Yesterday
+        title: fy ? (String(b.title ?? cur.title).trim().slice(0, 120) || FROM_YESTERDAY) : String(b.title ?? cur.title).slice(0, 120),
         updated_at: new Date().toISOString(),
       }
       // the match day (From Yesterday) / the report's day (blank): set while it's a draft
@@ -185,11 +195,15 @@ export async function POST(req: NextRequest) {
 
     if (b.action === 'unpublish') {
       if (cur.status !== 'scheduled') return bad('Not published')
-      if (cur.publish_at && new Date(cur.publish_at) <= new Date()) return bad('Already live — it can still be edited and saved')
+      // a live one can be taken down too (Kyle 2026-12-16: "i posted by accident"): off the site, back to the draft; the
+      // editions after it move up a number
+      const wasLive = !!cur.publish_at && new Date(cur.publish_at) <= new Date()
       const { data: have } = await db.from(T).select('id').eq('status', 'draft').maybeSingle()
       if (have) return bad('Another draft is open — finish or discard it first', 409)
       const { data, error } = await db.from(T).update({ status: 'draft', publish_at: null, issue: null, updated_at: new Date().toISOString() }).eq('id', cur.id).select('*').single()
       if (error) return bad(error.message, 500)
+      await closeIssueGap(g, cur.issue)
+      if (wasLive) { try { await db.rpc('log_admin_activity', { p_admin_email: by, p_action: 'take_down', p_entity_type: T, p_entity_id: cur.id, p_details: { issue: cur.issue, title: cur.title, covers_date: cur.covers_date } }) } catch { /* non-fatal */ } }
       revalidateTag(SEVEN_THINGS_TAG, { expire: 0 })   // the home page and Insight show it on the next load
       return NextResponse.json({ edition: data })
     }
@@ -220,6 +234,21 @@ export async function POST(req: NextRequest) {
       const tabs = cur.tabs.map(t => ({ ...t, picks: t.picks.map(p => (typeof pos[p.id] === 'number' ? { ...p, wpos: Math.max(0, Math.floor(pos[p.id] as number)) } : p)) }))
       const { error } = await db.from(T).update({ tabs, updated_at: new Date().toISOString() }).eq('id', cur.id)
       if (error) return bad(error.message, 500)
+      revalidateTag(SEVEN_THINGS_TAG, { expire: 0 })
+      return NextResponse.json({ ok: true })
+    }
+    // delete a published edition (Kyle 2026-12-16: "i need to be able to delete an article too, i posted by accident"): off the
+    // site and gone from the hub; the whole edition is kept in the admin log, and the editions after it move up a number
+    if (b.action === 'delete') {
+      if (cur.status !== 'scheduled') return bad('Only a published edition is deleted here: a draft is discarded')
+      const { error: logErr } = await db.rpc('log_admin_activity', { p_admin_email: by, p_action: 'delete', p_entity_type: T, p_entity_id: cur.id, p_details: { edition: cur } })
+      if (logErr) return bad(`Not deleted: the copy for the admin log could not be saved (${logErr.message})`, 500)
+      await syncTagRows(db, g, { id: cur.id, tabs: [] }).catch(() => null)
+      const { error } = await db.from(T).delete().eq('id', cur.id).eq('status', 'scheduled')
+      if (error) return bad(error.message, 500)
+      await closeIssueGap(g, cur.issue)
+      // its match day's task on the Season dashboard is open again
+      if (cur.kind === 'from_yesterday' && cur.covers_date) await db.from('admin_tasks').update({ completed_at: null, completed_by: null }).eq('gender', g).eq('process_key', `seven_things:${cur.covers_date}`)
       revalidateTag(SEVEN_THINGS_TAG, { expire: 0 })
       return NextResponse.json({ ok: true })
     }
