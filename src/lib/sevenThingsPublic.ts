@@ -53,3 +53,21 @@ export const currentUpcomingWeek = (g: Side) => unstable_cache(async (): Promise
   const { data } = await createSupabaseAdmin().from(weeklyTable(g)).select('week_start').eq('status', 'published').gte('week_start', mondayOf(today)).lte('week_start', plusDays(today, 1)).order('week_start', { ascending: false }).limit(1).maybeSingle()
   return (data?.week_start as string | undefined) ?? null
 }, ['seven-things-upcoming-current', g, todayEastern()], { revalidate: 120, tags: [SEVEN_THINGS_TAG] })()
+
+// ── the Tournament Report (Kyle 2026-12-16): a week's tournaments, shown once he has posted that week ─────────────────
+import { buildTournamentReport, publishedWeeks, readSettings } from '@/lib/tournamentReport'
+import type { TournamentReportData, TRSettings } from '@/lib/tournamentReportShared'
+import { getWorkingSeason } from '@/lib/season-context'
+
+/** the weeks with a posted Tournament Report, newest first */
+export const tournamentReportWeeks = (g: Side) => unstable_cache(async (): Promise<string[]> => publishedWeeks(createSupabaseAdmin(), g),
+  ['tournament-report-weeks', g], { revalidate: 120, tags: [SEVEN_THINGS_TAG] })()
+
+/** one posted week's report (null when that week isn't posted) */
+export const tournamentReport = (g: Side, week: string) => unstable_cache(async (): Promise<{ data: TournamentReportData; settings: TRSettings } | null> => {
+  const db = createSupabaseAdmin()
+  const settings = await readSettings(db, g, week)
+  if (settings.status !== 'published') return null
+  const season = await getWorkingSeason(g)
+  return { data: await buildTournamentReport(db, g, season.label, week), settings }
+}, ['tournament-report', g, week], { revalidate: 120, tags: [SEVEN_THINGS_TAG] })()

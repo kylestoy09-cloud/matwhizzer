@@ -28,6 +28,8 @@ import type { PeopleMatch, PeopleSchool, PeopleWrestler, TagHit } from '@/lib/se
 // the click-to-tag list under a box (Kyle 2026-12-10): the people in the Daily Report lines clicked for it
 type People = { schools: PeopleSchool[]; wrestlers: PeopleWrestler[]; matches?: PeopleMatch[]; from: string[] }
 
+import { TournamentReportView } from '@/components/insight/TournamentReportView'
+import { mondayOf as trMonday, plusDays as trPlus, TR_SECTIONS, type TournamentReportData, type TRSettings } from '@/lib/tournamentReportShared'
 type Listed = { id: string; kind: string; title: string; covers_date: string | null; publish_at: string; issue: number | null; status: string }
 type MatchDay = { date: string; duals: number; tournaments: number }
 type HubData = { draft: Edition | null; editions: Listed[]; options: TabOptions; now: string; days?: MatchDay[] }
@@ -55,7 +57,7 @@ export function SevenThingsHubClient({ gender, matchDay }: { gender: 'M' | 'F'; 
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
-  const [top, setTop] = useState<'article' | 'report' | 'weekly'>('article')
+  const [top, setTop] = useState<'article' | 'report' | 'weekly' | 'tournaments'>('article')
   const [sub, setSub] = useState<'from_yesterday' | 'custom'>('from_yesterday')
   const [preview, setPreview] = useState<PublicEdition | null>(null)
   const [emailPreview, setEmailPreview] = useState<EmailPreview | null>(null)   // the 7 Things List email (Kyle 2026-12-09, testing)
@@ -175,7 +177,7 @@ export function SevenThingsHubClient({ gender, matchDay }: { gender: 'M' | 'F'; 
     <RankHover gender={gender}><SiteRankHover gender={gender}>
       {/* Article | Daily Report */}
       <div className="mb-4 flex border-b border-slate-200">
-        {([['article', 'Article'], ['report', 'Daily Report'], ['weekly', 'Weekly Report']] as const).map(([k, l]) => (
+        {([['article', 'Article'], ['report', 'Daily Report'], ['weekly', 'Weekly Report'], ['tournaments', 'Tournament Report']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setTop(k)} className={`-mb-px border-b-2 px-4 py-2 text-sm font-semibold ${top === k ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
         ))}
       </div>
@@ -239,7 +241,7 @@ export function SevenThingsHubClient({ gender, matchDay }: { gender: 'M' | 'F'; 
             if (!r.ok) throw new Error(j.error); setEd(j.edition); setSub(j.edition.kind); setDirty(false)
           })} onPreview={openPreview} />
         </>
-      ) : top === 'weekly' ? <WeeklyTab gender={gender} /> : (
+      ) : top === 'weekly' ? <WeeklyTab gender={gender} /> : top === 'tournaments' ? <TournamentTab gender={gender} /> : (
         ed ? <ReportTab ed={ed} gender={gender} patchTab={patchTab} onComplete={(key, report) => save({ key, report })} busy={busy} dirty={dirty} onSave={() => save()} onWeekly={syncWeekly} />
           : <p className="text-sm text-slate-500">Start an article first: its tabs with a report on show up here.</p>
       )}
@@ -1154,6 +1156,61 @@ function WeekBuilding({ gender, date, dirty, onWeekly }: { gender: 'M' | 'F'; da
 
 /** The Weekly Report tab (Kyle 2026-12-08): the Upcoming Week Snap Shot — build it for a week, check the lines, publish
  *  them (usually Sunday, for the coming week). A published line drops off the public report once its day has passed. */
+/** Tournament Report (Kyle 2026-12-16: "a tournament report that can be posted alone … list all podiums for tournaments and
+ *  we can add to it later … i can add or subtract"): one per week (Monday–Sunday), built from the placements and team
+ *  scores on file. Sections and single tournaments switch off; Post puts the week on the site's Daily Report page as its
+ *  own Tournament Report tab, with no article needed. What shows below is exactly what a reader gets. */
+function TournamentTab({ gender }: { gender: 'M' | 'F' }) {
+  const [week, setWeek] = useState(trMonday(todayEt()))
+  const [data, setData] = useState<TournamentReportData | null>(null)
+  const [settings, setSettings] = useState<TRSettings | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    setData(null); setSettings(null); setMsg(null)
+    fetch(`/api/admin/tournament-report?gender=${gender}&week=${week}`).then(r => r.json()).then(j => { if (j.error) setMsg(j.error); else { setData(j.data); setSettings(j.settings) } }).catch(e => setMsg(String(e)))
+  }, [gender, week])
+  const send = (action: 'save' | 'publish' | 'unpublish', next: TRSettings) => {
+    setSettings(next); setBusy(true)
+    fetch('/api/admin/tournament-report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, week, action, offTournaments: next.offTournaments, offSections: next.offSections }) })
+      .then(r => r.json()).then(j => { if (j.error) setMsg(j.error); else { setSettings(j.settings); setMsg(action === 'publish' ? 'Posted: on the site under Insight → Daily Report → Tournament Report.' : action === 'unpublish' ? 'Taken off the site.' : null) } })
+      .catch(e => setMsg(String(e))).finally(() => setBusy(false))
+  }
+  const flip = (list: 'offTournaments' | 'offSections', id: string) => settings && send('save', { ...settings, [list]: settings[list].includes(id) ? settings[list].filter(x => x !== id) : [...settings[list], id] })
+  const posted = settings?.status === 'published'
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <button className={`${btn} border-slate-300 bg-white`} onClick={() => setWeek(trPlus(week, -7))}>‹</button>
+        <b className="text-slate-800">Week of {fmtDay(week)} – {fmtDay(trPlus(week, 6))}</b>
+        <button className={`${btn} border-slate-300 bg-white`} onClick={() => setWeek(trPlus(week, 7))}>›</button>
+        {posted ? <span className="bg-green-100 px-1.5 text-xs font-semibold text-green-800">Posted{settings?.published_at ? ` ${fmtEastern(settings.published_at)}` : ''}</span> : <span className="bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">Not posted</span>}
+        <span className="ml-auto flex gap-2">
+          {settings && !posted && <button disabled={busy || !data?.tournaments.length} onClick={() => send('publish', settings)} className={`${btn} border-blue-700 bg-blue-600 text-white hover:bg-blue-500`}>Post this week</button>}
+          {settings && posted && <button disabled={busy} onClick={() => send('unpublish', settings)} className={`${btn} border-red-300 bg-white text-red-700 hover:bg-red-50`}>Take off the site</button>}
+        </span>
+      </div>
+      {msg && <p className="border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-700">{msg}</p>}
+      {!data || !settings ? (!msg && <p className="text-sm text-slate-500">Reading the week&apos;s tournaments…</p>) : !data.tournaments.length ? <p className="text-sm text-slate-500">No tournament with placements or team scores on file started this week.</p> : (
+        <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
+          <div className="space-y-3 text-sm">
+            <div className="border border-slate-200 p-3">
+              <b className="text-slate-800">Sections</b>
+              {TR_SECTIONS.map(x => <label key={x.key} className="mt-1 flex items-center gap-2"><input type="checkbox" disabled={busy} checked={!settings.offSections.includes(x.key)} onChange={() => flip('offSections', x.key)} />{x.label}</label>)}
+            </div>
+            <div className="border border-slate-200 p-3">
+              <b className="text-slate-800">Tournaments ({data.tournaments.length - settings.offTournaments.filter(id => data.tournaments.some(t => t.id === id)).length} of {data.tournaments.length} on)</b>
+              {data.tournaments.map(t => <label key={t.id} className="mt-1 flex items-start gap-2"><input type="checkbox" className="mt-1" disabled={busy} checked={!settings.offTournaments.includes(t.id)} onChange={() => flip('offTournaments', t.id)} /><span>{t.name} <span className="text-xs text-slate-500">· {fmtDay(t.date)} · {t.weights.length} weights{t.teams.length ? '' : ' · no team scores'}</span></span></label>)}
+            </div>
+            <p className="text-xs text-slate-500">Changes save as you click{posted ? ' and show on the site within a couple of minutes' : ''}. A tournament imported later joins its week by itself.</p>
+          </div>
+          <div className="border border-slate-200 bg-white"><TournamentReportView g={gender} data={data} settings={settings} /></div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function WeeklyTab({ gender }: { gender: 'M' | 'F' }) {
   const today = todayEt()
   const sunday = new Date(`${today}T12:00:00Z`).getUTCDay() === 0
