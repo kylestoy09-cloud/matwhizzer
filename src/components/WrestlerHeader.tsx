@@ -74,6 +74,9 @@ export type WrestlerHeaderProps = {
   grade: string | null
   active?: string | null   // years active ("2013-14 – 2016-17"), shown when there is no grade
   primaryWeight: number | null
+  // her own school on a team of several schools (src/lib/homeSchools.ts): its logo is the picture, the weight sits
+  // smaller at the bottom, and its name follows her grade (Kyle 2026-12-15)
+  homeSchool?: { name: string; logo: string | null; link: string | null } | null
   schoolLink: string | null
   note?: string | null     // the admin Status note, in italics under the name (Kyle 2026-11-17)
   activeText?: string | null   // replaces the grade line ("Wrestled 2024-2026")
@@ -93,6 +96,7 @@ export function WrestlerHeader({
   grade,
   active,
   primaryWeight,
+  homeSchool,
   schoolLink,
   note,
   activeText,
@@ -164,6 +168,20 @@ export function WrestlerHeader({
       >
         <div className="px-4 sm:px-6 py-3 flex items-center gap-4">
           {/* Weight badge — inverted color pair so it pops against the bar */}
+          {homeSchool?.logo ? (
+            <div className="relative w-14 h-14 shrink-0">
+              <div className="w-14 h-14 rounded-full bg-white flex items-center justify-center overflow-hidden p-1">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={homeSchool.logo} alt={homeSchool.name} className="w-full h-full object-contain" />
+              </div>
+              <span
+                className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full px-1.5 py-px text-[11px] font-bold leading-none tabular-nums ring-1"
+                style={{ backgroundColor: textColor, color: bgColor, ['--tw-ring-color' as string]: bgColor }}
+              >
+                {primaryWeight ?? '?'}
+              </span>
+            </div>
+          ) : (
           <div
             className="w-12 h-12 rounded-full flex items-center justify-center shrink-0 font-bold"
             style={{ backgroundColor: textColor, color: bgColor }}
@@ -172,6 +190,7 @@ export function WrestlerHeader({
               {primaryWeight ?? '?'}
             </span>
           </div>
+          )}
 
           <div>
             <div className="flex flex-wrap items-center gap-3">
@@ -199,6 +218,11 @@ export function WrestlerHeader({
             ) : active && (
               <p className="text-sm mt-0.5" style={{ color: textColor, opacity: 0.8 }}>
                 Active {active}
+              </p>
+            )}
+            {homeSchool && (
+              <p className="text-sm mt-0.5 font-semibold" style={{ color: textColor }}>
+                {homeSchool.link ? <Link href={homeSchool.link} className="hover:underline">{homeSchool.name}</Link> : homeSchool.name}
               </p>
             )}
           </div>

@@ -1,5 +1,6 @@
 import { njWeight } from '@/lib/njWeight'
 import { schoolAlignment } from '@/lib/schoolAlignment'
+import { homeSchoolOf } from '@/lib/homeSchools'
 import { isMedal, medalLevelOf } from '@/lib/medals'
 import { ROUND_ORDER, ROUND_LABEL, TOURNAMENT_TYPE_LABEL } from '@/lib/supabase'
 import { supabase } from '@/lib/supabase/public-cached'
@@ -1304,6 +1305,11 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
   const mascotName = (schoolProfile.mascot as string | null)?.replace(/\s*Wrestling\.?\s*$/i, '').trim() || null
   const headerBackground = (schoolProfile.header_background as string | null) ?? null
   const schoolLink = schoolProfile.id > 0 ? `/${gender}/schools/${schoolProfile.id}` : null
+  // her own school on a team of several schools (Greater Egg Harbor Regional; src/lib/homeSchools.ts): this season's row
+  const home = await (async () => {
+    const g = wrestler.gender === 'F' ? 'F' : 'M', live = liveSeasonId(allSeasons, g)
+    return live ? homeSchoolOf(g, live, wrestler.id) : null
+  })().catch(() => null)
 
   return (
     <>
@@ -1319,6 +1325,7 @@ export async function WrestlerProfileCore({ wrestlerId, preview }: { wrestlerId:
         active={activeYears}
         primaryWeight={bestWeight ?? (linked.length ? (/^h/i.test(linked[linked.length - 1].weight) ? null : Number(linked[linked.length - 1].weight) || null) : null)}
         schoolLink={schoolLink}
+        homeSchool={home ? { name: home.name, logo: home.logo, link: home.schoolId ? `/${gender}/schools/${home.schoolId}` : null } : null}
         note={statusNote}
         activeText={inMemory && activeIds.length ? `Wrestled ${activeIds[0] - 1}–${activeIds[activeIds.length - 1]}` : null}
         followId={wrestlerId}

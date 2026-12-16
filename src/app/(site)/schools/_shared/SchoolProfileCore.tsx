@@ -26,6 +26,7 @@ import { countedSchoolless } from '@/lib/schoolless'
 import { schoolAlignment } from '@/lib/schoolAlignment'
 import { streamingLinkFor, shownStreams } from '@/lib/streamingLinks'
 import { njWeight } from '@/lib/njWeight'
+import { homeSchools, homeSchoolGirls } from '@/lib/homeSchools'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -85,6 +86,7 @@ type WrestlerRow = {
   regions_placement: string | null
   regions_short: string | null
   state_placement: string | null
+  home?: { name: string; logo: string | null } | null
 }
 
 type LeaderRow = {
@@ -319,8 +321,22 @@ export async function SchoolProfileCore({
   // school that season in duals or in-season tournaments, at her most common weight. The Roster
   // tab and season leaders use it; the postseason numbers keep `rows`.
   // each wrestler's name with their grade that season ("Name, Sr"; Kyle 2026-12-09) — after seasonRoster, which matches on ids
-  const roster = await addGrades(await seasonRoster(dataSchoolId, genderCode, season, seasonLabel, rows), season)
+  let roster = await addGrades(await seasonRoster(dataSchoolId, genderCode, season, seasonLabel, rows), season)
   leaderRows = await addGrades(leaderRows, season)
+
+  // A team of several schools whose girls each represent their own school (Kyle 2026-12-15, Greater Egg Harbor Regional;
+  // src/lib/homeSchools.ts). The team's page tags each girl with her school. A member school's page mirrors the team
+  // (schedule, results, team numbers) and lists only its own girls on the roster and leaders.
+  const [homeOf, homeGirls] = await Promise.all([homeSchools(genderCode, season), homeSchoolGirls(genderCode, season)])
+  const partOfTeam = !!activeCoop && homeOf.size > 0 && (homeGirls.has(schoolId) || await teamHasHomeSchools(dataSchoolId, season, genderCode, homeGirls))
+  if (partOfTeam) {
+    const own = homeGirls.get(schoolId) ?? new Set<string>()
+    rows = rows.filter(w => own.has(w.wrestler_id))
+    roster = roster.filter(w => own.has(w.wrestler_id))
+    leaderRows = leaderRows.filter(w => own.has(w.wrestler_id))
+  } else if (homeOf.size) {
+    roster = roster.map(w => { const h = homeOf.get(w.wrestler_id); return h ? { ...w, home: { name: h.name, logo: h.logo } } : w })
+  }
 
   const medalPlaces = new Set(['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'])
   const stateMedalists = rows.filter(w => w.state_placement && medalPlaces.has(w.state_placement)).length
@@ -406,7 +422,29 @@ export async function SchoolProfileCore({
           ← School Directory
         </Link>
 
-        {activeCoop && (
+        {activeCoop && partOfTeam && (
+          <div className="mb-6 border border-black bg-white rounded-none px-4 py-3 flex items-start justify-between gap-4">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">
+                {seasonLabel} {coopGenderLabel}: Wrestles as part of{' '}
+                <Link href={`${genderBase}/schools/${activeCoop.coop_school_id}`} className="underline">
+                  {activeCoop.coop_name}
+                </Link>
+              </p>
+              <p className="text-xs text-slate-600 mt-0.5">
+                The schedule, results and team numbers are the team&apos;s. The roster and leaders are {profile.display_name}&apos;s own wrestlers.
+              </p>
+            </div>
+            <Link
+              href={`${genderBase}/schools/${activeCoop.coop_school_id}`}
+              className="shrink-0 text-xs font-medium text-slate-900 border border-black bg-white px-3 py-1.5 hover:bg-slate-50 transition-colors whitespace-nowrap"
+            >
+              Team page →
+            </Link>
+          </div>
+        )}
+
+        {activeCoop && !partOfTeam && (
           <div className="mb-6 border border-amber-300 bg-amber-50 rounded-none px-4 py-3 flex items-start justify-between gap-4">
             <div>
               <p className="text-sm font-semibold text-amber-900">
@@ -458,7 +496,7 @@ export async function SchoolProfileCore({
           </div>
         )}
 
-        {mergedInto && (
+        {mergedInto && !partOfTeam && (
           <Link href={`/${gender}/schools/${mergedInto.id}`} className="mb-4 flex flex-wrap items-center justify-between gap-2 border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-slate-800 hover:bg-amber-100">
             <span>In {season - 1}-{String(season).slice(2)}, {profile.display_name} {gender} wrestle as <b>{mergedInto.name}</b>. This season&apos;s results are on that page.</span>
             <span className="shrink-0 font-semibold underline">Go to {mergedInto.name} →</span>
@@ -478,6 +516,7 @@ export async function SchoolProfileCore({
           }}
           wrestlers={rows}
           roster={roster}
+          dataSchoolId={partOfTeam ? dataSchoolId : undefined}
           breakdown={bdRows}
           leaders={leaderRows}
           teamScore={teamScore}
@@ -493,7 +532,7 @@ export async function SchoolProfileCore({
           // the Sponsors tab (Kyle 2026-12-15): every sponsor the school entered. With the banners: off the public site until
           // SPONSORS_LIVE; the Aesthetic Tool shows it (made-up sponsors when the school has none)
           sponsors={SPONSORS_LIVE || preview?.sponsors ? await schoolSponsors(createSupabaseAdmin(), schoolId, genderCode === 'F' ? 'F' : 'M') : null} sponsorsSample={!!preview?.sponsors}
-          upcoming={preview?.upcoming ? await loadSchoolUpcoming(schoolId, genderCode, season) : null}
+          upcoming={preview?.upcoming ? await loadSchoolUpcoming(partOfTeam ? dataSchoolId : schoolId, genderCode, season) : null}
           // this season's rankings only, read for the co-op the page belongs to (code review 2026-12-07)
           rankedTab={!!preview?.ranked && rankSeason} rankedSchoolId={dataSchoolId} allTimeTab={!!preview?.allTimeLineup}
           // the News tab after Schedule (Kyle 2026-12-09; shipped the same day)
@@ -502,6 +541,13 @@ export async function SchoolProfileCore({
       </div>
     </>
   )
+}
+
+/** the team this school is part of has girls who represent its member schools (a member with no girls of its own yet
+ *  still counts) */
+async function teamHasHomeSchools(teamId: number, season: number, g: 'M' | 'F', homeGirls: Map<number, Set<string>>): Promise<boolean> {
+  const { data } = await createSupabaseAdmin().from('school_coops').select('member_school_id').eq('coop_school_id', teamId).eq('season', season).in('gender', [g, 'B'])
+  return (data ?? []).some(r => homeGirls.has(r.member_school_id as number))
 }
 
 async function seasonRoster(schoolId: number, g: 'M' | 'F', season: number, seasonLabel: string, postseason: WrestlerRow[]): Promise<WrestlerRow[]> {

@@ -31,6 +31,7 @@ type WrestlerRow = {
   regions_placement: string | null
   regions_short: string | null
   state_placement: string | null
+  home?: { name: string; logo: string | null } | null
 }
 
 type BreakdownRow = { tournament_type: string; total_points: number; win_count: number }
@@ -220,7 +221,7 @@ type SchoolData = {
 export function SchoolTabs({
   school, gender, activeTab, primaryColor,
   schoolData,
-  wrestlers, roster, breakdown, leaders, teamScore,
+  wrestlers, roster, breakdown, leaders, teamScore, dataSchoolId,
   totalPts, totalWins, stateMedalists, tourneyLabel,
   activeSeason: activeSeason,
   basePath,
@@ -229,6 +230,9 @@ export function SchoolTabs({
   school: string; gender: string; activeTab: string; primaryColor: string
   schoolData: SchoolData
   wrestlers: WrestlerRow[]
+  // a school that is part of a team of several schools (src/lib/homeSchools.ts): the team whose results, schedule and
+  // records this page shows
+  dataSchoolId?: number
   roster: WrestlerRow[]     // everyone who wrestled for the school that season (Roster tab, season leaders)
   breakdown: BreakdownRow[]; leaders: LeaderRow[]
   teamScore: TeamScoreData
@@ -296,7 +300,7 @@ export function SchoolTabs({
   const weights = [...byWeight.keys()].sort((a, b) => a - b)
 
   // ── Schedule tab state ──────────────────────────────────────────────────────
-  const schoolIdNum = parseInt(school, 10)
+  const schoolIdNum = dataSchoolId ?? parseInt(school, 10)
   const genderCode  = gender === 'girls' ? 'F' : 'M'
   const dualTable  = genderCode === 'F' ? 'dual_meets_girls'             : 'dual_meets'
   const matchTable = genderCode === 'F' ? 'dual_meet_matches_girls'      : 'dual_meet_matches'
@@ -1163,6 +1167,14 @@ export function SchoolTabs({
                             <td className="px-3 py-1.5 text-right text-slate-400 tabular-nums">{w.primary_weight}</td>
                             <td className="px-3 py-1.5">
                               <Link prefetch={false} href={`/${gender}/wrestler/${w.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{w.wrestler_name}</Link>
+                              {/* her own school on a team of several schools (Kyle 2026-12-15) */}
+                              {w.home && (
+                                <span className="ml-2 inline-flex items-center gap-1 align-middle text-xs text-slate-500">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  {w.home.logo && <img src={w.home.logo} alt="" className="h-4 w-4 object-contain" />}
+                                  {w.home.name}
+                                </span>
+                              )}
                             </td>
                             <td className="px-3 py-1.5 text-center tabular-nums text-slate-600">
                               {rec ? `${rec.wins}-${rec.losses}` : '—'}

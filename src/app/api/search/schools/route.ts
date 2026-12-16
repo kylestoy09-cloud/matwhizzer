@@ -7,6 +7,7 @@ import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { PUBLIC_CDN_HEADERS } from '@/lib/supabase/public-cached'
 import { schoolIlikeOr } from '@/lib/saintNames'
 import { loadMerged } from '@/lib/matchSchools'
+import { homeSchoolGirls } from '@/lib/homeSchools'
 import { getWorkingSeason } from '@/lib/season-context'
 
 export const dynamic = 'force-dynamic'
@@ -31,10 +32,12 @@ export async function GET(req: NextRequest) {
     const need = [...new Set([...(found ?? []).map(s => merged.get(s.id as number)).filter((x): x is number => x != null), ...byName])].filter(id => !(found ?? []).some(s => s.id === id))
     const extra = need.length ? ((await db.from('schools').select('id, display_name, logo_url').in('id', need).eq('is_nj', true)).data ?? []) : []
     const byId = new Map([...(found ?? []), ...extra].map(s => [s.id as number, s as Row]))
+    const own = await homeSchoolGirls(g, season)
     const seen = new Set<number>()
     const rows: Row[] = []
     for (const s of [...(found ?? []), ...extra] as Row[]) {
-      const c = byId.get(merged.get(s.id) ?? s.id)
+      // a school that is part of a team of several schools keeps its own page (its own girls): found as itself
+      const c = byId.get(own.has(s.id) ? s.id : merged.get(s.id) ?? s.id)
       if (!c || seen.has(c.id)) continue
       seen.add(c.id)
       rows.push({ id: c.id, display_name: seasonName.get(c.id) ?? c.display_name, logo_url: c.logo_url })
