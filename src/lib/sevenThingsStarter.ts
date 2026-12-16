@@ -172,5 +172,13 @@ export async function starterLines(db: SupabaseClient, g: Side, seasonId: number
   if (streak && streak.streak_len >= 4) {
     out.push({ what: 'Longest pin streak (season to date: check that it grew this day)', html: `${W(streak.wrestler_name, streak.wrestler_id)} of ${S(streak.school_name, streak.school_id)} has now pinned ${streak.streak_len} straight, the longest active run in ${state ? 'the state' : esc(label)}.` })
   }
-  return out
+  // one box per thing (Kyle 2026-12-16: "you have two final pins as two boxes. can we add two things to one box?"): lines
+  // of the same kind (two duals decided in the last bout, two ranked match ups) share a box, one under the other
+  const merged: StarterLine[] = []
+  for (const l of out) {
+    const have = merged.find(m => m.what === l.what)
+    if (have) have.html += `<br>${l.html}`
+    else merged.push({ ...l })
+  }
+  return merged
 }
