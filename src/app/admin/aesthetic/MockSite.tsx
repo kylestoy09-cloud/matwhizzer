@@ -560,6 +560,11 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
         <span className="font-semibold text-amber-900">Not live yet:</span>
         {/* The 7 Things Hub email button came off this bar 2026-12-15 (Kyle: the email list is on hold) */}
         <span className="text-slate-500">nothing waiting</span>
+        {/* an example of something already live (Kyle 2026-12-15: "throw a mock in the aesthetic tool so i can see an example"):
+            no school has entered a sponsor yet, so the mock school page fills the Sponsors tab with made-up ones */}
+        <span className="text-slate-400">·</span>
+        <span className="text-slate-600">Example (already live):</span>
+        <button type="button" className="underline text-blue-700" onClick={() => { setPage('school'); window.scrollTo({ top: 0 }) }}>School page → Sponsors tab, with sample sponsors</button>
       </div>
       {/* the "Signed in as" row (a parent who scores, the approval click-through, Approvals & prizes) came off 2026-12-15:
           all of it is live, and Kyle found it still listed here */}
