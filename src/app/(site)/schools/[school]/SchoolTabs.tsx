@@ -32,6 +32,7 @@ type WrestlerRow = {
   regions_short: string | null
   state_placement: string | null
   home?: { name: string; logo: string | null } | null
+  listedOnly?: boolean   // on the school's own roster, no results yet: listed on the Roster tab only, a name with no link
 }
 
 type BreakdownRow = { tournament_type: string; total_points: number; win_count: number }
@@ -221,7 +222,7 @@ type SchoolData = {
 export function SchoolTabs({
   school, gender, activeTab, primaryColor,
   schoolData,
-  wrestlers, roster, breakdown, leaders, teamScore, dataSchoolId,
+  wrestlers, roster: rosterAll, breakdown, leaders, teamScore, dataSchoolId,
   totalPts, totalWins, stateMedalists, tourneyLabel,
   activeSeason: activeSeason,
   basePath,
@@ -301,6 +302,8 @@ export function SchoolTabs({
 
   // ── Schedule tab state ──────────────────────────────────────────────────────
   const schoolIdNum = dataSchoolId ?? parseInt(school, 10)
+  // the Roster tab lists everyone; the leaders, lineups and records use the ones who have wrestled or are returning varsity
+  const roster = useMemo(() => rosterAll.filter(w => !w.listedOnly), [rosterAll])
   const genderCode  = gender === 'girls' ? 'F' : 'M'
   const dualTable  = genderCode === 'F' ? 'dual_meets_girls'             : 'dual_meets'
   const matchTable = genderCode === 'F' ? 'dual_meet_matches_girls'      : 'dual_meet_matches'
@@ -1140,7 +1143,7 @@ export function SchoolTabs({
       {/* ── Tab: Roster ── */}
       {activeTab === 'roster' && (
         <div>
-          {roster.length === 0 ? (
+          {rosterAll.length === 0 ? (
             <p className="text-sm text-slate-500 py-4">No roster data available.</p>
           ) : (
             <div className="border border-black overflow-hidden">
@@ -1157,16 +1160,16 @@ export function SchoolTabs({
                   {rosterLoading ? (
                     <tr><td colSpan={4} className="px-3 py-6 text-center text-slate-400">Loading records…</td></tr>
                   ) : (
-                    roster
+                    rosterAll
                       .slice()
-                      .sort((a, b) => a.primary_weight - b.primary_weight)
+                      .sort((a, b) => (a.primary_weight || 999) - (b.primary_weight || 999) || a.wrestler_name.localeCompare(b.wrestler_name))
                       .map((w, i) => {
                         const rec = rosterRecords.get(w.wrestler_id)
                         return (
                           <tr key={w.wrestler_id} className={`border-t border-slate-100 ${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
-                            <td className="px-3 py-1.5 text-right text-slate-400 tabular-nums">{w.primary_weight}</td>
+                            <td className="px-3 py-1.5 text-right text-slate-400 tabular-nums">{w.primary_weight || ''}</td>
                             <td className="px-3 py-1.5">
-                              <Link prefetch={false} href={`/${gender}/wrestler/${w.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{w.wrestler_name}</Link>
+                              {w.listedOnly ? <span className="font-medium text-slate-900">{w.wrestler_name}</span> : <Link prefetch={false} href={`/${gender}/wrestler/${w.wrestler_id}`} className="font-medium text-slate-900 hover:underline">{w.wrestler_name}</Link>}
                               {/* her own school on a team of several schools (Kyle 2026-12-15) */}
                               {w.home && (
                                 <span className="ml-2 inline-flex items-center gap-1 align-middle text-xs text-slate-500">

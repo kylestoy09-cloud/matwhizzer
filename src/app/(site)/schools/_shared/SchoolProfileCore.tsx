@@ -87,6 +87,7 @@ type WrestlerRow = {
   regions_short: string | null
   state_placement: string | null
   home?: { name: string; logo: string | null } | null
+  listedOnly?: boolean   // on the school's own roster, no results yet: a name, no link
 }
 
 type LeaderRow = {
@@ -321,13 +322,25 @@ export async function SchoolProfileCore({
   // school that season in duals or in-season tournaments, at her most common weight. The Roster
   // tab and season leaders use it; the postseason numbers keep `rows`.
   // each wrestler's name with their grade that season ("Name, Sr"; Kyle 2026-12-09) — after seasonRoster, which matches on ids
-  let roster = await addGrades(await seasonRoster(dataSchoolId, genderCode, season, seasonLabel, rows), season)
+  const [homeOf, homeGirls] = await Promise.all([homeSchools(genderCode, season), homeSchoolGirls(genderCode, season)])
+  // a team whose school gave us its roster (the teams of several schools; Kyle 2026-12-15: "since the school provided, we
+  // should add everyone and just not list weights if we don't know them … nothing to click"): everyone on it is listed
+  const schoolGave = homeOf.size > 0 && await teamHasHomeSchools(dataSchoolId, season, genderCode, homeGirls)
+  let rosterRows = await seasonRoster(dataSchoolId, genderCode, season, seasonLabel, rows)
+  if (schoolGave) {
+    const have = new Set(rosterRows.map(w => w.wrestler_id))
+    const { data: all } = await createSupabaseAdmin().from('girls_season_rosters').select('wrestler_id, name, weight').eq('season_id', season).eq('school_id', dataSchoolId).eq('status', 'confirmed').not('wrestler_id', 'is', null).limit(500)
+    rosterRows = [...rosterRows, ...(all ?? []).filter(r => !have.has(r.wrestler_id as string)).map(r => ({
+      wrestler_id: r.wrestler_id as string, wrestler_name: r.name as string, primary_weight: (r.weight as number | null) ?? 0,
+      districts_placement: null, districts_short: null, regions_placement: null, regions_short: null, state_placement: null, listedOnly: true,
+    }))]
+  }
+  let roster = await addGrades(rosterRows, season)
   leaderRows = await addGrades(leaderRows, season)
 
   // A team of several schools whose girls each represent their own school (Kyle 2026-12-15, Greater Egg Harbor Regional;
   // src/lib/homeSchools.ts). The team's page tags each girl with her school. A member school's page mirrors the team
   // (schedule, results, team numbers) and lists only its own girls on the roster and leaders.
-  const [homeOf, homeGirls] = await Promise.all([homeSchools(genderCode, season), homeSchoolGirls(genderCode, season)])
   const partOfTeam = !!activeCoop && homeOf.size > 0 && (homeGirls.has(schoolId) || await teamHasHomeSchools(dataSchoolId, season, genderCode, homeGirls))
   if (partOfTeam) {
     const own = homeGirls.get(schoolId) ?? new Set<string>()
