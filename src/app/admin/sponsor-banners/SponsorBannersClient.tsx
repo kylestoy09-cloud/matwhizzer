@@ -8,6 +8,7 @@ import { ThanksBar } from '@/components/site/SponsorBanner'
 
 type Sponsor = { id: string; name: string; contact: string | null; phone: string | null; email: string | null; package: string | null; notes: string | null; starts_on: string | null; ends_on: string | null; active: boolean }
 type Banner = { id: string; sponsor_id: string; side: 'M' | 'F' | 'B'; image_url: string; image_phone_url: string | null; link_url: string | null; pages: string[]; active: boolean; shows: number; clicks: number; shows30: number; clicks30: number }
+type SchoolBanner = { id: string; school_id: number; school: string; side: 'M' | 'F' | 'B'; sponsor_name: string | null; image_url: string; image_phone_url: string | null; link_url: string | null; pages: string[]; active: boolean; created_at: string; shows: number; clicks: number; shows30: number; clicks30: number }
 type SplitRow = Split & { page: string }
 const BLANK: Omit<Sponsor, 'id'> = { name: '', contact: '', phone: '', email: '', package: '', notes: '', starts_on: '', ends_on: '', active: true }
 const input = 'border border-slate-300 bg-white px-2 py-1 text-sm'
@@ -29,15 +30,17 @@ function PagePicker({ value, onChange, poolOnly }: { value: string[]; onChange: 
 }
 
 export function SponsorBannersClient() {
-  const [tab, setTab] = useState<'sponsors' | 'splits' | 'thanks'>('sponsors')
+  const [tab, setTab] = useState<'sponsors' | 'schools' | 'splits' | 'thanks'>('sponsors')
   const [sub, setSub] = useState<'list' | 'banners'>('list')
   const [sponsors, setSponsors] = useState<Sponsor[]>([]), [banners, setBanners] = useState<Banner[]>([]), [splits, setSplits] = useState<SplitRow[]>([])
   const [schoolBanners, setSchoolBanners] = useState(0)
+  // the schools' own sponsors, to look at: search box + boys / girls
+  const [schoolList, setSchoolList] = useState<SchoolBanner[]>([]), [sq, setSq] = useState(''), [sg, setSg] = useState<'all' | 'M' | 'F'>('all')
   const [needs, setNeeds] = useState(false), [loaded, setLoaded] = useState(false)
   // the thank-you bar under a school sponsor's banner: its wording and font
   const [thanks, setThanks] = useState<ThanksLook>(DEFAULT_THANKS), [thanksSample, setThanksSample] = useState<SchoolThanks | null>(null)
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const load = useCallback(() => fetch('/api/admin/sponsors', { cache: 'no-store' }).then(r => r.json()).then(d => { setSponsors(d.sponsors ?? []); setBanners(d.banners ?? []); setSplits(d.splits ?? []); setSchoolBanners(d.schoolBanners ?? 0); if (d.thanks) setThanks(d.thanks); setThanksSample(d.thanksSample ?? null); setNeeds(!!d.needsMigration); setLoaded(true) }), [])
+  const load = useCallback(() => fetch('/api/admin/sponsors', { cache: 'no-store' }).then(r => r.json()).then(d => { setSponsors(d.sponsors ?? []); setBanners(d.banners ?? []); setSplits(d.splits ?? []); setSchoolBanners(d.schoolBanners ?? 0); setSchoolList(d.schoolList ?? []); if (d.thanks) setThanks(d.thanks); setThanksSample(d.thanksSample ?? null); setNeeds(!!d.needsMigration); setLoaded(true) }), [])
   useEffect(() => { load() }, [load])
   const send = async (body: Record<string, unknown> | FormData, done?: string) => {
     setBusy(true); setMsg(null)
@@ -84,6 +87,7 @@ export function SponsorBannersClient() {
       {msg && <p className={`mt-2 text-sm ${msg.ok ? 'text-emerald-700' : 'text-red-700'}`}>{msg.text}</p>}
       <div className="mt-4 flex border-b border-slate-200">
         <button className={tabBtn(tab === 'sponsors')} onClick={() => setTab('sponsors')}>Whizzer Sponsors</button>
+        <button className={tabBtn(tab === 'schools')} onClick={() => setTab('schools')}>School Sponsors</button>
         <button className={tabBtn(tab === 'splits')} onClick={() => setTab('splits')}>Page Splits</button>
         <button className={tabBtn(tab === 'thanks')} onClick={() => setTab('thanks')}>Thank-You Bar</button>
       </div>
@@ -200,6 +204,47 @@ export function SponsorBannersClient() {
           )}
         </div>
       )}
+
+      {tab === 'schools' && (() => {
+        const q = sq.trim().toLowerCase()
+        const rows = schoolList.filter(b => (sg === 'all' || b.side === 'B' || b.side === sg) && (!q || b.school.toLowerCase().includes(q) || (b.sponsor_name ?? '').toLowerCase().includes(q)))
+        const groups = new Map<number, SchoolBanner[]>()
+        for (const b of rows) groups.set(b.school_id, [...(groups.get(b.school_id) ?? []), b])
+        const list = [...groups.values()].sort((a, b) => a[0].school.localeCompare(b[0].school))
+        return (
+          <div className="mt-3">
+            <p className="text-sm text-slate-600">The sponsors schools added on their own Sponsor Banners page. This tab is for looking: the schools add, change and remove them.</p>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <input className={`${input} w-64`} placeholder="Search a school or sponsor" value={sq} onChange={e => setSq(e.target.value)} />
+              <select className={input} value={sg} onChange={e => setSg(e.target.value as 'all' | 'M' | 'F')}><option value="all">Boys + Girls</option><option value="M">Boys</option><option value="F">Girls</option></select>
+              <span className="text-sm text-slate-600"><b>{rows.length}</b> banner{rows.length === 1 ? '' : 's'} from <b>{list.length}</b> school{list.length === 1 ? '' : 's'}</span>
+            </div>
+            <div className="mt-4 space-y-5">
+              {list.map(g => (
+                <div key={g[0].school_id}>
+                  <p className="border-b border-slate-200 pb-1 text-sm font-bold text-slate-900">{g[0].school} <span className="font-normal text-slate-500">· {g.length} banner{g.length === 1 ? '' : 's'}</span></p>
+                  <div className="mt-2 space-y-3">
+                    {g.map(b => (
+                      <div key={b.id} className={`flex flex-wrap items-start gap-3 border p-3 ${b.active ? 'border-slate-200' : 'border-slate-200 bg-slate-50 opacity-70'}`}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={b.image_url} alt="" className="h-[45px] w-[364px] max-w-full border border-slate-200 object-contain" />
+                        {b.image_phone_url && (/* eslint-disable-next-line @next/next/no-img-element */<img src={b.image_phone_url} alt="" className="h-[25px] w-[160px] border border-slate-200 object-contain" />)}
+                        <div className="min-w-0 flex-1 text-sm">
+                          <p className="font-semibold">{b.sponsor_name ?? 'Sponsor'} <span className="font-normal text-slate-500">· {SIDE[b.side]}{!b.active && ' · off'} · added {new Date(b.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })}</span></p>
+                          <p className="text-slate-600">{b.pages.length ? b.pages.map(pageLabel).join(', ') : 'Every page the school is on'}</p>
+                          {b.link_url ? <a href={b.link_url} target="_blank" rel="noreferrer" className="block truncate text-blue-700 underline">{b.link_url}</a> : <p className="text-slate-600">No link</p>}
+                          <p className="mt-1"><b>{b.shows.toLocaleString()}</b> times shown · <b>{b.clicks.toLocaleString()}</b> clicks <span className="text-slate-500">(last 30 days: {b.shows30.toLocaleString()} shown, {b.clicks30.toLocaleString()} clicks)</span></p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              {loaded && !list.length && <p className="text-sm text-slate-500">{schoolList.length ? 'Nothing matches.' : 'No school has added a sponsor yet.'}</p>}
+            </div>
+          </div>
+        )
+      })()}
 
       {tab === 'thanks' && (
         <div className="mt-3 max-w-3xl">

@@ -1,5 +1,5 @@
 // Admin → Banners → Sponsor Banners (Kyle 2026-12-15): Mat Whizzer's sponsors, their banners and the page splits.
-//   GET → { sponsors, banners (with times shown + clicks), splits, schoolBanners (count), needsMigration? }
+//   GET → { sponsors, banners (with times shown + clicks), splits, schoolBanners (count), schoolList (every school's own banners, to look at), needsMigration? }
 //   POST json { action: 'sponsor', id?, name, contact, phone, email, package, notes, starts_on, ends_on, active }
 //   POST json { action: 'sponsor_delete', id }                      its banners go with it
 //   POST form { action: 'banner', sponsor_id, side, link, pages (comma list), file, file_phone? }   a new banner
@@ -33,14 +33,20 @@ export async function GET() {
     db.from('sponsors').select('*').order('name'),
     db.from('sponsor_banners').select('*').eq('owner', 'whizzer').order('created_at'),
     db.from('sponsor_page_splits').select('page, seconds, slots, school_slots'),
-    db.from('sponsor_banners').select('id', { count: 'exact', head: true }).eq('owner', 'school'),
+    db.from('sponsor_banners').select('*').eq('owner', 'school').order('created_at', { ascending: false }),
   ])
   if (sp.error) return NextResponse.json({ sponsors: [], banners: [], splits: [], schoolBanners: 0, needsMigration: true })
   const rows = (bn.data ?? []) as BannerRow[]
-  const totals = await bannerTotals(db, rows.map(r => r.id))
+  const mine = (sch.data ?? []) as BannerRow[]
+  const totals = await bannerTotals(db, [...rows, ...mine].map(r => r.id))
+  const zero = { shows: 0, clicks: 0, shows30: 0, clicks30: 0 }
+  const ids = [...new Set(mine.map(r => r.school_id).filter((x): x is number => x != null))]
+  const { data: names } = ids.length ? await db.from('schools').select('id, display_name').in('id', ids) : { data: [] }
+  const nameOf = new Map((names ?? []).map(r => [r.id as number, r.display_name as string]))
+  const schoolList = mine.map(r => ({ ...r, school: nameOf.get(r.school_id ?? -1) ?? 'School', ...(totals.get(r.id) ?? zero) }))
   // the thank-you bar's saved look, and Cedar Grove (60) as the sample school on the tab
   const [thanks, sample] = await Promise.all([thanksLook(db), schoolThanks(db, [60], 'M')])
-  return NextResponse.json({ thanks, thanksSample: sample.get(60) ?? null, sponsors: sp.data ?? [], banners: rows.map(r => ({ ...r, ...(totals.get(r.id) ?? { shows: 0, clicks: 0, shows30: 0, clicks30: 0 }) })), splits: spl.data ?? [], schoolBanners: sch.count ?? 0 })
+  return NextResponse.json({ thanks, thanksSample: sample.get(60) ?? null, sponsors: sp.data ?? [], banners: rows.map(r => ({ ...r, ...(totals.get(r.id) ?? zero) })), splits: spl.data ?? [], schoolBanners: mine.length, schoolList })
 }
 
 export async function POST(req: NextRequest) {
