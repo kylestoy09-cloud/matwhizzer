@@ -372,6 +372,11 @@ export async function SchoolProfileCore({
     }
   }
 
+  // the "View Boys / Girls Program" box only when the school is on the other side's list (Kyle 2026-12-15: Greater Egg
+  // Harbor Regional is a girls team only)
+  const { data: otherSide, error: otherErr } = await createSupabaseAdmin().from(gender === 'girls' ? 'boys_schools' : 'girls_schools').select('school_id').eq('school_id', schoolId).maybeSingle()
+  const otherHasProgram = !!otherSide || !!otherErr   // a failed read keeps the box, as before
+
   // School Ran (Kyle 2026-12-15, live): this program has at least one school access account, so the school runs its page
   const { count: ranBy } = await createSupabaseAdmin().from('school_access').select('user_id', { count: 'exact', head: true }).eq('school_id', schoolId).eq('program', genderCode)
   const schoolRan = !!preview?.schoolRan || (ranBy ?? 0) > 0
@@ -381,6 +386,7 @@ export async function SchoolProfileCore({
       <SchoolHeader
         followRight={!!preview?.followRight}
         schoolRan={schoolRan}
+        otherGenderHasProgram={otherHasProgram}
         otherProgramHref={preview?.frame ? `/mock-frame/school?id=${encodeURIComponent(schoolParam)}&g=${gender === 'boys' ? 'girls' : 'boys'}` : undefined}
         schoolId={profile.id}
         schoolParam={schoolParam}
