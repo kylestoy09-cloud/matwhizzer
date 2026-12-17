@@ -388,11 +388,14 @@ export function SchoolTabs({
   useEffect(() => {
     const bar = document.querySelector('[data-school-bar]')
     if (!bar) return
-    const compute = () => setTabStickyTop((parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 167) + (bar as HTMLElement).offsetHeight)
+    // on a phone the school bar scrolls away (it isn't pinned there), so the tabs pin right under the site header.
+    // Adding the bar's height anyway left the tabs floating mid-screen over the page (Kyle 2026-12-17)
+    const compute = () => setTabStickyTop((parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 167) + (getComputedStyle(bar).position === 'sticky' ? (bar as HTMLElement).offsetHeight : 0))
     compute()
     const ro = new ResizeObserver(compute)
     ro.observe(bar)
-    return () => ro.disconnect()
+    window.addEventListener('resize', compute)
+    return () => { ro.disconnect(); window.removeEventListener('resize', compute) }
   }, [])
 
   // Loads on mount: all meets for this season to derive team W-L, pts/dual, and state ranks
