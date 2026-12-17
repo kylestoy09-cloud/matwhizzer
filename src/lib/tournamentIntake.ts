@@ -657,14 +657,36 @@ export async function teamScoreSchools(g: G, tid: string, rows: { school_id: num
   const n = new Map<number, number>(); for (const r of out) if (r.school_id != null) n.set(r.school_id, (n.get(r.school_id) ?? 0) + 1)
   return out.map(r => (r.school_id != null && n.get(r.school_id)! > 1 ? { ...r, school_id: null } : r))
 }
-/** one saved name-only score tied to its team by hand (and the name remembered for an out-of-state school) */
+/** one saved name-only score tied to its team by hand (and the name remembered for an out-of-state school).
+ *  A team the standings list under several names (Kyle 2026-12-17: "gateway", "woodbury" and "Gateway Reg/ Woodbury"
+ *  were one team, and the second name was refused): the extra name's line joins the team's line — its points are added,
+ *  the extra line goes (kept in the activity log), and the places are counted again. */
 export async function setTeamScoreSchool(tid: string, name: string, schoolId: number, db: Db = createSupabaseAdmin()) {
-  const { data: dup } = await db.from('in_season_tournament_team_scores').select('school_name').eq('tournament_id', tid).eq('school_id', schoolId).limit(1)
-  if (dup?.length) return { error: `That team already has a score here (${dup[0].school_name}).` }
-  const { data, error } = await db.from('in_season_tournament_team_scores').update({ school_id: schoolId }).eq('tournament_id', tid).eq('school_name', name).is('school_id', null).select('id')
-  if (error) return { error: error.message }
-  if (data?.length) await rememberListPick(name, schoolId, db)
-  return { set: data?.length ?? 0 }
+  const TS = 'in_season_tournament_team_scores'
+  const { data: mine, error: e0 } = await db.from(TS).select('id, school_name, score').eq('tournament_id', tid).eq('school_name', name).is('school_id', null)
+  if (e0) return { error: e0.message }
+  if (!mine?.length) return { set: 0 }
+  const { data: dup } = await db.from(TS).select('id, school_name, score').eq('tournament_id', tid).eq('school_id', schoolId).limit(1)
+  if (!dup?.length) {
+    const { data, error } = await db.from(TS).update({ school_id: schoolId }).eq('tournament_id', tid).eq('school_name', name).is('school_id', null).select('id')
+    if (error) return { error: error.message }
+    if (data?.length) await rememberListPick(name, schoolId, db)
+    return { set: data?.length ?? 0 }
+  }
+  const add = mine.reduce((n, r) => n + Number(r.score), 0), total = Math.round((Number(dup[0].score) + add) * 100) / 100
+  if (add !== 0) { const { error } = await db.from(TS).update({ score: total }).eq('id', dup[0].id); if (error) return { error: error.message } }
+  const { error: e1 } = await db.from(TS).delete().in('id', mine.map(r => r.id))
+  if (e1) return { error: e1.message }
+  // the places, counted again from the scores (the same way a save counts them)
+  const { data: all } = await db.from(TS).select('id, place, score').eq('tournament_id', tid).limit(2000)
+  let place = 0, prev: number | null = null
+  for (const [i, r] of [...(all ?? [])].sort((a, b) => Number(b.score) - Number(a.score)).entries()) {
+    if (Number(r.score) !== prev) place = i + 1
+    prev = Number(r.score)
+    if (r.place !== place) await db.from(TS).update({ place }).eq('id', r.id)
+  }
+  await rememberListPick(name, schoolId, db)
+  return { set: mine.length, joined: { name, score: add, into: dup[0].school_name as string, was: Number(dup[0].score), now: total } }
 }
 
 /**

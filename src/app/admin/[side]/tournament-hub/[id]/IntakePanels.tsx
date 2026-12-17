@@ -613,13 +613,13 @@ export function TeamScores({ gender, tid }: { gender: 'M' | 'F'; tid: string }) 
           })()}
           {saved.some(r => !r.matched) && (
             <div className="mt-2 border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs">
-              <p className="font-semibold text-amber-900">{saved.filter(r => !r.matched).length} not matched to a team (these don&apos;t show on the site until they are): pick each one&apos;s team</p>
+              <p className="font-semibold text-amber-900">{saved.filter(r => !r.matched).length} not matched to a team (these don&apos;t show on the site until they are): pick each one&apos;s team. A team listed under more than one name: pick the same team for each, and the lines join into one with the points added.</p>
               {saved.filter(r => !r.matched).map(r => (
                 <label key={r.raw} className="mt-1 flex items-center gap-2">
                   <span className="w-56 truncate">{r.place}. {r.raw} <span className="tabular-nums text-slate-500">{r.score}</span></span>
-                  <select value="" onChange={async e => { if (!e.target.value) return; const d = await post({ action: 'team_score_school', name: r.raw, school_id: Number(e.target.value) }); if (d.error) setMsg(d.error) }} className="flex-1 border border-slate-300 px-1 py-0.5">
+                  <select value="" onChange={async e => { if (!e.target.value) return; const d = await post({ action: 'team_score_school', name: r.raw, school_id: Number(e.target.value) }); if (d.error) setMsg(d.error); else if (d.joined) setMsg(`${d.joined.name} joined ${d.joined.into}: ${d.joined.was} + ${d.joined.score} = ${d.joined.now} points.`) }} className="flex-1 border border-slate-300 px-1 py-0.5">
                     <option value="">— pick the team —</option>
-                    {teams.filter(t => !saved.some(s => s.school_id === t.id)).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    {teams.map(t => { const has = saved.find(s => s.school_id === t.id); return <option key={t.id} value={t.id}>{t.name}{has ? ` (has a line: ${has.raw}, ${has.score} — this one joins it)` : ''}</option> })}
                   </select>
                 </label>
               ))}
