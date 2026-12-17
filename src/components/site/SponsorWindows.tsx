@@ -22,8 +22,17 @@ function pageBlocks(main: HTMLElement): { root: HTMLElement; kids: HTMLElement[]
   }
   const stacked = (e: HTMLElement) => { const cs = getComputedStyle(e); return /^(block|flow-root)$/.test(cs.display) || (cs.display === 'flex' && cs.flexDirection.startsWith('column')) }
   const kidsOf = (e: HTMLElement) => [...e.children].filter(shown)
-  let root = main, kids = kidsOf(root)
-  for (let i = 0; i < 6 && kids.length === 1 && /^(DIV|SECTION|ARTICLE)$/.test(kids[0].tagName) && stacked(kids[0]) && kidsOf(kids[0]).length; i++) { root = kids[0]; kids = kidsOf(root) }
+  // a wrapper that draws nothing itself (display: contents, as the site's own page wrapper is) is stepped through
+  const through = (e: HTMLElement): HTMLElement => {
+    for (let i = 0; i < 4 && !kidsOf(e).length; i++) {
+      const c = [...e.children].filter((x): x is HTMLElement => x instanceof HTMLElement && !x.hasAttribute(MINE) && getComputedStyle(x).display === 'contents')
+      if (c.length !== 1) break
+      e = c[0]
+    }
+    return e
+  }
+  let root = through(main), kids = kidsOf(root)
+  for (let i = 0; i < 6 && kids.length === 1 && /^(DIV|SECTION|ARTICLE)$/.test(kids[0].tagName) && stacked(kids[0]) && kidsOf(through(kids[0])).length; i++) { root = through(kids[0]); kids = kidsOf(root) }
   const out: { root: HTMLElement; kids: HTMLElement[] }[] = []
   for (const k of kids) {
     const inner = kids.length <= 3 && /^(DIV|SECTION|ARTICLE)$/.test(k.tagName) && stacked(k) ? kidsOf(k) : []
