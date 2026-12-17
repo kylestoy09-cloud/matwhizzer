@@ -6,7 +6,7 @@
 //            tournament_placements; a wrestler with no profile gets one at their first bout (Kyle 2026-12-02).
 //   team scores: the official standings when pasted (the truth); otherwise calculated (scoreTournament) and marked so.
 // Server key only. Raw names stay in the draw rows (admin); the site shows profiles and schools by id.
-import { buildWeightBracket, resultText, type BracketBout, type BracketPerson, type WeightBracket } from '@/lib/boutBracket'
+import { buildDrawBracket, buildWeightBracket, hasFinal, resultText, type BracketBout, type BracketPerson, type WeightBracket } from '@/lib/boutBracket'
 import { addOosAlias } from '@/lib/oosSchool'
 import { keepTournamentCodes, tournamentCodes } from './tournamentCodes'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
@@ -564,7 +564,15 @@ export async function pendingResults(g: G, tid: string, db: Db = createSupabaseA
   })
   const weights = [...byW.keys()].sort((a, b) => a - b)
   const brackets: Record<number, WeightBracket> = {}
-  for (const w of weights) brackets[w] = buildWeightBracket(byW.get(w)!)
+  // a file loaded partway through has no final to hang the tree from: the bracket is laid out from the seeded lines
+  const rowPerson = (r: DrawRow): BracketPerson => ({ id: r.wrestler_id ?? `line:${r.weight}:${r.line}`, name: r.name_raw, school: r.school_id != null ? names.get(r.school_id) ?? null : null, schoolId: r.school_id, seed: r.seed })
+  for (const w of weights) {
+    const old = buildWeightBracket(byW.get(w)!)
+    const mine = rows.filter(r => r.weight === w)
+    const size = mine[0]?.size ?? 0, entrants: (BracketPerson | null)[] = Array.from({ length: size }, () => null)
+    for (const r of mine) if (r.line < size) entrants[r.line] = rowPerson(r)
+    brackets[w] = (hasFinal(old) || !mine.length || mine[0].pool ? null : buildDrawBracket(size, entrants, byW.get(w)!)) ?? old
+  }
   const t = T(g)
   const { count: live } = await db.from(t.bouts).select('id', { count: 'exact', head: true }).eq('in_season_tournament_id', tid)
   return { ready: true, pending: { bouts: bouts.length, file: data.file_name as string | null, by: data.saved_by as string | null, at: data.saved_at as string, weights, brackets, live: live ?? 0 } }

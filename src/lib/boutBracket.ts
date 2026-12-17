@@ -122,6 +122,58 @@ export function buildWeightBracket(bouts: BracketBout[]): WeightBracket {
   return { champ: champCols, cons: consCols, other, complete: roots.length === 1 }
 }
 
+/** the tree is whole: it hangs from a real final and reaches every championship bout */
+export const hasFinal = (b: WeightBracket) => b.complete && !b.other.length && b.champ[b.champ.length - 1]?.cells.length === 1 && b.champ[b.champ.length - 1].cells[0]?.round === 'F'
+
+/**
+ * A weight's bracket from its seeded lines (Kyle 2026-12-17: a results file loaded partway through a 64-line
+ * tournament drew "no bracket form" — the tree above hangs from the final, and there was none yet). The championship
+ * side is laid out from the draw: every bout sits where its two wrestlers' lines meet, a first-round line with nobody
+ * across from it shows as a bye, a bout whose two wrestlers are both known but hasn't been wrestled shows them with no
+ * result, and everything later is an empty box. `entrants[line]` is who was drawn on that line (null: an empty line).
+ * Returns null when the draw can't hold the bouts (most of them don't fall on its lines), so the caller keeps the old
+ * picture.
+ */
+export function buildDrawBracket(size: number, entrants: (BracketPerson | null)[], bouts: BracketBout[]): WeightBracket | null {
+  const D = Math.log2(size)
+  if (!Number.isInteger(D) || D < 2 || D > 7) return null
+  const seen = new Set<string>()
+  const list = bouts.filter(b => { const k = `${b.round}|${[personKey(b.top), personKey(b.bottom)].sort().join('|')}`; if (seen.has(k)) return false; seen.add(k); return true })
+  const champ = list.filter(b => isChamp(b.round) && b.round !== '2nd_Place_Match'), cons = list.filter(b => !isChamp(b.round))
+  const lineOf = new Map<string, number>()
+  entrants.forEach((p, i) => { if (p) lineOf.set(personKey(p), i) })
+  const cols: (BracketBout | null)[][] = Array.from({ length: D }, (_, c) => new Array(2 ** (D - 1 - c)).fill(null))
+  const other: BracketBout[] = []
+  for (const b of champ) {
+    const la = b.top ? lineOf.get(personKey(b.top)) : undefined, lb = b.bottom ? lineOf.get(personKey(b.bottom)) : undefined
+    if (la == null || lb == null || la === lb) { other.push(b); continue }
+    const lvl = 31 - Math.clz32(la ^ lb), i = la >> (lvl + 1)
+    if (lvl >= D || cols[lvl][i]) { other.push(b); continue }
+    // the wrestler from the upper line on top
+    cols[lvl][i] = la < lb ? b : { ...b, top: b.bottom, bottom: b.top, winner: b.winner === 'top' ? 'bottom' : b.winner === 'bottom' ? 'top' : null }
+  }
+  if (champ.length && other.length > champ.length / 2) return null
+  const code = (c: number) => (c === D - 1 ? 'F' : c === D - 2 ? 'SF' : c === D - 3 ? 'QF' : `R${c + 1}`)
+  // who comes out of a box: a wrestler, 'none' (nobody was drawn into it) or 'open' (not decided yet)
+  const out = (c: number, i: number): BracketPerson | 'none' | 'open' => {
+    if (c < 0) return entrants[i] ?? 'none'
+    const b = cols[c][i]
+    if (b && !b.id.startsWith('open:')) return b.winner === 'top' ? b.top ?? 'open' : b.winner === 'bottom' ? b.bottom ?? 'open' : 'open'
+    const x = out(c - 1, 2 * i), y = out(c - 1, 2 * i + 1)
+    return x === 'none' ? y : y === 'none' ? x : 'open'
+  }
+  for (let c = 0; c < D; c++) for (let i = 0; i < cols[c].length; i++) {
+    if (cols[c][i]) continue
+    const x = out(c - 1, 2 * i), y = out(c - 1, 2 * i + 1)
+    // a first-round line with nobody across from it: a bye
+    if (c === 0 && (x === 'none') !== (y === 'none')) { const p = (x === 'none' ? y : x) as BracketPerson; cols[c][i] = { id: `open:bye:${i}`, round: code(c), top: x === 'none' ? null : p, bottom: x === 'none' ? p : null, winner: x === 'none' ? 'bottom' : 'top', result: 'Bye' }; continue }
+    // both wrestlers known, not wrestled yet
+    if (typeof x === 'object' && typeof y === 'object') cols[c][i] = { id: `open:${c}:${i}`, round: code(c), top: x, bottom: y, winner: null, result: '' }
+  }
+  const consCols: ConsColumn[] = [...new Set(cons.map(b => b.round))].sort((a2, b2) => roundStep(a2) - roundStep(b2)).map(r => ({ label: roundLabel(r), bouts: cons.filter(b => b.round === r) }))
+  return { champ: cols.map((cells, c) => ({ label: roundLabel(code(c)), cells })), cons: consCols, other, complete: !!cols[D - 1][0] && !cols[D - 1][0]!.id.startsWith('open:') }
+}
+
 /** Whether a tournament's bouts make full brackets (Kyle 2026-11-21: "some tournaments have the brackets, some don't
  *  but if we have the brackets, we should be creating those to view"). An event loaded from NJ teams' results holds
  *  only our wrestlers' bouts: a weight falls apart into pieces, or is one of ours and the opponents they met once. A

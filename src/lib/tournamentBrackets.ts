@@ -3,7 +3,7 @@
 // imported text never reaches a page.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { personLabel, seasonIdFromLabel } from '@/lib/personName'
-import { buildWeightBracket, resultText, type BracketBout, type WeightBracket } from '@/lib/boutBracket'
+import { buildDrawBracket, buildWeightBracket, hasFinal, resultText, type BracketBout, type BracketPerson, type WeightBracket } from '@/lib/boutBracket'
 
 export type TournamentBrackets = { tournament: { id: string; name: string; start_date: string | null; season: string | null }; weights: number[]; brackets: Record<number, WeightBracket>; mixed: boolean }
 
@@ -55,7 +55,38 @@ export async function loadTournamentBrackets(supabase: SupabaseClient, id: strin
   }
   const weights = [...byWeight.keys()].sort((a, b) => a - b)
   const brackets: Record<number, WeightBracket> = {}
-  for (const w of weights) brackets[w] = buildWeightBracket(byWeight.get(w)!)
+  // A tournament still going on (results loaded partway through; Kyle 2026-12-17): there is no final to hang the tree
+  // from, so a weight that isn't complete is laid out from its seeded lines (the Seed step's draw). A wrestler who
+  // hasn't wrestled yet is named from their profile and school on file, never from the draw's own text.
+  const built = new Map(weights.map(w => [w, buildWeightBracket(byWeight.get(w)!)]))
+  if ([...built.values()].some(b => !hasFinal(b))) {
+    type DRow = { weight: number; size: number; line: number; seed: number | null; school_id: number | null; wrestler_id: string | null; pool: string | null }
+    const { data: dr } = await supabase.from(boysTourn ? 'in_season_tournament_draws' : 'in_season_tournament_draws_girls').select('weight, size, line, seed, school_id, wrestler_id, pool').eq('in_season_tournament_id', id).limit(5000)
+    const draw = (dr ?? []) as DRow[]
+    if (draw.length) {
+      const known = new Map<string, BracketPerson>()
+      for (const [w, list] of byWeight) for (const b of list) for (const p of [b.top, b.bottom]) if (p?.id) known.set(`${w}|${p.id}`, p)
+      const need = draw.filter(r => r.wrestler_id && !(built.get(r.weight) && hasFinal(built.get(r.weight)!)) && !known.has(`${r.weight}|${r.wrestler_id}`))
+      const wIds = [...new Set(need.map(r => r.wrestler_id as string))], sIds = [...new Set(need.map(r => r.school_id).filter((x): x is number => x != null))]
+      const prof = new Map<string, { first_name: string; last_name: string; graduation_year: number | null }>(), sch = new Map<number, { display_name: string; is_nj: boolean | null }>()
+      for (let i = 0; i < wIds.length; i += 150) for (const x of (await supabase.from('wrestlers').select('id, first_name, last_name, graduation_year').in('id', wIds.slice(i, i + 150))).data ?? []) prof.set(x.id as string, x as never)
+      for (let i = 0; i < sIds.length; i += 150) for (const x of (await supabase.from('schools').select('id, display_name, is_nj').in('id', sIds.slice(i, i + 150))).data ?? []) sch.set(x.id as number, x as never)
+      for (const w of weights) {
+        if (hasFinal(built.get(w)!)) continue
+        const mine = draw.filter(r => r.weight === w)
+        if (!mine.length || mine[0].pool) continue
+        const size = mine[0].size, entrants: (BracketPerson | null)[] = Array.from({ length: size }, () => null)
+        for (const r of mine) {
+          if (r.line >= size || !r.wrestler_id) continue
+          const k = known.get(`${w}|${r.wrestler_id}`), pr = prof.get(r.wrestler_id), sc = r.school_id != null ? sch.get(r.school_id) : undefined
+          entrants[r.line] = k ? { ...k, seed: k.seed ?? r.seed } : pr ? { id: r.wrestler_id, name: personLabel(pr, null, sid) || 'Unknown', school: sc?.display_name ?? null, schoolId: r.school_id, nj: sc?.is_nj === true, seed: r.seed } : null
+        }
+        const fromDraw = buildDrawBracket(size, entrants, byWeight.get(w)!)
+        if (fromDraw) built.set(w, fromDraw)
+      }
+    }
+  }
+  for (const w of weights) brackets[w] = built.get(w)!
 
   // an NJSIAA wrestler is marked only where out-of-state wrestlers are in the brackets too
   const mixed = rows.some(r => r.s1?.is_nj || r.s2?.is_nj) && rows.some(r => (r.s1 && !r.s1.is_nj) || (r.s2 && !r.s2.is_nj))
