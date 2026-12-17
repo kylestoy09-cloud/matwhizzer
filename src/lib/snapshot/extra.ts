@@ -20,10 +20,14 @@ type Db = SupabaseClient<any>
 export async function profileNameMap(db: Db, ids: Iterable<string>): Promise<Map<string, string>> {
   const list = [...new Set([...ids].filter(Boolean))]
   const out = new Map<string, string>()
-  for (let i = 0; i < list.length; i += 150) {
-    const { data, error } = await db.from('wrestlers').select('id, first_name, last_name').in('id', list.slice(i, i + 150))
-    if (error) throw new Error(`wrestler names: ${error.message}`)
-    for (const w of data ?? []) out.set(w.id as string, `${w.first_name ?? ''} ${w.last_name ?? ''}`.trim())
+  // eight requests at a time, not one after another (2026-12-17: 45 lookups in a row were 6 of the Snap Shot's 11 seconds)
+  const chunks: string[][] = []
+  for (let i = 0; i < list.length; i += 150) chunks.push(list.slice(i, i + 150))
+  for (let i = 0; i < chunks.length; i += 8) {
+    for (const { data, error } of await Promise.all(chunks.slice(i, i + 8).map(c => db.from('wrestlers').select('id, first_name, last_name').in('id', c)))) {
+      if (error) throw new Error(`wrestler names: ${error.message}`)
+      for (const w of data ?? []) out.set(w.id as string, `${w.first_name ?? ''} ${w.last_name ?? ''}`.trim())
+    }
   }
   return out
 }

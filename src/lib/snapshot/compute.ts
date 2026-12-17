@@ -38,7 +38,10 @@ function must(res: { data: any; error: { message: string } | null }, what: strin
 async function inChunks(ids: string[], run: (chunk: string[]) => PromiseLike<{ data: any; error: { message: string } | null }>, what: string): Promise<any[]> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const out: any[] = []
-  for (let i = 0; i < ids.length; i += 150) out.push(...must(await run(ids.slice(i, i + 150)), what))
+  const chunks: string[][] = []
+  for (let i = 0; i < ids.length; i += 150) chunks.push(ids.slice(i, i + 150))
+  // eight at a time, results kept in the order asked
+  for (let i = 0; i < chunks.length; i += 8) for (const r of await Promise.all(chunks.slice(i, i + 8).map(c => run(c)))) out.push(...must(r, what))
   return out
 }
 

@@ -65,7 +65,10 @@ async function all(q: () => any, what: string): Promise<any[]> {
 async function inChunks<T>(ids: T[], q: (chunk: T[]) => any, what: string): Promise<any[]> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const out: any[] = []
-  for (let i = 0; i < ids.length; i += 150) out.push(...await all(() => q(ids.slice(i, i + 150)), what))
+  const chunks: T[][] = []
+  for (let i = 0; i < ids.length; i += 150) chunks.push(ids.slice(i, i + 150))
+  // eight at a time, results kept in the order asked
+  for (let i = 0; i < chunks.length; i += 8) for (const rows of await Promise.all(chunks.slice(i, i + 8).map(c => all(() => q(c), what)))) out.push(...rows)
   return out
 }
 const pad = (n: number, w = 6) => String(n).padStart(w, '0')

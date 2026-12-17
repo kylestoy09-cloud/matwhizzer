@@ -302,6 +302,21 @@ export async function SchoolProfileCore({
   // girls too (Kyle 2026-12-07: "girls weren't getting the tools as we built them for the boys"): the boxes show once that
   // side has a published ranking week, so a side with no rankings yet shows nothing new
   // this season's ranks: on this season's page or the side's default page, never an older past season (code review 2026-12-07)
+  // Loads that depend on nothing below start here and run alongside the rest of the page (2026-12-17: the page read
+  // some thirty things one after another, 2 to 4 seconds uncached). Each is awaited where it is used, as before.
+  const go = <T,>(p: PromiseLike<T>): Promise<T> => { const q = Promise.resolve(p); q.catch(() => {}); return q }
+  const gM = genderCode === 'F' ? 'F' : 'M'
+  const early = {
+    streams: go(streamingLinkFor(createSupabaseAdmin(), genderCode, dataSchoolId, season)),
+    enrollment: go(createSupabaseAdmin().from('school_classifications').select('season_id, enrollment').eq('school_id', schoolId).eq('gender', genderCode).not('enrollment', 'is', null).order('season_id', { ascending: false }).limit(5)),
+    otherSide: go(createSupabaseAdmin().from(gender === 'girls' ? 'boys_schools' : 'girls_schools').select('school_id').eq('school_id', schoolId).maybeSingle()),
+    ranBy: go(createSupabaseAdmin().from('school_access').select('user_id', { count: 'exact', head: true }).eq('school_id', schoolId).eq('program', genderCode)),
+    trophy: preview?.trophyCase ? go(loadTrophyCase(schoolId, genderCode)) : null,
+    grads: preview?.grads ? go(loadSchoolGrads(schoolId, gM, !!preview?.localTabs)) : null,
+    sponsors: SPONSORS_LIVE || preview?.sponsors ? go(schoolSponsors(createSupabaseAdmin(), schoolId, gM)) : null,
+    news: go(schoolNews(gM, schoolId, dataSchoolId).catch(() => [])),
+    homes: go(Promise.all([homeSchools(genderCode, season), homeSchoolGirls(genderCode, season)])),
+  }
   const seasonsAll = await getSeasons()
   const rankSeason = season === workingSeason(seasonsAll, genderCode)?.id || season === liveSeasonId(seasonsAll, genderCode)
   const rankOn = rankSeason && (preview?.teamRank || genderCode === 'M' || (await publishedWeeks(genderCode)).length > 0)
@@ -322,7 +337,7 @@ export async function SchoolProfileCore({
   // school that season in duals or in-season tournaments, at her most common weight. The Roster
   // tab and season leaders use it; the postseason numbers keep `rows`.
   // each wrestler's name with their grade that season ("Name, Sr"; Kyle 2026-12-09) — after seasonRoster, which matches on ids
-  const [homeOf, homeGirls] = await Promise.all([homeSchools(genderCode, season), homeSchoolGirls(genderCode, season)])
+  const [homeOf, homeGirls] = await early.homes
   // a team whose school gave us its roster (the teams of several schools; Kyle 2026-12-15: "since the school provided, we
   // should add everyone and just not list weights if we don't know them … nothing to click"): everyone on it is listed
   const schoolGave = homeOf.size > 0 && await teamHasHomeSchools(dataSchoolId, season, genderCode, homeGirls)
@@ -359,12 +374,12 @@ export async function SchoolProfileCore({
   // the program's streaming page (Kyle 2026-11-18): admin-only table, read on the server; carried forward from the newest
   // season on file
   // Hudl and / or NFHS Network (Kyle 2026-11-19): both until the microcheck picks the home account
-  const streams = shownStreams(await streamingLinkFor(createSupabaseAdmin(), genderCode, dataSchoolId, season)).map(s => ({ label: s.label, url: s.url }))
+  const streams = shownStreams(await early.streams).map(s => ({ label: s.label, url: s.url }))
 
   // enrollment (Kyle 2026-12-04): this season's NJSIAA classification, else the newest on file (school_classifications)
   let enrollment: number | null = null
   {
-    const { data: ec } = await createSupabaseAdmin().from('school_classifications').select('season_id, enrollment').eq('school_id', schoolId).eq('gender', genderCode).not('enrollment', 'is', null).order('season_id', { ascending: false }).limit(5)
+    const { data: ec } = await early.enrollment
     const rows = (ec ?? []) as { season_id: number; enrollment: number }[]
     enrollment = (rows.find(r => r.season_id === season) ?? rows.find(r => r.season_id < season) ?? rows[rows.length - 1])?.enrollment ?? null
   }
@@ -387,11 +402,11 @@ export async function SchoolProfileCore({
 
   // the "View Boys / Girls Program" box only when the school is on the other side's list (Kyle 2026-12-15: Greater Egg
   // Harbor Regional is a girls team only)
-  const { data: otherSide, error: otherErr } = await createSupabaseAdmin().from(gender === 'girls' ? 'boys_schools' : 'girls_schools').select('school_id').eq('school_id', schoolId).maybeSingle()
+  const { data: otherSide, error: otherErr } = await early.otherSide
   const otherHasProgram = !!otherSide || !!otherErr   // a failed read keeps the box, as before
 
   // School Ran (Kyle 2026-12-15, live): this program has at least one school access account, so the school runs its page
-  const { count: ranBy } = await createSupabaseAdmin().from('school_access').select('user_id', { count: 'exact', head: true }).eq('school_id', schoolId).eq('program', genderCode)
+  const { count: ranBy } = await early.ranBy
   const schoolRan = !!preview?.schoolRan || (ranBy ?? 0) > 0
 
   return (
@@ -544,18 +559,18 @@ export async function SchoolProfileCore({
           stateMedalists={stateMedalists}
           tourneyLabel={TOURNEY_LABEL}
           activeSeason={season}
-          trophy={preview?.trophyCase ? await loadTrophyCase(schoolId, genderCode) : null}
-          grads={preview?.grads ? await loadSchoolGrads(schoolId, genderCode === 'F' ? 'F' : 'M', !!preview?.localTabs) : null}
+          trophy={early.trophy ? await early.trophy : null}
+          grads={early.grads ? await early.grads : null}
           rankBoxes={{ power: powerBox, conference: confBox, section: sectionBox, state: stateBox, ...(genderCode === 'F' ? {} : { group: groupBox }) /* girls have no groups (Kyle 2026-12-07) */ }}
           localTabs={preview?.localTabs}
           // the Sponsors tab (Kyle 2026-12-15): every sponsor the school entered. With the banners: off the public site until
           // SPONSORS_LIVE; the Aesthetic Tool shows it (made-up sponsors when the school has none)
-          sponsors={SPONSORS_LIVE || preview?.sponsors ? await schoolSponsors(createSupabaseAdmin(), schoolId, genderCode === 'F' ? 'F' : 'M') : null} sponsorsSample={!!preview?.sponsors}
+          sponsors={early.sponsors ? await early.sponsors : null} sponsorsSample={!!preview?.sponsors}
           upcoming={preview?.upcoming ? await loadSchoolUpcoming(partOfTeam ? dataSchoolId : schoolId, genderCode, season) : null}
           // this season's rankings only, read for the co-op the page belongs to (code review 2026-12-07)
           rankedTab={!!preview?.ranked && rankSeason} rankedSchoolId={dataSchoolId} allTimeTab={!!preview?.allTimeLineup}
           // the News tab after Schedule (Kyle 2026-12-09; shipped the same day)
-          news={await schoolNews(genderCode === 'F' ? 'F' : 'M', schoolId, dataSchoolId).catch(() => [])}
+          news={await early.news}
         />
       </div>
     </>
