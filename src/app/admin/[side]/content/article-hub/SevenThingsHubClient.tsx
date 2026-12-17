@@ -7,7 +7,7 @@ import type { SnapshotTotals } from '@/lib/snapshot/totals'
 //                   Blank           a title, any State / section / group / district / region / county / conference tabs,
 //                                   each with its report on or off
 //                 each tab: 7 text boxes (spell check; bold, underline, strike-through, highlight) ranked with ▲ ▼
-//                 Save, Publish (noon — see src/lib/sevenThings.ts publishTime), Preview (as the page shows it)
+//                 Save, Publish (live right away), Preview (as the page shows it)
 //                 Autosave (Kyle 2026-12-10: "i need automatic saving"): a draft, or a published one not out yet, saves itself
 //                 2 seconds after typing stops; a live edition still waits for Save (half-typed words would go public)
 //   Daily Report  a tab for every article tab with its report on: that tab's Snap Shot with a checkbox on every line;
@@ -139,10 +139,10 @@ export function SevenThingsHubClient({ gender, matchDay }: { gender: 'M' | 'F'; 
   const publish = () => run(async () => {
     if (!ed) return
     if (dirty) await call({ gender, action: 'save', id: ed.id, title: ed.title, author: ed.author ?? DEFAULT_AUTHOR, covers_date: ed.covers_date, tabs: ed.tabs })
-    if (!confirm('Publish this 7 Things? It goes out at the next noon (right away if that time has passed).')) return
+    if (!confirm('Publish this 7 Things? It goes on the site right away.')) return
     const { edition } = await call<{ edition: Edition }>({ gender, action: 'publish', id: ed.id })
     await refresh(edition)
-    setMsg(`Published — No. ${edition.issue}, goes out ${fmtEastern(edition.publish_at!)}.`)
+    setMsg(`Published — No. ${edition.issue} is live.`)
   })
 
   const openPreview = (id: string) => run(async () => {
@@ -304,10 +304,10 @@ function StartPanel({ kind, busy, onStart, day0 }: { kind: 'from_yesterday' | 'c
   return (
     <div className="border border-dashed border-slate-300 p-6 text-center">
       {kind === 'from_yesterday' ? <>
-        <p className="mb-3 text-sm text-slate-600">From Yesterday covers one match day and posts at noon the next day.</p>
+        <p className="mb-3 text-sm text-slate-600">From Yesterday covers one match day. It goes on the site as soon as you publish.</p>
         <label className="mr-2 text-sm font-semibold text-slate-700">Match day <input type="date" value={day} onChange={e => setDay(e.target.value)} className="ml-1 border border-slate-300 px-2 py-1 font-mono text-sm" /></label>
         <span className="text-xs text-slate-500">posts {fmtDay(new Date(Date.parse(`${day}T12:00:00Z`) + 864e5).toISOString().slice(0, 10))} at noon</span>
-      </> : <p className="mb-3 text-sm text-slate-600">A blank article: your title and any tabs. It posts at the next noon.</p>}
+      </> : <p className="mb-3 text-sm text-slate-600">A blank article: your title and any tabs. It goes on the site as soon as you publish.</p>}
       <div className="mt-4"><button disabled={busy} onClick={() => onStart(kind, day)} className={`${btn} border-blue-700 bg-blue-600 text-white hover:bg-blue-500`}>Start {kind === 'custom' ? 'a blank article' : 'From Yesterday'}</button></div>
     </div>
   )

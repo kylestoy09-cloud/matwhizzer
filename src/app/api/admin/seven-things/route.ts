@@ -4,7 +4,7 @@
 // GET  ?gender&preview=draft|latest|<id>  one edition as a reader sees it (a draft shows the No. it will get)
 // POST { gender, action: 'start', kind, covers_date? }       start the draft (one per side)
 // POST { gender, action: 'save', id, title?, covers_date?, tabs }   save the draft (or a published edition's fixes)
-// POST { gender, action: 'publish', id }                       schedule it (noon) and number it
+// POST { gender, action: 'publish', id }                       put it live and number it
 // POST { gender, action: 'unpublish', id }                     back to a draft, before it goes live
 // POST { gender, action: 'discard', id }                       throw the draft away
 import { NextRequest, NextResponse } from 'next/server'

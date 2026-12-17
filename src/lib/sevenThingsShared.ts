@@ -7,11 +7,11 @@
 //     its report.
 //   Blank: Kyle's title; any State / section / group / district / region / county / conference tabs; each tab's report
 //     on or off.
-// One draft per side at a time ("using one turns off the other"). Publish → noon Eastern (From Yesterday: the day
-// after the match day; blank: the next noon), or right away once that time has passed. Live = publish_at passed.
+// One draft per side at a time ("using one turns off the other"). Publish → live right away (the noon wait was removed
+// 2026-12-17). Live = publish_at passed.
 // Issue numbers: the Preseason Rankings edition is No. 1; each published edition counts up in the order published.
 // This file is safe for the browser (the hub and the page read it); the database parts are in src/lib/sevenThings.ts.
-import { addDays, easternDate, TZ } from '@/lib/challenge'
+import { easternDate, TZ } from '@/lib/challenge'
 
 export type Side = 'M' | 'F'
 export type Kind = 'from_yesterday' | 'custom'
@@ -93,13 +93,10 @@ export function easternInstant(dateIso: string, hour: number, minute = 0): Date 
   return new Date(guess.getTime() + (guess.getTime() - asNy))
 }
 
-/** When Publish sends it out: From Yesterday at noon the day after the match day; blank at the next noon; never in the past */
-export function publishTime(kind: Kind, coversDate: string | null, now = new Date()): Date {
-  const today = easternDate(now)
-  const slot = kind === 'from_yesterday' && coversDate
-    ? easternInstant(addDays(coversDate, 1), PUBLISH_HOUR)
-    : (() => { const t = easternInstant(today, PUBLISH_HOUR); return t > now ? t : easternInstant(addDays(today, 1), PUBLISH_HOUR) })()
-  return slot > now ? slot : now
+/** When Publish sends it out: right away, always (Kyle 2026-12-17: "i thought we already eliminated that rule" — the
+ *  wait until noon is gone; No. 10 sat behind No. 9 for it) */
+export function publishTime(_kind: Kind, _coversDate: string | null, now = new Date()): Date {
+  return now
 }
 
 /** "Tuesday, Dec 8 at 12:00 PM" in Eastern time */

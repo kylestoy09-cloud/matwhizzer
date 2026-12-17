@@ -75,7 +75,7 @@ function taskRow(g: 'M' | 'F', k: string, w: { kind: TaskKind; date: string; n: 
     due_date: w.kind === 'seed' ? addDays(w.date, -1) : w.kind === 'seven_things' ? addDays(w.date, 1) : w.date,
     workspace_tool: w.kind === 'seven_things' ? 'seven_things' : w.kind === 'dual_import' ? 'dual_day' : w.kind === 'seed' ? 'tournament_seed' : 'tournament_results',
     title: w.kind === 'seven_things' ? `7 Things · From Yesterday · ${nice(w.date)}` : w.kind === 'dual_import' ? `Dual Result Import · ${nice(w.date)}` : w.kind === 'seed' ? `Seed Tournaments · ${nice(w.date)}` : `Tournament Results · ${nice(w.date)}`,
-    description: w.kind === 'seven_things' ? `Write the From Yesterday for ${nice(w.date)}'s matches (after the Dual Result Import) and publish it; it posts ${nice(addDays(w.date, 1))} at noon.`
+    description: w.kind === 'seven_things' ? `Write the From Yesterday for ${nice(w.date)}'s matches (after the Dual Result Import) and publish it; it goes on the site right away.`
       : w.kind === 'dual_import' ? (w.n ? `${w.n} scheduled dual event${w.n === 1 ? '' : 's'} (duals, tris, quads, dual tournaments): paste the day's TrackWrestling results and review.` : `Paste the day's TrackWrestling results and review (team playoff duals are recognized by their seeds; parent-scored duals are confirmed here).`)
       : w.kind === 'seed' ? `${w.n} tournament${w.n === 1 ? '' : 's'} on ${nice(w.date)}: load each bracket (dual tournaments: the team bracket).`
       : `${w.n} tournament${w.n === 1 ? '' : 's'} ending ${nice(w.date)}: load each results CSV and review.`,
