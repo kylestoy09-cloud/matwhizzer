@@ -9,6 +9,8 @@
 //   POST { gender, tid, action: 'team_scores', rows, source } → saves standings ('official' pasted, or 'calculated')
 import { getSiteLook } from '@/lib/siteLookServer'
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidatePath, revalidateTag } from 'next/cache'
+import { PUBLIC_DATA_TAG } from '@/lib/supabase/public-cached'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { lookUpLastNames, listSchools, guessCodes, loadDraws, saveDraw, saveTeamScores, teamScoreSchools, scoreAndPost, setTeamScoreSchool, clearTeamScoreSchool, scoreTournament, teamSeeds, saveTeamSeeds, rememberListPick, holdResults, savedTeamScores, pendingResults, confirmResults, discardResults } from '@/lib/tournamentIntake'
@@ -69,6 +71,9 @@ export async function POST(req: NextRequest) {
   else if (b.action === 'team_score_school') out = await setTeamScoreSchool(tid, String(b.name ?? ''), Number(b.school_id), db)
   else return NextResponse.json({ error: 'unknown action' }, { status: 400 })
   if (out.error) return NextResponse.json(out, { status: 500 })
+  // what the public pages read is cached for five minutes: a change here shows on the next load, not after the wait
+  // (Kyle 2026-12-17: confirmed Beast of the East and the page still said "No bouts recorded")
+  try { revalidateTag(PUBLIC_DATA_TAG, { expire: 0 }); revalidatePath(`/tournaments/${tid}`); revalidatePath(`/tournaments/${tid}/bracket`) } catch { /* the cache runs out on its own */ }
   await logAdmin(db, { admin_email: who, action: `tournament_${b.action}`, entity_type: g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments', entity_id: tid, details: out })
   return NextResponse.json(out)
 }
