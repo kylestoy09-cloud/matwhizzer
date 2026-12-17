@@ -2,6 +2,7 @@
 // Aesthetic tool's bracket preview (Kyle 2026-11-21) read the same. Names from the wrestler's profile; the bout's
 // imported text never reaches a page.
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { personLabel, seasonIdFromLabel } from '@/lib/personName'
 import { buildDrawBracket, buildWeightBracket, hasFinal, resultText, type BracketBout, type BracketPerson, type WeightBracket } from '@/lib/boutBracket'
 
@@ -61,7 +62,8 @@ export async function loadTournamentBrackets(supabase: SupabaseClient, id: strin
   const built = new Map(weights.map(w => [w, buildWeightBracket(byWeight.get(w)!)]))
   if ([...built.values()].some(b => !hasFinal(b))) {
     type DRow = { weight: number; size: number; line: number; seed: number | null; school_id: number | null; wrestler_id: string | null; pool: string | null }
-    const { data: dr } = await supabase.from(boysTourn ? 'in_season_tournament_draws' : 'in_season_tournament_draws_girls').select('weight, size, line, seed, school_id, wrestler_id, pool').eq('in_season_tournament_id', id).limit(5000)
+    // the draw tables aren't open to the public key: read with the server key (only line, seed and ids leave here)
+    const { data: dr } = await createSupabaseAdmin().from(boysTourn ? 'in_season_tournament_draws' : 'in_season_tournament_draws_girls').select('weight, size, line, seed, school_id, wrestler_id, pool').eq('in_season_tournament_id', id).limit(5000)
     const draw = (dr ?? []) as DRow[]
     if (draw.length) {
       const known = new Map<string, BracketPerson>()

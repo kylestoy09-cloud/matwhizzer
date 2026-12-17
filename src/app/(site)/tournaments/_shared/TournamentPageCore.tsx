@@ -151,6 +151,11 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
   ])
 
   const tournData = { ...tournBase, ...(venueData ?? {}) }
+  // a tournament seeded from its bracket (the Seed step's draw) has brackets from the first bout on: an out-of-state
+  // event still going on isn't one connected group per weight yet, so the test on the bouts alone said "no bracket"
+  // (Kyle 2026-12-17, Beast of the East loaded after Round 3)
+  const { count: drawLines } = boutsData.length ? await createSupabaseAdmin().from(isGirls ? 'in_season_tournament_draws_girls' : 'in_season_tournament_draws').select('line', { count: 'exact', head: true }).eq('in_season_tournament_id', id) : { count: 0 }
+  const seeded = (drawLines ?? 0) > 0
   const sid = seasonIdFromLabel((tournBase as { season?: string | null }).season)   // names carry the grade that season ("Name, Sr")
 
   // Names come from the wrestler's profile and schools from the school id; the imported text
@@ -237,7 +242,7 @@ export async function TournamentPageCore({ id, preview }: { id: string; preview?
         bannerFg={bannerFg}
         // the bracket is built from the bouts (src/lib/boutBracket.ts): only when they make full brackets — an event
         // loaded from NJ teams' results holds only our wrestlers' bouts (Kyle 2026-11-21)
-        hasBracket={fullBracket(bouts as never, !!(tournData as { is_oos?: boolean | null } | null)?.is_oos || (tournData as { tournament_type?: string | null } | null)?.tournament_type === 'outside')}
+        hasBracket={seeded || fullBracket(bouts as never, !!(tournData as { is_oos?: boolean | null } | null)?.is_oos || (tournData as { tournament_type?: string | null } | null)?.tournament_type === 'outside')}
         byTeam={(tournData as { source_format?: string | null } | null)?.source_format === 'school_tracking'}
         streamUrl={streamUrl}
         underBanner={memorial || topQualifiers ? <>{memorial && <MemorialSection m={memorial} />}{topQualifiers}</> : null}
