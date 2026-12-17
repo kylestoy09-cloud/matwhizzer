@@ -2,7 +2,7 @@
 // Admin → Banners → Sponsor Banners (Kyle 2026-12-15). Two tabs: Whizzer Sponsors (the sponsor list, and their banners)
 // and Page Splits (seconds a sponsor sits, turns per cycle, how many go to schools). Rules: src/lib/sponsorPages.ts.
 import { useCallback, useEffect, useState } from 'react'
-import { DEFAULT_SPLIT, DEFAULT_THANKS, SPONSORS_LIVE, SPONSOR_PAGES, cleanSplit, cyclePattern, pageLabel, type SchoolThanks, type Split, type ThanksLook } from '@/lib/sponsorPages'
+import { DEFAULT_SPLIT, DEFAULT_THANKS, SPONSORS_LIVE, SPONSOR_PAGES, cleanSplit, cyclePattern, pageLabel, LAYOUT_PAGES, isLayoutPage, layoutLabel, type LayoutPage, type LayoutSettings, type Placement, type SchoolThanks, type Split, type ThanksLook } from '@/lib/sponsorPages'
 import { TITLE_FONT_NAMES } from '@/lib/siteLook'
 import { ThanksBar } from '@/components/site/SponsorBanner'
 
@@ -29,8 +29,78 @@ function PagePicker({ value, onChange, poolOnly }: { value: string[]; onChange: 
   )
 }
 
+type Examples = Record<'M' | 'F', { meet: string | null; tournament: string | null; jamboree: string | null; wrestler: string | null; school: number }>
+
+/** Page Layout (Kyle 2026-12-17): every page type with its two windows — Mat Whizzer's and the school's. The real page
+ *  is shown in a frame with both windows on it; the buttons on each window move it a block up or down or hide it on
+ *  that page type, and each move is saved as it is made. Off the public site until the switch is turned on. */
+function PageLayoutTab({ layout, examples, busy, send }: { layout: LayoutSettings; examples: Examples | null; busy: boolean; send: (b: Record<string, unknown>, done?: string) => Promise<boolean> }) {
+  const [key, setKey] = useState(LAYOUT_PAGES[0].key), [g, setG] = useState<'M' | 'F'>('M'), [phone, setPhone] = useState(false)
+  const [addr, setAddr] = useState(''), [shown, setShown] = useState(''), [secs, setSecs] = useState(String(layout.seconds)), [note, setNote] = useState('')
+  useEffect(() => { setSecs(String(layout.seconds)) }, [layout.seconds])
+  const page = LAYOUT_PAGES.find(p => p.key === key)!
+  const example = useCallback((p: LayoutPage) => {
+    const side = g === 'F' ? 'girls' : 'boys', ex = examples?.[g]
+    const fill: Record<string, string | number | null | undefined> = { side, meet: ex?.meet, tournament: ex?.tournament, jamboree: ex?.jamboree, wrestler: ex?.wrestler, school: ex?.school, district: 1, region: 1, conference: 'olympic-conference', teamside: g === 'F' ? '/girls' : '' }
+    let missing = false
+    const out = p.example.replace(/:([a-z]+)/g, (_, k: string) => { const v = fill[k]; if (v == null) missing = true; return String(v ?? '') })
+    return missing ? '' : out
+  }, [g, examples])
+  useEffect(() => { const a = example(page); setAddr(a); setShown(a) }, [key, g, example]) // eslint-disable-line react-hooks/exhaustive-deps
+  // a move made on the page in the frame
+  useEffect(() => {
+    const hear = async (e: MessageEvent) => {
+      if (e.origin !== window.location.origin || e.data?.type !== 'mw-sponsor-place' || !isLayoutPage(e.data.page)) return
+      setNote('Saving…')
+      setNote(await send({ action: 'layout_page', page: e.data.page, layout: e.data.layout }) ? `Saved: ${layoutLabel(e.data.page)}.` : 'Not saved.')
+    }
+    window.addEventListener('message', hear)
+    return () => window.removeEventListener('message', hear)
+  }, [send])
+  const src = shown ? `${shown}${shown.includes('?') ? '&' : '?'}sponsor_place=1` : ''
+  const where = (p: Placement) => (p.off ? 'hidden' : p.n === 0 ? (p.from === 'top' ? 'top of page' : 'bottom of page') : `${p.n} block${p.n === 1 ? '' : 's'} from the ${p.from}`)
+  return (
+    <div className="mt-3">
+      <p className="text-sm text-slate-600">Every page has two windows: the <b>Mat Whizzer window</b> (your sponsors) and the <b>school window</b> (the sponsors of the schools on that page). Pick a page type, then use the buttons on each window in the frame to move it up or down the page, or hide it there. Each move is saved as you make it and applies to every page of that type. A window with no sponsor to show isn&apos;t on the page. About has no windows.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-3 border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
+        <label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={layout.live} disabled={busy} onChange={async e => { const on = e.target.checked; if (!confirm(on ? 'Put the two-window layout on the public site? The shared banner and its page splits stop being used.' : 'Take the two-window layout off the public site and go back to the shared banner?')) return; await send({ action: 'layout_set', live: on }, on ? 'The two-window layout is on the site (allow a few minutes).' : 'Back to the shared banner (allow a few minutes).') }} />Two-window layout on the public site</label>
+        <span className={layout.live ? 'font-semibold text-emerald-700' : 'text-amber-700'}>{layout.live ? 'Live' : 'Not live: the site still shows the one shared banner'}</span>
+        <label className="ml-auto flex items-center gap-2">Seconds a banner stays up <input inputMode="numeric" className="w-14 border border-slate-300 px-1 py-0.5" value={secs} onChange={e => setSecs(e.target.value)} /></label>
+        <button className="text-blue-700 underline disabled:text-slate-300" disabled={busy || Number(secs) === layout.seconds} onClick={() => send({ action: 'layout_set', seconds: Number(secs) }, 'Saved.')}>Save</button>
+      </div>
+      <div className="mt-3 grid gap-3 lg:grid-cols-[300px_1fr]">
+        <div className="max-h-[820px] overflow-y-auto border border-slate-200 text-sm">
+          {LAYOUT_PAGES.map(p => {
+            const l = layout.pages[p.key]
+            return (
+              <button key={p.key} onClick={() => setKey(p.key)} className={`block w-full border-b border-slate-200 px-3 py-1.5 text-left ${p.key === key ? 'bg-black text-white' : 'hover:bg-slate-50'}`}>
+                <span className="font-semibold">{p.label}</span>
+                <span className={`block text-xs ${p.key === key ? 'text-slate-300' : 'text-slate-500'}`}>{l ? <>Whizzer: {where(l.whizzer)} · School: {where(l.school)}</> : 'Not set: Whizzer top, school bottom'}{!p.pool && ' · no schools on this page'}</span>
+              </button>
+            )
+          })}
+        </div>
+        <div>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            {(['M', 'F'] as const).map(x => <button key={x} onClick={() => setG(x)} className={`border px-2 py-0.5 ${g === x ? 'border-black bg-black text-white' : 'border-slate-300'}`}>{x === 'M' ? 'Boys' : 'Girls'}</button>)}
+            {[false, true].map(x => <button key={String(x)} onClick={() => setPhone(x)} className={`border px-2 py-0.5 ${phone === x ? 'border-black bg-black text-white' : 'border-slate-300'}`}>{x ? 'Phone' : 'Computer'}</button>)}
+            <input className="min-w-0 flex-1 border border-slate-300 px-2 py-0.5 font-mono text-xs" value={addr} onChange={e => setAddr(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && addr.startsWith('/')) setShown(addr) }} placeholder="/boys/… (a page of this type)" aria-label="Page shown" />
+            <button className="border border-slate-300 px-2 py-0.5" onClick={() => { if (addr.startsWith('/')) setShown(addr) }}>Show</button>
+            <span className="text-xs text-slate-500">{note}</span>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">The page below is the real one. Paste another address of this type to check it there. The placement is the same on a computer and a phone.</p>
+          {src
+            ? <iframe key={`${src}|${phone}`} src={src} title={`${page.label}: where its two windows sit`} className={`mt-2 h-[760px] border border-slate-300 bg-white ${phone ? 'w-[390px]' : 'w-full'}`} />
+            : <p className="mt-3 border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">No example page of this type on file for this side yet. Paste the address of one above and press Show.</p>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function SponsorBannersClient() {
-  const [tab, setTab] = useState<'sponsors' | 'schools' | 'splits' | 'thanks'>('sponsors')
+  const [tab, setTab] = useState<'sponsors' | 'schools' | 'layout' | 'splits' | 'thanks'>('sponsors')
+  const [layout, setLayout] = useState<LayoutSettings>({ live: false, seconds: 15, pages: {} }), [examples, setExamples] = useState<Examples | null>(null)
   const [sub, setSub] = useState<'list' | 'banners'>('list')
   const [sponsors, setSponsors] = useState<Sponsor[]>([]), [banners, setBanners] = useState<Banner[]>([]), [splits, setSplits] = useState<SplitRow[]>([])
   const [schoolBanners, setSchoolBanners] = useState(0)
@@ -40,7 +110,7 @@ export function SponsorBannersClient() {
   // the thank-you bar under a school sponsor's banner: its wording and font
   const [thanks, setThanks] = useState<ThanksLook>(DEFAULT_THANKS), [thanksSample, setThanksSample] = useState<SchoolThanks | null>(null)
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const load = useCallback(() => fetch('/api/admin/sponsors', { cache: 'no-store' }).then(r => r.json()).then(d => { setSponsors(d.sponsors ?? []); setBanners(d.banners ?? []); setSplits(d.splits ?? []); setSchoolBanners(d.schoolBanners ?? 0); setSchoolList(d.schoolList ?? []); if (d.thanks) setThanks(d.thanks); setThanksSample(d.thanksSample ?? null); setNeeds(!!d.needsMigration); setLoaded(true) }), [])
+  const load = useCallback(() => fetch('/api/admin/sponsors', { cache: 'no-store' }).then(r => r.json()).then(d => { if (d.layout) setLayout(d.layout); if (d.examples) setExamples(d.examples); setSponsors(d.sponsors ?? []); setBanners(d.banners ?? []); setSplits(d.splits ?? []); setSchoolBanners(d.schoolBanners ?? 0); setSchoolList(d.schoolList ?? []); if (d.thanks) setThanks(d.thanks); setThanksSample(d.thanksSample ?? null); setNeeds(!!d.needsMigration); setLoaded(true) }), [])
   useEffect(() => { load() }, [load])
   const send = async (body: Record<string, unknown> | FormData, done?: string) => {
     setBusy(true); setMsg(null)
@@ -88,7 +158,8 @@ export function SponsorBannersClient() {
       <div className="mt-4 flex border-b border-slate-200">
         <button className={tabBtn(tab === 'sponsors')} onClick={() => setTab('sponsors')}>Whizzer Sponsors</button>
         <button className={tabBtn(tab === 'schools')} onClick={() => setTab('schools')}>School Sponsors</button>
-        <button className={tabBtn(tab === 'splits')} onClick={() => setTab('splits')}>Page Splits</button>
+        <button className={tabBtn(tab === 'layout')} onClick={() => setTab('layout')}>Page Layout</button>
+        {!layout.live && <button className={tabBtn(tab === 'splits')} onClick={() => setTab('splits')}>Page Splits (shared banner)</button>}
         <button className={tabBtn(tab === 'thanks')} onClick={() => setTab('thanks')}>Thank-You Bar</button>
       </div>
 
@@ -271,6 +342,8 @@ export function SponsorBannersClient() {
           <button className={`${btn} mt-3`} disabled={busy} onClick={() => send({ action: 'thanks', ...thanks }, 'Saved. It’s on the site within a couple of minutes.')}>Save</button>
         </div>
       )}
+
+      {tab === 'layout' && <PageLayoutTab layout={layout} examples={examples} busy={busy} send={send} />}
 
       {tab === 'splits' && (
         <div className="mt-3">

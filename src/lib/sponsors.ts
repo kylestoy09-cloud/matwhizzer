@@ -2,7 +2,7 @@
 // Rules + page list: src/lib/sponsorPages.ts. Tables: docs/migrations/20261215_sponsor_banners.sql.
 import { randomUUID } from 'crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { DEFAULT_SPLIT, DEFAULT_THANKS, cleanSplit, type Ad, type AdFeed, type SchoolThanks, type Split, type ThanksLook } from '@/lib/sponsorPages'
+import { DEFAULT_LAYOUT, DEFAULT_SPLIT, DEFAULT_THANKS, LAYOUT_NONE, cleanPageLayout, cleanSplit, type Ad, type AdFeed, type LayoutSettings, type SchoolThanks, type Split, type ThanksLook } from '@/lib/sponsorPages'
 import { schoolBanner } from '@/lib/schoolBanner'
 import { LOOK_FONTS } from '@/lib/siteLook'
 
@@ -45,8 +45,24 @@ export async function schoolThanks(db: Db, ids: number[], g: 'M' | 'F'): Promise
   return out
 }
 
+/** the two-banner layout as saved (sponsor_settings 'layout'): off, 15 seconds and no page placed until it is set */
+export async function layoutSettings(db: Db): Promise<LayoutSettings> {
+  const { data } = await db.from('sponsor_settings').select('value').eq('key', 'layout').maybeSingle()
+  const v = (data?.value ?? {}) as Partial<LayoutSettings>
+  const pages: LayoutSettings['pages'] = {}
+  for (const [k, x] of Object.entries(v.pages ?? {})) pages[k] = cleanPageLayout(x)
+  return { live: v.live === true, seconds: Math.max(3, Math.min(120, Math.round(Number(v.seconds) || DEFAULT_SPLIT.seconds))), pages }
+}
+/** one page type's two windows, for the banner */
+export async function layoutFor(db: Db, key: string): Promise<NonNullable<AdFeed['layout']>> {
+  const l = await layoutSettings(db)
+  const p = l.pages[key] ?? DEFAULT_LAYOUT
+  const none = LAYOUT_NONE.has(key)
+  return { live: l.live, seconds: l.seconds, whizzer: none ? { ...p.whizzer, off: true } : p.whizzer, school: none ? { ...p.school, off: true } : p.school }
+}
+
 /** everything a page's banner may show: the Whizzer sponsors for it, and each school's sponsors for it */
-export async function adFeed(db: Db, page: string, g: 'M' | 'F', schoolIds: number[]): Promise<AdFeed> {
+export async function adFeed(db: Db, page: string, g: 'M' | 'F', schoolIds: number[], twoWindows = false): Promise<AdFeed> {
   const split = await splitFor(db, page)
   const [{ data: wb, error }, { data: sp }] = await Promise.all([
     db.from('sponsor_banners').select('*').eq('owner', 'whizzer').eq('active', true),
@@ -57,7 +73,7 @@ export async function adFeed(db: Db, page: string, g: 'M' | 'F', schoolIds: numb
   const live = new Map((sp ?? []).filter(s => s.active && (!s.starts_on || s.starts_on <= day) && (!s.ends_on || s.ends_on >= day)).map(s => [s.id as string, s.name as string]))
   const whizzer = ((wb ?? []) as BannerRow[]).filter(b => b.sponsor_id && live.has(b.sponsor_id) && runsOn(b, page, g)).map(b => ad(b, live.get(b.sponsor_id!)!)).slice(0, 40)
   let schools: AdFeed['schools'] = []
-  if (schoolIds.length && split.school_slots > 0) {
+  if (schoolIds.length && (twoWindows || split.school_slots > 0)) {
     const [{ data: sb }, { data: wv }] = await Promise.all([
       db.from('sponsor_banners').select('*').eq('owner', 'school').eq('active', true).in('school_id', schoolIds),
       db.from('sponsor_school_waivers').select('school_id').eq('program', g).eq('page', page).in('school_id', schoolIds),

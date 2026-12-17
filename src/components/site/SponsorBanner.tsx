@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fontStack, fontsCss } from '@/lib/siteLook'
 import { usePathname, useSearchParams } from 'next/navigation'
+import { SponsorWindows } from '@/components/site/SponsorWindows'
 import { AD_PHONE, AD_SIZE, SPONSORS_LIVE, cyclePattern, isSponsorPage, pageFor, thanksParts, DEFAULT_THANKS, type Ad, type AdFeed, type SchoolThanks, type ThanksLook } from '@/lib/sponsorPages'
 
 /** the school ids the page links to (its pool), plus any a page names itself with data-sponsor-schools="1,2" */
@@ -104,7 +105,12 @@ export function SponsorBanner({ page: fixed, demo, skipHome }: { page?: string; 
     window.addEventListener('mw-sponsor-page', hear)
     return () => window.removeEventListener('mw-sponsor-page', hear)
   }, [pathname])
-  const where = useMemo(() => { const w = pageFor(pathname, search); return fixed ? { page: fixed, gender: w?.gender ?? null } : w && said ? { ...w, page: said } : w }, [pathname, search, fixed, said])
+  const where = useMemo(() => { const w = pageFor(pathname, search); return fixed ? { page: fixed, gender: w?.gender ?? null, layout: w?.layout ?? fixed } : w && said ? { ...w, page: said } : w }, [pathname, search, fixed, said])
+  // Sponsor Banners → Page Layout looking at this page in a frame (two banners, src/components/site/SponsorWindows.tsx)
+  const [placing, setPlacing] = useState(false)
+  useEffect(() => { try { setPlacing(new URLSearchParams(search).get('sponsor_place') === '1' && window.parent !== window && window.parent.location.pathname.startsWith('/admin/')) } catch { setPlacing(false) } }, [search])
+  const [mainEl, setMainEl] = useState<HTMLElement | null>(null)
+  useEffect(() => { setMainEl(document.querySelector('main')) }, [])
   // a school previewing a banner (School Profile → Sponsor Banners): the page is opened with the picture to show,
   // ?sponsor_draft=<its address>&sponsor_name=&sponsor_school=<id>&sponsor_g=M|F (&sponsor_draft_phone=). Only that
   // banner shows, with the school's thank-you bar; nothing is counted. The picture must be one this browser is holding
@@ -129,16 +135,16 @@ export function SponsorBanner({ page: fixed, demo, skipHome }: { page?: string; 
   useEffect(() => {
     if (demo) { setFeed(demo); return }
     setFeed(null)
-    if (draft || !on || !page || (skipHome && page === 'home')) return
+    if (draft || !on || !page) return
     try { setKeep(sessionStorage.getItem(`mw-sp-${page}`) === '1') } catch { /* private mode */ }
     let gone = false, last = ''
     const load = () => {
       if (gone) return
       const g = where?.gender ?? sideOfPage(), ids = schoolsOnPage().join(',')
-      const key = `${g}|${ids}`
+      const key = `${g}|${ids}|${placing}`
       if (key === last) return
       last = key
-      fetch(`/api/sponsors?page=${page}&g=${g}${ids ? `&schools=${ids}` : ''}`).then(r => r.json()).then((d: AdFeed) => {
+      fetch(`/api/sponsors?page=${page}&g=${g}&lay=${where?.layout ?? page}${ids ? `&schools=${ids}` : ''}${placing ? `&place=1&t=${Date.now()}` : ''}`).then(r => r.json()).then((d: AdFeed) => {
         if (gone || !d || !Array.isArray(d.whizzer)) return
         const has = d.whizzer.length > 0 || d.schools.some(s => s.ads.length)
         try { sessionStorage.setItem(`mw-sp-${page}`, has ? '1' : '0') } catch { /* private mode */ }
@@ -148,13 +154,14 @@ export function SponsorBanner({ page: fixed, demo, skipHome }: { page?: string; 
     // once the page's own data has had a moment to draw its school links, and once more for slow lists
     const t1 = setTimeout(load, 900), t2 = setTimeout(load, 4000)
     return () => { gone = true; clearTimeout(t1); clearTimeout(t2) }
-  }, [on, page, pathname, demo, skipHome, where?.gender, draft])
+  }, [on, page, pathname, demo, skipHome, where?.gender, where?.layout, draft, placing])
 
   const { ad, tick, thanks } = useRotation(feed)
 
   // times shown: one per turn while the tab is in front, sent each minute and when the page is left
   const tally = useRef<Record<string, number>>({})
-  useEffect(() => { if (ad && !demo && document.visibilityState === 'visible') tally.current[ad.id] = (tally.current[ad.id] ?? 0) + 1 }, [ad, tick, demo])
+  const twoRef = useRef(false)
+  useEffect(() => { if (ad && !demo && !twoRef.current && !(skipHome && page === 'home') && document.visibilityState === 'visible') tally.current[ad.id] = (tally.current[ad.id] ?? 0) + 1 }, [ad, tick, demo]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (demo || !page) return
     const send = () => {
@@ -170,6 +177,17 @@ export function SponsorBanner({ page: fixed, demo, skipHome }: { page?: string; 
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', hide); window.removeEventListener('pagehide', send); send() }
   }, [page, demo])
 
+  // two banners (live, or the Page Layout tool is looking): the layout's banner draws both windows on every page, the
+  // home pages' own banner steps aside
+  const two = !demo && !draft && !!feed?.layout && (feed.layout.live || placing)
+  twoRef.current = two
+  if (two && page) {
+    if (fixed || !mainEl) return null
+    return <SponsorWindows feed={feed!} placing={placing} main={mainEl} layoutKey={where?.layout ?? page}
+      renderAd={a => <Slot ad={a} page={page} count={!placing && !a.id.startsWith('sample-')} />}
+      renderThanks={(a, sc) => (feed?.thanksLook?.on !== false ? <ThanksBar company={a.name} school={sc} look={feed?.thanksLook} /> : null)}
+      onShown={a => { if (document.visibilityState === 'visible') tally.current[a.id] = (tally.current[a.id] ?? 0) + 1 }} />
+  }
   if (!on || !page || (skipHome && page === 'home' && !demo)) return null
   if (draft) return (
     <div className="px-3 py-2" data-sponsor-banner={page}>

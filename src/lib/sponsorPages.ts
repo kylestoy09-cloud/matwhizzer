@@ -53,7 +53,7 @@ export function cyclePattern({ slots, school_slots }: Split): boolean[] {
 }
 
 /** which page a public address is (null: no banner there), and its side when the address says so */
-export function pageFor(pathname: string, search = ''): { page: string; gender: 'M' | 'F' | null } | null {
+export function pageFor(pathname: string, search = ''): { page: string; gender: 'M' | 'F' | null; layout: string } | null {
   const m = /^\/(boys|girls)(\/.*)?$/.exec(pathname)
   const q = new URLSearchParams(search).get('gender')
   const gender = m ? (m[1] === 'girls' ? 'F' : 'M') : q === 'girls' || q === 'F' ? 'F' : q === 'boys' || q === 'M' ? 'M' : /\/girls(\/|$)/.test(pathname) ? 'F' : /\/boys(\/|$)/.test(pathname) ? 'M' : null
@@ -78,8 +78,66 @@ export function pageFor(pathname: string, search = ''): { page: string; gender: 
     : is(/^\/schools\/.+/) ? 'school'
     : is(/^\/wrestler\//) ? 'wrestler'
     : 'other'
-  return page ? { page, gender } : null
+  if (!page) return null
+  // the Page Layout key (finer than the page key: each post season page is placed on its own)
+  const layout =
+    is(/^\/districts/) ? 'districts' : is(/^\/regions/) ? 'regions' : is(/^\/state/) ? 'state'
+    : is(/^\/postseason\/team/) ? 'post_team' : is(/^\/postseason/) ? 'postseason'
+    : is(/^\/h2h/) ? 'h2h' : is(/^\/insight\/polls/) ? 'polls' : is(/^\/jamborees\//) ? 'jamboree'
+    : is(/^\/tournaments\/.+/) ? 'tournament' : is(/^\/schools$/) ? 'schools_list' : is(/^\/college/) ? 'college'
+    : is(/^\/insight\/(collegiate|off-season)/) ? 'insight_other' : is(/^\/insight$/) ? 'insight_other'
+    : page
+  return { page, gender, layout }
 }
+
+// ── Two banners (Kyle 2026-12-17: "one shared window. wrong move. each page will have a whizzer sponsor and a school
+// sponsor - whizzer on top and school on bottom"). Each page type has two windows, placed on Sponsor Banners → Page
+// Layout: the Mat Whizzer window (Whizzer sponsors only) and the school window (the sponsors of the schools the page is
+// about). No more turns shared between them: each window changes its own banner every `seconds`. A window with nothing
+// to show isn't there. Saved in sponsor_settings, key 'layout'. Off the site until `live` is switched on there.
+/** where a window sits: counted in blocks of the page from its top or from its bottom (0 = the very top / very bottom) */
+export type Placement = { from: 'top' | 'bottom'; n: number; off?: boolean }
+export type PageLayout = { whizzer: Placement; school: Placement }
+export const DEFAULT_LAYOUT: PageLayout = { whizzer: { from: 'top', n: 0 }, school: { from: 'bottom', n: 0 } }
+export type LayoutSettings = { live: boolean; seconds: number; pages: Record<string, PageLayout> }
+export const cleanPlacement = (v: unknown, d: Placement): Placement => {
+  const x = (v ?? {}) as Partial<Placement>
+  return { from: x.from === 'bottom' ? 'bottom' : x.from === 'top' ? 'top' : d.from, n: Math.max(0, Math.min(40, Math.round(Number(x.n) || 0))), ...(x.off ? { off: true } : {}) }
+}
+export const cleanPageLayout = (v: unknown): PageLayout => { const x = (v ?? {}) as Partial<PageLayout>; return { whizzer: cleanPlacement(x.whizzer, DEFAULT_LAYOUT.whizzer), school: cleanPlacement(x.school, DEFAULT_LAYOUT.school) } }
+/** every page type that is placed, with the page key its sponsors come from and an example address (:school, :wrestler,
+ *  :meet, :tournament, :district, :region, :conference are filled in by the tool) */
+export type LayoutPage = { key: string; label: string; feed: string; example: string; pool: boolean }
+export const LAYOUT_PAGES: LayoutPage[] = [
+  { key: 'home', label: 'Home page', feed: 'home', example: '/:side', pool: false },
+  { key: 'scores', label: 'Scores / schedule', feed: 'scores', example: '/:side/schedule', pool: true },
+  { key: 'matchcard', label: 'Match card / dual result', feed: 'matchcard', example: '/meets/:meet', pool: true },
+  { key: 'leaders', label: 'Leaderboards', feed: 'leaders', example: '/:side/leaderboards', pool: true },
+  { key: 'tournaments', label: 'Tournament list', feed: 'tournaments', example: '/:side/tournaments', pool: false },
+  { key: 'tournament', label: 'Tournament page', feed: 'tournament', example: '/tournaments/:tournament', pool: true },
+  { key: 'jamboree', label: 'Jamboree page', feed: 'tournament', example: '/jamborees/:jamboree', pool: true },
+  { key: 'post_team', label: 'Team post season', feed: 'post_team', example: '/postseason/team:teamside', pool: true },
+  { key: 'districts', label: 'Districts', feed: 'post_individual', example: '/:side/districts/:district', pool: true },
+  { key: 'regions', label: 'Regions', feed: 'post_individual', example: '/:side/regions/:region', pool: true },
+  { key: 'state', label: 'States', feed: 'post_individual', example: '/:side/state', pool: true },
+  { key: 'postseason', label: 'Post season page', feed: 'post_individual', example: '/:side/postseason', pool: true },
+  { key: 'h2h', label: 'H2H', feed: 'h2h_wrestler', example: '/:side/h2h', pool: true },
+  { key: 'polls', label: 'Polls', feed: 'other', example: '/:side/insight/polls', pool: true },
+  { key: 'world', label: 'World Stage', feed: 'world', example: '/boys/insight/world-stage', pool: false },
+  { key: 'daily_report', label: '7 Things / Daily Report', feed: 'daily_report', example: '/:side/insight/daily-report', pool: true },
+  { key: 'rankings', label: 'Rankings', feed: 'rankings', example: '/:side/insight/rankings', pool: true },
+  { key: 'standings', label: 'Standings (conferences, sections, groups)', feed: 'standings', example: '/conferences/:conference?gender=:side', pool: true },
+  { key: 'school', label: 'School pages', feed: 'school', example: '/:side/schools/:school', pool: true },
+  { key: 'schools_list', label: 'School list', feed: 'other', example: '/:side/schools', pool: true },
+  { key: 'wrestler', label: 'Wrestler profiles', feed: 'wrestler', example: '/:side/wrestler/:wrestler', pool: true },
+  { key: 'college', label: 'College pages', feed: 'other', example: '/:side/college', pool: true },
+  { key: 'insight_other', label: 'Insight: Collegiate / Off-Season', feed: 'other', example: '/:side/insight/collegiate', pool: true },
+  { key: 'other', label: 'Every other page', feed: 'other', example: '/ghost-champions', pool: true },
+]
+/** no banners at all in the two-banner layout (Kyle 2026-12-17: "not about we don't need to monetize that page") */
+export const LAYOUT_NONE = new Set(['about'])
+export const isLayoutPage = (k: unknown): k is string => LAYOUT_PAGES.some(p => p.key === k)
+export const layoutLabel = (k: string) => LAYOUT_PAGES.find(p => p.key === k)?.label ?? k
 
 // what the banner gets
 export type Ad = { id: string; name: string; img: string; img_phone: string | null; link: string | null }
@@ -98,6 +156,6 @@ export function thanksParts(message: string, company: string, s: Pick<SchoolThan
 }
 export const thanksText = (message: string, company: string, s: Pick<SchoolThanks, 'name' | 'program'>) =>
   (message || DEFAULT_THANKS.message).replace(/\{company\}/gi, company).replace(/\{school\}/gi, s.name).replace(/\{program\}/gi, s.program).replace(/\s+/g, ' ').trim()
-export type AdFeed = Split & { whizzer: Ad[]; schools: { school_id: number; ads: Ad[]; thanks?: SchoolThanks }[]; thanksLook?: ThanksLook; look?: SchoolThanks | null }
+export type AdFeed = Split & { whizzer: Ad[]; schools: { school_id: number; ads: Ad[]; thanks?: SchoolThanks }[]; thanksLook?: ThanksLook; look?: SchoolThanks | null; layout?: { live: boolean; seconds: number; whizzer: Placement; school: Placement } | null }
 /** the standard sizes: a leaderboard on a computer, a mobile banner on a phone */
 export const AD_SIZE = { w: 728, h: 90 }, AD_PHONE = { w: 320, h: 50 }

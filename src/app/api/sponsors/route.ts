@@ -5,7 +5,7 @@
 // Shared for 2 minutes at the CDN.
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { adFeed, schoolThanks, thanksLook } from '@/lib/sponsors'
+import { adFeed, layoutFor, schoolThanks, thanksLook } from '@/lib/sponsors'
 import { SPONSOR_PAGES, isSponsorPage } from '@/lib/sponsorPages'
 
 export const dynamic = 'force-dynamic'
@@ -23,6 +23,12 @@ export async function GET(req: NextRequest) {
   const g = q.get('g') === 'F' ? 'F' : 'M'
   const pool = SPONSOR_PAGES.find(p => p.key === page)!.pool
   const ids = pool ? [...new Set((q.get('schools') ?? '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 150) : []
-  const feed = await adFeed(createSupabaseAdmin(), page, g, ids)
+  const db = createSupabaseAdmin()
+  // &lay=<Page Layout key>: where the page's two windows sit (src/lib/sponsorPages.ts, two banners)
+  const lay = (q.get('lay') ?? '').slice(0, 40)
+  const layout = lay ? await layoutFor(db, lay) : null
+  // two windows: the school window is its own, so the schools come back whatever the old split said
+  const feed0 = await adFeed(db, page, g, ids, !!layout?.live || q.get('place') === '1')
+  const feed = { ...feed0, layout }
   return NextResponse.json(feed, { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=60' } })
 }

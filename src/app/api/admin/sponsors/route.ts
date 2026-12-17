@@ -13,7 +13,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { logAdmin } from '@/lib/adminLog'
-import { thanksLook, schoolThanks } from '@/lib/sponsors'
+import { thanksLook, schoolThanks, layoutSettings } from '@/lib/sponsors'
+import { cleanPageLayout, isLayoutPage } from '@/lib/sponsorPages'
 import { LOOK_FONTS } from '@/lib/siteLook'
 import { NEEDS_SPONSOR_TABLES, bannerTotals, cleanLink, noSponsorTables, uploadBannerImage, type BannerRow } from '@/lib/sponsors'
 import { cleanSplit, isSponsorPage } from '@/lib/sponsorPages'
@@ -46,7 +47,17 @@ export async function GET() {
   const schoolList = mine.map(r => ({ ...r, school: nameOf.get(r.school_id ?? -1) ?? 'School', ...(totals.get(r.id) ?? zero) }))
   // the thank-you bar's saved look, and Cedar Grove (60) as the sample school on the tab
   const [thanks, sample] = await Promise.all([thanksLook(db), schoolThanks(db, [60], 'M')])
-  return NextResponse.json({ thanks, thanksSample: sample.get(60) ?? null, sponsors: sp.data ?? [], banners: rows.map(r => ({ ...r, ...(totals.get(r.id) ?? zero) })), splits: spl.data ?? [], schoolBanners: mine.length, schoolList })
+  // Page Layout (two banners): the saved placements, and a real page of each kind for the tool to show
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
+  const last = async (t: string, col: string) => ((await db.from(t).select('id').lte(col, col === 'created_at' ? new Date().toISOString() : today).order(col, { ascending: false }).limit(1)).data?.[0]?.id ?? null) as string | null
+  const [layout, mM, mF, tM, tF, jM, wM, wF] = await Promise.all([
+    layoutSettings(db), last('dual_meets', 'meet_date'), last('dual_meets_girls', 'meet_date'), last('in_season_tournaments', 'start_date'), last('in_season_tournaments_girls', 'start_date'),
+    last('jamborees_girls', 'created_at').catch(() => null),
+    db.from('wrestler_hammer_scores').select('wrestler_id').eq('gender', 'M').order('season', { ascending: false }).limit(1).then(r => (r.data?.[0]?.wrestler_id ?? null) as string | null),
+    db.from('wrestler_hammer_scores').select('wrestler_id').eq('gender', 'F').order('season', { ascending: false }).limit(1).then(r => (r.data?.[0]?.wrestler_id ?? null) as string | null),
+  ])
+  const examples = { M: { meet: mM, tournament: tM, jamboree: null, wrestler: wM, school: 60 }, F: { meet: mF, tournament: tF, jamboree: jM, wrestler: wF, school: 285 } }
+  return NextResponse.json({ layout, examples, thanks, thanksSample: sample.get(60) ?? null, sponsors: sp.data ?? [], banners: rows.map(r => ({ ...r, ...(totals.get(r.id) ?? zero) })), splits: spl.data ?? [], schoolBanners: mine.length, schoolList })
 }
 
 export async function POST(req: NextRequest) {
@@ -138,6 +149,23 @@ export async function POST(req: NextRequest) {
       const { error } = await db.from('sponsor_settings').upsert({ key: 'thanks', value, updated_at: now, updated_by: who }, { onConflict: 'key' })
       if (error) return bad(/sponsor_settings|schema cache/.test(error.message) ? 'Run docs/migrations/20261215_sponsor_settings.sql first' : error.message, 500)
       await logAdmin(db, { admin_email: who, action: 'sponsor_thanks_save', entity_type: 'sponsor_setting', entity_id: 'thanks', details: value })
+      return NextResponse.json({ ok: true })
+    }
+    case 'layout_page': {
+      if (!isLayoutPage(b.page)) return bad('Unknown page')
+      const cur = await layoutSettings(db)
+      const value = { ...cur, pages: { ...cur.pages, [b.page]: cleanPageLayout(b.layout) } }
+      const { error } = await db.from('sponsor_settings').upsert({ key: 'layout', value, updated_at: now, updated_by: who }, { onConflict: 'key' })
+      if (error) return fail(error.message)
+      await logAdmin(db, { admin_email: who, action: 'sponsor_layout_page', entity_type: 'sponsor_setting', entity_id: String(b.page), details: value.pages[b.page] })
+      return NextResponse.json({ ok: true })
+    }
+    case 'layout_set': {
+      const cur = await layoutSettings(db)
+      const value = { ...cur, ...(typeof b.live === 'boolean' ? { live: b.live } : {}), ...(b.seconds != null ? { seconds: Math.max(3, Math.min(120, Math.round(Number(b.seconds) || 15))) } : {}) }
+      const { error } = await db.from('sponsor_settings').upsert({ key: 'layout', value, updated_at: now, updated_by: who }, { onConflict: 'key' })
+      if (error) return fail(error.message)
+      await logAdmin(db, { admin_email: who, action: 'sponsor_layout_set', entity_type: 'sponsor_setting', entity_id: 'layout', details: { live: value.live, seconds: value.seconds } })
       return NextResponse.json({ ok: true })
     }
     case 'split_reset': {
