@@ -15,7 +15,7 @@ export function TournamentReportView({ g, data, settings }: { g: TRSide; data: T
   const list = shownTournaments(data, settings)
   const counts = schoolCounts(list).filter(c => c.champs > 0).slice(0, 15)
   const School = ({ id, name }: { id: number | null; name: string }) => (id && name !== 'TBD' ? <Link prefetch={false} href={`/${side}/schools/${id}`} className="hover:underline">{name}</Link> : <>{name}</>)
-  if (!list.length) return <p className="px-4 py-8 text-center text-sm text-slate-400">No tournament results on file for this week.</p>
+  if (!list.length) return <p className="px-4 py-8 text-center text-sm text-slate-400">No tournament results on file for this day.</p>
   return (
     <div className="space-y-6 p-4">
       {on('champs') && counts.length > 0 && (

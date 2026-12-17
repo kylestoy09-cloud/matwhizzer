@@ -29,7 +29,7 @@ import type { PeopleMatch, PeopleSchool, PeopleWrestler, TagHit } from '@/lib/se
 type People = { schools: PeopleSchool[]; wrestlers: PeopleWrestler[]; matches?: PeopleMatch[]; from: string[] }
 
 import { TournamentReportView } from '@/components/insight/TournamentReportView'
-import { mondayOf as trMonday, plusDays as trPlus, TR_SECTIONS, type TournamentReportData, type TRSettings } from '@/lib/tournamentReportShared'
+import { TR_SECTIONS, type DayTournaments, type TournamentReportData, type TRSettings } from '@/lib/tournamentReportShared'
 type Listed = { id: string; kind: string; title: string; covers_date: string | null; publish_at: string; issue: number | null; status: string }
 type MatchDay = { date: string; duals: number; tournaments: number }
 type HubData = { draft: Edition | null; editions: Listed[]; options: TabOptions; now: string; days?: MatchDay[] }
@@ -60,6 +60,7 @@ export function SevenThingsHubClient({ gender, matchDay }: { gender: 'M' | 'F'; 
   const [top, setTop] = useState<'article' | 'report' | 'weekly' | 'tournaments'>('article')
   const [sub, setSub] = useState<'from_yesterday' | 'custom'>('from_yesterday')
   const [preview, setPreview] = useState<PublicEdition | null>(null)
+  const [previewT, setPreviewT] = useState<DayTournaments | null>(null)   // the previewed edition's Tournament Report
   const [emailPreview, setEmailPreview] = useState<EmailPreview | null>(null)   // the 7 Things List email (Kyle 2026-12-09, testing)
   const [articleTab, setArticleTab] = useState<string | null>(null)   // the Article tab open; kept while on the Daily Report (Kyle 2026-12-08: coming back looked like the boxes were gone)
 
@@ -149,7 +150,7 @@ export function SevenThingsHubClient({ gender, matchDay }: { gender: 'M' | 'F'; 
     const r = await fetch(`${API}?gender=${gender}&preview=${id}`)
     const j = await r.json()
     if (!r.ok) throw new Error(j.error ?? 'Preview failed')
-    setPreview(j.edition)
+    setPreviewT(j.tournaments ?? null); setPreview(j.edition)
   })
 
   // the 7 Things List (Kyle 2026-12-09, testing): the email as fans get it, a test to yourself, the edition to the list
@@ -241,12 +242,15 @@ export function SevenThingsHubClient({ gender, matchDay }: { gender: 'M' | 'F'; 
             if (!r.ok) throw new Error(j.error); setEd(j.edition); setSub(j.edition.kind); setDirty(false)
           })} onPreview={openPreview} />
         </>
-      ) : top === 'weekly' ? <WeeklyTab gender={gender} /> : top === 'tournaments' ? <TournamentTab gender={gender} /> : (
+      ) : top === 'weekly' ? <WeeklyTab gender={gender} /> : top === 'tournaments' ? (
+        ed ? <TournamentTab key={`${ed.id}-${ed.covers_date}`} gender={gender} ed={ed} />
+          : <p className="text-sm text-slate-500">Open an edition first (start one, or Edit one from the Published list): its match day&apos;s Tournament Report shows up here.</p>
+      ) : (
         ed ? <ReportTab ed={ed} gender={gender} patchTab={patchTab} onComplete={(key, report) => save({ key, report })} busy={busy} dirty={dirty} onSave={() => save()} onWeekly={syncWeekly} />
           : <p className="text-sm text-slate-500">Start an article first: its tabs with a report on show up here.</p>
       )}
 
-      {preview && <PreviewModal edition={preview} gender={gender} onClose={() => setPreview(null)} />}
+      {preview && <PreviewModal edition={preview} tournaments={previewT} gender={gender} onClose={() => setPreview(null)} />}
       {emailPreview && <EmailModal email={emailPreview} busy={busy} canSend={ed?.id === emailPreview.id ? ed.status === 'scheduled' : true}
         onTest={() => emailAction(emailPreview.id, 'test')} onSend={() => emailAction(emailPreview.id, 'send')} onClose={() => setEmailPreview(null)} />}
     </SiteRankHover></RankHover>
@@ -1156,42 +1160,44 @@ function WeekBuilding({ gender, date, dirty, onWeekly }: { gender: 'M' | 'F'; da
 
 /** The Weekly Report tab (Kyle 2026-12-08): the Upcoming Week Snap Shot — build it for a week, check the lines, publish
  *  them (usually Sunday, for the coming week). A published line drops off the public report once its day has passed. */
-/** Tournament Report (Kyle 2026-12-16: "a tournament report that can be posted alone … list all podiums for tournaments and
- *  we can add to it later … i can add or subtract"): one per week (Monday–Sunday), built from the placements and team
- *  scores on file. Sections and single tournaments switch off; Post puts the week on the site's Daily Report page as its
- *  own Tournament Report tab, with no article needed. What shows below is exactly what a reader gets. */
-function TournamentTab({ gender }: { gender: 'M' | 'F' }) {
-  const [week, setWeek] = useState(trMonday(todayEt()))
+/** The Tournament Report (Kyle 2026-12-16: "if a day has duals and tournaments - that daily report should have the regular
+ *  report and the tournament report inside that article"): the open edition's match day, built from the placements and
+ *  team scores on file. It goes out inside the edition as a third tab beside Article and Daily Report. Sections and
+ *  single tournaments switch off; every click saves. What shows on the right is exactly what a reader gets. */
+function TournamentTab({ gender, ed }: { gender: 'M' | 'F'; ed: Edition }) {
+  const date = ed.covers_date
   const [data, setData] = useState<TournamentReportData | null>(null)
   const [settings, setSettings] = useState<TRSettings | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
+    if (!date) return
     setData(null); setSettings(null); setMsg(null)
-    fetch(`/api/admin/tournament-report?gender=${gender}&week=${week}`).then(r => r.json()).then(j => { if (j.error) setMsg(j.error); else { setData(j.data); setSettings(j.settings) } }).catch(e => setMsg(String(e)))
-  }, [gender, week])
-  const send = (action: 'save' | 'publish' | 'unpublish', next: TRSettings) => {
+    fetch(`/api/admin/tournament-report?gender=${gender}&date=${date}`).then(r => r.json()).then(j => { if (j.error) setMsg(j.error); else { setData(j.data); setSettings(j.settings) } }).catch(e => setMsg(String(e)))
+  }, [gender, date])
+  if (!date) return <p className="text-sm text-slate-500">Pick this edition&apos;s match day first (Article tab).</p>
+  const send = (next: TRSettings) => {
     setSettings(next); setBusy(true)
-    fetch('/api/admin/tournament-report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, week, action, offTournaments: next.offTournaments, offSections: next.offSections }) })
-      .then(r => r.json()).then(j => { if (j.error) setMsg(j.error); else { setSettings(j.settings); setMsg(action === 'publish' ? 'Posted: on the site under Insight → Daily Report → Tournament Report.' : action === 'unpublish' ? 'Taken off the site.' : null) } })
-      .catch(e => setMsg(String(e))).finally(() => setBusy(false))
+    fetch('/api/admin/tournament-report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gender, date, ...(next.on === null ? {} : { on: next.on }), offTournaments: next.offTournaments, offSections: next.offSections }) })
+      .then(r => r.json()).then(j => { if (j.error) setMsg(j.error); else setSettings(j.settings) }).catch(e => setMsg(String(e))).finally(() => setBusy(false))
   }
-  const flip = (list: 'offTournaments' | 'offSections', id: string) => settings && send('save', { ...settings, [list]: settings[list].includes(id) ? settings[list].filter(x => x !== id) : [...settings[list], id] })
-  const posted = settings?.status === 'published'
+  const flip = (list: 'offTournaments' | 'offSections', id: string) => settings && send({ ...settings, [list]: settings[list].includes(id) ? settings[list].filter(x => x !== id) : [...settings[list], id] })
+  const isDraft = ed.status === 'draft'
+  const live = !!ed.publish_at && new Date(ed.publish_at) <= new Date()
+  // not chosen yet: a From Yesterday draft carries it (publishing saves that); an edition already out stays without it
+  const on = settings ? settings.on ?? (isDraft && ed.kind === 'from_yesterday') : false
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <button className={`${btn} border-slate-300 bg-white`} onClick={() => setWeek(trPlus(week, -7))}>‹</button>
-        <b className="text-slate-800">Week of {fmtDay(week)} – {fmtDay(trPlus(week, 6))}</b>
-        <button className={`${btn} border-slate-300 bg-white`} onClick={() => setWeek(trPlus(week, 7))}>›</button>
-        {posted ? <span className="bg-green-100 px-1.5 text-xs font-semibold text-green-800">Posted{settings?.published_at ? ` ${fmtEastern(settings.published_at)}` : ''}</span> : <span className="bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">Not posted</span>}
-        <span className="ml-auto flex gap-2">
-          {settings && !posted && <button disabled={busy || !data?.tournaments.length} onClick={() => send('publish', settings)} className={`${btn} border-blue-700 bg-blue-600 text-white hover:bg-blue-500`}>Post this week</button>}
-          {settings && posted && <button disabled={busy} onClick={() => send('unpublish', settings)} className={`${btn} border-red-300 bg-white text-red-700 hover:bg-red-50`}>Take off the site</button>}
-        </span>
+      <div className="flex flex-wrap items-center gap-3 border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm">
+        <b className="text-slate-800">Tournaments of {fmtDay(date)}</b>
+        {settings && <label className="flex items-center gap-2 font-semibold text-slate-800"><input type="checkbox" disabled={busy} checked={on} onChange={e => send({ ...settings, on: e.target.checked })} />In this edition</label>}
+        {settings && (on
+          ? <span className="bg-green-100 px-1.5 text-xs font-semibold text-green-800">{live ? 'On the site inside this edition' : 'Goes out inside this edition'}</span>
+          : <span className="bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">Not in this edition</span>)}
+        <span className="text-xs text-slate-500">Readers get it as a Tournament Report tab beside Article and Daily Report.</span>
       </div>
       {msg && <p className="border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-700">{msg}</p>}
-      {!data || !settings ? (!msg && <p className="text-sm text-slate-500">Reading the week&apos;s tournaments…</p>) : !data.tournaments.length ? <p className="text-sm text-slate-500">No tournament with placements or team scores on file started this week.</p> : (
+      {!data || !settings ? (!msg && <p className="text-sm text-slate-500">Reading the day&apos;s tournaments…</p>) : !data.tournaments.length ? <p className="text-sm text-slate-500">No tournament that ended this day has placements or team scores on file{on ? '. The tab stays off the edition until one does; a tournament imported later joins by itself.' : '.'}</p> : (
         <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
           <div className="space-y-3 text-sm">
             <div className="border border-slate-200 p-3">
@@ -1200,11 +1206,11 @@ function TournamentTab({ gender }: { gender: 'M' | 'F' }) {
             </div>
             <div className="border border-slate-200 p-3">
               <b className="text-slate-800">Tournaments ({data.tournaments.length - settings.offTournaments.filter(id => data.tournaments.some(t => t.id === id)).length} of {data.tournaments.length} on)</b>
-              {data.tournaments.map(t => <label key={t.id} className="mt-1 flex items-start gap-2"><input type="checkbox" className="mt-1" disabled={busy} checked={!settings.offTournaments.includes(t.id)} onChange={() => flip('offTournaments', t.id)} /><span>{t.name} <span className="text-xs text-slate-500">· {fmtDay(t.date)} · {t.weights.length} weights{t.teams.length ? '' : ' · no team scores'}</span></span></label>)}
+              {data.tournaments.map(t => <label key={t.id} className="mt-1 flex items-start gap-2"><input type="checkbox" className="mt-1" disabled={busy} checked={!settings.offTournaments.includes(t.id)} onChange={() => flip('offTournaments', t.id)} /><span>{t.name} <span className="text-xs text-slate-500">· {t.weights.length} weights{t.weights.some(w => !w.places.some(p => p.place === 1)) ? ` · ${t.weights.filter(w => !w.places.some(p => p.place === 1)).length} with no champion on file` : ''}{t.teams.length ? '' : ' · no team scores'}</span></span></label>)}
             </div>
-            <p className="text-xs text-slate-500">Changes save as you click{posted ? ' and show on the site within a couple of minutes' : ''}. A tournament imported later joins its week by itself.</p>
+            <p className="text-xs text-slate-500">Changes save as you click{on && live ? ' and show on the site within a couple of minutes' : ''}. A tournament imported later joins its day by itself.</p>
           </div>
-          <div className="border border-slate-200 bg-white"><TournamentReportView g={gender} data={data} settings={settings} /></div>
+          <div className={`border border-slate-200 bg-white ${on ? '' : 'opacity-60'}`}><TournamentReportView g={gender} data={data} settings={settings} /></div>
         </div>
       )}
     </div>
@@ -1282,7 +1288,7 @@ function WeeklyTab({ gender }: { gender: 'M' | 'F' }) {
   )
 }
 
-function PreviewModal({ edition, gender, onClose }: { edition: PublicEdition; gender: 'M' | 'F'; onClose: () => void }) {
+function PreviewModal({ edition, tournaments, gender, onClose }: { edition: PublicEdition; tournaments: DayTournaments | null; gender: 'M' | 'F'; onClose: () => void }) {
   const look = useSiteLook()
   const font = fontStack(look.font) ?? "'Stardos Stencil', serif"
   const [mobile, setMobile] = useState(false)
@@ -1296,7 +1302,7 @@ function PreviewModal({ edition, gender, onClose }: { edition: PublicEdition; ge
           <button onClick={onClose} className="border border-slate-300 px-2 py-0.5 text-xs">Close</button>
         </div>
         <div className={mobile ? 'mx-auto w-[390px] border-[10px] border-slate-900' : ''}>
-          <SevenThingsEdition edition={edition} gender={gender} mobile={mobile} font={font} />
+          <SevenThingsEdition edition={edition} gender={gender} mobile={mobile} font={font} tournamentData={tournaments} />
         </div>
       </div>
     </div>

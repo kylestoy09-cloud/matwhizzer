@@ -7,11 +7,13 @@ import { RankHover } from '@/components/site/RankHover'
 // (the Snap Shot rows he checked, under their table names and column headers). In week 1 a small button in the header,
 // under the No. box, leads to the Preseason Rankings (Insight → Rankings). Mock first (the Aesthetic Tool) until Kyle approves.
 import Link from 'next/link'
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { SevenThingsHeader, type DatePick } from './SevenThingsCard'
 import { RANK_NAVY, RANK_RED, Tabs } from './RankingLists'
 import type { PublicEdition, Report } from '@/lib/sevenThingsShared'
 import { SevenListButton } from '@/components/site/SevenThingsList'
+import { TournamentReportView } from '@/components/insight/TournamentReportView'
+import type { DayTournaments } from '@/lib/tournamentReportShared'
 
 const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
@@ -54,15 +56,29 @@ export function DailyReport({ report, mobile, bare, onPick }: { report: Report; 
   )
 }
 
-export function SevenThingsEdition({ edition, gender, mobile, font, preseasonButton, datePick, byline }: {
-  edition: PublicEdition; gender: 'M' | 'F'; mobile?: boolean; font: string; preseasonButton?: boolean; datePick?: DatePick; byline?: string
+// tournamentData: the hub's preview hands the Tournament Report over; on the site it is loaded when the tab is opened
+export function SevenThingsEdition({ edition, gender, mobile, font, preseasonButton, datePick, byline, tournamentData }: {
+  edition: PublicEdition; gender: 'M' | 'F'; mobile?: boolean; font: string; preseasonButton?: boolean; datePick?: DatePick; byline?: string; tournamentData?: DayTournaments | null
 }) {
   const tabs = edition.tabs
   const [active, setActive] = useState(tabs[0]?.key ?? '')
   const tab = tabs.find(t => t.key === active) ?? tabs[0]
   // under the header: Article (always, first) | Daily Report; with sections, each section tab has its own pair (Kyle 2026-12-08)
-  const [view, setView] = useState<'article' | 'report'>('article')
+  const [view, setView] = useState<'article' | 'report' | 'tournaments'>('article')
   const pickSection = (k: string) => { setActive(k); setView('article') }
+  // the match day's Tournament Report (Kyle 2026-12-16: "if a day has duals and tournaments - that daily report should
+  // have the regular report and the tournament report inside that article"): a third tab, on the edition's first
+  // section (the whole state's); read when it is first opened
+  const hasT = !!edition.tournaments && tab?.key === tabs[0]?.key
+  const [tData, setTData] = useState<DayTournaments | null | 'failed'>(tournamentData ?? null)
+  useEffect(() => {
+    if (view !== 'tournaments' || !hasT || tData || !edition.covers) return
+    let stop = false
+    fetch(`/api/seven-things/tournaments?g=${gender}&date=${edition.covers}`).then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then(j => { if (!stop) setTData(j as DayTournaments) }).catch(() => { if (!stop) setTData('failed') })
+    return () => { stop = true }
+  }, [view, hasT, tData, edition.covers, gender])
+  const shownView = view === 'tournaments' && hasT ? 'tournaments' : view === 'report' && tab?.report?.tables.length ? 'report' : 'article'
   const num: CSSProperties = { fontFamily: font, background: RANK_RED }
   const pad = mobile ? 'px-4' : 'px-6'
   // the rankings hover on every tagged name (Kyle 2026-12-10, approved from the mock: "ship it")
@@ -83,10 +99,13 @@ export function SevenThingsEdition({ edition, gender, mobile, font, preseasonBut
       )}
       {tab && (
         <div className={`border-b border-slate-200 ${mobile ? 'px-3 py-2' : 'px-6 py-3'}`}>
-          <Tabs small items={[{ key: 'article', label: 'Article' }, ...(tab.report?.tables.length ? [{ key: 'report', label: 'Daily Report' }] : [])]} active={view === 'report' && tab.report?.tables.length ? 'report' : 'article'} onPick={k => setView(k as 'article' | 'report')} />
+          <Tabs small items={[{ key: 'article', label: 'Article' }, ...(tab.report?.tables.length ? [{ key: 'report', label: 'Daily Report' }] : []), ...(hasT ? [{ key: 'tournaments', label: 'Tournament Report' }] : [])]} active={shownView} onPick={k => setView(k as 'article' | 'report' | 'tournaments')} />
         </div>
       )}
-      {!tab ? <p className={`${pad} py-6 text-sm text-slate-400`}>Nothing here yet.</p> : view === 'report' && tab.report?.tables.length ? (
+      {!tab ? <p className={`${pad} py-6 text-sm text-slate-400`}>Nothing here yet.</p> : shownView === 'tournaments' ? (
+        tData && tData !== 'failed' ? <TournamentReportView g={gender} data={tData.data} settings={tData.settings} />
+          : <p className={`${pad} py-6 text-sm text-slate-400`}>{tData === 'failed' ? 'The Tournament Report could not be loaded. Try again in a minute.' : 'Loading the Tournament Report…'}</p>
+      ) : shownView === 'report' && tab.report ? (
         <div className="pt-4"><DailyReport report={tab.report} mobile={mobile} bare /></div>
       ) : <>
         {tab.things.length ? (

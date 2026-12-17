@@ -1,17 +1,18 @@
 // The Tournament Report: the database side (rules and types: src/lib/tournamentReportShared.ts).
 // The report is built from what is on file when it is read (tournament_placements, in_season_tournament_team_scores), so
-// a tournament imported later joins a week already posted. What Kyle chose (posted or not, sections and tournaments
-// turned off) is one site_content row per side per week: key tournament_report:<M|F>:<Monday>, body_md = JSON.
+// a tournament imported after the edition went out joins it. What Kyle chose (in the edition or not, sections and
+// tournaments turned off) is one site_content row per side per match day: key tournament_day:<M|F>:<date>, body_md = JSON.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { blankSettings, plusDays, trKey, type TournamentReportData, type TRSettings, type TRSide, type TRTournament } from '@/lib/tournamentReportShared'
 
-export async function buildTournamentReport(db: SupabaseClient, g: TRSide, seasonLabel: string, week: string): Promise<TournamentReportData> {
+export async function buildTournamentReport(db: SupabaseClient, g: TRSide, seasonLabel: string, day: string): Promise<TournamentReportData> {
   const side = g === 'F' ? 'girls' : 'boys'
-  const { data: tours, error } = await db.from(g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments').select('id, name, start_date')
-    .eq('season', seasonLabel).gte('start_date', week).lte('start_date', plusDays(week, 6)).is('inactive_at', null).order('start_date').order('name')
+  const { data: tours, error } = await db.from(g === 'F' ? 'in_season_tournaments_girls' : 'in_season_tournaments').select('id, name, start_date, end_date')
+    .eq('season', seasonLabel).gte('start_date', plusDays(day, -6)).lte('start_date', day).is('inactive_at', null).order('name')
   if (error) throw new Error(`tournaments: ${error.message}`)
-  const list = (tours ?? []) as { id: string; name: string; start_date: string }[]
-  if (!list.length) return { week, tournaments: [] }
+  // a tournament belongs to the day it ended (its places are settled then); one day long: the day it was held
+  const list = ((tours ?? []) as { id: string; name: string; start_date: string; end_date: string | null }[]).filter(t => (t.end_date && t.end_date >= t.start_date ? t.end_date : t.start_date) === day)
+  if (!list.length) return { day, tournaments: [] }
   const ids = list.map(t => t.id)
   type P = { in_season_tournament_id: string; weight_class: number; place: number; wrestler_id: string | null; school_id: number | null; wrestler: { first_name: string | null; last_name: string | null } | null }
   const places: P[] = []
@@ -43,28 +44,21 @@ export async function buildTournamentReport(db: SupabaseClient, g: TRSide, seaso
     }))
     const teams = ((scores ?? []) as { tournament_id: string; place: number; school_id: number | null; score: number | null }[]).filter(s => s.tournament_id === t.id)
       .map(s => ({ place: s.place, schoolId: s.school_id, school: school(s.school_id), score: s.score == null ? null : Number(s.score) }))
-    return { id: t.id, name: t.name, date: t.start_date, teams, weights }
+    return { id: t.id, name: t.name, date: day, teams, weights }
   }).filter(t => t.weights.length || t.teams.length)
-  return { week, tournaments }
+  return { day, tournaments }
 }
 
-export async function readSettings(db: SupabaseClient, g: TRSide, week: string): Promise<TRSettings> {
-  const { data } = await db.from('site_content').select('body_md').eq('key', trKey(g, week)).maybeSingle()
+export async function readSettings(db: SupabaseClient, g: TRSide, day: string): Promise<TRSettings> {
+  const { data } = await db.from('site_content').select('body_md').eq('key', trKey(g, day)).maybeSingle()
   if (!data?.body_md) return blankSettings()
   try {
     const j = JSON.parse(data.body_md as string) as Partial<TRSettings>
-    return { status: j.status === 'published' ? 'published' : 'draft', published_at: j.published_at ?? null, offTournaments: (j.offTournaments ?? []).map(String), offSections: (j.offSections ?? []).map(String) }
+    return { on: j.on === true ? true : j.on === false ? false : null, offTournaments: (j.offTournaments ?? []).map(String), offSections: (j.offSections ?? []).map(String) }
   } catch { return blankSettings() }
 }
 
-export async function writeSettings(db: SupabaseClient, g: TRSide, week: string, s: TRSettings, by: string): Promise<void> {
-  const { error } = await db.from('site_content').upsert({ key: trKey(g, week), body_md: JSON.stringify(s), updated_by: by, updated_at: new Date().toISOString() })
+export async function writeSettings(db: SupabaseClient, g: TRSide, day: string, s: TRSettings, by: string): Promise<void> {
+  const { error } = await db.from('site_content').upsert({ key: trKey(g, day), body_md: JSON.stringify(s), updated_by: by, updated_at: new Date().toISOString() })
   if (error) throw new Error(`site_content: ${error.message}`)
-}
-
-/** the weeks with a posted report, newest first */
-export async function publishedWeeks(db: SupabaseClient, g: TRSide): Promise<string[]> {
-  const { data } = await db.from('site_content').select('key, body_md').like('key', `tournament_report:${g}:%`).limit(200)
-  return ((data ?? []) as { key: string; body_md: string }[]).filter(r => { try { return JSON.parse(r.body_md).status === 'published' } catch { return false } })
-    .map(r => r.key.split(':')[2]).filter(w => /^\d{4}-\d{2}-\d{2}$/.test(w)).sort().reverse()
 }

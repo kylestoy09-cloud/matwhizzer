@@ -274,13 +274,15 @@ export function cleanTags(raw: unknown, things: string[]): BoxTag[][] {
 // ── the reader's view ─────────────────────────────────────────────────────────────────────────────────────────────
 
 export type PublicTab = { key: string; label: string; things: string[]; report: Report | null }
-export type PublicEdition = { id: string; title: string; issue: number | null; date: string; publish_at: string | null; live: boolean; author?: string; tabs: PublicTab[] }
+// covers: the match day (From Yesterday) / report day; tournaments: that day's Tournament Report is in the edition and has
+// results to show (set where the edition is read for a page: src/lib/sevenThingsPublic.ts withTournaments)
+export type PublicEdition = { id: string; title: string; issue: number | null; date: string; publish_at: string | null; live: boolean; author?: string; tabs: PublicTab[]; covers?: string | null; tournaments?: boolean }
 
 /** What a reader sees: the tabs that are on, their filled boxes in order, and the report when it's on and completed */
 export function publicShape(e: Edition, g: Side, now = new Date()): PublicEdition {
   const at = e.publish_at ?? publishTime(e.kind, e.covers_date, now).toISOString()
   return {
-    id: e.id, title: e.title || (e.kind === 'from_yesterday' ? FROM_YESTERDAY : ''), issue: e.issue,
+    id: e.id, title: e.title || (e.kind === 'from_yesterday' ? FROM_YESTERDAY : ''), issue: e.issue, covers: e.covers_date,
     date: easternDate(new Date(at)), publish_at: e.publish_at, author: authorOf(e), live: e.status === 'scheduled' && !!e.publish_at && new Date(e.publish_at) <= now,
     // the tab's report: the completed one, else its checked lines as they stand (Kyle 2026-12-08: Preview showed no
     // report for 32 checked lines because Complete Report hadn't been clicked)

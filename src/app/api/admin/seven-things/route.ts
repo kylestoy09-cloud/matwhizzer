@@ -14,6 +14,8 @@ import { createSupabaseServer } from '@/lib/supabase/server'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
 import { getWorkingSeason } from '@/lib/season-context'
+import { buildTournamentReport, readSettings, writeSettings } from '@/lib/tournamentReport'
+import { shownTournaments, type DayTournaments } from '@/lib/tournamentReportShared'
 import { buildReport, cleanHtml, cleanTags, fromYesterdayTabs, syncTagRows, FROM_YESTERDAY, publicShape, publishTime, table, tabOptions, THINGS, type Edition, type Kind, type Pick, type Side, type Tab } from '@/lib/sevenThings'
 
 export const dynamic = 'force-dynamic'
@@ -85,7 +87,18 @@ export async function GET(req: NextRequest) {
       if (!data) return NextResponse.json({ edition: null })
       const shaped = publicShape(data as Edition, g)
       if (shaped.issue == null) shaped.issue = await nextIssue(g)
-      return NextResponse.json({ edition: shaped })
+      // its match day's Tournament Report, as it will go out: in when he turned it on, or — a From Yesterday draft he
+      // hasn't chosen for — as publishing will set it (on)
+      let tournaments: DayTournaments | null = null
+      const e = data as Edition
+      if (e.covers_date) {
+        const settings = await readSettings(db, g, e.covers_date)
+        if (settings.on === true || (settings.on === null && e.status === 'draft' && e.kind === 'from_yesterday')) {
+          const rep = await buildTournamentReport(db, g, (await getWorkingSeason(g)).label, e.covers_date)
+          if (shownTournaments(rep, settings).length) { tournaments = { data: rep, settings }; shaped.tournaments = true }
+        }
+      }
+      return NextResponse.json({ edition: shaped, tournaments })
     }
     if (p.get('id')) {
       const e = await load(g, p.get('id')!)
@@ -186,6 +199,12 @@ export async function POST(req: NextRequest) {
       const at = publishTime(cur.kind, cur.covers_date).toISOString()
       const { data, error } = await db.from(T).update({ status: 'scheduled', publish_at: at, issue, published_by: by, updated_at: new Date().toISOString() }).eq('id', cur.id).select('*').single()
       if (error) return bad(error.message, 500)
+      // the match day's Tournament Report goes out inside a From Yesterday edition (Kyle 2026-12-16) unless he left it out;
+      // saved as on even with no results yet, so a tournament imported later joins the edition
+      if (cur.kind === 'from_yesterday' && cur.covers_date) {
+        const tr = await readSettings(db, g, cur.covers_date)
+        if (tr.on === null) await writeSettings(db, g, cur.covers_date, { ...tr, on: true }, by).catch(() => null)
+      }
       // the Season dashboard's task for this match day is done (src/lib/scheduleTasks.ts)
       if (cur.kind === 'from_yesterday' && cur.covers_date) await db.from('admin_tasks').update({ completed_at: new Date().toISOString(), completed_by: by }).eq('gender', g).eq('process_key', `seven_things:${cur.covers_date}`).is('completed_at', null)
       try { await db.rpc('log_admin_activity', { p_admin_email: by, p_action: 'publish', p_entity_type: T, p_entity_id: cur.id, p_details: { issue, publish_at: at, title: cur.title } }) } catch { /* non-fatal */ }

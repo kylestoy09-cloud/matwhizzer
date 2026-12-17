@@ -1,9 +1,10 @@
-// The Tournament Report (Kyle 2026-12-16: "a tournament report that can be posted alone on the 7 things report next to
-// the daily report and this report will list all podiums for tournaments and we can add to it later"). Browser-safe
-// types and rules; the database side is src/lib/tournamentReport.ts.
-// One report per side per week (Monday–Sunday): every tournament that started that week and has placements on file.
+// The Tournament Report (Kyle 2026-12-16: "if a day has duals and tournaments - that daily report should have the regular
+// report and the tournament report inside that article"). It is a tab inside a 7 Things edition, beside Article and
+// Daily Report, for the edition's match day: every tournament that ended that day and has placements on file.
+// (First built as its own weekly page next to the Daily Report; he corrected that the same day.)
+// Browser-safe types and rules; the database side is src/lib/tournamentReport.ts.
 // Three sections to start, each one he can turn off, as he can any one tournament:
-//   champs    Most champions: NJ schools by champions, finalists and top-3 finishes across the week's tournaments
+//   champs    Most champions: NJ schools by champions, finalists and top-3 finishes across the day's tournaments
 //   teams     Team champions: each tournament's team winner and runner-up with their scores (as copied)
 //   podiums   Podiums: every tournament, every weight, every place on file
 export type TRSide = 'M' | 'F'
@@ -18,13 +19,15 @@ export type TRPlace = { place: number; name: string; wrestlerId: string | null; 
 export type TRTeam = { place: number; school: string; schoolId: number | null; score: number | null }
 export type TRTournament = { id: string; name: string; date: string; teams: TRTeam[]; weights: { weight: number; places: TRPlace[] }[] }
 export type TRSchoolCount = { schoolId: number; school: string; champs: number; finals: number; top3: number }
-export type TournamentReportData = { week: string; tournaments: TRTournament[] }
-export type TRSettings = { status: 'draft' | 'published'; published_at: string | null; offTournaments: string[]; offSections: string[] }
-export const blankSettings = (): TRSettings => ({ status: 'draft', published_at: null, offTournaments: [], offSections: [] })
+export type TournamentReportData = { day: string; tournaments: TRTournament[] }
+// on: true = in the edition, false = left out, null = not chosen yet (the hub shows a From Yesterday draft as on, and
+// publishing it saves that; an edition already out stays as it was until he turns it on)
+export type TRSettings = { on: boolean | null; offTournaments: string[]; offSections: string[] }
+export const blankSettings = (): TRSettings => ({ on: null, offTournaments: [], offSections: [] })
+export type DayTournaments = { data: TournamentReportData; settings: TRSettings }
 
-export const trKey = (g: TRSide, week: string) => `tournament_report:${g}:${week}`
+export const trKey = (g: TRSide, day: string) => `tournament_day:${g}:${day}`
 export const plusDays = (d: string, n: number) => { const t = new Date(`${d}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10) }
-export const mondayOf = (d: string) => { const t = new Date(`${d}T12:00:00Z`); return plusDays(d, -((t.getUTCDay() + 6) % 7)) }
 
 /** the tournaments left on after his switches */
 export const shownTournaments = (d: TournamentReportData, s: TRSettings) => d.tournaments.filter(t => !s.offTournaments.includes(t.id))

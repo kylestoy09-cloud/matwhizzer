@@ -19,7 +19,7 @@ export const liveEditions = (g: Side) => unstable_cache(async (): Promise<Public
 
 /** the newest edition that is out, or null (the home card then stays the Preseason Rankings edition) */
 export async function newestEdition(g: Side): Promise<PublicEdition | null> {
-  try { return (await liveEditions(g))[0] ?? null } catch { return null }
+  try { return await withTournaments(g, (await liveEditions(g))[0] ?? null) } catch { return null }
 }
 
 // ── the Weekly Report (Kyle 2026-12-08): Upcoming Week (published from the hub, lines drop off once their day has passed)
@@ -54,20 +54,24 @@ export const currentUpcomingWeek = (g: Side) => unstable_cache(async (): Promise
   return (data?.week_start as string | undefined) ?? null
 }, ['seven-things-upcoming-current', g, todayEastern()], { revalidate: 120, tags: [SEVEN_THINGS_TAG] })()
 
-// ── the Tournament Report (Kyle 2026-12-16): a week's tournaments, shown once he has posted that week ─────────────────
-import { buildTournamentReport, publishedWeeks, readSettings } from '@/lib/tournamentReport'
-import type { TournamentReportData, TRSettings } from '@/lib/tournamentReportShared'
+// ── the Tournament Report (Kyle 2026-12-16): a tab inside the edition, for its match day ──────────────────────────────
+import { buildTournamentReport, readSettings } from '@/lib/tournamentReport'
+import { shownTournaments, type DayTournaments } from '@/lib/tournamentReportShared'
 import { getWorkingSeason } from '@/lib/season-context'
 
-/** the weeks with a posted Tournament Report, newest first */
-export const tournamentReportWeeks = (g: Side) => unstable_cache(async (): Promise<string[]> => publishedWeeks(createSupabaseAdmin(), g),
-  ['tournament-report-weeks', g], { revalidate: 120, tags: [SEVEN_THINGS_TAG] })()
-
-/** one posted week's report (null when that week isn't posted) */
-export const tournamentReport = (g: Side, week: string) => unstable_cache(async (): Promise<{ data: TournamentReportData; settings: TRSettings } | null> => {
+/** a match day's Tournament Report as readers get it: null unless he has it in the edition and there is a result to show */
+export const dayTournaments = (g: Side, day: string) => unstable_cache(async (): Promise<DayTournaments | null> => {
   const db = createSupabaseAdmin()
-  const settings = await readSettings(db, g, week)
-  if (settings.status !== 'published') return null
+  const settings = await readSettings(db, g, day)
+  if (settings.on !== true) return null
   const season = await getWorkingSeason(g)
-  return { data: await buildTournamentReport(db, g, season.label, week), settings }
-}, ['tournament-report', g, week], { revalidate: 120, tags: [SEVEN_THINGS_TAG] })()
+  const data = await buildTournamentReport(db, g, season.label, day)
+  return shownTournaments(data, settings).length ? { data, settings } : null
+}, ['tournament-day', g, day], { revalidate: 120, tags: [SEVEN_THINGS_TAG] })()
+
+/** the edition, marked when its day's Tournament Report goes with it (the tab then loads it: /api/seven-things/tournaments) */
+export async function withTournaments(g: Side, e: PublicEdition | null): Promise<PublicEdition | null> {
+  if (!e?.covers) return e
+  const has = await dayTournaments(g, e.covers).then(x => !!x).catch(() => false)
+  return has ? { ...e, tournaments: true } : e
+}
