@@ -80,8 +80,12 @@ export function parseTrackEmail(raw: string): ParsedMeet[] {
       const res = nameCode(after)
       const r = result(res.code ?? after)
       const lo = res.code != null ? nameCode(res.name) : { name: '', code: null }
-      const forfeit = r.resultType === 'For'
       const unknown = !lo.name || /^unknown$/i.test(lo.name)
+      // a medical forfeit with no wrestler named for the losing side is a forfeit: the team gave up the weight, no
+      // individual lost (Kyle 2026-12-16: "i think the medical forfeit was an actual forfeit… a team thing not an
+      // individual"). Saved exactly as every other forfeit is (For, the winner alone).
+      if (unknown && /^(m\.?\s*for|mff)/i.test(r.resultType)) r.resultType = 'For'
+      const forfeit = r.resultType === 'For'
       const t1 = w.code === code1 ? r.pts : 0, t2 = w.code === code2 ? r.pts : 0
       matches.push({
         weightClass, winnerName: w.name.replace(/^(?:varsity|jv|junior varsity|freshman)\s*-?\s*/i, '') || null, winnerSchoolRaw: school(w.code),

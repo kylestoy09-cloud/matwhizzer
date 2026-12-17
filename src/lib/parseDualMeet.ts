@@ -304,7 +304,10 @@ function parseMatchSummary(summary: string, t1Pts: number, t2Pts: number, weight
 
   // Treat any 'For' result as a forfeit win regardless of what TW put in the
   // loser slot (e.g. "Unknown (For.)" vs "Unknown (School) (For.)").
-  const isForfeitWin = resultType === 'For'
+  // ...and a medical forfeit with no wrestler named for the losing side is a forfeit too: the team gave up the weight,
+  // no individual lost (Kyle 2026-12-16). Saved as every other forfeit is (For, the winner alone).
+  const teamForfeit = loserIsUnknown && /^(m\.?\s*for|mff)/i.test(resultType)
+  const isForfeitWin = resultType === 'For' || teamForfeit
 
   // When the result is "Double Forfeit" (and we got here via the normal " over "
   // path), treat it the same as a leading "Double Forfeit" summary — no wrestlers.
@@ -318,7 +321,7 @@ function parseMatchSummary(summary: string, t1Pts: number, t2Pts: number, weight
     // Null the school so no resolution is attempted for a non-wrestler.
     loserName:       (isForfeitWin || isDoubleForfeit || !(loserNameRaw ?? '').trim()) ? null : loserNameRaw,
     loserSchoolRaw:  (isForfeitWin || loserIsUnknown || isDoubleForfeit) ? null : loserSchoolRaw,
-    resultType, resultDetail,
+    resultType: teamForfeit ? 'For' : resultType, resultDetail,
     team1Points: t1Pts, team2Points: t2Pts,
     isDoubleForfeit, isForfeitWin,
   }
