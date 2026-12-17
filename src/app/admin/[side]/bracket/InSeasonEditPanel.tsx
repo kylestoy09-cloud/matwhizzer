@@ -141,7 +141,7 @@ function WrestlerPicker({
     if (!schoolId || schoolId === loadedFor.current) return
     loadedFor.current = schoolId
     setLoading(true)
-    fetch(`/api/admin/school-wrestlers?schoolId=${schoolId}&gender=${gender}`)
+    fetch(`/api/admin/school-wrestlers?schoolId=${schoolId}&gender=${gender}&all=1`)   // past seasons are edited here: graduates included
       .then(r => r.json())
       .then(d => setRoster(d.wrestlers ?? []))
       .finally(() => setLoading(false))

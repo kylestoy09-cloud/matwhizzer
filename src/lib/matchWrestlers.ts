@@ -573,12 +573,12 @@ export async function matchWrestler(
  * (returning wrestler with a different name) vs. silently auto-create (first import).
  */
 /** the wrestlers on record at a school (and its co-op partners), for a matcher that needs the list itself */
-export async function wrestlersAtSchool(schoolId: number, gender: 'M' | 'F'): Promise<{ wrestlerId: string; displayName: string }[]> {
+export async function wrestlersAtSchool(schoolId: number, gender: 'M' | 'F'): Promise<{ wrestlerId: string; displayName: string; weights: number[] }[]> {
   await ensureCache()
   await ensureCoops()
   const schools = [schoolId, ...(coopPartners.get(`${coopSeason}:${gender}:${schoolId}`) ?? []).filter(p => p !== schoolId)]
-  const out = new Map<string, { wrestlerId: string; displayName: string }>()
-  for (const sc of schools) for (const rec of schoolIndex.get(sc)?.values() ?? []) if (rec.gender === gender && activeIds.has(rec.wrestlerId)) out.set(rec.wrestlerId, { wrestlerId: rec.wrestlerId, displayName: rec.displayName })
+  const out = new Map<string, { wrestlerId: string; displayName: string; weights: number[] }>()
+  for (const sc of schools) for (const rec of schoolIndex.get(sc)?.values() ?? []) if (rec.gender === gender && activeIds.has(rec.wrestlerId)) out.set(rec.wrestlerId, { wrestlerId: rec.wrestlerId, displayName: rec.displayName, weights: [...new Set([...(out.get(rec.wrestlerId)?.weights ?? []), ...rec.weights])] })
   return [...out.values()]
 }
 

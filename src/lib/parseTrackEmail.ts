@@ -45,7 +45,9 @@ function nameCode(s: string): { name: string; code: string | null } {
   let depth = 0
   for (let i = close; i >= 0; i--) {
     if (s[i] === ')') depth++
-    else if (s[i] === '(' && --depth === 0) return i > 0 ? { name: s.slice(0, i).trim(), code: s.slice(i + 1, close).trim() || null } : { name: s.trim(), code: null }
+    // nothing before the group: a wrestler Track left unnamed ("over   (COLL) (M. For.)", 2026-12-16) — no name, the
+    // code alone. It used to come back as a wrestler named "(COLL)" for the review to match.
+    else if (s[i] === '(' && --depth === 0) return { name: s.slice(0, i).trim(), code: s.slice(i + 1, close).trim() || null }
   }
   return { name: s.trim(), code: null }
 }

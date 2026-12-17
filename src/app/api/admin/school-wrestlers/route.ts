@@ -1,9 +1,15 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // school-wrestlers/route.ts
-// Returns all wrestlers on file for a given school, with their weight classes.
-// Used by the inline wrestler review panel when no fuzzy candidates exist.
+// The wrestlers to choose from at a school, with their weight classes.
 //
-// GET /api/admin/school-wrestlers?schoolId=42
+// Default: only wrestlers who can still be in school (Kyle 2026-12-16: the import review "gave me the options to put
+// long time grads in the lineup - we never let this happen"). That is the matcher's own list (src/lib/matchWrestlers.ts
+// wrestlersAtSchool: on a roster this season or last, or with a dual / in-season bout, and not past his graduation
+// year), the school's co-op partners included. It used to be everyone who ever had a postseason entry at the school:
+// graduates back to 2013, and nobody who had not yet wrestled a postseason.
+// ?all=1: that old everyone-ever list, for the tools that edit past seasons (Dual Audit, the in-season bracket editor).
+//
+// GET /api/admin/school-wrestlers?schoolId=42&gender=M
 // Response: { wrestlers: SchoolWrestler[] }
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -11,6 +17,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { createSupabaseServer } from '@/lib/supabase/server'
 import { isAdminUser } from '@/lib/auth/isAdminUser'
+import { wrestlersAtSchool } from '@/lib/matchWrestlers'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,6 +49,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid schoolId' }, { status: 400 })
   }
   const gender: 'M' | 'F' = req.nextUrl.searchParams.get('gender') === 'F' ? 'F' : 'M'
+
+  if (req.nextUrl.searchParams.get('all') !== '1') {
+    try {
+      const last = (n: string) => n.split(' ').at(-1) ?? ''
+      const wrestlers = (await wrestlersAtSchool(schoolId, gender)).map(w => ({ ...w, weights: [...w.weights].sort((a, b) => a - b) }))
+        .sort((a, b) => last(a.displayName).localeCompare(last(b.displayName)) || a.displayName.localeCompare(b.displayName))
+      return NextResponse.json({ wrestlers })
+    } catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }) }
+  }
 
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL  ?? '',

@@ -87,7 +87,8 @@ export async function emailGate(db: SupabaseClient, body: string): Promise<Gate>
     if (m.isDoubleForfeit) continue
     const sides: [string | null, string | null][] = [[m.winnerName, m.winnerSchoolRaw], ...(m.isForfeitWin ? [] : [[m.loserName, m.loserSchoolRaw] as [string | null, string | null]])]
     if (!m.isForfeitWin && idOf(m.winnerSchoolRaw) != null && idOf(m.winnerSchoolRaw) === idOf(m.loserSchoolRaw)) reasons.push(`${m.weightClass}: both wrestlers are listed for the same school`)
-    for (const [name, raw] of sides) {
+    for (const [k, [name, raw]] of sides.entries()) {
+      if (k === 1 && name == null && raw == null) continue   // the loser Track left unnamed (a medical forfeit): the bout is saved with the winner alone, as the import does
       const sid = idOf(raw)
       if (!name || isPlaceholderName(name)) { reasons.push(`${m.weightClass}: a wrestler has no name`); continue }
       if (sid == null) { reasons.push(`${m.weightClass}: ${name}'s school is not one of the two teams`); continue }
