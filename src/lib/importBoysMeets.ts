@@ -1,0 +1,658 @@
+// The boys dual import itself (was the body of src/app/api/admin/import-meets/route.ts; moved here unchanged 2026-12-16 so
+// an emailed result that matches exactly can go through the very same code: src/lib/autoImportEmail.ts). Callers: the
+// Dual Result Import (a saved draft, with the review's overrides) and the emailed-result auto import (no overrides).
+//
+// Boys weight classes: 106, 113, 120, 126, 132, 138, 144, 150, 157, 165, 175, 190, 215, 285
+//
+// Steps:
+//   1. Collect all isNew wrestlers across all non-skipped meets
+//   2. Check which already exist in wrestlers table; INSERT only truly new ones
+//   3. For each non-skipped meet: INSERT dual_meets row, then INSERT all dual_meet_matches rows in one batch
+import { recordDualPredictions } from '@/lib/dualPredictions'
+import { reconcileDays } from '@/lib/trackIntake/scheduleReplan'
+import { scoreOff } from '@/lib/dualMeetCheck'
+import { recordDisagreements } from '@/lib/liveDual'
+import { checkParentDual } from '@/lib/parentDualCheck'
+import { createOosSchool, isState, needsStateMessage } from '@/lib/oosSchool'
+import { applyImportGrades } from '@/lib/applyImportGrades'
+import { findSameSchoolWrestlers, personKey } from '@/lib/sameSchoolWrestler'
+import { nonNjSchools } from '@/lib/schoolIsOos'
+import type { GradeChoice } from '@/lib/rosterGradeSuggest'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { parseDualMeetText } from '@/lib/parseDualMeet'
+import { matchSchoolNames } from '@/lib/matchSchools'
+import { matchWrestler, reloadAliases, clearWrestlerCache } from '@/lib/matchWrestlers'
+import { boutResultToDb } from '@/lib/parseRtf'
+import { stripNickname } from '@/lib/personName'
+import { type SchoolOverride, type WrestlerOverride, type WrestlerKey, makeWrestlerKey } from '@/app/admin/[side]/import/types'
+
+type SlimSchoolMatch  = { rawName: string; schoolId: number | null; confidence: string }
+type SlimWrestlerMatch = { wrestlerId: string | null; isNew: boolean }
+
+const GENDER = 'M' as const
+
+export type BoysImportInput = {
+  rawText: string
+  schoolOverrides: Record<string, SchoolOverride>
+  wrestlerOverrides: Record<string, WrestlerOverride>
+  gradeChoices?: Record<string, GradeChoice> | null
+  skipped: number[]
+  acceptScoreOff?: number[]   // meets that don't add up to their final score, marked "import anyway" in the review
+  seasonId: number
+  adminEmail: string | null
+}
+export type BoysImportBody = { error?: string; ok?: boolean; meetsImported?: number; matchesImported?: number; wrestlersCreated?: number; meetsSkippedDup?: number; errors?: string[]; [k: string]: unknown }
+const out = (body: BoysImportBody, init?: { status?: number }) => ({ status: init?.status ?? 200, body })
+
+// ── Helpers ────────────────────────────────────────────────────────────────────
+
+/** 'MM/DD/YYYY' → 'YYYY-MM-DD' */
+function toISODate(d: string): string {
+  const [mm, dd, yyyy] = d.split('/')
+  return `${yyyy}-${mm}-${dd}`
+}
+
+
+const SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'v'])
+
+function parseName(raw: string): { first_name: string; last_name: string; suffix: string | null } {
+  const name = stripNickname(raw)
+  const parts = name.split(/\s+/)
+  if (parts.length <= 1) return { first_name: name, last_name: '', suffix: null }
+
+  let suffix: string | null = null
+  let lastIdx = parts.length - 1
+  const lastNorm = parts[lastIdx].toLowerCase().replace(/\.$/, '')
+
+  if (SUFFIXES.has(lastNorm)) {
+    suffix = parts[lastIdx]
+    lastIdx--
+    if (lastIdx === 0) return { first_name: parts[0], last_name: '', suffix }
+  }
+
+  return {
+    first_name: parts.slice(0, lastIdx).join(' '),
+    last_name:  parts[lastIdx],
+    suffix,
+  }
+}
+
+/** Inline resolvers — avoids cross-layer import of UI types.ts helpers. */
+function resolveSchoolId(
+  rawName:   string,
+  resMap:    Record<string, SlimSchoolMatch>,
+  overrides: Record<string, SchoolOverride>,
+): number | null {
+  const ovr = overrides[rawName]
+  if (ovr) return ovr.schoolId
+  return resMap[rawName]?.schoolId ?? null
+}
+
+/**
+ * Like resolveSchoolId but falls back to the OOS stub school map.
+ * Returns { schoolId, isOos } — isOos=true when the school has no NJ record.
+ */
+function resolveSchoolFull(
+  rawName:   string,
+  resMap:    Record<string, SlimSchoolMatch>,
+  overrides: Record<string, SchoolOverride>,
+  oosMap:    Map<string, number>,
+): { schoolId: number | null; isOos: boolean } {
+  const njId = resolveSchoolId(rawName, resMap, overrides)
+  if (njId !== null) return { schoolId: njId, isOos: false }
+  const oosId = oosMap.get(rawName) ?? null
+  return { schoolId: oosId, isOos: true }
+}
+
+function resolveWrestlerId(
+  key:         WrestlerKey,
+  resMap:      Record<string, SlimWrestlerMatch>,
+  overrides:   Record<string, WrestlerOverride>,
+): { wrestlerId: string | null; isNew: boolean } {
+  const ovr = overrides[key]
+  if (ovr) return { wrestlerId: ovr.wrestlerId, isNew: ovr.confirmedNew }
+  const res = resMap[key]
+  if (!res) return { wrestlerId: null, isNew: true }
+  return { wrestlerId: res.wrestlerId, isNew: res.isNew }
+}
+
+/** Writes the meets. supabase: the server-key client. The answer is the HTTP status and body the import page gets. */
+export async function importBoysMeets(supabase: SupabaseClient, input: BoysImportInput): Promise<{ status: number; body: BoysImportBody }> {
+  const { schoolOverrides, wrestlerOverrides, seasonId } = input
+  const skippedSet = new Set(input.skipped)
+
+  // ── Re-parse meets from saved raw text ───────────────────────────────────────
+  const meets = parseDualMeetText(input.rawText)
+  if (meets.length === 0) {
+    return out({ error: 'Draft produced no parseable meets' }, { status: 400 })
+  }
+
+  // ── Every meet must add up (bouts + deductions = final score), unless marked "import anyway" ────────────
+  // Checked before anything is written (season-readiness review 2026-11-30: meets were saved with bouts missing).
+  {
+    const accepted = new Set(input.acceptScoreOff ?? [])
+    const off = meets.flatMap((m, i) => {
+      if (skippedSet.has(i) || accepted.has(i)) return []
+      const o = scoreOff(m)
+      return o ? [`${m.team1Name} v ${m.team2Name} (${m.date}): bouts add up to ${o.bouts[0]}-${o.bouts[1]}, final score ${m.team1Score}-${m.team2Score}`] : []
+    })
+    if (off.length) return out({ error: `Nothing was imported. ${off.length} meet${off.length === 1 ? " doesn't" : "s don't"} add up to the final score: skip ${off.length === 1 ? 'it' : 'them'} or mark "import anyway" in the review. ${off.join('; ')}` }, { status: 400 })
+  }
+
+  // ── Match schools server-side ─────────────────────────────────────────────────
+  const allSchoolNames = new Set<string>()
+  for (const meet of meets) {
+    allSchoolNames.add(meet.team1Name)
+    allSchoolNames.add(meet.team2Name)
+    for (const m of meet.matches) {
+      if (m.winnerSchoolRaw) allSchoolNames.add(m.winnerSchoolRaw)
+      if (m.loserSchoolRaw)  allSchoolNames.add(m.loserSchoolRaw)
+    }
+  }
+  const schoolMatchResults = await Promise.all([...allSchoolNames].map(n => matchSchoolNames(n, { gender: 'M', seasonId })))
+  const schoolResolutions: Record<string, SlimSchoolMatch> = {}
+  for (const r of schoolMatchResults) {
+    schoolResolutions[r.rawName] = { rawName: r.rawName, schoolId: r.schoolId, confidence: r.confidence }
+  }
+
+  // ── Match wrestlers server-side (NJ schools only) ─────────────────────────────
+  await reloadAliases()
+
+  const wrestlerInputMap = new Map<WrestlerKey, { name: string; schoolId: number | null; weightClass: number }>()
+  for (const meet of meets) {
+    for (const m of meet.matches) {
+      if (m.isDoubleForfeit) continue
+      const pairs: [string | null, string | null][] = [
+        [m.winnerName, m.winnerSchoolRaw],
+        ...(!m.isForfeitWin ? [[m.loserName, m.loserSchoolRaw] as [string | null, string | null]] : []),
+      ]
+      for (const [name, schoolRaw] of pairs) {
+        if (!name) continue
+        const raw = schoolRaw ?? ''
+        const ovr = schoolOverrides[raw]
+        if (ovr?.isOutOfState) continue
+        const res = schoolResolutions[raw]
+        if (res?.confidence === 'oos') continue
+        const schoolId = resolveSchoolId(raw, schoolResolutions, schoolOverrides)
+        const key = makeWrestlerKey(name, schoolId, m.weightClass)
+        if (!wrestlerInputMap.has(key)) {
+          wrestlerInputMap.set(key, { name, schoolId, weightClass: m.weightClass })
+        }
+      }
+    }
+  }
+
+  const wKeys    = [...wrestlerInputMap.keys()]
+  const wValues  = [...wrestlerInputMap.values()]
+  const wResults = await Promise.all(
+    wValues.map(w =>
+      w.schoolId === null
+        ? Promise.resolve<SlimWrestlerMatch>({ wrestlerId: null, isNew: true })
+        : matchWrestler(w.name, w.schoolId, w.weightClass, GENDER, seasonId)
+            .then(r => ({ wrestlerId: r.wrestlerId, isNew: r.isNew } as SlimWrestlerMatch))
+    )
+  )
+  const wrestlerResolutions: Record<string, SlimWrestlerMatch> = {}
+  wKeys.forEach((k, i) => { wrestlerResolutions[k] = wResults[i] })
+
+  // ── Phase 0: Pre-create OOS stub schools ──────────────────────────────────────
+  // School names that don't resolve to an NJ school ID get a stub row in the
+  // schools table (is_nj=false).  This gives them a real FK-safe integer ID so
+  // dual_meets and dual_meet_matches can store it rather than NULL, enabling
+  // schedule display, wrestler match history, and the future common-opponent
+  // feature to work across state lines without full school profiles.
+
+  const oosSchoolMap = new Map<string, number>()  // raw display name → stub id
+
+  {
+    const unresolvedNames = new Set<string>()
+    for (let i = 0; i < meets.length; i++) {
+      if (skippedSet.has(i)) continue
+      const meet = meets[i]
+      for (const rawName of [meet.team1Name, meet.team2Name]) {
+        if (rawName && resolveSchoolId(rawName, schoolResolutions, schoolOverrides) === null) {
+          unresolvedNames.add(rawName)
+        }
+      }
+      for (const match of meet.matches) {
+        for (const raw of [match.winnerSchoolRaw, match.loserSchoolRaw]) {
+          if (raw && resolveSchoolId(raw, schoolResolutions, schoolOverrides) === null) {
+            unresolvedNames.add(raw)
+          }
+        }
+      }
+    }
+
+    if (unresolvedNames.size > 0) {
+      // Fetch existing OOS stubs by display_name
+      const { data: existingOos } = await supabase
+        .from('schools')
+        .select('id, display_name')
+        .in('display_name', [...unresolvedNames])
+        .eq('is_nj', false)
+
+      for (const s of existingOos ?? []) {
+        oosSchoolMap.set(s.display_name, s.id as number)
+      }
+
+      // Create any that don't exist yet: each needs the state chosen in review ("Not NJ" + state).
+      // Nothing has been written yet, so a missing state stops the import cleanly.
+      // "Not a school" in review (no school, no state) creates nothing: those bouts get no school.
+      // A meet's own team must be a school.
+      const notASchool = (n: string) => { const o = schoolOverrides[n]; return !!o && o.schoolId == null && !o.state }
+      const teamNotSchool = meets.flatMap((m, i) => skippedSet.has(i) ? [] : [m.team1Name, m.team2Name]).filter(n => n && notASchool(n))
+      if (teamNotSchool.length > 0) {
+        return out({ error: `A meet's team can't be "Not a school": ${[...new Set(teamNotSchool)].join(', ')}` }, { status: 400 })
+      }
+      const toCreate = [...unresolvedNames].filter(n => !oosSchoolMap.has(n) && !notASchool(n))
+      const noState = toCreate.filter(n => !isState(schoolOverrides[n]?.state))
+      if (noState.length > 0) {
+        return out({ error: needsStateMessage(noState) }, { status: 400 })
+      }
+      for (const name of toCreate) {
+        try {
+          const school = await createOosSchool(supabase, name, schoolOverrides[name]!.state!)
+          oosSchoolMap.set(name, school.id)
+        } catch (e) {
+          return out({ error: `Failed to create out-of-state school: ${(e as Error).message}` }, { status: 500 })
+        }
+      }
+    }
+  }
+
+  // ── Step 1: Collect new wrestlers needed across all meets ─────────────────────
+  // key → { first_name, last_name, suffix, gender }
+  // Where each new wrestler came from (raw name, school), for the review's grade choice
+  const newWrestlerSource = new Map<WrestlerKey, { rawName: string; schoolId: number | null }>()
+  const newWrestlerMeta = new Map<
+    WrestlerKey,
+    { first_name: string; last_name: string; suffix: string | null; gender: string; is_stub: boolean; school_id: number | null }
+  >()
+
+  for (let i = 0; i < meets.length; i++) {
+    if (skippedSet.has(i)) continue
+    const meet = meets[i]
+
+    for (const match of meet.matches) {
+      if (match.isDoubleForfeit) continue
+
+      const candidates: [string | null, string | null][] = [
+        [match.winnerName, match.winnerSchoolRaw],
+      ]
+      if (!match.isForfeitWin) {
+        candidates.push([match.loserName, match.loserSchoolRaw])
+      }
+
+      for (const [name, schoolRaw] of candidates) {
+        if (!name) continue
+        const { schoolId, isOos } = resolveSchoolFull(schoolRaw ?? '', schoolResolutions, schoolOverrides, oosSchoolMap)
+        const key = makeWrestlerKey(name, schoolId, match.weightClass)
+        const { isNew, wrestlerId } = resolveWrestlerId(key, wrestlerResolutions, wrestlerOverrides)
+
+        const isLinked = !!wrestlerOverrides[key]?.linkedToKey
+        if (isNew && !wrestlerId && !isLinked) {
+          newWrestlerMeta.set(key, { ...parseName(name), gender: GENDER, is_stub: isOos, school_id: schoolId })
+          if (!isOos) newWrestlerSource.set(key, { rawName: name, schoolId })
+        }
+      }
+    }
+  }
+
+  // ── Step 2: Resolve/create wrestler IDs ──────────────────────────────────────
+  // Map WrestlerKey → uuid
+  const wrestlerIdMap = new Map<WrestlerKey, string>()
+
+  // Pre-fill from already-matched wrestlers
+  for (let i = 0; i < meets.length; i++) {
+    if (skippedSet.has(i)) continue
+    for (const match of meets[i].matches) {
+      if (match.isDoubleForfeit) continue
+      const pairs: [string | null, string | null][] = [
+        [match.winnerName, match.winnerSchoolRaw],
+        ...(!match.isForfeitWin ? [[match.loserName, match.loserSchoolRaw] as [string | null, string | null]] : []),
+      ]
+      for (const [name, schoolRaw] of pairs) {
+        if (!name) continue
+        const { schoolId } = resolveSchoolFull(schoolRaw ?? '', schoolResolutions, schoolOverrides, oosSchoolMap)
+        const key = makeWrestlerKey(name, schoolId, match.weightClass)
+        const { wrestlerId } = resolveWrestlerId(key, wrestlerResolutions, wrestlerOverrides)
+        if (wrestlerId) wrestlerIdMap.set(key, wrestlerId)
+      }
+    }
+  }
+
+  // Create new wrestlers
+  let wrestlersCreated = 0
+  // Only wrestlers created by this import get a grade from the review: a "new" name can
+  // resolve below to an existing same-name wrestler at another school
+  const createdWrestlerIds = new Set<string>()
+  if (newWrestlerMeta.size > 0) {
+    // One new person per name AT A SCHOOL: the same name at two schools is two people
+    const uniqueNew = [...new Map([...newWrestlerMeta.values()].map(w => [personKey(w), w])).values()]
+
+    // Already on record at that school (e.g. a re-run import): use that wrestler.
+    // A same-name wrestler at another school is someone else.
+    const existingMap = await findSameSchoolWrestlers(supabase as never, GENDER, uniqueNew)
+
+    const trulyNew = uniqueNew.filter(w => !existingMap.has(personKey(w)))
+
+    if (trulyNew.length > 0) {
+      const nonNj = await nonNjSchools(supabase as never, trulyNew.map(w => w.school_id))
+      const { data: created, error: createErr } = await supabase
+        .from('wrestlers')
+        .insert(trulyNew.map(w => ({
+          first_name: w.first_name,
+          last_name:  w.last_name,
+          suffix:     w.suffix,
+          gender:     w.gender,
+          is_stub:    w.is_stub,
+          is_oos:     w.is_stub || (w.school_id != null && nonNj.has(w.school_id)),
+        })))
+        .select('id')
+
+      if (createErr) {
+        return out(
+          { error: `Failed to create wrestlers: ${createErr.message}` },
+          { status: 500 },
+        )
+      }
+      if ((created ?? []).length !== trulyNew.length) {
+        return out({ error: `Created ${created?.length ?? 0} of ${trulyNew.length} wrestlers` }, { status: 500 })
+      }
+
+      // Rows come back in insert order
+      ;(created ?? []).forEach((w, i) => {
+        createdWrestlerIds.add(w.id)
+        existingMap.set(personKey(trulyNew[i]), w.id)
+        wrestlersCreated++
+      })
+    }
+
+    // Map keys → IDs for new wrestlers
+    for (const [key, v] of newWrestlerMeta.entries()) {
+      const id = existingMap.get(personKey(v))
+      if (id) wrestlerIdMap.set(key, id)
+    }
+  }
+
+  // ── Step 2b: Resolve linked entries (same-person-as-another-name-in-batch) ────
+  for (const [keyStr, ovr] of Object.entries(wrestlerOverrides)) {
+    if (ovr.linkedToKey) {
+      const targetId = wrestlerIdMap.get(ovr.linkedToKey as WrestlerKey)
+      if (targetId) wrestlerIdMap.set(keyStr as WrestlerKey, targetId)
+    }
+  }
+
+  // ── Step 2c: Grades for the new wrestlers, as settled in the import review ────
+  const gradeResult = await applyImportGrades(supabase as never, {
+    gender:       GENDER,
+    newWrestlers: [...newWrestlerSource.entries()]
+      .map(([key, src]) => ({ ...src, wrestlerId: wrestlerIdMap.get(key) ?? '' }))
+      .filter(w => createdWrestlerIds.has(w.wrestlerId)),
+    choices:      input.gradeChoices ?? {},
+    adminEmail:   input.adminEmail,
+  })
+
+  // ── Step 3: Import each meet ──────────────────────────────────────────────────
+  let meetsImported   = 0
+  let matchesImported = 0
+  let meetsSkippedDup = 0
+  const errors: string[] = []
+  errors.push(...gradeResult.errors)
+
+  // Collect raw_name → wrestler_id aliases for NJ wrestlers across all meets
+  const aliasMap = new Map<string, { raw_name: string; school_id: number; wrestler_id: string }>()
+
+  for (let i = 0; i < meets.length; i++) {
+    if (skippedSet.has(i)) continue
+    const meet = meets[i]
+
+    const { schoolId: team1SchoolId } = resolveSchoolFull(meet.team1Name, schoolResolutions, schoolOverrides, oosSchoolMap)
+    const { schoolId: team2SchoolId } = resolveSchoolFull(meet.team2Name, schoolResolutions, schoolOverrides, oosSchoolMap)
+    const isoDate = toISODate(meet.date)
+
+    // Duplicate check — skip if a meet between these two schools on this date already exists
+    if (team1SchoolId && team2SchoolId) {
+      const { data: existing } = await supabase
+        .from('dual_meets')
+        .select('id')
+        .eq('season_id', seasonId)
+        .eq('gender', GENDER)
+        .eq('meet_date', isoDate)
+        .or(
+          `and(team1_school_id.eq.${team1SchoolId},team2_school_id.eq.${team2SchoolId}),` +
+          `and(team1_school_id.eq.${team2SchoolId},team2_school_id.eq.${team1SchoolId})`
+        )
+        .limit(1)
+
+      if (existing && existing.length > 0) {
+        meetsSkippedDup++
+        // a live-scored dual is the official one (Kyle 2026-12-03): the import never writes over it, and where its
+        // team score differs that goes on the review list (src/lib/liveDual.ts)
+        // a dual a parent scored is checked bout by bout, and what differs is posted from this result (src/lib/parentDualCheck.ts)
+        const pc = await checkParentDual(supabase as never, 'M', 'import', meet as never, { team1: team1SchoolId, team2: team2SchoolId }).catch(() => null)
+        if (!pc?.checked) await recordDisagreements('M', existing[0].id, isoDate, { team1Score: meet.team1Score ?? null, team2Score: meet.team2Score ?? null, team1SchoolId: team1SchoolId, team2SchoolId: team2SchoolId }).catch(() => 0)
+        continue
+      }
+    }
+
+    // Insert dual_meets row
+    const { data: meetRow, error: meetErr } = await supabase
+      .from('dual_meets')
+      .insert({
+        season_id:              seasonId,
+        team1_school_id:        team1SchoolId,
+        team2_school_id:        team2SchoolId,
+        team1_school_name_raw:  meet.team1Name,
+        team2_school_name_raw:  meet.team2Name,
+        meet_date:              isoDate,
+        team1_score:            meet.team1Score ?? null,
+        team2_score:            meet.team2Score ?? null,
+        gender:                 GENDER,
+        status:                 'final',
+      })
+      .select('id')
+      .single()
+
+    if (meetErr || !meetRow) {
+      errors.push(
+        `Meet ${i + 1} (${meet.team1Name} vs ${meet.team2Name}): ${meetErr?.message ?? 'no row returned'}`
+      )
+      continue
+    }
+
+    const dualMeetId = meetRow.id as string
+    meetsImported++
+
+    // Team point deductions listed after the bouts (the final score includes them)
+    if (meet.deductions?.length) {
+      const { error: dedErr } = await supabase.from('dual_meet_deductions').insert(
+        meet.deductions.map(d => ({ dual_meet_id: dualMeetId, label: d.label, team1_points: d.team1Points, team2_points: d.team2Points }))
+      )
+      if (dedErr) errors.push(`Meet ${i + 1} deductions: ${dedErr.message}`)
+    }
+
+    // Build match rows
+    const matchRows = []
+    for (let matchIdx = 0; matchIdx < meet.matches.length; matchIdx++) {
+      const match = meet.matches[matchIdx]
+      // Resolve each side's school (NJ or OOS stub)
+      const { schoolId: winnerSchoolId } = resolveSchoolFull(match.winnerSchoolRaw ?? '', schoolResolutions, schoolOverrides, oosSchoolMap)
+      const { schoolId: loserSchoolId  } = resolveSchoolFull(match.loserSchoolRaw  ?? '', schoolResolutions, schoolOverrides, oosSchoolMap)
+
+      // Resolve wrestler IDs
+      let winnerWrestlerId: string | null = null
+      let loserWrestlerId:  string | null = null
+
+      if (!match.isDoubleForfeit && match.winnerName) {
+        const key = makeWrestlerKey(match.winnerName, winnerSchoolId, match.weightClass)
+        winnerWrestlerId = wrestlerIdMap.get(key) ?? null
+        if (winnerSchoolId && winnerWrestlerId) {
+          aliasMap.set(`${match.winnerName}|${winnerSchoolId}`, {
+            raw_name: match.winnerName, school_id: winnerSchoolId, wrestler_id: winnerWrestlerId,
+          })
+        }
+      }
+      if (!match.isDoubleForfeit && !match.isForfeitWin && match.loserName) {
+        const key = makeWrestlerKey(match.loserName, loserSchoolId, match.weightClass)
+        loserWrestlerId = wrestlerIdMap.get(key) ?? null
+        if (loserSchoolId && loserWrestlerId) {
+          aliasMap.set(`${match.loserName}|${loserSchoolId}`, {
+            raw_name: match.loserName, school_id: loserSchoolId, wrestler_id: loserWrestlerId,
+          })
+        }
+      }
+
+      // Safety net: skip match if an NJ wrestler has no resolved ID.
+      // Under normal flow the UI gates on unresolvedWrestlers > 0, so this
+      // only fires when the endpoint is called directly, bypassing the UI.
+      // (Season-readiness review 2026-11-30: this used to drop the bout without a word.)
+      if (!match.isDoubleForfeit && ((winnerSchoolId && !winnerWrestlerId) || (!match.isForfeitWin && loserSchoolId && !loserWrestlerId))) {
+        errors.push(`Meet ${i + 1} weight ${match.weightClass}: a wrestler wasn't matched, bout not saved`)
+        continue
+      }
+
+      // Assign team A (= team1) vs team B (= team2) slots.
+      // If winner's school matches team1's school, winner is A; otherwise winner is B.
+      const winnerIsTeam1 =
+        team1SchoolId !== null && winnerSchoolId === team1SchoolId
+
+      let wrestlerAId: string | null
+      let wrestlerBId: string | null
+      let wrestlerANameRaw: string | null
+      let wrestlerBNameRaw: string | null
+
+      if (match.isDoubleForfeit) {
+        wrestlerAId = null
+        wrestlerBId = null
+        wrestlerANameRaw = null
+        wrestlerBNameRaw = null
+      } else if (match.isForfeitWin) {
+        wrestlerAId      = winnerIsTeam1 ? winnerWrestlerId   : null
+        wrestlerBId      = winnerIsTeam1 ? null               : winnerWrestlerId
+        wrestlerANameRaw = winnerIsTeam1 ? match.winnerName   : null
+        wrestlerBNameRaw = winnerIsTeam1 ? null               : match.winnerName
+      } else {
+        wrestlerAId      = winnerIsTeam1 ? winnerWrestlerId   : loserWrestlerId
+        wrestlerBId      = winnerIsTeam1 ? loserWrestlerId    : winnerWrestlerId
+        wrestlerANameRaw = winnerIsTeam1 ? match.winnerName   : match.loserName
+        wrestlerBNameRaw = winnerIsTeam1 ? match.loserName    : match.winnerName
+      }
+
+      const { db_type, db_detail, fall_time_seconds, result_time_estimated, winner_score, loser_score } =
+        boutResultToDb(match.resultType, match.resultDetail)
+
+      matchRows.push({
+        dual_meet_id:           dualMeetId,
+        weight_class:           match.weightClass,
+        order_index:            matchIdx,
+        wrestler_a_id:          wrestlerAId,
+        wrestler_b_id:          wrestlerBId,
+        wrestler_a_name_raw:    wrestlerANameRaw,
+        wrestler_b_name_raw:    wrestlerBNameRaw,
+        school_a_id:            team1SchoolId,
+        school_b_id:            team2SchoolId,
+        winner_id:              winnerWrestlerId,
+        result_type:            db_type ?? match.resultType,
+        result_detail:          db_detail,
+        fall_time_seconds,
+        result_time_estimated,
+        winner_score,
+        loser_score,
+        team1_points:           match.team1Points,
+        team2_points:           match.team2Points,
+        is_double_forfeit:      match.isDoubleForfeit,
+        is_forfeit_win:         match.isForfeitWin,
+        validated:              false,
+      })
+    }
+
+    if (matchRows.length > 0) {
+      const { error: matchErr } = await supabase
+        .from('dual_meet_matches')
+        .insert(matchRows)
+
+      if (!matchErr) {
+        matchesImported += matchRows.length
+      } else {
+        // One bad bout fails the whole batch (e.g. a weight listed twice: one bout per weight per meet), which used to
+        // leave the meet saved with no bouts, and a re-import then skips it as a duplicate (season-readiness review
+        // 2026-11-30). Save the bouts one at a time instead, as the girls import does, and report each one that fails.
+        for (const row of matchRows) {
+          const { error: rowErr } = await supabase.from('dual_meet_matches').insert(row)
+          if (!rowErr) { matchesImported++; continue }
+          errors.push(rowErr.code === '23505'
+            ? `Meet ${i + 1} weight ${row.weight_class}: listed twice, the second bout was not saved`
+            : `Meet ${i + 1} weight ${row.weight_class}: ${rowErr.message}`)
+        }
+      }
+    }
+  }
+
+  // ── Step 4: Persist name aliases for future imports ──────────────────────────
+  if (aliasMap.size > 0) {
+    await supabase
+      .from('wrestler_name_aliases')
+      .upsert([...aliasMap.values()], { onConflict: 'raw_name,school_id' })
+    // Invalidate the in-process cache so next match-wrestlers call picks up new aliases
+    clearWrestlerCache()
+  }
+
+  // ── Step 5: Persist school aliases from user overrides ────────────────────────
+  // Aliases are saved here — not during review — so nothing is written to the DB
+  // until the user explicitly clicks Import.
+  for (const [rawName, override] of Object.entries(schoolOverrides)) {
+    if (!rawName.trim()) continue
+    let row: { school_id: number | null; alias: string; alias_type: string; notes: string | null }
+
+    if (!override.isOutOfState && override.schoolId != null) {
+      row = { school_id: override.schoolId, alias: rawName.trim(), alias_type: 'abbreviation', notes: 'Confirmed via dual meet import' }
+    } else if (override.isOutOfState && override.schoolId != null) {
+      row = { school_id: null, alias: rawName.trim(), alias_type: 'oos', notes: String(override.schoolId) }
+    } else if (override.isOutOfState && override.schoolId === null) {
+      row = { school_id: null, alias: rawName.trim(), alias_type: 'oos', notes: 'Confirmed out-of-state via dual meet import' }
+    } else {
+      continue
+    }
+
+    const { error: aliasErr } = await supabase.from('school_aliases').insert(row)
+    if (!aliasErr || aliasErr.code === '23505') continue
+
+    // Fallback: if school_id NOT NULL constraint hasn't been lifted, store OOS
+    // school_id in the school_id column and keep notes for matchSchools fallback.
+    if (aliasErr.code === '23502' && row.school_id === null && row.notes && /^\d+$/.test(row.notes)) {
+      const oosId = parseInt(row.notes, 10)
+      await supabase.from('school_aliases').insert({ ...row, school_id: oosId })
+    }
+    // Other errors are non-fatal — alias will be retried on next import
+  }
+
+  // results day (Kyle 2026-12-01): the day's tri / quad matchups matched to the duals just imported; what didn't happen
+  // waits on the Schedule Import's Venues tab. Never fails the import.
+  let matchups: { wrestled: number; noResult: number; outside: number } | null = null
+  try {
+    const dates = [...new Set(meets.filter((_, i) => !skippedSet.has(i)).map(m => toISODate(m.date)))]
+    const r = await reconcileDays(supabase as never, 'boys', seasonId, dates)
+    matchups = { wrestled: r.wrestled, noResult: r.noResult.length, outside: r.outside.length }
+  } catch { /* before the schedule tables exist */ }
+  // dual predictions (src/lib/dualPredictions.ts, Kyle 2026-12-07): the day's duals predicted with our lineups and with
+  // the actual matchups, frozen now, from the ratings going into the day. Never fails the import.
+  let dualPredictions: { recorded: number; skipped?: string } | { error: string } | null = null
+  try {
+    const dates = [...new Set(meets.filter((_, i) => !skippedSet.has(i)).map(m => toISODate(m.date)))]
+    if (dates.length) dualPredictions = await recordDualPredictions(supabase as never, GENDER, { seasonId, dates, how: 'import' })
+  } catch (e) { dualPredictions = { error: (e as Error).message } }
+
+  return out({
+    matchups,
+    dualPredictions,
+    gradesSet:      gradeResult.graded,
+    gradesFromRoster: gradeResult.fromRoster,
+    ok:               errors.length === 0,
+    meetsImported,
+    matchesImported,
+    wrestlersCreated,
+    meetsSkippedDup,
+    errors,
+  })
+}

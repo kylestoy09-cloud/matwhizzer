@@ -2,14 +2,17 @@
 // emails sent to info@matwhizzer.com are forwarded here by a Zoho filter). Not behind the admin gate: the caller is
 // Resend, proven by the webhook's signature (RESEND_WEBHOOK_SECRET). Every email is kept in emailed_results
 // (docs/migrations/20261212_emailed_results.sql); one that reads as a Track dual is marked so and summarised. Nothing
-// is imported here: the Dual Result Import lists what came in.
+// is imported here by hand: the Dual Result Import lists what came in. One exception (Kyle 2026-12-16): a boys dual that
+// matches exactly — both schools, every wrestler, the score — goes in on arrival (src/lib/autoImportEmail.ts).
 import { NextRequest, NextResponse } from 'next/server'
 import { Resend } from 'resend'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { emailedFields, sameResult } from '@/lib/parseTrackEmail'
 import { checkParentDual } from '@/lib/parentDualCheck'
+import { tryAutoImport } from '@/lib/autoImportEmail'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 const plain = (html: string) => html
   .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
@@ -47,22 +50,30 @@ export async function POST(req: NextRequest) {
       else if (p.status === 'new') stale.push(p.email_id as string)
     }
   }
-  const { error: e } = await db0.from('emailed_results').upsert({
+  const { data: saved, error: e } = await db0.from('emailed_results').upsert({
     email_id: id, from_addr: mail.from ?? event.data?.from ?? null, subject: mail.subject ?? event.data?.subject ?? null, body: body || '(no text)', ...row,
     ...(repeat ? { status: 'dismissed', handled_by: 'repeat of an earlier email', handled_at: new Date().toISOString() } : {}),
-  }, { onConflict: 'email_id', ignoreDuplicates: true })
+  }, { onConflict: 'email_id', ignoreDuplicates: true }).select('id')
   if (e) return NextResponse.json({ error: e.message }, { status: 500 })
+  const first = (saved ?? []).length > 0   // not a webhook sent twice
   if (!repeat && stale.length) await db0.from('emailed_results').update({ status: 'dismissed', handled_by: 'replaced by a newer email', handled_at: new Date().toISOString() }).in('email_id', stale)
   // a dual a parent scored: checked against this result at once; what differs is posted from the email and listed for
   // review (src/lib/parentDualCheck.ts). The email is then handled. Never fails the webhook.
+  let handled = false
   if (m && !repeat) {
     try {
       const db = createSupabaseAdmin()
       for (const g of gender ? [gender] as const : ['M', 'F'] as const) {
         const c = await checkParentDual(db, g, 'email', m)
-        if (c.checked) { await db.from('emailed_results').update({ status: 'done', handled_by: `parent dual check (${c.result})`, handled_at: new Date().toISOString() }).eq('email_id', id); break }
+        if (c.checked) { await db.from('emailed_results').update({ status: 'done', handled_by: `parent dual check (${c.result})`, handled_at: new Date().toISOString() }).eq('email_id', id); handled = true; break }
       }
     } catch (err) { console.error('[track-email] parent dual check failed', err) }
   }
-  return NextResponse.json({ ok: true, kind: m ? 'dual' : 'other' })
+  // a boys dual that matches exactly goes in now; anything else waits in the list. Never fails the webhook.
+  let auto: string | null = null
+  if (m && !repeat && !handled && first && gender === 'M') {
+    try { const r = await tryAutoImport(db0, { email_id: id, body }); auto = r.imported ? 'imported' : r.reasons[0] ?? 'not imported' }
+    catch (err) { console.error('[track-email] auto import failed', err); auto = 'error' }
+  }
+  return NextResponse.json({ ok: true, kind: m ? 'dual' : 'other', auto })
 }
