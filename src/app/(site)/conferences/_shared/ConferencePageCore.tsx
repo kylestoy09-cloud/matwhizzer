@@ -44,6 +44,9 @@ export async function ConferencePageCore({ slug, raw, path, keep = {} }: { slug:
             {st.fromPrior && st.count > 0 && (
               <p className="text-xs text-slate-500 mb-4">No conference results yet this season: every team is 0-0, listed in the order they finished last season.</p>
             )}
+            {st.fromResults && (
+              <p className="text-xs text-slate-500 mb-4">Records are counted from the dual results on file this season. They are not the conference&apos;s official standings.</p>
+            )}
             {st.count === 0 && (
               <div className="border border-black rounded-none bg-white px-6 py-10 text-center text-slate-500 text-sm">No teams on file for this conference.</div>
             )}
