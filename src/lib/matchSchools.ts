@@ -227,19 +227,21 @@ async function loadInactiveSchoolIds(seasonId: number, gender?: 'M' | 'F'): Prom
 async function loadGenderProgramSchoolIds(gender: 'M' | 'F', seasonId: number): Promise<Set<number> | null> {
   const prefix     = gender === 'F' ? 'girls' : 'boys'
   const supabase   = getClient()
-  const [confData, distData, regData] = await Promise.all([
-    supabase.from(`${prefix}_school_conferences`).select('school_id').eq('season_id', seasonId),
-    supabase.from(`${prefix}_school_districts`).select('school_id').eq('season_id', seasonId),
-    supabase.from(`${prefix}_school_regions`).select('school_id').eq('season_id', seasonId),
-  ])
-  const ids = new Set<number>()
-  for (const r of [
-    ...(confData.data ?? []),
-    ...(distData.data ?? []),
-    ...(regData.data ?? []),
-  ] as { school_id: number }[]) {
-    ids.add(r.school_id)
+  const read = async (season: number) => {
+    const [confData, distData, regData] = await Promise.all([
+      supabase.from(`${prefix}_school_conferences`).select('school_id').eq('season_id', season),
+      supabase.from(`${prefix}_school_districts`).select('school_id').eq('season_id', season),
+      supabase.from(`${prefix}_school_regions`).select('school_id').eq('season_id', season),
+    ])
+    return new Set(([...(confData.data ?? []), ...(distData.data ?? []), ...(regData.data ?? [])] as { school_id: number }[]).map(r => r.school_id))
   }
+  const ids = await read(seasonId)
+  // A season whose alignment isn't loaded yet (Kyle 2026-12-17: girls 2026-27 had one school on it — the alignment
+  // comes in January — so "Cliffside Park" was no school at all on a girls import and its wrestler had to be
+  // confirmed by hand): while this season's list is under half of last season's, last season's schools count too.
+  // Once the real alignment is in, it is the list on its own again.
+  const before = await read(seasonId - 1)
+  if (ids.size < before.size / 2) for (const id of before) ids.add(id)
   // Return null if no program data exists yet (no filter applied — fall back to all NJ schools)
   return ids.size > 0 ? ids : null
 }
