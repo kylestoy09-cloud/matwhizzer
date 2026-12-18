@@ -166,7 +166,7 @@ export function buildDrawBracket(size: number, entrants: (BracketPerson | null)[
     if (cols[c][i]) continue
     const x = out(c - 1, 2 * i), y = out(c - 1, 2 * i + 1)
     // a first-round line with nobody across from it: a bye
-    if (c === 0 && (x === 'none') !== (y === 'none')) { const p = (x === 'none' ? y : x) as BracketPerson; cols[c][i] = { id: `open:bye:${i}`, round: code(c), top: x === 'none' ? null : p, bottom: x === 'none' ? p : null, winner: x === 'none' ? 'bottom' : 'top', result: 'Bye' }; continue }
+    if (c === 0 && (x === 'none') !== (y === 'none')) { const p = (x === 'none' ? y : x) as BracketPerson; cols[c][i] = { id: `open:bye:${i}`, round: code(c), top: x === 'none' ? null : p, bottom: x === 'none' ? p : null, winner: x === 'none' ? 'bottom' : 'top', result: '' }; continue }
     // both wrestlers known, not wrestled yet
     if (typeof x === 'object' && typeof y === 'object') cols[c][i] = { id: `open:${c}:${i}`, round: code(c), top: x, bottom: y, winner: null, result: '' }
   }
