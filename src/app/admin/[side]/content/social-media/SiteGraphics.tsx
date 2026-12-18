@@ -9,7 +9,8 @@
 // over it. Stories keep everything inside Instagram's clear area. Drawing: src/lib/socialGraphics.ts.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { POST_SIZES, type PostSize } from '@/lib/socialDesign'
-import { THEMES, dayLabel, drawNight, drawTable, nightHeading, paginate, timeLabel, type Fonts, type GRow, type GTable } from '@/lib/socialGraphics'
+import { templatesFor } from '@/lib/socialTemplates'
+import { THEMES, templateTheme, dayLabel, drawNight, drawTable, nightHeading, paginate, timeLabel, type Fonts, type GRow, type GTable } from '@/lib/socialGraphics'
 import type { MapEvent, NightMap } from '@/lib/nightMap'
 import type { Tab } from '@/lib/sevenThingsShared'
 
@@ -29,23 +30,31 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
   const [page, setPage] = useState(0)
   const [note, setNote] = useState<string | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const th = THEMES.find(t => t.key === theme) ?? THEMES[0]
+  // the look: one of the three plain colors, or one of this side's templates (Kyle 2026-12-18: "from the site should
+  // have some template options")
+  const templates = useMemo(() => templatesFor(gender), [gender])
+  const th = THEMES.find(t => t.key === theme) ?? (templates.find(t => t.key === theme) ? templateTheme(templates.find(t => t.key === theme)!) : THEMES[0])
 
   // ── the night (map + schedule)
   const [date, setDate] = useState('')
   const [night, setNight] = useState<NightMap | null>(null)
   const [picks, setPicks] = useState<Set<string>>(new Set())
+  const [ranks, setRanks] = useState<Record<number, number>>({})
   useEffect(() => {
     if (source !== 'map' && source !== 'schedule') return
     setNight(null)
-    fetch(`/api/admin/social-data?kind=night&gender=${gender}${date ? `&date=${date}` : ''}`).then(r => r.json()).then(j => { if (j.error) { setNote(j.error); return } setNight(j.map); setPicks(new Set()); if (!date) setDate(j.map.date) }).catch(() => setNote('Could not load that day'))
+    fetch(`/api/admin/social-data?kind=night&gender=${gender}${date ? `&date=${date}` : ''}`).then(r => r.json()).then(j => { if (j.error) { setNote(j.error); return } setNight(j.map); setRanks(j.ranks ?? {}); setPicks(new Set()); if (!date) setDate(j.map.date) }).catch(() => setNote('Could not load that day'))
   }, [gender, date, source])
+  // a match's State-ranked teams: the best rank (for the order) and the note beside it in the list
+  const best = useMemo(() => (e: MapEvent) => Math.min(999, ...e.teams.map(t => ranks[t.id] ?? 999)), [ranks])
+  const rankNote = (e: MapEvent) => { const r = e.teams.filter(t => ranks[t.id]).sort((a, b) => ranks[a.id] - ranks[b.id]); return r.length ? `State ${r.slice(0, 4).map(t => `#${ranks[t.id]} ${t.name}`).join(', ')}${r.length > 4 ? ` +${r.length - 4}` : ''}` : '' }
   const events = useMemo(() => {
     const seen = new Set<string>(), out: MapEvent[] = []
     for (const e of [...(night?.points.flatMap(p => p.events) ?? []), ...(night?.unplaced ?? [])]) if (!seen.has(e.id)) { seen.add(e.id); out.push(e) }
     const big = (e: MapEvent) => (e.kind === 'tournament' || e.kind === 'dual_tournament' ? 0 : 1)
-    return out.sort((a, b) => big(a) - big(b) || (a.time ?? '99').localeCompare(b.time ?? '99') || a.title.localeCompare(b.title))
-  }, [night])
+    // tournaments first, then the matches with State-ranked teams (best rank first), then by time
+    return out.sort((a, b) => big(a) - big(b) || best(a) - best(b) || (a.time ?? '99').localeCompare(b.time ?? '99') || a.title.localeCompare(b.title))
+  }, [night, best])
   const picked = events.filter(e => picks.has(e.id))
 
   // ── the Daily Report
@@ -55,7 +64,7 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
   const [tabKey, setTabKey] = useState('')
   const [panel, setPanel] = useState(0)
   const [count, setCount] = useState(7)
-  const [colsOff, setColsOff] = useState<Set<number>>(new Set())
+  const [colsOff, setColsOff] = useState<Set<number> | null>(null)   // null = the table's own starting columns
   useEffect(() => {
     if (source !== 'report' || editions.length) return
     fetch(`/api/admin/seven-things?gender=${gender}`).then(r => r.json()).then(j => { const all: Listed[] = [...(j.draft ? [{ ...j.draft, status: 'draft' }] : []), ...(j.editions ?? [])]; setEditions(all); setEdId(id => id || all[0]?.id || '') }).catch(() => setNote('Could not load the editions'))
@@ -63,11 +72,12 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
   useEffect(() => {
     if (source !== 'report' || !edId) return
     setEd(null)
-    fetch(`/api/admin/seven-things?gender=${gender}&id=${edId}`).then(r => r.json()).then(j => { if (j.error) { setNote(j.error); return } setEd(j.edition); setTabKey((j.edition.tabs as Tab[]).find(t => t.report?.tables.length)?.key ?? ''); setPanel(0); setColsOff(new Set()) }).catch(() => setNote('Could not load that edition'))
+    fetch(`/api/admin/seven-things?gender=${gender}&id=${edId}`).then(r => r.json()).then(j => { if (j.error) { setNote(j.error); return } setEd(j.edition); setTabKey((j.edition.tabs as Tab[]).find(t => t.report?.tables.length)?.key ?? ''); setPanel(0); setColsOff(null) }).catch(() => setNote('Could not load that edition'))
   }, [gender, edId, source])
   const reportTabs = (ed?.tabs ?? []).filter(t => t.report?.tables.length)
   const tables = reportTabs.find(t => t.key === tabKey)?.report?.tables ?? []
   const tbl = tables[panel]
+  const off = useMemo(() => colsOff ?? startOff(tbl), [colsOff, tbl])
 
   // ── the tournament
   const [tourns, setTourns] = useState<Tourn[]>([])
@@ -93,7 +103,7 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
       rows: picked.map(e => ({ cells: [e.title, e.score ? 'Final' : timeLabel(e.time)] })), note: picked.length < events.length ? `${events.length} events in all at matwhizzer.com` : undefined,
     }
     if (source === 'report' && tbl) {
-      const keep = tbl.headers.map((_, i) => i).filter(i => !colsOff.has(i))
+      const keep = tbl.headers.map((_, i) => i).filter(i => !off.has(i))
       return { kicker: `${side} wrestling  ·  ${ed?.covers_date ? dayLabel(ed.covers_date) : 'Daily Report'}`, title: title || text(tbl.panel), headers: keep.map(i => text(tbl.headers[i])), rows: tbl.rows.slice(0, count || tbl.rows.length).map(r => ({ cells: keep.map(i => text(r[i])) })) }
     }
     if (source === 'tournament' && trn) {
@@ -108,8 +118,9 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
       return { kicker: `${side} wrestling  ·  ${dayLabel(trn.date)}`, title: title || trn.name, sub: mode === 'champs' ? 'Champions' : mode === 'podium' ? 'The podium' : 'New Jersey place winners', headers: mode === 'champs' ? ['Wt', 'Champion', 'School'] : undefined, rows }
     }
     return null
-  }, [source, night, picked, events.length, tbl, colsOff, count, ed, trn, mode, fade, title, side])
-  const pages = useMemo(() => (table ? paginate(table.rows, size) : [[]]), [table, size])
+  }, [source, night, picked, events.length, tbl, off, count, ed, trn, mode, fade, title, side])
+  const byWeight = source === 'tournament' && mode !== 'champs'   // a podium is one weight to a graphic
+  const pages = useMemo(() => (table ? paginate(table.rows, size, byWeight) : [[]]), [table, size, byWeight])
   const pageNo = Math.min(page, pages.length - 1)
 
   const draw = async (c: HTMLCanvasElement, p = pageNo) => {
@@ -120,7 +131,7 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
   const ready = source === 'map' ? !!night : !!table && table.rows.length > 0
   useEffect(() => { if (canvas.current && ready) draw(canvas.current).catch(() => setNote('Could not draw it')) })
 
-  const fileName = (p: number) => `mat-whizzer-${source}-${(source === 'map' || source === 'schedule' ? night?.date : table?.title ?? '')?.toString().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}${pages.length > 1 ? `-${p + 1}` : ''}.png`
+  const fileName = (p: number) => `mat-whizzer-${source}-${(source === 'map' || source === 'schedule' ? night?.date : table?.title ?? '')?.toString().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}${pages.length > 1 ? `-${byWeight ? pages[p]?.[0]?.group ?? p + 1 : p + 1}` : ''}.png`
   async function blobOf(p: number) { const c = document.createElement('canvas'); await draw(c, p); return await new Promise<Blob | null>(res => c.toBlob(res, 'image/png')) }
   async function download(all: boolean) {
     const list = all ? pages.map((_, i) => i) : [pageNo]
@@ -164,6 +175,7 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
               <span className="text-slate-500">{night ? `${events.length} on the schedule` : 'loading…'}</span>
               <button onClick={() => setPicks(new Set(events.map(e => e.id)))} className={btn}>All</button>
               <button onClick={() => setPicks(new Set(events.filter(e => e.kind === 'tournament' || e.kind === 'dual_tournament').map(e => e.id)))} className={btn}>Tournaments</button>
+              <button onClick={() => setPicks(new Set(events.filter(e => best(e) < 999).map(e => e.id)))} className={btn}>State-ranked</button>
               <button onClick={() => setPicks(new Set())} className={btn}>None</button>
             </div>
             <p className="text-xs text-slate-500">{source === 'map' ? `Every site gets a hat. Check up to ${MAP_PICKS} match-ups to list beside the state (${Math.min(picked.length, MAP_PICKS)} listed); none checked = the state by itself.` : `${picked.length} checked. A long list runs onto more pages.`}</p>
@@ -172,6 +184,7 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
                 <label key={e.id} className="flex cursor-pointer items-center gap-2 border-b border-slate-100 px-2 py-1 text-sm hover:bg-slate-50">
                   <input type="checkbox" checked={picks.has(e.id)} onChange={() => toggle(e.id)} />
                   <span className="min-w-0 flex-1 truncate">{e.title}</span>
+                  {rankNote(e) && <span className="shrink-0 bg-slate-900 px-1.5 py-0.5 text-[11px] font-semibold text-white">{rankNote(e)}</span>}
                   <span className="shrink-0 text-xs text-slate-500">{e.kind === 'dual' ? '' : `${e.kind.replace('_', ' ')} · `}{e.score ? 'final' : timeLabel(e.time)}</span>
                 </label>
               ))}
@@ -181,14 +194,14 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
           {source === 'report' && <>
             <div className="flex flex-wrap items-center gap-2">
               <select value={edId} onChange={e => setEdId(e.target.value)} className={input}>{editions.map(e => <option key={e.id} value={e.id}>{e.status === 'draft' ? 'Draft' : `No. ${e.issue ?? '—'}`} · {e.title}{e.covers_date ? ` · ${dayLabel(e.covers_date)}` : ''}</option>)}</select>
-              {reportTabs.length > 1 && <select value={tabKey} onChange={e => { setTabKey(e.target.value); setPanel(0); setColsOff(new Set()) }} className={input}>{reportTabs.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}</select>}
+              {reportTabs.length > 1 && <select value={tabKey} onChange={e => { setTabKey(e.target.value); setPanel(0); setColsOff(null) }} className={input}>{reportTabs.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}</select>}
             </div>
             {ed && !reportTabs.length && <p className="text-sm text-amber-700">That edition has no completed Daily Report. Complete it in the 7 Things Hub, then come back.</p>}
             {tables.length > 0 && <>
-              <div className="flex flex-wrap gap-1">{tables.map((t, i) => <button key={i} onClick={() => { setPanel(i); setColsOff(new Set()); setTitle(''); setPage(0) }} className={`${btn} ${panel === i ? 'border-slate-900 bg-slate-100' : ''}`}>{text(t.panel)} <span className="font-normal text-slate-500">({t.rows.length})</span></button>)}</div>
+              <div className="flex flex-wrap gap-1">{tables.map((t, i) => <button key={i} onClick={() => { setPanel(i); setColsOff(null); setTitle(''); setPage(0) }} className={`${btn} ${panel === i ? 'border-slate-900 bg-slate-100' : ''}`}>{text(t.panel)} <span className="font-normal text-slate-500">({t.rows.length})</span></button>)}</div>
               <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
                 <label>Lines <select value={count} onChange={e => { setCount(Number(e.target.value)); setPage(0) }} className={`${input} ml-1`}>{[3, 5, 7, 10, 0].map(n => <option key={n} value={n}>{n || 'All'}</option>)}</select></label>
-                {tbl?.headers.map((h, i) => <label key={i} className="flex items-center gap-1"><input type="checkbox" checked={!colsOff.has(i)} onChange={() => setColsOff(s => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n })} />{text(h) || `col ${i + 1}`}</label>)}
+                {tbl?.headers.map((h, i) => <label key={i} className="flex items-center gap-1"><input type="checkbox" checked={!off.has(i)} onChange={() => { const n = new Set(off); if (n.has(i)) n.delete(i); else n.add(i); setColsOff(n) }} />{text(h) || `col ${i + 1}`}</label>)}
               </div>
             </>}
           </>}
@@ -208,16 +221,20 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
           <div className="flex flex-wrap items-center gap-2">
             <select value={size} onChange={e => { setSize(e.target.value as PostSize); setPage(0) }} className={input}>{Object.entries(POST_SIZES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
             {THEMES.map(t => <button key={t.key} onClick={() => setTheme(t.key)} title={t.label} className={`h-8 w-8 border ${theme === t.key ? 'ring-2 ring-sky-500 ring-offset-1' : ''} border-slate-400`} style={{ background: t.bg }} />)}
+            <select value={templates.some(t => t.key === theme) ? theme : ''} onChange={e => setTheme(e.target.value || (gender === 'F' ? 'crimson' : 'navy'))} className={input}>
+              <option value="">Plain color</option>
+              {templates.map(t => <option key={t.key} value={t.key}>Template: {t.label}</option>)}
+            </select>
             {source !== 'map' && <input value={title} onChange={e => setTitle(e.target.value)} placeholder={table?.title ? `Title: ${table.title}` : 'Title'} maxLength={60} className={`${input} min-w-0 flex-1`} />}
           </div>
-          {pages.length > 1 && source !== 'map' && <div className="flex flex-wrap items-center gap-1 text-sm text-slate-600">Page {pages.map((_, i) => <button key={i} onClick={() => setPage(i)} className={`${btn} ${pageNo === i ? 'border-slate-900 bg-slate-100' : ''}`}>{i + 1}</button>)}</div>}
+          {pages.length > 1 && source !== 'map' && <div className="flex flex-wrap items-center gap-1 text-sm text-slate-600">{byWeight ? 'Weight' : 'Page'} {pages.map((pg, i) => <button key={i} onClick={() => setPage(i)} className={`${btn} ${pageNo === i ? 'border-slate-900 bg-slate-100' : ''}`}>{byWeight ? pg[0]?.group ?? i + 1 : i + 1}</button>)}</div>}
         </section>
 
         <section className="space-y-2">
           <p className={head}>4 · Finish</p>
           <div className="flex flex-wrap items-center gap-2">
             <button onClick={() => download(false)} disabled={!ready} className="bg-[#d4192a] px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Download</button>
-            {pages.length > 1 && source !== 'map' && <button onClick={() => download(true)} disabled={!ready} className={btn}>Download all {pages.length} pages</button>}
+            {pages.length > 1 && source !== 'map' && <button onClick={() => download(true)} disabled={!ready} className={btn}>Download all {pages.length} {byWeight ? 'weights' : 'pages'}</button>}
             <button onClick={toCreate} disabled={!ready} className={btn}>Send to Create (add text, stickers)</button>
           </div>
           {note && <p className="text-xs text-red-600">{note}</p>}
@@ -225,5 +242,18 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
       </div>
     </div>
   )
+}
+// The columns a Daily Report table starts with (Kyle 2026-12-18: "fastest pin - remove loser - same with fastest tech -
+// anything highlighting the loser outside of highest rated matches or big upset, keep the loser out of it"): the beaten
+// wrestler's columns start unchecked everywhere but those two tables. They can still be checked back on.
+function startOff(tbl: { panel: string; headers: string[] } | undefined): Set<number> {
+  const out = new Set<number>()
+  if (!tbl || /highest[- ]rated|upset/i.test(tbl.panel)) return out
+  tbl.headers.forEach((h, i) => {
+    const t = text(h)
+    if (/^(loser|opponent|opp\.?|opp wrr|l wrr|loser h|loser wrr)$/i.test(t)) out.add(i)
+    if (/^school$/i.test(t) && i > 0 && /^(loser|opponent)$/i.test(text(tbl.headers[i - 1]))) out.add(i)
+  })
+  return out
 }
 const nthPlace = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`

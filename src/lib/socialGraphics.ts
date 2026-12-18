@@ -5,8 +5,12 @@
 import map from '@/data/njMap.json'
 import { POST_SIZES, type PostSize } from '@/lib/socialDesign'
 import type { NightMap } from '@/lib/nightMap'
+import type { SocialTemplate } from '@/lib/socialTemplates'
 
-export type Theme = { key: string; label: string; bg: string; text: string; sub: string; accent: string; line: string; band: string; hat: string }
+// tpl: one of the social templates as the background (its own bar and badge stand in for the hat + site name foot)
+export type Theme = { key: string; label: string; bg: string; text: string; sub: string; accent: string; line: string; band: string; hat: string; kicker?: string; headText?: string; panel?: string; tpl?: SocialTemplate }
+/** a social template as a From the site look: its picture behind, its own colors for the type */
+export const templateTheme = (t: SocialTemplate): Theme => ({ key: t.key, label: t.label, bg: '#0b1f3f', text: t.colors.name, sub: t.colors.sub, accent: t.colors.rule, kicker: t.colors.kicker, headText: t.colors.num, line: t.colors.line, band: t.colors.name === '#ffffff' ? 'rgba(255,255,255,0.20)' : 'rgba(11,31,63,0.14)', hat: '', panel: t.colors.panel, tpl: t })
 export const THEMES: Theme[] = [
   { key: 'navy', label: 'Navy', bg: '#0b1f3f', text: '#ffffff', sub: 'rgba(255,255,255,0.72)', accent: '#d4192a', line: 'rgba(255,255,255,0.16)', band: 'rgba(212,25,42,0.30)', hat: '/mw-headgear-white.png' },
   { key: 'white', label: 'White', bg: '#ffffff', text: '#0b1f3f', sub: 'rgba(11,31,63,0.70)', accent: '#d4192a', line: 'rgba(11,31,63,0.16)', band: 'rgba(140,200,242,0.45)', hat: '/mw-headgear.png' },
@@ -31,24 +35,32 @@ async function frame(x: CanvasRenderingContext2D, size: PostSize, th: Theme, f: 
   const { w: W, h: H } = POST_SIZES[size]
   const top = size === 'story' ? STORY_SAFE.top : 0, bottom = size === 'story' ? STORY_SAFE.bottom : 0
   x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.fillStyle = th.bg; x.fillRect(0, 0, W, H)
-  const L = 70, R = W - 70
-  let y = top + 64
+  let L = 70, R = W - 70, y = top + 64, foot = H - bottom - 56
+  if (th.tpl) {
+    // the template's tall copy; the type goes in the template's own open space (clear of its badge and bar)
+    try { const im = await loadImg(size === 'square' ? th.tpl.src : th.tpl.src.replace('/social/', `/social/${size}/`)); x.drawImage(im, 0, 0, W, H) } catch { /* the color stays */ }
+    const a = th.tpl.area
+    L = a.left; R = a.right; y = top + a.top + 10; foot = H - bottom - (1080 - a.bottom) + 44
+    if (th.panel) { x.fillStyle = th.panel; x.fillRect(L - 30, y - 26, R - L + 60, foot - 58 - y + 52) }
+  }
   x.textBaseline = 'alphabetic'; x.textAlign = 'left'
-  x.fillStyle = th.accent; x.font = `700 34px ${f.body}`; x.fillText(head.kicker.toUpperCase().split('').join(' '), L, y + 30); y += 52
+  x.fillStyle = th.kicker ?? th.accent; x.font = `700 34px ${f.body}`; x.fillText(head.kicker.toUpperCase().split('').join(' '), L, y + 30); y += 52
   let px = 92; x.font = `700 ${px}px ${f.title}`
   while (px > 46 && x.measureText(head.title).width > R - L) { px -= 2; x.font = `700 ${px}px ${f.title}` }
   x.fillStyle = th.text; x.fillText(clip(x, head.title, R - L), L, y + px * 0.86); y += px + 6
   if (head.sub) { x.fillStyle = th.sub; x.font = `600 34px ${f.body}`; x.fillText(clip(x, head.sub, R - L), L, y + 32); y += 46 }
   x.fillStyle = th.accent; x.fillRect(L, y + 10, R - L, 8); y += 40
   // the foot: hat left, site name right
-  const fy = H - bottom - 56
-  try { const hat = await loadImg(th.hat); const hh = 64, hw = (hh * hat.width) / hat.height; x.drawImage(hat, L, fy - hh / 2 - 4, hw, hh) } catch { /* the hat is decoration */ }
-  x.fillStyle = th.text; x.font = `700 38px ${f.title}`; x.textAlign = 'right'; x.fillText('MATWHIZZER.COM', R, fy + 10); x.textAlign = 'left'
+  const fy = foot
+  if (!th.tpl) try { const hat = await loadImg(th.hat); const hh = 64, hw = (hh * hat.width) / hat.height; x.drawImage(hat, L, fy - hh / 2 - 4, hw, hh) } catch { /* the hat is decoration */ }
+  if (!th.tpl) { x.fillStyle = th.text; x.font = `700 38px ${f.title}`; x.textAlign = 'right'; x.fillText('MATWHIZZER.COM', R, fy + 10); x.textAlign = 'left' }
   return { L, R, top: y, bottom: fy - 58, W, H }
 }
 
 /** rows that fit one page at a readable size; pages break between groups when rows carry one */
-export function paginate(rows: GRow[], size: PostSize): GRow[][] {
+export function paginate(rows: GRow[], size: PostSize, onePerGroup = false): GRow[][] {
+  // a podium: one weight to a graphic (Kyle 2026-12-18: "entire podium for tournaments should only be one weight")
+  if (onePerGroup) { const by: GRow[][] = []; for (const r of rows) { const g = by[by.length - 1]; if (g && g[0].group === r.group) g.push(r); else by.push([r]) } return by.length ? by : [[]] }
   const cap = size === 'story' ? 18 : size === 'portrait' ? 16 : 14   // a full set of weight classes fits one page
   if (rows.length <= cap) return [rows]
   const groups: GRow[][] = []
@@ -65,7 +77,7 @@ export function paginate(rows: GRow[], size: PostSize): GRow[][] {
 export async function drawTable(c: HTMLCanvasElement, size: PostSize, th: Theme, f: Fonts, t: GTable, page: GRow[], pageNo: number, pages: number) {
   const { w: W, h: H } = POST_SIZES[size]; c.width = W; c.height = H
   const x = c.getContext('2d')!
-  const box = await frame(x, size, th, f, { kicker: t.kicker, title: t.title, sub: [t.sub, pages > 1 ? `${pageNo} of ${pages}` : ''].filter(Boolean).join('  ·  ') })
+  const box = await frame(x, size, th, f, { kicker: t.kicker, title: t.title, sub: [t.sub, pages > 1 && !page[0]?.head ? `${pageNo} of ${pages}` : ''].filter(Boolean).join('  ·  ') })
   const n = page.length + (t.headers ? 0.7 : 0) + (t.note ? 0.8 : 0)
   const rowH = Math.min(104, Math.max(40, (box.bottom - box.top) / Math.max(n, 1)))
   const cols = Math.max(...page.filter(r => !r.head).map(r => r.cells.length), t.headers?.length ?? 0, 1)
@@ -76,7 +88,9 @@ export async function drawTable(c: HTMLCanvasElement, size: PostSize, th: Theme,
   const measure = () => { widths = Array.from({ length: cols }, (_, i) => Math.max(...page.filter(r => !r.head).map(r => { x.font = `${r.strong ? 800 : 600} ${px}px ${f.body}`; return x.measureText(r.cells[i] ?? '').width }), (() => { x.font = `700 ${px * 0.62}px ${f.body}`; return t.headers?.[i] ? x.measureText(t.headers[i].toUpperCase()).width : 0 })())); return widths.reduce((a, b) => a + b, 0) + gap() * (cols - 1) }
   while (measure() > box.R - box.L && px > 26) px -= 1
   const over = measure() - (box.R - box.L)
-  if (over > 0) { const i = widths.indexOf(Math.max(...widths)); widths[i] -= over }
+  // still too wide at the smallest type: every text column gives up the same share (one column taking all of it
+  // collapsed onto its neighbor — Kyle 2026-12-18: "some overlap on the winner"), and nothing is drawn past its column
+  if (over > 0) { const textW = widths.reduce((a, w, i) => a + (numeric[i] ? 0 : w), 0) || 1, k = Math.max(0.2, (textW - over) / textW); widths = widths.map((w, i) => (numeric[i] ? w : w * k)) }
   const spare = box.R - box.L - (widths.reduce((a, b) => a + b, 0) + gap() * (cols - 1))
   const flex = widths.indexOf(Math.max(...widths.filter((_, i) => !numeric[i]), 0)); if (spare > 0 && flex >= 0) widths[flex] += spare
   const xs: number[] = []; widths.reduce((a, w, i) => { xs[i] = a; return a + w + gap() }, box.L)
@@ -86,12 +100,12 @@ export async function drawTable(c: HTMLCanvasElement, size: PostSize, th: Theme,
   for (const r of page) {
     if (r.head) {
       x.globalAlpha = 1; x.fillStyle = th.accent; x.fillRect(box.L, y + rowH * 0.14, box.R - box.L, rowH * 0.72)
-      x.fillStyle = th.accent === '#8cc8f2' ? '#0b1f3f' : '#ffffff'; x.textAlign = 'left'; x.font = `800 ${px}px ${f.title}`; x.fillText(r.cells[0] ?? '', box.L + px * 0.5, y + rowH / 2 + 2)
+      x.fillStyle = th.headText ?? (th.accent === '#8cc8f2' ? '#0b1f3f' : '#ffffff'); x.textAlign = 'left'; x.font = `800 ${px}px ${f.title}`; x.fillText(r.cells[0] ?? '', box.L + px * 0.5, y + rowH / 2 + 2)
     } else {
       if (r.strong) { x.fillStyle = th.band; x.fillRect(box.L - 14, y + 3, box.R - box.L + 28, rowH - 6) }
       x.globalAlpha = r.dim ? 0.38 : 1
       x.font = `${r.strong ? 800 : 600} ${px}px ${f.body}`; x.fillStyle = th.text
-      r.cells.forEach((cell, i) => { if (i >= cols) return; x.textAlign = numeric[i] ? 'right' : 'left'; x.fillText(clip(x, cell ?? '', widths[i]), numeric[i] ? xs[i] + widths[i] : xs[i], y + rowH / 2 + 2) })
+      r.cells.forEach((cell, i) => { if (i >= cols) return; x.save(); x.beginPath(); x.rect(xs[i] - 2, y, widths[i] + 4, rowH); x.clip(); x.textAlign = numeric[i] ? 'right' : 'left'; x.fillText(clip(x, cell ?? '', widths[i]), numeric[i] ? xs[i] + widths[i] : xs[i], y + rowH / 2 + 2); x.restore() })
       x.globalAlpha = 1; x.fillStyle = th.line; x.fillRect(box.L, y + rowH - 1, box.R - box.L, 2)
     }
     y += rowH

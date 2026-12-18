@@ -1,5 +1,5 @@
 // The site data behind Social Media → From the site (Kyle 2026-12-18). Admin only.
-//   GET ?kind=night&gender&date        → { map }  that day's schedule as the home page's night map has it
+//   GET ?kind=night&gender&date        → { map, ranks }  that day's schedule as the home page's night map has it; ranks = school id → State team rank
 //   GET ?kind=tournaments&gender       → { tournaments: [{ id, name, date, depth, placed }] }  newest first
 //   GET ?kind=tournament&gender&id     → { name, date, depth, rows: [{ weight, place, name, school, nj }] }
 // Names come from the wrestler and school records only (an unresolved one is "TBD"; raw imported text never shows).
@@ -8,6 +8,7 @@ import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { dayMap } from '@/lib/nightMap'
 import { easternDate } from '@/lib/challenge'
+import { teamRanks } from '@/lib/publicRankings'
 
 export const dynamic = 'force-dynamic'
 const bad = (m: string, status = 400) => NextResponse.json({ error: m }, { status })
@@ -19,7 +20,12 @@ export async function GET(req: NextRequest) {
   try {
     if (kind === 'night') {
       const date = /^\d{4}-\d{2}-\d{2}$/.test(p.get('date') ?? '') ? p.get('date')! : easternDate()
-      return NextResponse.json({ map: { ...(await dayMap(g, date)), today: easternDate() } })
+      // ranks: each school's place on the published State team list (Kyle 2026-12-18: "where i can check off matches,
+      // can you put state rank in there too")
+      const all = await teamRanks(g).catch(() => ({} as Awaited<ReturnType<typeof teamRanks>>))
+      const ranks: Record<number, number> = {}
+      for (const [id, r] of Object.entries(all)) if (r.state) ranks[Number(id)] = r.state
+      return NextResponse.json({ map: { ...(await dayMap(g, date)), today: easternDate() }, ranks })
     }
     if (kind === 'tournaments') {
       const { data, error } = await db.from(T).select('id, name, start_date, podium_depth').lte('start_date', easternDate()).is('inactive_at', null).order('start_date', { ascending: false }).limit(80)
