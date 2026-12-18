@@ -66,8 +66,26 @@ function EventCard({ e }: { e: MapEvent }) {
   )
 }
 
-export function NightMap({ data, mobile }: { data: Data; mobile?: boolean }) {
+export function NightMap({ data: first, mobile }: { data: Data; mobile?: boolean }) {
   const [open, setOpen] = useState<string | null>(null)
+  // The arrows each side of the date (Kyle 2026-12-18): the nearest earlier / later day with something on the schedule
+  // — an earlier day's cards carry the results. `end` remembers a direction with nothing further that way.
+  const [data, setData] = useState<Data>(first)
+  const [busy, setBusy] = useState(false), [end, setEnd] = useState<{ prev?: string; next?: string }>({})
+  const today = first.today ?? data.today ?? null
+  const go = async (query: string, dir?: 'prev' | 'next') => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const d = await fetch(`/api/night-map?gender=${first.gender}&${query}`).then(r => r.json())
+      if (d.map) { setData(d.map); setOpen(null) } else if (dir && !d.error) setEnd(e => ({ ...e, [dir]: data.date }))
+    } catch { /* stays on the day shown */ }
+    setBusy(false)
+  }
+  const arrow = (dir: 'prev' | 'next') => (
+    <button type="button" onClick={() => go(`from=${data.date}&dir=${dir}`, dir)} disabled={busy || end[dir] === data.date}
+      aria-label={dir === 'prev' ? 'The day before' : 'The day after'} className="border-2 border-black bg-white px-2.5 py-0.5 text-base font-bold leading-none text-slate-900 disabled:opacity-30">{dir === 'prev' ? '‹' : '›'}</button>
+  )
   const point = data.points.find(p => p.key === open) ?? null
   // Each place is a Mat Whizzer hat in red on a light blue state (Kyle 2026-12-17: "the background light blue and the hats red"); several close together
   // are one hat filled in whole, with the count in it ("just fill in the entire hat and put the number in it")
@@ -111,9 +129,14 @@ export function NightMap({ data, mobile }: { data: Data; mobile?: boolean }) {
   return (
     <section style={{ fontFamily: TEXT }}>
       <style>{fontsCss(['Stardos Stencil', 'Roboto Condensed'])}</style>
-      <div className="mb-2 flex flex-wrap items-baseline justify-center gap-x-3 text-center">
-        <h2 className="text-2xl uppercase leading-none text-slate-900" style={{ fontFamily: HEAD }}>Tonight in Jersey</h2>
-        <span className="text-[13px] text-slate-600">{dayLabel(data.date)} · {data.total} {data.total === 1 ? 'event' : 'events'}</span>
+      <div className="mb-2 text-center">
+        <h2 className="text-2xl uppercase leading-none text-slate-900" style={{ fontFamily: HEAD }}>{!today || data.date === today ? 'Tonight in Jersey' : 'In Jersey'}</h2>
+        <div className="mt-1.5 flex items-center justify-center gap-2.5">
+          {arrow('prev')}
+          <span className={`min-w-[190px] text-[13px] text-slate-700 ${busy ? 'opacity-50' : ''}`}>{dayLabel(data.date)} · {data.total} {data.total === 1 ? 'event' : 'events'}</span>
+          {arrow('next')}
+        </div>
+        {today && data.date !== today && <button type="button" onClick={() => go(`date=${today}`)} className="mt-1 text-[12px] font-semibold underline" style={{ color: NAVY }}>Back to tonight</button>}
       </div>
       {data.total === 0
         ? <p className="border-2 border-dashed border-slate-300 px-3 py-8 text-center text-sm text-slate-500">Nothing on the schedule this night.</p>

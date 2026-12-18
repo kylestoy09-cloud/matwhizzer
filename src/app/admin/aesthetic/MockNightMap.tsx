@@ -29,7 +29,7 @@ export function MockNightMap({ girls, mobile }: { girls: boolean; mobile?: boole
         <button onClick={() => date && setDate(addDays(date, 1))} className="border border-slate-300 bg-white px-1.5">›</button>
         {state && state.key !== key && <span className="text-slate-400">Loading…</span>}
       </div>
-      {state?.error ? <p className="text-sm text-red-600">{state.error}</p> : shown ? <NightMap data={shown} mobile={mobile} /> : <p className="text-sm text-slate-400">Loading…</p>}
+      {state?.error ? <p className="text-sm text-red-600">{state.error}</p> : shown ? <NightMap key={`${shown.gender}|${shown.date}`} data={shown} mobile={mobile} /> : <p className="text-sm text-slate-400">Loading…</p>}
     </div>
   )
 }

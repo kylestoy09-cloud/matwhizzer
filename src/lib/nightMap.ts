@@ -25,7 +25,7 @@ export type MapEvent = {
   score: string | null   // a dual already wrestled: "Collingswood 42, Audubon 27"
 }
 export type MapPoint = { key: string; x: number; y: number; events: MapEvent[] }
-export type NightMap = { date: string; gender: 'M' | 'F'; points: MapPoint[]; unplaced: MapEvent[]; total: number }
+export type NightMap = { date: string; gender: 'M' | 'F'; points: MapPoint[]; unplaced: MapEvent[]; total: number; today?: string }
 
 const label = (seasonId: number) => `${seasonId - 1}-${String(seasonId).slice(2)}`
 async function inChunks<T>(ids: number[], run: (c: number[]) => PromiseLike<{ data: T[] | null }>): Promise<T[]> {
@@ -118,6 +118,24 @@ export async function tonightMap(g: 'M' | 'F'): Promise<NightMap | null> {
   const date = easternDate()
   try {
     const m = await unstable_cache(() => nightMap(g, date), ['night-map', g, date], { revalidate: 300, tags: [PUBLIC_DATA_TAG] })()
-    return m.total > 0 ? m : null
+    return m.total > 0 ? { ...m, today: date } : null
   } catch (e) { console.error('[night-map]', g, date, (e as Error).message); return null }
 }
+
+const KINDS = ['dual', 'tri', 'quad', 'dual_tournament', 'tournament']
+/** The nearest day before or after `from` with something on the schedule, and that day's map (Kyle 2026-12-18: an
+ *  arrow each side of the date "so that they can quickly see the next day or the previous day with results"). Days
+ *  with nothing are passed over; null when there is none that way. Kept 5 minutes per side, day and direction. */
+export async function stepNight(g: 'M' | 'F', from: string, dir: 'prev' | 'next'): Promise<NightMap | null> {
+  return unstable_cache(async () => {
+    const db = createSupabaseAdmin(), side = g === 'F' ? 'girls' : 'boys'
+    let q = db.from(`${side}_schedule_events`).select('date_start').eq('status', 'pushed').in('kind', KINDS)
+    q = dir === 'next' ? q.gt('date_start', from).order('date_start', { ascending: true }) : q.lt('date_start', from).order('date_start', { ascending: false })
+    const { data, error } = await q.limit(1)
+    if (error) throw new Error(`night map step: ${error.message}`)
+    const date = data?.[0]?.date_start as string | undefined
+    return date ? nightMap(g, date, db) : null
+  }, ['night-map-step', g, from, dir], { revalidate: 300, tags: [PUBLIC_DATA_TAG] })()
+}
+/** one day's map for the public (the arrows' way back to today) */
+export const dayMap = (g: 'M' | 'F', date: string) => unstable_cache(() => nightMap(g, date), ['night-map', g, date], { revalidate: 300, tags: [PUBLIC_DATA_TAG] })()
