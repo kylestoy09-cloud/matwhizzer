@@ -11,6 +11,7 @@ import { SocialTabs } from './SocialTabs'
 import { ChallengeGraphic } from './ChallengeGraphic'
 import { SevenThingsGraphic } from './SevenThingsGraphic'
 import { AboutGraphic } from './AboutGraphic'
+import { PostEditor } from './PostEditor'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 
 export const dynamic = 'force-dynamic'
@@ -26,13 +27,14 @@ export default async function Page({ params }: { params: Promise<{ side: string 
   const g = side === 'girls' ? 'F' as const : 'M' as const
   const { data: about } = await createSupabaseAdmin().from('site_content').select('body_md').eq('key', 'about_matwhizzer').maybeSingle()
   return (
-    <div className="max-w-4xl space-y-3 p-6">
+    <div className="max-w-6xl space-y-3 p-4 sm:p-6">
       <link rel="stylesheet" href={fontsCss(Object.keys(LOOK_FONTS))!} precedence="default" />
       <div>
         <h1 className="text-xl font-bold text-slate-900">Social Media</h1>
-        <p className="text-sm text-slate-500">Pick a template, fill it, then Download PNG. Rankings: a list&apos;s top 7. Daily Challenge: a day&apos;s question. 7 Things: one item of an edition.</p>
+        <p className="text-sm text-slate-500">Create: a post from a blank slate — text boxes, photos, stickers, frames. The other tabs fill a template for you: Rankings (a list&apos;s top 7), Daily Challenge (a day&apos;s question), 7 Things (one item of an edition), About.</p>
       </div>
       <SocialTabs
+        create={<PostEditor gender={g} />}
         rankings={<SocialGraphicLab bodyFont={body} titleFont={fontStack(look.titleFont)} fonts={look.social} locked gender0={g} />}
         challenge={<ChallengeGraphic gender0={g} bodyFont={body} titleFont={fontStack(look.titleFont)} />}
         seven={<SevenThingsGraphic gender0={g} bodyFont={body} titleFont={fontStack(look.titleFont)} />}

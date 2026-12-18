@@ -2,6 +2,13 @@
 
 ---
 
+## 2026-12-18 — social_designs (saved social posts) + social-designs bucket
+
+- **Migration:** `docs/migrations/20261218_social_designs.sql`
+- **Change:** new table `social_designs` (id, gender, name, is_template, design jsonb, thumb, created_by, updated_by, created_at, updated_at; RLS on, service_role only) and new public storage bucket `social-designs` (JPG / PNG, 4 MB) for photos inside saved posts. Uploaded stickers reuse the existing `social-frames` bucket under `stickers/` (no change needed).
+- **Readers / writers:** `/api/admin/social-designs` (list / open / save / delete), `/api/admin/social-designs/photo` (upload), Social Media → Create (`PostEditor.tsx`, rules in `src/lib/socialDesign.ts`). Nothing public reads it.
+- **Status:** written 2026-12-18; NOT run yet (Create works and downloads without it; Save says to run it).
+
 ## 2026-12-18 — seven_things.photos (pictures for the whole 7 Things article)
 
 - **Migration:** `docs/migrations/20261218_seven_things_photos.sql`
