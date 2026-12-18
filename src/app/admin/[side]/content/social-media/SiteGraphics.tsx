@@ -1,0 +1,229 @@
+'use client'
+// From the site (Kyle 2026-12-18): graphics made from what the site already knows, all in one look and one screen —
+//   Tonight in Jersey   the map as a full-phone graphic, with the match-ups picked for it listed beside the state
+//   Night schedule      "night schedules where they can choose the matches they want to list"
+//   Daily Report        "once a daily report is run - they can choose stuff to add": any table of a completed report
+//   Tournament          "tournament winner lists … show the entire podium and fade out of state guys and keep in state
+//                        guys bold and highlighted"
+// Pick the source, check what goes on it, pick a size and color, Download — or Send to Create to put text and stickers
+// over it. Stories keep everything inside Instagram's clear area. Drawing: src/lib/socialGraphics.ts.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { POST_SIZES, type PostSize } from '@/lib/socialDesign'
+import { THEMES, dayLabel, drawNight, drawTable, nightHeading, paginate, timeLabel, type Fonts, type GRow, type GTable } from '@/lib/socialGraphics'
+import type { MapEvent, NightMap } from '@/lib/nightMap'
+import type { Tab } from '@/lib/sevenThingsShared'
+
+type Source = 'map' | 'schedule' | 'report' | 'tournament'
+type Listed = { id: string; title: string; issue: number | null; status: string; covers_date: string | null }
+type TRow = { weight: number; place: number; name: string; school: string; nj: boolean }
+type Tourn = { id: string; name: string; date: string; depth: number | null; placed: boolean }
+const text = (s: string) => String(s ?? '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
+const SOURCES: [Source, string][] = [['map', 'Tonight in Jersey map'], ['schedule', 'Night schedule'], ['report', 'Daily Report'], ['tournament', 'Tournament']]
+const MAP_PICKS = 10
+
+export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; fonts: Fonts; start?: { source?: Source; edition?: string } }) {
+  const [source, setSource] = useState<Source>(start?.source ?? 'map')
+  const [size, setSize] = useState<PostSize>('story')
+  const [theme, setTheme] = useState(gender === 'F' ? 'crimson' : 'navy')
+  const [title, setTitle] = useState('')          // typed over the made title; empty = the made one
+  const [page, setPage] = useState(0)
+  const [note, setNote] = useState<string | null>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const th = THEMES.find(t => t.key === theme) ?? THEMES[0]
+
+  // ── the night (map + schedule)
+  const [date, setDate] = useState('')
+  const [night, setNight] = useState<NightMap | null>(null)
+  const [picks, setPicks] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    if (source !== 'map' && source !== 'schedule') return
+    setNight(null)
+    fetch(`/api/admin/social-data?kind=night&gender=${gender}${date ? `&date=${date}` : ''}`).then(r => r.json()).then(j => { if (j.error) { setNote(j.error); return } setNight(j.map); setPicks(new Set()); if (!date) setDate(j.map.date) }).catch(() => setNote('Could not load that day'))
+  }, [gender, date, source])
+  const events = useMemo(() => {
+    const seen = new Set<string>(), out: MapEvent[] = []
+    for (const e of [...(night?.points.flatMap(p => p.events) ?? []), ...(night?.unplaced ?? [])]) if (!seen.has(e.id)) { seen.add(e.id); out.push(e) }
+    const big = (e: MapEvent) => (e.kind === 'tournament' || e.kind === 'dual_tournament' ? 0 : 1)
+    return out.sort((a, b) => big(a) - big(b) || (a.time ?? '99').localeCompare(b.time ?? '99') || a.title.localeCompare(b.title))
+  }, [night])
+  const picked = events.filter(e => picks.has(e.id))
+
+  // ── the Daily Report
+  const [editions, setEditions] = useState<Listed[]>([])
+  const [edId, setEdId] = useState(start?.edition ?? '')
+  const [ed, setEd] = useState<{ issue: number | null; covers_date: string | null; tabs: Tab[] } | null>(null)
+  const [tabKey, setTabKey] = useState('')
+  const [panel, setPanel] = useState(0)
+  const [count, setCount] = useState(7)
+  const [colsOff, setColsOff] = useState<Set<number>>(new Set())
+  useEffect(() => {
+    if (source !== 'report' || editions.length) return
+    fetch(`/api/admin/seven-things?gender=${gender}`).then(r => r.json()).then(j => { const all: Listed[] = [...(j.draft ? [{ ...j.draft, status: 'draft' }] : []), ...(j.editions ?? [])]; setEditions(all); setEdId(id => id || all[0]?.id || '') }).catch(() => setNote('Could not load the editions'))
+  }, [gender, source, editions.length])
+  useEffect(() => {
+    if (source !== 'report' || !edId) return
+    setEd(null)
+    fetch(`/api/admin/seven-things?gender=${gender}&id=${edId}`).then(r => r.json()).then(j => { if (j.error) { setNote(j.error); return } setEd(j.edition); setTabKey((j.edition.tabs as Tab[]).find(t => t.report?.tables.length)?.key ?? ''); setPanel(0); setColsOff(new Set()) }).catch(() => setNote('Could not load that edition'))
+  }, [gender, edId, source])
+  const reportTabs = (ed?.tabs ?? []).filter(t => t.report?.tables.length)
+  const tables = reportTabs.find(t => t.key === tabKey)?.report?.tables ?? []
+  const tbl = tables[panel]
+
+  // ── the tournament
+  const [tourns, setTourns] = useState<Tourn[]>([])
+  const [tid, setTid] = useState('')
+  const [trn, setTrn] = useState<{ name: string; date: string; depth: number | null; rows: TRow[] } | null>(null)
+  const [mode, setMode] = useState<'champs' | 'podium' | 'nj'>('champs')
+  const [fade, setFade] = useState(true)
+  useEffect(() => {
+    if (source !== 'tournament' || tourns.length) return
+    fetch(`/api/admin/social-data?kind=tournaments&gender=${gender}`).then(r => r.json()).then(j => { if (j.error) { setNote(j.error); return } setTourns(j.tournaments ?? []); setTid((j.tournaments as Tourn[]).find(t => t.placed)?.id ?? '') }).catch(() => setNote('Could not load the tournaments'))
+  }, [gender, source, tourns.length])
+  useEffect(() => {
+    if (source !== 'tournament' || !tid) return
+    setTrn(null)
+    fetch(`/api/admin/social-data?kind=tournament&gender=${gender}&id=${tid}`).then(r => r.json()).then(j => { if (j.error) { setNote(j.error); return } setTrn(j) }).catch(() => setNote('Could not load that tournament'))
+  }, [gender, tid, source])
+
+  // ── what gets drawn
+  const side = gender === 'F' ? 'Girls' : 'Boys'
+  const table: GTable | null = useMemo(() => {
+    if (source === 'schedule' && night) return {
+      kicker: `${side} wrestling  ·  ${dayLabel(night.date)}`, title: title || nightHeading(night.date, night.today ?? null).replace(' in Jersey', "'s Schedule"),
+      rows: picked.map(e => ({ cells: [e.title, e.score ? 'Final' : timeLabel(e.time)] })), note: picked.length < events.length ? `${events.length} events in all at matwhizzer.com` : undefined,
+    }
+    if (source === 'report' && tbl) {
+      const keep = tbl.headers.map((_, i) => i).filter(i => !colsOff.has(i))
+      return { kicker: `${side} wrestling  ·  ${ed?.covers_date ? dayLabel(ed.covers_date) : 'Daily Report'}`, title: title || text(tbl.panel), headers: keep.map(i => text(tbl.headers[i])), rows: tbl.rows.slice(0, count || tbl.rows.length).map(r => ({ cells: keep.map(i => text(r[i])) })) }
+    }
+    if (source === 'tournament' && trn) {
+      const rows: GRow[] = []
+      if (mode === 'champs') for (const r of trn.rows.filter(r => r.place === 1)) rows.push({ cells: [String(r.weight), r.name, r.school], dim: fade && !r.nj })
+      else for (const w of [...new Set(trn.rows.map(r => r.weight))]) {
+        const list = trn.rows.filter(r => r.weight === w && (mode === 'podium' || r.nj))
+        if (!list.length) continue
+        rows.push({ cells: [`${w} lbs`], head: true, group: String(w) })
+        for (const r of list) rows.push({ cells: [nthPlace(r.place), r.name, r.school], group: String(w), strong: mode === 'podium' && fade && r.nj, dim: mode === 'podium' && fade && !r.nj })
+      }
+      return { kicker: `${side} wrestling  ·  ${dayLabel(trn.date)}`, title: title || trn.name, sub: mode === 'champs' ? 'Champions' : mode === 'podium' ? 'The podium' : 'New Jersey place winners', headers: mode === 'champs' ? ['Wt', 'Champion', 'School'] : undefined, rows }
+    }
+    return null
+  }, [source, night, picked, events.length, tbl, colsOff, count, ed, trn, mode, fade, title, side])
+  const pages = useMemo(() => (table ? paginate(table.rows, size) : [[]]), [table, size])
+  const pageNo = Math.min(page, pages.length - 1)
+
+  const draw = async (c: HTMLCanvasElement, p = pageNo) => {
+    await Promise.all([document.fonts.load(`700 40px ${fonts.title}`), document.fonts.load(`700 40px ${fonts.body}`)]).catch(() => {})
+    if (source === 'map') { if (night) await drawNight(c, size, th, fonts, night, picked.slice(0, MAP_PICKS).map(e => ({ title: e.title, time: e.score ? 'Final' : timeLabel(e.time) }))) }
+    else if (table) await drawTable(c, size, th, fonts, table, pages[p] ?? [], p + 1, pages.length)
+  }
+  const ready = source === 'map' ? !!night : !!table && table.rows.length > 0
+  useEffect(() => { if (canvas.current && ready) draw(canvas.current).catch(() => setNote('Could not draw it')) })
+
+  const fileName = (p: number) => `mat-whizzer-${source}-${(source === 'map' || source === 'schedule' ? night?.date : table?.title ?? '')?.toString().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}${pages.length > 1 ? `-${p + 1}` : ''}.png`
+  async function blobOf(p: number) { const c = document.createElement('canvas'); await draw(c, p); return await new Promise<Blob | null>(res => c.toBlob(res, 'image/png')) }
+  async function download(all: boolean) {
+    const list = all ? pages.map((_, i) => i) : [pageNo]
+    const files: File[] = []
+    for (const p of list) { const b = await blobOf(p); if (b) files.push(new File([b], fileName(p), { type: 'image/png' })) }
+    if (!files.length) { setNote('Could not make the picture'); return }
+    if (navigator.canShare?.({ files }) && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) { await navigator.share({ files }).catch(() => {}); return }
+    for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); await new Promise(r => setTimeout(r, 250)); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }
+  }
+  async function toCreate() {
+    const b = await blobOf(pageNo); if (!b) return
+    window.dispatchEvent(new CustomEvent('mw-social-add', { detail: { src: URL.createObjectURL(b), label: table?.title ?? 'Tonight in Jersey', size } }))
+  }
+
+  const input = 'border border-slate-300 bg-white px-2 py-1.5 text-sm'
+  const btn = 'border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-800 hover:border-slate-900 disabled:opacity-40'
+  const head = 'text-xs font-bold uppercase tracking-wide text-slate-500'
+  const { w: W, h: H } = POST_SIZES[size]
+  const toggle = (id: string) => setPicks(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)]">
+      <div className="space-y-2">
+        <div style={{ width: `min(100%, calc(76vh * ${W} / ${H}))` }}>
+          {ready ? <canvas ref={canvas} className="block w-full border border-slate-300" style={{ aspectRatio: `${W} / ${H}` }} />
+            : <div className="flex items-center justify-center border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500" style={{ aspectRatio: `${W} / ${H}` }}>{source === 'schedule' ? 'Check the matches to list.' : source === 'report' ? 'Pick an edition with a completed Daily Report.' : source === 'tournament' ? 'Pick a tournament with results in.' : 'Loading…'}</div>}
+        </div>
+        {size === 'story' && <p className="text-xs text-slate-500">Story: the top and bottom strips are left plain on purpose. Instagram puts its own buttons there.</p>}
+      </div>
+
+      <div className="min-w-0 space-y-4">
+        <section className="space-y-2">
+          <p className={head}>1 · What to make</p>
+          <div className="flex flex-wrap gap-1">{SOURCES.map(([k, l]) => <button key={k} onClick={() => { setSource(k); setTitle(''); setPage(0); setNote(null) }} className={`${btn} ${source === k ? 'border-slate-900 bg-slate-900 text-white' : ''}`}>{l}</button>)}</div>
+        </section>
+
+        <section className="space-y-2">
+          <p className={head}>2 · What goes on it</p>
+          {(source === 'map' || source === 'schedule') && <>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <label className="text-slate-600">Day <input type="date" value={date} onChange={e => setDate(e.target.value)} className={`${input} ml-1 font-mono`} /></label>
+              <span className="text-slate-500">{night ? `${events.length} on the schedule` : 'loading…'}</span>
+              <button onClick={() => setPicks(new Set(events.map(e => e.id)))} className={btn}>All</button>
+              <button onClick={() => setPicks(new Set(events.filter(e => e.kind === 'tournament' || e.kind === 'dual_tournament').map(e => e.id)))} className={btn}>Tournaments</button>
+              <button onClick={() => setPicks(new Set())} className={btn}>None</button>
+            </div>
+            <p className="text-xs text-slate-500">{source === 'map' ? `Every site gets a hat. Check up to ${MAP_PICKS} match-ups to list beside the state (${Math.min(picked.length, MAP_PICKS)} listed); none checked = the state by itself.` : `${picked.length} checked. A long list runs onto more pages.`}</p>
+            <div className="max-h-72 overflow-y-auto border border-slate-200">
+              {events.map(e => (
+                <label key={e.id} className="flex cursor-pointer items-center gap-2 border-b border-slate-100 px-2 py-1 text-sm hover:bg-slate-50">
+                  <input type="checkbox" checked={picks.has(e.id)} onChange={() => toggle(e.id)} />
+                  <span className="min-w-0 flex-1 truncate">{e.title}</span>
+                  <span className="shrink-0 text-xs text-slate-500">{e.kind === 'dual' ? '' : `${e.kind.replace('_', ' ')} · `}{e.score ? 'final' : timeLabel(e.time)}</span>
+                </label>
+              ))}
+              {night && !events.length && <p className="p-3 text-sm text-slate-500">Nothing on the schedule that day.</p>}
+            </div>
+          </>}
+          {source === 'report' && <>
+            <div className="flex flex-wrap items-center gap-2">
+              <select value={edId} onChange={e => setEdId(e.target.value)} className={input}>{editions.map(e => <option key={e.id} value={e.id}>{e.status === 'draft' ? 'Draft' : `No. ${e.issue ?? '—'}`} · {e.title}{e.covers_date ? ` · ${dayLabel(e.covers_date)}` : ''}</option>)}</select>
+              {reportTabs.length > 1 && <select value={tabKey} onChange={e => { setTabKey(e.target.value); setPanel(0); setColsOff(new Set()) }} className={input}>{reportTabs.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}</select>}
+            </div>
+            {ed && !reportTabs.length && <p className="text-sm text-amber-700">That edition has no completed Daily Report. Complete it in the 7 Things Hub, then come back.</p>}
+            {tables.length > 0 && <>
+              <div className="flex flex-wrap gap-1">{tables.map((t, i) => <button key={i} onClick={() => { setPanel(i); setColsOff(new Set()); setTitle(''); setPage(0) }} className={`${btn} ${panel === i ? 'border-slate-900 bg-slate-100' : ''}`}>{text(t.panel)} <span className="font-normal text-slate-500">({t.rows.length})</span></button>)}</div>
+              <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
+                <label>Lines <select value={count} onChange={e => { setCount(Number(e.target.value)); setPage(0) }} className={`${input} ml-1`}>{[3, 5, 7, 10, 0].map(n => <option key={n} value={n}>{n || 'All'}</option>)}</select></label>
+                {tbl?.headers.map((h, i) => <label key={i} className="flex items-center gap-1"><input type="checkbox" checked={!colsOff.has(i)} onChange={() => setColsOff(s => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n })} />{text(h) || `col ${i + 1}`}</label>)}
+              </div>
+            </>}
+          </>}
+          {source === 'tournament' && <>
+            <select value={tid} onChange={e => { setTid(e.target.value); setTitle(''); setPage(0) }} className={`${input} max-w-full`}>
+              <option value="">Pick a tournament</option>
+              {tourns.map(t => <option key={t.id} value={t.id} disabled={!t.placed}>{t.name} · {dayLabel(t.date)}{t.placed ? '' : ' (no results in)'}</option>)}
+            </select>
+            <div className="flex flex-wrap gap-1">{([['champs', 'Champions'], ['podium', 'Entire podium'], ['nj', 'NJ place winners only']] as const).map(([k, l]) => <button key={k} onClick={() => { setMode(k); setPage(0) }} className={`${btn} ${mode === k ? 'border-slate-900 bg-slate-100' : ''}`}>{l}</button>)}</div>
+            {mode !== 'nj' && <label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={fade} onChange={e => setFade(e.target.checked)} />Fade out-of-state wrestlers{mode === 'podium' ? '; New Jersey wrestlers bold and highlighted' : ''}</label>}
+            {trn && !trn.rows.length && <p className="text-sm text-amber-700">No place winners are in for that one yet.</p>}
+          </>}
+        </section>
+
+        <section className="space-y-2">
+          <p className={head}>3 · How it looks</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <select value={size} onChange={e => { setSize(e.target.value as PostSize); setPage(0) }} className={input}>{Object.entries(POST_SIZES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+            {THEMES.map(t => <button key={t.key} onClick={() => setTheme(t.key)} title={t.label} className={`h-8 w-8 border ${theme === t.key ? 'ring-2 ring-sky-500 ring-offset-1' : ''} border-slate-400`} style={{ background: t.bg }} />)}
+            {source !== 'map' && <input value={title} onChange={e => setTitle(e.target.value)} placeholder={table?.title ? `Title: ${table.title}` : 'Title'} maxLength={60} className={`${input} min-w-0 flex-1`} />}
+          </div>
+          {pages.length > 1 && source !== 'map' && <div className="flex flex-wrap items-center gap-1 text-sm text-slate-600">Page {pages.map((_, i) => <button key={i} onClick={() => setPage(i)} className={`${btn} ${pageNo === i ? 'border-slate-900 bg-slate-100' : ''}`}>{i + 1}</button>)}</div>}
+        </section>
+
+        <section className="space-y-2">
+          <p className={head}>4 · Finish</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={() => download(false)} disabled={!ready} className="bg-[#d4192a] px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Download</button>
+            {pages.length > 1 && source !== 'map' && <button onClick={() => download(true)} disabled={!ready} className={btn}>Download all {pages.length} pages</button>}
+            <button onClick={toCreate} disabled={!ready} className={btn}>Send to Create (add text, stickers)</button>
+          </div>
+          {note && <p className="text-xs text-red-600">{note}</p>}
+        </section>
+      </div>
+    </div>
+  )
+}
+const nthPlace = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`

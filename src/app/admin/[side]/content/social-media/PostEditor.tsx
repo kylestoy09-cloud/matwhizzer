@@ -81,6 +81,11 @@ function drawDesign(x: CanvasRenderingContext2D, d: Design, gender: 'M' | 'F', r
     x.restore()
   }
   // the editor's marks (never in the download)
+  if (sel !== undefined && d.size === 'story') {   // Instagram covers a story's top and bottom with its own buttons
+    x.fillStyle = 'rgba(255,0,255,0.10)'; x.fillRect(0, 0, W, 250); x.fillRect(0, H - 340, W, 340)
+    x.fillStyle = '#f0f'; x.fillRect(0, 249, W, 2); x.fillRect(0, H - 341, W, 2)
+    x.font = '600 26px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Instagram covers this strip', W / 2, 225); x.fillText('Instagram covers this strip', W / 2, H - 315)
+  }
   if (guides?.v) { x.fillStyle = '#f0f'; x.fillRect(W / 2 - 1, 0, 2, H) }
   if (guides?.h) { x.fillStyle = '#f0f'; x.fillRect(0, H / 2 - 1, W, 2) }
   const s = sel ? d.layers.find(l => l.id === sel) : null
@@ -166,6 +171,17 @@ export function PostEditor({ gender }: { gender: 'M' | 'F' }) {
     fetch(`/api/admin/social-designs?gender=${gender}`).then(r => r.json()).then(d => { setSaved(d.designs ?? []); setSavedNote(d.note ?? null) }).catch(() => {})
   }, [gender])
   useEffect(() => { loadArt(); loadSaved() }, [loadArt, loadSaved])
+  // a graphic sent over from From the site: the post takes its size and the graphic goes in at the back
+  useEffect(() => {
+    const take = (e: Event) => {
+      const d = (e as CustomEvent<{ src: string; label: string; size: PostSize }>).detail, sz = POST_SIZES[d.size]
+      loadPicture(d.src).then(() => {
+        put(cur => ({ ...cur, size: d.size, layers: [{ id: uid(), kind: 'image', role: 'photo', src: d.src, label: d.label.slice(0, 40), x: sz.w / 2, y: sz.h / 2, rot: 0, opacity: 1, w: sz.w, h: sz.h, lock: true }, ...cur.layers.map(l => ({ ...l, x: l.x + (sz.w - POST_SIZES[cur.size].w) / 2, y: l.y + (sz.h - POST_SIZES[cur.size].h) / 2 }))] }))
+        setNoteState({ text: 'The graphic is in at the back, locked. Add text and stickers over it.', bad: false })
+      }).catch(() => {})
+    }
+    window.addEventListener('mw-social-add', take); return () => window.removeEventListener('mw-social-add', take)
+  }, [put])
 
   // ── draw (the fonts in use are loaded first, then drawn again)
   const fontsUsed = [...new Set(design.layers.flatMap(l => (l.kind === 'text' ? [l.font] : [])))].join('|')
@@ -396,6 +412,7 @@ export function PostEditor({ gender }: { gender: 'M' | 'F' }) {
           <canvas ref={canvas} tabIndex={0} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}
             className="block w-full border border-slate-300 bg-slate-100 outline-none" style={{ touchAction: 'none', aspectRatio: `${W} / ${H}` }} />
         </div>
+        {design.size === 'story' && <p className="text-xs text-fuchsia-700">The pink strips are where Instagram puts its own buttons on a story. They are not in the download; keep words and logos between them.</p>}
         <p className="text-xs text-slate-500">Press a piece to pick it, drag to move it (it catches on the middle). The square corner sizes it, the round knob turns it. Two fingers size it on a phone.</p>
       </div>
 

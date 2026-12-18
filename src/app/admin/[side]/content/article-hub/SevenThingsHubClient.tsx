@@ -428,7 +428,7 @@ function Workspace({ ed, gender, options, days, patchEd, patchTab, active: kept,
                 tray={i => trays[trayKey(i)] ?? null} clearTray={i => setTrays(t => { const n = { ...t }; delete n[trayKey(i)]; return n })}
                 onChange={(things, tags) => patchTab(tab.key, t => ({ ...t, things, tags }))} />
             </div>
-            <ReportSide tab={tab} box={box} note={picking} onPick={pick} />
+            <ReportSide graphicsHref={`/admin/${gender === 'F' ? 'girls' : 'boys'}/content/social-media?from=report&edition=${ed.id}`} tab={tab} box={box} note={picking} onPick={pick} />
           </div>
         ) : <p className="p-4 text-sm text-slate-400">Add a tab to start writing.</p>}
       </div>
@@ -438,7 +438,7 @@ function Workspace({ ed, gender, options, days, patchEd, patchTab, active: kept,
 
 /** the open tab's Daily Report beside its boxes: what goes out with the article — the completed report, or the checked
  *  lines if it hasn't been completed (the same rule as the public page) */
-function ReportSide({ tab, box, note, onPick }: { tab: Tab; box: number | null; note: string | null; onPick: (rows: { headers: string[]; cells: string[] }[], what: string) => void }) {
+function ReportSide({ tab, box, note, onPick, graphicsHref }: { tab: Tab; box: number | null; note: string | null; graphicsHref?: string; onPick: (rows: { headers: string[]; cells: string[] }[], what: string) => void }) {
   const daily = tab.picks.filter(p => p.daily !== false)
   const report = tab.report_on ? tab.report ?? (daily.length ? buildReport(tab.picks) : null) : null
   const stale = !!tab.report && tab.report.tables.reduce((a, t) => a + t.rows.length, 0) !== daily.length
@@ -448,6 +448,8 @@ function ReportSide({ tab, box, note, onPick }: { tab: Tab; box: number | null; 
         <b className="text-slate-800">{tab.label} · Daily Report</b>
         {tab.report_on && <span>{daily.length} line{daily.length === 1 ? '' : 's'} checked · {tab.report ? `completed ${new Date(tab.report.completed_at).toLocaleString()}` : 'not completed yet'}</span>}
         {stale && <span className="font-semibold text-amber-700">checked lines changed since — complete it again on the Daily Report tab</span>}
+        {/* Kyle 2026-12-18: "let's link it from the daily report. once a daily report is run - they can choose stuff to add" */}
+        {tab.report && graphicsHref && <a href={graphicsHref} target="_blank" rel="noopener" className="ml-auto font-semibold text-blue-700 underline">Make graphics from this report →</a>}
       </div>
       <p className={`border-b border-slate-100 px-3 py-1 text-xs ${note ? 'bg-amber-50 text-amber-900' : 'text-slate-500'}`}>
         {note ?? (box === null ? 'Click a box number (1–7) on the left, then a line here (or + all on a table): its wrestlers, schools and mascots show under that box to drop in.' : `Box ${box + 1} chosen — click a line (or + all) to add its people.`)}

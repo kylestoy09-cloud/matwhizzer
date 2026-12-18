@@ -12,12 +12,15 @@ import { ChallengeGraphic } from './ChallengeGraphic'
 import { SevenThingsGraphic } from './SevenThingsGraphic'
 import { AboutGraphic } from './AboutGraphic'
 import { PostEditor } from './PostEditor'
+import { SiteGraphics } from './SiteGraphics'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 
 export const dynamic = 'force-dynamic'
 
-export default async function Page({ params }: { params: Promise<{ side: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ side: string }>; searchParams: Promise<{ from?: string; edition?: string }> }) {
   const { side } = await params
+  // the 7 Things Hub's "Make graphics from this report" link lands on From the site → Daily Report, on that edition
+  const sp = await searchParams, fromReport = sp.from === 'report'
   if (!isAdminSide(side)) notFound()
   const sb = await createSupabaseServer()
   const { data: { user } } = await sb.auth.getUser()
@@ -31,10 +34,12 @@ export default async function Page({ params }: { params: Promise<{ side: string 
       <link rel="stylesheet" href={fontsCss(Object.keys(LOOK_FONTS))!} precedence="default" />
       <div>
         <h1 className="text-xl font-bold text-slate-900">Social Media</h1>
-        <p className="text-sm text-slate-500">Create: a post from a blank slate — text boxes, photos, stickers, frames. The other tabs fill a template for you: Rankings (a list&apos;s top 7), Daily Challenge (a day&apos;s question), 7 Things (one item of an edition), About.</p>
+        <p className="text-sm text-slate-500">Three ways to make a post, all in our look. Everything downloads as a picture; stories keep clear of Instagram&apos;s own buttons.</p>
       </div>
       <SocialTabs
+        start={fromReport ? 'site' : undefined}
         create={<PostEditor gender={g} />}
+        site={<SiteGraphics gender={g} fonts={{ title: fontStack(look.titleFont) ?? body, body }} start={fromReport ? { source: 'report', edition: /^[0-9a-f-]{36}$/i.test(sp.edition ?? '') ? sp.edition : undefined } : undefined} />}
         rankings={<SocialGraphicLab bodyFont={body} titleFont={fontStack(look.titleFont)} fonts={look.social} locked gender0={g} />}
         challenge={<ChallengeGraphic gender0={g} bodyFont={body} titleFont={fontStack(look.titleFont)} />}
         seven={<SevenThingsGraphic gender0={g} bodyFont={body} titleFont={fontStack(look.titleFont)} />}

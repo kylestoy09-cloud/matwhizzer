@@ -7,7 +7,7 @@
 # Run from the repo root: python3 scripts/make_tall_templates.py   (needs Pillow + numpy)
 import glob, os
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 SIZES = {'story': 1920, 'portrait': 1350}
 SKIP = ('daily-challenge-badge',)
@@ -53,8 +53,33 @@ for f in sorted(glob.glob('public/social/*.png')):
     im = Image.open(f).convert('RGB'); a = np.asarray(im)
     if im.size != (1080, 1080): print('skipped (not 1080 square)', name); continue
     for folder, H in SIZES.items():
-        extra = H - 1080
+        # a story: Instagram's own buttons cover the top 250px and bottom 340px (Kyle 2026-12-18: "make our graphic work
+        # with their format so nothing's blocked"), so the whole design sits between them and those strips only carry
+        # the design's first and last row on (a bar gets deeper, a corner badge hangs from the edge)
+        top, bottom = (250, 340) if folder == 'story' else (0, 0)
+        extra = H - 1080 - top - bottom
         parts = stretch(im, a, extra) or mirror(im, extra)
+        if top:
+            first = im.crop((0, 0, 1080, 1)).resize((1080, top), Image.NEAREST)
+            if 'brick' in name or 'mat' in name:
+                # a photo can't carry one row up (it streaks): it is mirrored up instead — the mats softened as they
+                # go, so the circle isn't seen twice — and only the corner badge's columns carry straight up
+                up = im.crop((0, 0, 1080, top)).transpose(Image.FLIP_TOP_BOTTOM)
+                if 'mat' in name:
+                    soft = up.filter(ImageFilter.GaussianBlur(45)); fade = Image.linear_gradient('L').resize((1080, top)).transpose(Image.FLIP_TOP_BOTTOM)
+                    fade = fade.point(lambda v: min(255, int(v * 2.2)))   # sharp at the seam, soft within the first third
+                    up = Image.composite(soft, up, fade)
+                navy = np.where(np.abs(a[0].astype(int) - np.array([11, 31, 63])).sum(axis=1) < 90)[0]
+                if len(navy) > 40:
+                    # the mirrored copy of the badge is painted out with the photo beside it (flipped), whichever side it is on
+                    isnavy = np.abs(a[:top].astype(int) - np.array([11, 31, 63])).sum(axis=2) < 90
+                    cols = np.where(isnavy.any(axis=0))[0]; b0, b1 = max(0, int(cols.min()) - 24), min(1080, int(cols.max()) + 25)
+                    if b1 >= 1079: up.paste(up.crop((2 * b0 - 1080, 0, b0, top)).transpose(Image.FLIP_LEFT_RIGHT), (b0, 0))
+                    elif b0 <= 0: up.paste(up.crop((b1, 0, 2 * b1, top)).transpose(Image.FLIP_LEFT_RIGHT), (0, 0))
+                    x0, x1 = max(0, int(navy.min()) - 14), min(1080, int(navy.max()) + 15)
+                    up.paste(first.crop((x0, 0, x1, top)), (x0, 0))
+                first = up
+            parts = [first] + parts + [im.crop((0, 1079, 1080, 1080)).resize((1080, bottom), Image.NEAREST)]
         out = Image.new('RGB', (1080, H)); y = 0
         for p in parts: out.paste(p, (0, y)); y += p.size[1]
         assert y == H, (name, y)
