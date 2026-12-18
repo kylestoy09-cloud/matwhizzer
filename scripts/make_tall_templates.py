@@ -53,10 +53,11 @@ for f in sorted(glob.glob('public/social/*.png')):
     im = Image.open(f).convert('RGB'); a = np.asarray(im)
     if im.size != (1080, 1080): print('skipped (not 1080 square)', name); continue
     for folder, H in SIZES.items():
-        # a story: Instagram's own buttons cover the top 250px and bottom 340px (Kyle 2026-12-18: "make our graphic work
-        # with their format so nothing's blocked"), so the whole design sits between them and those strips only carry
-        # the design's first and last row on (a bar gets deeper, a corner badge hangs from the edge)
-        top, bottom = (250, 340) if folder == 'story' else (0, 0)
+        # a story: Instagram's own buttons sit over the top (Kyle 2026-12-18: "make our graphic work with their format so
+        # nothing's blocked"), so the design starts 250px down and that strip only carries the design's first row on (a
+        # corner badge hangs from the edge). The bottom gets a small buffer only — Kyle, same day: "too much at the
+        # bottom … if you want to add a buffer, make it no taller than the height of the mat whizzer text" (about 70px).
+        top, bottom = (250, 70) if folder == 'story' else (0, 0)
         extra = H - 1080 - top - bottom
         parts = stretch(im, a, extra) or mirror(im, extra)
         if top:

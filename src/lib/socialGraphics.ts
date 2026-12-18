@@ -1,7 +1,7 @@
 // The drawn-from-data social graphics (Kyle 2026-12-18): a list / table graphic (night schedule, a Daily Report table,
 // a tournament's winners or podium) and the Tonight in Jersey map graphic. One look for all of them, drawn in code so
 // every size keeps what matters inside Instagram's clear area ("make our graphic work with their format so nothing's
-// blocked"): on a story the top 250px and bottom 340px hold background only.
+// blocked"): on a story the top 250px and the bottom 70px hold background only.
 import map from '@/data/njMap.json'
 import { POST_SIZES, type PostSize } from '@/lib/socialDesign'
 import type { NightMap } from '@/lib/nightMap'
@@ -13,7 +13,8 @@ export const THEMES: Theme[] = [
   { key: 'crimson', label: 'Crimson', bg: '#a50036', text: '#ffffff', sub: 'rgba(255,255,255,0.78)', accent: '#8cc8f2', line: 'rgba(255,255,255,0.20)', band: 'rgba(11,31,63,0.45)', hat: '/mw-headgear-white.png' },
 ]
 /** Instagram's own buttons cover the top and bottom of a story */
-export const STORY_SAFE = { top: 250, bottom: 340 }
+// (bottom: a small buffer only, no taller than the MAT WHIZZER lettering — Kyle 2026-12-18: "too much at the bottom")
+export const STORY_SAFE = { top: 250, bottom: 70 }
 // strong: bold on a highlight band (in-state on a podium); dim: faded (out of state); head: a section line (a weight)
 export type GRow = { cells: string[]; strong?: boolean; dim?: boolean; head?: boolean; group?: string }
 export type GTable = { kicker: string; title: string; sub?: string; headers?: string[]; rows: GRow[]; note?: string }
