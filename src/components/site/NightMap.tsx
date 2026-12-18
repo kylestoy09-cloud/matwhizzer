@@ -109,7 +109,7 @@ export function NightMap({ data, mobile }: { data: Data; mobile?: boolean }) {
   return (
     <section style={{ fontFamily: TEXT }}>
       <style>{fontsCss(['Stardos Stencil', 'Roboto Condensed'])}</style>
-      <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
+      <div className="mb-2 flex flex-wrap items-baseline justify-center gap-x-3 text-center">
         <h2 className="text-2xl uppercase leading-none text-slate-900" style={{ fontFamily: HEAD }}>Tonight in Jersey</h2>
         <span className="text-[13px] text-slate-600">{dayLabel(data.date)} · {data.total} {data.total === 1 ? 'event' : 'events'}</span>
       </div>
