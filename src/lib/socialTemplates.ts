@@ -2,6 +2,8 @@
 // girls, or either — boys and girls templates never mixed), where it's used (every tab, or only the 7 Things tab), the
 // open space for text (clear of the bottom MAT WHIZZER bar and the Jersey badge), and the colors that read on it. A photo
 // background (brick wall, mat) gets a panel behind the text so it reads.
+// Each has a tall copy for Social Media → Create: public/social/story/ (1080×1920) and public/social/portrait/ (1080×1350),
+// made by scripts/make_tall_templates.py — rerun it after adding or changing a template here.
 // The first four keep the ranking layout they were set up with (the title block beside the frame's Jersey logo).
 export type SocialColors = { kicker: string; heading: string; date: string; name: string; sub: string; square: string; num: string; rule: string; line: string; panel?: string }
 export type RankBox = { left: number; right: number; titleLeft: number; titleRight: number; titleTop: number; rowsTop: number; rowsBottom: number }

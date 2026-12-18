@@ -56,7 +56,8 @@ function drawDesign(x: CanvasRenderingContext2D, d: Design, gender: 'M' | 'F', r
   x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1
   x.fillStyle = d.bg.color; x.fillRect(0, 0, W, H)
   const tpl = d.bg.template ? templatesFor(gender).find(t => t.key === d.bg.template) : null
-  if (tpl) { const im = picture(tpl.src, redraw); if (im) { const s = Math.max(W / im.width, H / im.height); x.drawImage(im, (W - im.width * s) / 2, (H - im.height * s) / 2, im.width * s, im.height * s) } }
+  // the tall sizes use the template's tall copy (public/social/story, /portrait — scripts/make_tall_templates.py)
+  if (tpl) { const im = picture(d.size === 'square' ? tpl.src : tpl.src.replace('/social/', `/social/${d.size}/`), redraw); if (im) { const s = Math.max(W / im.width, H / im.height); x.drawImage(im, (W - im.width * s) / 2, (H - im.height * s) / 2, im.width * s, im.height * s) } }
   for (const l of d.layers) {
     x.save(); x.translate(l.x, l.y); x.rotate(rad(l.rot)); x.globalAlpha = l.opacity
     if (l.kind === 'shape') {
@@ -231,7 +232,9 @@ export function PostEditor({ gender }: { gender: 'M' | 'F' }) {
   }
 
   // ── adding pieces
-  const addText = () => add({ id: uid(), kind: 'text', x: W / 2, y: H / 2, rot: 0, opacity: 1, text: 'Your text', font: FONT_NAMES[0], size: 96, color: design.bg.template || ['#ffffff', '#f1f5f9', '#8cc8f2', '#2ad1f0', '#db99b0', '#f5c518'].includes(design.bg.color) ? '#0b1f3f' : '#ffffff', align: 'center', width: Math.round(W * 0.84), outlineOn: false, outline: '#0b1f3f', outlineW: 5, box: null })
+  // new text starts in the color that reads on the background: the template's own heading color, or navy on a light color
+  const startColor = () => { const h = templatesFor(gender).find(t => t.key === design.bg.template)?.colors.heading; return h && /^#[0-9a-f]{6}$/i.test(h) ? h : ['#ffffff', '#f1f5f9', '#8cc8f2', '#2ad1f0', '#db99b0', '#f5c518'].includes(design.bg.color) ? '#0b1f3f' : '#ffffff' }
+  const addText = () => add({ id: uid(), kind: 'text', x: W / 2, y: H / 2, rot: 0, opacity: 1, text: 'Your text', font: FONT_NAMES[0], size: 96, color: startColor(), align: 'center', width: Math.round(W * 0.84), outlineOn: false, outline: '#0b1f3f', outlineW: 5, box: null })
   const addShape = (shape: 'rect' | 'ellipse') => add({ id: uid(), kind: 'shape', shape, x: W / 2, y: H / 2, rot: 0, opacity: 1, w: shape === 'rect' ? Math.round(W * 0.8) : 320, h: shape === 'rect' ? 140 : 320, fill: '#d4192a' })
   async function addArt(a: Art, role: 'sticker' | 'frame') {
     try {
@@ -285,7 +288,7 @@ export function PostEditor({ gender }: { gender: 'M' | 'F' }) {
   const copy = (l: Layer) => add({ ...l, id: uid(), x: l.x + 40, y: l.y + 40, lock: undefined })
   const setSize = (size: PostSize) => put(d => {
     const a = POST_SIZES[d.size], b = POST_SIZES[size]   // pieces keep their place relative to the middle
-    return { ...d, size, bg: { ...d.bg, template: size === 'square' ? d.bg.template : null }, layers: d.layers.map(l => ({ ...l, x: l.x + (b.w - a.w) / 2, y: l.y + (b.h - a.h) / 2 })) }
+    return { ...d, size, layers: d.layers.map(l => ({ ...l, x: l.x + (b.w - a.w) / 2, y: l.y + (b.h - a.h) / 2 })) }
   })
 
   // ── the finished picture (no editor marks)
@@ -401,7 +404,7 @@ export function PostEditor({ gender }: { gender: 'M' | 'F' }) {
           <p className={head}>Post</p>
           <div className="flex flex-wrap items-center gap-2">
             <select value={design.size} onChange={e => setSize(e.target.value as PostSize)} className={input}>{Object.entries(POST_SIZES).map(([k, v]) => <option key={k} value={k}>{v.label} {v.w}×{v.h}</option>)}</select>
-            <select value={design.bg.template ?? ''} disabled={design.size !== 'square'} onChange={e => put(d => ({ ...d, bg: { ...d.bg, template: e.target.value || null } }))} className={input} title={design.size !== 'square' ? 'Templates are square' : undefined}>
+            <select value={design.bg.template ?? ''} onChange={e => put(d => ({ ...d, bg: { ...d.bg, template: e.target.value || null } }))} className={input}>
               <option value="">No template (a color)</option>
               {templates.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
             </select>

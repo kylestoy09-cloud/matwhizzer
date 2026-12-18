@@ -1,0 +1,63 @@
+# Tall versions of the square social templates (Kyle 2026-12-18: "stretch some of those into the full phone frame for
+# posting stories"): 1080x1920 (story) and 1080x1350 (portrait) copies of public/social/*.png, written to
+# public/social/story/ and public/social/portrait/. Nothing is squashed: the extra height goes only into bands where
+# the picture doesn't change from one row to the next (flat color, straight border lines, the soft mat), half above the
+# middle and half below, so logos, badges, bars and the hat keep their shape. The brick walls have no such band: the
+# bricks above the bar are mirrored down and back instead.
+# Run from the repo root: python3 scripts/make_tall_templates.py   (needs Pillow + numpy)
+import glob, os
+import numpy as np
+from PIL import Image
+
+SIZES = {'story': 1920, 'portrait': 1350}
+SKIP = ('daily-challenge-badge',)
+
+def bands(a, strict=True):
+    # strict: no pixel of the row differs from the row under it (flat color, straight vertical lines) — a logo, badge
+    # or hat anywhere in the row rules it out. Loose (the soft mat photos only): the row as a whole barely changes.
+    diff = np.abs(a[1:].astype(int) - a[:-1].astype(int))
+    ok_rows = diff.max(axis=(1, 2)) <= 6 if strict else diff.mean(axis=(1, 2)) < 0.6
+    out, s = [], None
+    for y, ok in enumerate(list(ok_rows) + [False]):
+        if ok and s is None: s = y
+        if not ok and s is not None:
+            if y - s >= 60: out.append((s + 4, y - 4))   # keep clear of the band's edges
+            s = None
+    return out
+
+def stretch(im, a, extra):
+    bs = bands(a) or bands(a, strict=False)
+    if not bs: return None
+    top = [b for b in bs if (b[0] + b[1]) / 2 < 540]; bot = [b for b in bs if b not in top]
+    add = {}
+    for group, share in ((top, extra / 2 if bot else extra), (bot, extra / 2 if top else extra)):
+        total = sum(b[1] - b[0] for b in group)
+        for b in group: add[b] = share * (b[1] - b[0]) / total
+    parts, y, used = [], 0, 0
+    for i, b in enumerate(bs):
+        parts.append(im.crop((0, y, 1080, b[0])))
+        h = b[1] - b[0]; grow = round(add[b]) if i < len(bs) - 1 else extra - used; used += grow
+        parts.append(im.crop((0, b[0], 1080, b[1])).resize((1080, h + grow), Image.BICUBIC))
+        y = b[1]
+    parts.append(im.crop((0, y, 1080, 1080)))
+    return parts
+
+def mirror(im, extra, seam=850):
+    half = extra // 2
+    strip = im.crop((0, seam - half, 1080, seam))
+    return [im.crop((0, 0, 1080, seam)), strip.transpose(Image.FLIP_TOP_BOTTOM), strip, im.crop((0, seam, 1080, 1080))] if extra == half * 2 else None
+
+for f in sorted(glob.glob('public/social/*.png')):
+    name = os.path.basename(f)
+    if name.startswith(SKIP): continue
+    im = Image.open(f).convert('RGB'); a = np.asarray(im)
+    if im.size != (1080, 1080): print('skipped (not 1080 square)', name); continue
+    for folder, H in SIZES.items():
+        extra = H - 1080
+        parts = stretch(im, a, extra) or mirror(im, extra)
+        out = Image.new('RGB', (1080, H)); y = 0
+        for p in parts: out.paste(p, (0, y)); y += p.size[1]
+        assert y == H, (name, y)
+        os.makedirs(f'public/social/{folder}', exist_ok=True)
+        out.save(f'public/social/{folder}/{name}', optimize=True)
+    print('made', name, 'flat-bands' if bands(a) else 'soft-bands' if bands(a, strict=False) else 'mirrored')
