@@ -36,10 +36,12 @@ async function inChunks<T>(ids: number[], run: (c: number[]) => PromiseLike<{ da
 
 export async function nightMap(g: 'M' | 'F', date: string, db: Db = createSupabaseAdmin()): Promise<NightMap> {
   const side = g === 'F' ? 'girls' : 'boys'
-  const { data: evs } = await db.from(`${side}_schedule_events`)
+  const { data: evs, error: evErr } = await db.from(`${side}_schedule_events`)
     .select('id, season_id, kind, name, title, meet_time, home_school_id, host_school_id, teams, tournament_id, date_start, date_end')
     .eq('status', 'pushed').lte('date_start', date).or(`date_start.eq.${date},date_end.gte.${date}`)
     .in('kind', ['dual', 'tri', 'quad', 'dual_tournament', 'tournament'])
+  // a failed read is an error, never "nothing tonight": the home page keeps what it had instead of saving an empty night
+  if (evErr) throw new Error(`night map schedule: ${evErr.message}`)
   type Ev = { id: string; season_id: number; kind: MapEvent['kind']; name: string | null; title: string | null; meet_time: string | null; home_school_id: number | null; host_school_id: number | null; teams: number[] | null; tournament_id: string | null }
   const events = (evs ?? []) as Ev[]
   if (!events.length) return { date, gender: g, points: [], unplaced: [], total: 0 }
@@ -117,5 +119,5 @@ export async function tonightMap(g: 'M' | 'F'): Promise<NightMap | null> {
   try {
     const m = await unstable_cache(() => nightMap(g, date), ['night-map', g, date], { revalidate: 300, tags: [PUBLIC_DATA_TAG] })()
     return m.total > 0 ? m : null
-  } catch { return null }
+  } catch (e) { console.error('[night-map]', g, date, (e as Error).message); return null }
 }
