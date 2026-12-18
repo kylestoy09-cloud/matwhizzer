@@ -114,7 +114,23 @@ export function SevenThingsEdition({ edition, gender, mobile, font, preseasonBut
               <li key={i} className={`flex ${mobile ? 'gap-3 px-4 py-3' : 'gap-4 px-6 py-3'}`}>
                 <span style={num} className={`mt-0.5 flex ${mobile ? 'h-7 w-7 text-sm' : 'h-8 w-8 text-base'} shrink-0 items-center justify-center text-white`}>{i + 1}</span>
                 {/* the hub saves only bold / underline / strike-through / highlight tags (cleanHtml in src/lib/sevenThings.ts); publicShape adds the #tag profile links */}
-                <div className={`seven-thing min-w-0 flex-1 ${mobile ? 'text-sm' : 'text-base'} leading-snug text-slate-900`} dangerouslySetInnerHTML={{ __html: ordinals(html) }} />
+                <div className="min-w-0 flex-1">
+                  {html && <div className={`seven-thing ${mobile ? 'text-sm' : 'text-base'} leading-snug text-slate-900`} dangerouslySetInnerHTML={{ __html: ordinals(html) }} />}
+                  {/* the box's pictures (Kyle 2026-12-18): one runs the column's width, more sit two across; each opens full size */}
+                  {(tab.photos?.[i]?.length ?? 0) > 0 && (
+                    <div className={`${html ? 'mt-2' : ''} grid gap-2 ${tab.photos![i].length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                      {tab.photos![i].map(p => (
+                        <figure key={p.url} className="min-w-0">
+                          <a href={p.url} target="_blank" rel="noopener noreferrer">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={p.url} alt={p.caption ?? ''} loading="lazy" className={`w-full border border-slate-200 object-cover ${tab.photos![i].length > 1 ? 'aspect-[4/3]' : 'max-h-[460px]'}`} />
+                          </a>
+                          {p.caption && <figcaption className="mt-0.5 text-xs leading-snug text-slate-500">{p.caption}</figcaption>}
+                        </figure>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </li>
             ))}
           </ol>

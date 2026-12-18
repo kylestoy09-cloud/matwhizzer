@@ -16,7 +16,7 @@ import { isAdminUser } from '@/lib/auth/isAdminUser'
 import { getWorkingSeason } from '@/lib/season-context'
 import { buildTournamentReport, readSettings, writeSettings } from '@/lib/tournamentReport'
 import { shownTournaments, type DayTournaments } from '@/lib/tournamentReportShared'
-import { buildReport, cleanHtml, cleanTags, fromYesterdayTabs, syncTagRows, FROM_YESTERDAY, publicShape, publishTime, table, tabOptions, THINGS, type Edition, type Kind, type Pick, type Side, type Tab } from '@/lib/sevenThings'
+import { buildReport, cleanHtml, cleanPhotos, cleanTags, fromYesterdayTabs, syncTagRows, FROM_YESTERDAY, publicShape, publishTime, table, tabOptions, THINGS, type Edition, type Kind, type Pick, type Side, type Tab } from '@/lib/sevenThings'
 
 export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
@@ -67,7 +67,9 @@ function cleanTab(t: Partial<Tab>, keep: Tab | undefined): Tab {
   const report = (t.report as unknown) === true ? buildReport(picks) : t.report === null ? null : keep?.report ?? null
   // the locked #tags, one list per box, only those whose # is still in the box (Kyle 2026-12-09)
   const tags = cleanTags(t.tags !== undefined ? t.tags : keep?.tags, things)
-  return { key: String(t.key ?? keep?.key), label: String(t.label ?? keep?.label ?? '').slice(0, 80), on: !!t.on, things, report_on: !!t.report_on, picks, report, tags }
+  // each box's pictures (Kyle 2026-12-18); a save that doesn't send them keeps what's there
+  const photos = cleanPhotos(t.photos !== undefined ? t.photos : keep?.photos, things.length)
+  return { key: String(t.key ?? keep?.key), label: String(t.label ?? keep?.label ?? '').slice(0, 80), on: !!t.on, things, report_on: !!t.report_on, picks, report, tags, ...(photos.some(l => l.length) ? { photos } : {}) }
 }
 
 export async function GET(req: NextRequest) {

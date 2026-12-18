@@ -22,7 +22,7 @@ import { RankHover as SiteRankHover } from '@/components/site/RankHover'
 import { useSiteLook } from '@/components/site/SiteLookProvider'
 import { fontStack } from '@/lib/siteLook'
 import type { SectionData } from '@/lib/snapshot/types'
-import { applyRank, boxText, buildReport, DEFAULT_AUTHOR, fmtEastern, hashSpots, markTagHtml, markTags, meetMarkHtml, plain, rankKey, rankLabel, rankPhrases, statsLine, STATS_VERSIONS, tagForSpot, tagHref, tagRef, tagText, THINGS, withoutMarkTags, type BoxTag, type DayTotals, type TagRank, type Edition, type Pick, type PublicEdition, type Report, type Tab, type TabOptions } from '@/lib/sevenThingsShared'
+import { applyRank, boxText, buildReport, DEFAULT_AUTHOR, fmtEastern, hashSpots, markTagHtml, markTags, meetMarkHtml, plain, rankKey, rankLabel, rankPhrases, statsLine, STATS_VERSIONS, tagForSpot, tagHref, tagRef, tagText, THINGS, withoutMarkTags, type BoxTag, type DayTotals, type TagRank, type Edition, type Pick, type PublicEdition, type Report, type Tab, type TabOptions, MAX_PHOTOS, type Photo } from '@/lib/sevenThingsShared'
 import type { PeopleMatch, PeopleSchool, PeopleWrestler, TagHit } from '@/lib/sevenThings'
 
 // the click-to-tag list under a box (Kyle 2026-12-10): the people in the Daily Report lines clicked for it
@@ -425,7 +425,7 @@ function Workspace({ ed, gender, options, days, patchEd, patchTab, active: kept,
                 })} />
               <Boxes key={`${ed.id}-${tab.key}`} tab={tab} gender={gender} date={ed.covers_date} box={box} setBox={setBox}
                 tray={i => trays[trayKey(i)] ?? null} clearTray={i => setTrays(t => { const n = { ...t }; delete n[trayKey(i)]; return n })}
-                onChange={(things, tags) => patchTab(tab.key, t => ({ ...t, things, tags }))} />
+                onChange={(things, tags, photos) => patchTab(tab.key, t => ({ ...t, things, tags, photos }))} />
             </div>
             <ReportSide tab={tab} box={box} note={picking} onPick={pick} />
           </div>
@@ -461,9 +461,12 @@ function ReportSide({ tab, box, note, onPick }: { tab: Tab; box: number | null; 
 /** the 7 boxes, ranked: ▲ ▼ move a box (its tags go with it); the number is its place; under each box a card per #tag */
 function Boxes({ tab, gender, date, box, setBox, tray, clearTray, onChange }: {
   tab: Tab; gender: 'M' | 'F'; date: string | null; box: number | null; setBox: (i: number | null) => void
-  tray: (i: number) => People | null; clearTray: (i: number) => void; onChange: (things: string[], tags: BoxTag[][]) => void
+  tray: (i: number) => People | null; clearTray: (i: number) => void; onChange: (things: string[], tags: BoxTag[][], photos: Photo[][]) => void
 }) {
   const tags = tab.things.map((_, i) => tab.tags?.[i] ?? [])
+  // each box's pictures (Kyle 2026-12-18); they move with the box
+  const photos = tab.things.map((_, i) => tab.photos?.[i] ?? [])
+  const change = (things: string[], t: BoxTag[][], ph: Photo[][] = photos) => onChange(things, t, ph)
   // each box's "put this in where the cursor was" (RichBox registers it)
   const inserters = useRef<Record<number, (frag: string) => string | null>>({})
   const put = (i: number, frag: string, tag?: BoxTag) => {
@@ -471,11 +474,11 @@ function Boxes({ tab, gender, date, box, setBox, tray, clearTray, onChange }: {
     if (html == null) return
     const n = [...tab.things], t = [...tags]; n[i] = html
     if (tag) t[i] = [...t[i].filter(x => !(x.mark && x.kind === tag.kind && x.id === tag.id)), tag]
-    onChange(n, t)
+    change(n, t)
   }
   const move = (i: number, d: number) => {
     const j = i + d; if (j < 0 || j >= tab.things.length) return
-    const n = [...tab.things], t = [...tags]; [n[i], n[j]] = [n[j], n[i]]; [t[i], t[j]] = [t[j], t[i]]; onChange(n, t)
+    const n = [...tab.things], t = [...tags], ph = [...photos]; [n[i], n[j]] = [n[j], n[i]]; [t[i], t[j]] = [t[j], t[i]]; [ph[i], ph[j]] = [ph[j], ph[i]]; change(n, t, ph)
   }
   return (
     <div className="divide-y divide-slate-100">
@@ -490,22 +493,23 @@ function Boxes({ tab, gender, date, box, setBox, tray, clearTray, onChange }: {
             <button onClick={() => move(i, 1)} disabled={i === tab.things.length - 1 || !tab.on} className="text-xs text-slate-500 disabled:opacity-20" title="Move down">▼</button>
           </div>
           <div className="min-w-0 flex-1">
-            <RichBox locked={!tab.on} value={html} onChange={v => { const n = [...tab.things]; n[i] = v; onChange(n, tags) }}
+            <RichBox locked={!tab.on} value={html} onChange={v => { const n = [...tab.things]; n[i] = v; change(n, tags) }}
               onFocus={() => setBox(i)} register={fn => { inserters.current[i] = fn }} />
             {box === i && tab.on && <StatsCard tab={tab} gender={gender} date={date} onPut={(text, prev) => {
               // a version already in the box is swapped for the new one; else it goes in where the cursor was
               const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-              if (prev && html.includes(esc(prev))) { const n = [...tab.things]; n[i] = html.replace(esc(prev), esc(text)); onChange(n, tags) }
+              if (prev && html.includes(esc(prev))) { const n = [...tab.things]; n[i] = html.replace(esc(prev), esc(text)); change(n, tags) }
               else put(i, esc(text))
             }} />}
             {tray(i) && <PeopleTray people={tray(i)!} locked={!tab.on} onClear={() => clearTray(i)}
               onPut={(t, text) => put(i, `${markTagHtml(t, text)}&nbsp;`, { kind: t.kind, id: t.id, text, name: t.name, mark: true })}
               onMatch={id => put(i, `${meetMarkHtml(id, 'match card')}&nbsp;`)} />}
-            <TagCards html={html} tags={tags[i]} gender={gender} locked={!tab.on} onChange={(h, list) => { const n = [...tab.things], t = [...tags]; n[i] = h; t[i] = list; onChange(n, t) }} />
+            <TagCards html={html} tags={tags[i]} gender={gender} locked={!tab.on} onChange={(h, list) => { const n = [...tab.things], t = [...tags]; n[i] = h; t[i] = list; change(n, t) }} />
+            <BoxPhotos list={photos[i]} gender={gender} locked={!tab.on} onChange={list => { const ph = [...photos]; ph[i] = list; change(tab.things, tags, ph) }} />
           </div>
         </div>
       ))}
-      <p className="px-3 py-1.5 text-xs text-slate-400">{tab.things.filter(t => plain(t)).length} of {THINGS} written · empty boxes don&apos;t show · click a box&apos;s number, then report lines, to drop in names as tags (edit the words inside the highlight freely) · or type # in front of a name (#Collingswood)</p>
+      <p className="px-3 py-1.5 text-xs text-slate-400">{tab.things.filter((t, i) => plain(t) || photos[i].length > 0).length} of {THINGS} written · empty boxes don&apos;t show · a box with only a picture shows · click a box&apos;s number, then report lines, to drop in names as tags (edit the words inside the highlight freely) · or type # in front of a name (#Collingswood)</p>
     </div>
   )
 }
@@ -513,6 +517,56 @@ function Boxes({ tab, gender, date, box, setBox, tray, clearTray, onChange }: {
 /** Tags (Kyle 2026-12-09: "a # forces a box to pop up for that hashtag under the text box … whatever was #'ed gets searched
  *  and matched to a school or wrestler. if it can't match, i'll just finish up the search … give me a check to lock em
  *  in"). A card per # in the box, in order; a locked one shows who it links to. */
+/** A box's pictures (Kyle 2026-12-18: "the option to add a picture or pictures … i won't be adding a picture to every
+ *  article"): a quiet "+ Add picture" under the box; each picture has a caption line and Remove. Shown under the box's
+ *  words on the site, in this order. */
+function BoxPhotos({ list, gender, locked, onChange }: { list: Photo[]; gender: 'M' | 'F'; locked: boolean; onChange: (list: Photo[]) => void }) {
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const add = async (files: FileList | null) => {
+    if (!files?.length) return
+    setBusy(true); setError(null)
+    let next = [...list]
+    for (const file of Array.from(files)) {
+      if (next.length >= MAX_PHOTOS) { setError(`Up to ${MAX_PHOTOS} pictures in one box`); break }
+      const form = new FormData(); form.set('gender', gender); form.set('file', file)
+      const d = await fetch('/api/admin/seven-things/photo', { method: 'POST', body: form }).then(r => r.json()).catch(() => ({ error: 'The picture could not be sent' }))
+      if (d.error || !d.url) { setError(`${file.name}: ${d.error ?? 'could not be added'}`); break }
+      next = [...next, { url: d.url }]
+    }
+    if (next.length !== list.length) onChange(next)
+    setBusy(false)
+    if (input.current) input.current.value = ''
+  }
+  const swap = (i: number, j: number) => { const n = [...list]; [n[i], n[j]] = [n[j], n[i]]; onChange(n) }
+  if (locked && !list.length) return null
+  return (
+    <div className="mt-1.5">
+      {list.length > 0 && (
+        <div className="mb-1.5 flex flex-wrap gap-2">
+          {list.map((p, i) => (
+            <div key={p.url} className="w-40 border border-slate-200 bg-slate-50 p-1">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={p.url} alt="" className="h-24 w-full object-cover" />
+              <input value={p.caption ?? ''} disabled={locked} maxLength={200} placeholder="Caption (optional)" onChange={e => { const n = [...list]; n[i] = { ...p, caption: e.target.value }; onChange(n) }}
+                className="mt-1 w-full border border-slate-200 bg-white px-1 py-0.5 text-[11px]" />
+              {!locked && <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-500">
+                {list.length > 1 && <><button onClick={() => swap(i, i - 1)} disabled={i === 0} className="disabled:opacity-20" title="Earlier">◀</button><button onClick={() => swap(i, i + 1)} disabled={i === list.length - 1} className="disabled:opacity-20" title="Later">▶</button></>}
+                <button onClick={() => onChange(list.filter((_, k) => k !== i))} className="ml-auto text-red-600 underline">Remove</button>
+              </div>}
+            </div>
+          ))}
+        </div>
+      )}
+      {!locked && list.length < MAX_PHOTOS && <>
+        <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={e => add(e.target.files)} />
+        <button onClick={() => input.current?.click()} disabled={busy} className="text-[11px] text-slate-500 underline hover:text-slate-800 disabled:opacity-50">{busy ? 'Adding…' : list.length ? '+ Add another picture' : '+ Add picture'}</button>
+      </>}
+      {error && <p className="text-[11px] text-red-600">{error}</p>}
+    </div>
+  )
+}
+
 function TagCards({ html, tags, gender, locked, onChange }: { html: string; tags: BoxTag[]; gender: 'M' | 'F'; locked: boolean; onChange: (html: string, t: BoxTag[]) => void }) {
   // name tags (clicked in, Kyle 2026-12-10): the box says who; the saved tag keeps the official name and ranking words
   const marks = useMemo(() => markTags(html), [html])
