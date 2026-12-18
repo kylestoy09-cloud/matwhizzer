@@ -1,4 +1,6 @@
 import { HomeTop } from '@/components/site/HomeTop'
+import { NightMap } from '@/components/site/NightMap'
+import { tonightMap } from '@/lib/nightMap'
 import { newestEdition } from '@/lib/sevenThingsPublic'
 import { Suspense } from 'react'
 import { SponsorBanner } from '@/components/site/SponsorBanner'
@@ -13,6 +15,7 @@ import { createSupabaseAdmin } from '@/lib/supabase/service'
 // to get rid of the state champions list and everything below that").
 export default async function GirlsPage() {
   const homeVideo = await currentHomeVideo(createSupabaseAdmin() as never, 'F')
+  const tonight = await tonightMap('F')   // Tonight in Jersey, above 7 Things (Kyle 2026-12-17); off on a night with nothing scheduled
   const sevenThings = await newestEdition('F')   // the newest 7 Things edition that is out, else the Preseason Rankings card
   return (
     <>
@@ -24,6 +27,7 @@ export default async function GirlsPage() {
     <Suspense fallback={null}><SponsorBanner page="home" /></Suspense>
     <div className="max-w-5xl mx-auto px-4 py-10">
       <div className="space-y-10">
+        {tonight && <NightMap data={tonight} />}
         <HomeTop gender="F" next challenge edition={sevenThings} />
         {homeVideo && <HomeVideo video={homeVideo} />}
       </div>

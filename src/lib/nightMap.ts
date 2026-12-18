@@ -7,6 +7,9 @@
 import { createSupabaseAdmin } from '@/lib/supabase/service'
 import { withGrade } from '@/lib/personName'
 import map from '@/data/njMap.json'
+import { unstable_cache } from 'next/cache'
+import { PUBLIC_DATA_TAG } from '@/lib/supabase/public-cached'
+import { easternDate } from '@/lib/challenge'
 
 type Db = ReturnType<typeof createSupabaseAdmin>
 const POS = map.schools as unknown as Record<string, [number, number]>
@@ -104,4 +107,15 @@ export async function nightMap(g: 'M' | 'F', date: string, db: Db = createSupaba
     else out.push({ key: String(site), x, y, events: [...list] })
   }
   return { date, gender: g, points: out, unplaced, total: events.length }
+}
+
+/** Tonight's map for a home page (Kyle 2026-12-17: live on /boys and /girls above 7 Things): today in Eastern time,
+ *  kept 5 minutes per side and night; null on a night with nothing scheduled or if the read fails (the section is
+ *  simply left off). */
+export async function tonightMap(g: 'M' | 'F'): Promise<NightMap | null> {
+  const date = easternDate()
+  try {
+    const m = await unstable_cache(() => nightMap(g, date), ['night-map', g, date], { revalidate: 300, tags: [PUBLIC_DATA_TAG] })()
+    return m.total > 0 ? m : null
+  } catch { return null }
 }

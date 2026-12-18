@@ -354,14 +354,14 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
           <div className="mb-4 flex justify-center gap-1 text-xs">
             {(['desktop', 'mobile'] as const).map(v => <button key={v} onClick={() => setHomeView(v)} className={`border px-2.5 py-0.5 font-semibold ${homeView === v ? 'border-black bg-black text-white' : 'border-slate-300 bg-white text-slate-600'}`}>{v === 'desktop' ? 'Desktop' : 'Mobile (390)'}</button>)}
           </div>
+          {/* Tonight in Jersey, above 7 Things as on the live home pages (live 2026-12-17); the night picker is the tool's own */}
+          {homeView === 'desktop'
+            ? <div className="mb-10"><MockNightMap girls={girls} /></div>
+            : <div className="flex justify-center bg-slate-100 pt-6"><div className="w-[390px] border-x-[10px] border-t-[10px] border-slate-900 bg-white p-3"><MockNightMap girls={girls} mobile /></div></div>}
           {homeView === 'desktop'
             ? <HomeTop gender={girls ? 'F' : 'M'} font={look.fontFamily} next challenge view={fanView} edition={sevenEd} />
             : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] border-[10px] border-slate-900 bg-white p-3"><HomeTop gender={girls ? 'F' : 'M'} mobile font={look.fontFamily} next challenge view={fanView} edition={sevenEd} /></div></div>}
         </div>
-        {/* the night map (Kyle 2026-12-17, mock only): the state as he drew it, a point wherever there is wrestling that night */}
-        {homeView === 'desktop'
-          ? <MockNightMap girls={girls} />
-          : <div className="flex justify-center bg-slate-100 py-6"><div className="w-[390px] border-[10px] border-slate-900 bg-white p-3"><MockNightMap girls={girls} mobile /></div></div>}
       </div>
     ),
     // the live Scores page itself (Kyle 2026-12-06: the mock reflects the live site); the ranks version is its own link
@@ -564,7 +564,7 @@ export function MockSite({ look, aboutRows = [], previews }: { look: MockLook; a
       <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-slate-700 flex flex-wrap items-center gap-x-3">
         <span className="font-semibold text-amber-900">Not live yet:</span>
         {/* The 7 Things Hub email button came off this bar 2026-12-15 (Kyle: the email list is on hold) */}
-<button type="button" className="underline text-blue-700" onClick={() => { setPage('home'); setTimeout(() => document.getElementById('mock-night-map')?.scrollIntoView({ behavior: 'smooth' }), 150) }}>Home → Night map (the state, a point for each place there is wrestling)</button>
+<span className="text-slate-500">nothing waiting</span>
         {/* an example of something already live (Kyle 2026-12-15: "throw a mock in the aesthetic tool so i can see an example"):
             no school has entered a sponsor yet, so the mock school page fills the Sponsors tab with made-up ones */}
         <span className="text-slate-400">·</span>

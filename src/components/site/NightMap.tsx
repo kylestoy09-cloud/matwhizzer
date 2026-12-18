@@ -1,6 +1,6 @@
 'use client'
 
-// The night map (Kyle 2026-12-17; mock only — Aesthetic Tool → Home): the state as Kyle drew it for "Wrestle like you're
+// The night map (Kyle 2026-12-17; live on the boys and girls home pages above 7 Things, and in the Aesthetic Tool's Home): the state as Kyle drew it for "Wrestle like you're
 // from Jersey", without the words, and a point wherever there is wrestling that night. A point opens the match-up and
 // each team's highest rated wrestlers; a numbered point holds several close together. Data: src/lib/nightMap.ts.
 import { useState } from 'react'
@@ -10,6 +10,8 @@ import { fontsCss } from '@/lib/siteLook'
 import type { MapEvent, MapPoint, NightMap as Data } from '@/lib/nightMap'
 
 const RED = '#d4192a', NAVY = '#0b1f3f'
+// the girls' state is a lighter shade of the hats' red in place of the light blue (Kyle 2026-12-17)
+const GIRLS_STATE = '#db99b0'
 const HEAD = "'Stardos Stencil', sans-serif", TEXT = "'Roboto Condensed', sans-serif"
 const KIND: Record<MapEvent['kind'], string> = { dual: 'Dual', tri: 'Tri', quad: 'Quad', dual_tournament: 'Dual tournament', tournament: 'Tournament' }
 const big = (e: MapEvent) => e.kind === 'tournament' || e.kind === 'dual_tournament'
@@ -84,7 +86,7 @@ export function NightMap({ data, mobile }: { data: Data; mobile?: boolean }) {
   const stateSvg = (
     <svg viewBox="150 70 570 1075" className="block h-auto w-full select-none" role="img" aria-label="New Jersey, with a hat for each place there is wrestling">
       {/* Kyle's own drawing of the state with its counties (Graphics/NJ w- Counties.svg, 2026-12-17), exactly as the file has it */}
-      {(map.paths as { d: string; fill: string; rule: string }[]).map((q, i) => <path key={i} d={q.d} fill={q.fill} fillRule={q.rule as 'nonzero' | 'evenodd'} />)}
+      {(map.paths as { d: string; fill: string; rule: string }[]).map((q, i) => <path key={i} d={q.d} fill={data.gender === 'F' && q.fill === HAT.blue ? GIRLS_STATE : q.fill} fillRule={q.rule as 'nonzero' | 'evenodd'} />)}
       {[...data.points].sort((a, b) => a.events.length - b.events.length).map(mark)}
     </svg>
   )
@@ -113,9 +115,11 @@ export function NightMap({ data, mobile }: { data: Data; mobile?: boolean }) {
       </div>
       {data.total === 0
         ? <p className="border-2 border-dashed border-slate-300 px-3 py-8 text-center text-sm text-slate-500">Nothing on the schedule this night.</p>
-        : mobile
-          ? <div className="space-y-3"><div className="mx-auto max-w-[300px]">{stateSvg}</div>{side}</div>
-          : <div className="grid grid-cols-[minmax(0,380px)_minmax(0,1fr)] items-start gap-6">{stateSvg}{side}</div>}
+        // stacked on a phone (and in the Aesthetic Tool's Mobile view), the state beside the cards on a wider screen
+        : <div className={mobile ? 'space-y-3' : 'grid grid-cols-1 items-start gap-3 md:grid-cols-[minmax(0,340px)_minmax(0,1fr)] md:gap-6'}>
+            <div className={mobile ? 'mx-auto max-w-[300px]' : 'mx-auto w-full max-w-[300px] md:max-w-none'}>{stateSvg}</div>
+            {side}
+          </div>}
       <p className="mt-2 text-[11px] text-slate-500">A hat is a place with wrestling that night. A filled hat with a number is that many close together.</p>
     </section>
   )

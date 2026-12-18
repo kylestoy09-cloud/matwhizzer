@@ -10,6 +10,8 @@ import { PageHeader } from '@/components/PageHeader'
 import { getSchoolLogos } from '@/lib/school-logos'
 import { SchoolLogoBadge } from '@/components/SchoolLogoBadge'
 import { HomeTop } from '@/components/site/HomeTop'
+import { NightMap } from '@/components/site/NightMap'
+import { tonightMap } from '@/lib/nightMap'
 import { newestEdition } from '@/lib/sevenThingsPublic'
 import { Suspense } from 'react'
 import { SponsorBanner } from '@/components/site/SponsorBanner'
@@ -109,6 +111,7 @@ export default async function BoysPage({
 
   // the newest 7 Things edition that is out takes the Preseason Rankings card's place (Kyle 2026-12-08: published = live)
   const sevenThings = await newestEdition('M')
+  const tonight = await tonightMap('M')   // Tonight in Jersey, above 7 Things (Kyle 2026-12-17); off on a night with nothing scheduled
   return (
     <>
     {/* the Home Page Banner tool's preview frame only (draws nothing for visitors) */}
@@ -120,7 +123,7 @@ export default async function BoysPage({
     {/* the 7 Things card (Kyle 2026-12-06: approved from the Aesthetic Tool mock); the score ticker is in the header */}
     {/* approved 2026-12-06 ("make all aesthetic updates live"): 7 Things with today's poll beside it (under it on a phone),
         My Schools / My Wrestlers under 7 Things; then the Classic Match of the Week when its switch is on */}
-    <div className="max-w-5xl mx-auto px-4 pt-8 space-y-10"><HomeTop gender="M" next challenge edition={sevenThings} />{homeVideo && <HomeVideo video={homeVideo} />}</div>
+    <div className="max-w-5xl mx-auto px-4 pt-8 space-y-10">{tonight && <NightMap data={tonight} />}<HomeTop gender="M" next challenge edition={sevenThings} />{homeVideo && <HomeVideo video={homeVideo} />}</div>
     <div className="max-w-5xl mx-auto px-4 py-10">
 
 
