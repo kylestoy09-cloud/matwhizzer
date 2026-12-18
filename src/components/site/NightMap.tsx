@@ -67,7 +67,7 @@ function EventCard({ e }: { e: MapEvent }) {
 export function NightMap({ data, mobile }: { data: Data; mobile?: boolean }) {
   const [open, setOpen] = useState<string | null>(null)
   const point = data.points.find(p => p.key === open) ?? null
-  // Each place is a Mat Whizzer hat in light blue (Kyle 2026-12-17: "use the light blue logos"); several close together
+  // Each place is a Mat Whizzer hat in red on a light blue state (Kyle 2026-12-17: "the background light blue and the hats red"); several close together
   // are one hat filled in whole, with the count in it ("just fill in the entire hat and put the number in it")
   const HAT = map.hat as { w: number; h: number; blue: string }
   const mark = (p: MapPoint) => {
@@ -76,8 +76,8 @@ export function NightMap({ data, mobile }: { data: Data; mobile?: boolean }) {
     return (
       <g key={p.key} transform={`translate(${p.x} ${p.y})`} onClick={() => setOpen(on ? null : p.key)} className="cursor-pointer" role="button" aria-label={p.events.map(e => e.title).join('; ')}>
         <circle r={26} fill={on ? '#fff' : 'transparent'} fillOpacity={on ? 0.35 : 0} />{/* a finger-sized target; lit when open */}
-        <image href={n > 1 ? '/images/night-hat-solid.png' : '/images/night-hat.png'} x={-w / 2} y={-h / 2} width={w} height={h} />
-        {n > 1 && <text textAnchor="middle" x={-w * 0.03} y={h * 0.27} fontSize={w * 0.36} fontWeight={700} fill={NAVY} style={{ fontFamily: TEXT, pointerEvents: 'none' }}>{n}</text>}
+        <image href={n > 1 ? '/images/night-hat-solid.png?v=2' : '/images/night-hat.png?v=2'} x={-w / 2} y={-h / 2} width={w} height={h} />
+        {n > 1 && <text textAnchor="middle" x={-w * 0.03} y={h * 0.27} fontSize={w * 0.36} fontWeight={700} fill="#fff" style={{ fontFamily: TEXT, pointerEvents: 'none' }}>{n}</text>}
       </g>
     )
   }
