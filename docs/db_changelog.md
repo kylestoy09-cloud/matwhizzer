@@ -7,7 +7,7 @@
 - **Migration:** `docs/migrations/20261218_article_photos_bucket.sql`
 - **Change:** new public storage bucket `article-photos` (JPG / PNG / WebP, 4 MB each). No table change: a box's pictures are kept in the edition's `tabs` JSON (`photos`, one list per box: `{ url, caption? }`) in `boys_seven_things` / `girls_seven_things`.
 - **Readers / writers:** `/api/admin/seven-things/photo` (upload), `/api/admin/seven-things` (saves `photos`, only urls in this bucket), `src/lib/sevenThingsShared.ts` (`cleanPhotos`, `publicShape`), `SevenThingsEdition.tsx` (shows them), the 7 Things Hub boxes.
-- **Status:** written 2026-12-18; NOT run yet (uploads say so until it is).
+- **Status:** run by Kyle 2026-12-18 (verify returned the bucket: public, JPG/PNG/WebP, 4194304).
 
 ## 2026-12-15 — girls_wrestler_home_schools (a girl's own school on a team of several schools)
 
