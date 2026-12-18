@@ -57,7 +57,8 @@ for f in sorted(glob.glob('public/social/*.png')):
         # nothing's blocked"), so the design starts 250px down and that strip only carries the design's first row on (a
         # corner badge hangs from the edge). The bottom gets a small buffer only — Kyle, same day: "too much at the
         # bottom … if you want to add a buffer, make it no taller than the height of the mat whizzer text" (about 70px).
-        top, bottom = (250, 70) if folder == 'story' else (0, 0)
+        # The top was cut the same way after ("the graphics start way too low, they need to be stretched to the top").
+        top, bottom = (90, 70) if folder == 'story' else (0, 0)
         extra = H - 1080 - top - bottom
         parts = stretch(im, a, extra) or mirror(im, extra)
         if top:

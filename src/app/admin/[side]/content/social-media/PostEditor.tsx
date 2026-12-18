@@ -82,9 +82,9 @@ function drawDesign(x: CanvasRenderingContext2D, d: Design, gender: 'M' | 'F', r
   }
   // the editor's marks (never in the download)
   if (sel !== undefined && d.size === 'story') {   // Instagram covers a story's top and bottom with its own buttons
-    x.fillStyle = 'rgba(255,0,255,0.10)'; x.fillRect(0, 0, W, 250); x.fillRect(0, H - 70, W, 70)
-    x.fillStyle = '#f0f'; x.fillRect(0, 249, W, 2); x.fillRect(0, H - 71, W, 2)
-    x.font = '600 26px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Instagram covers this strip', W / 2, 225); x.fillText('Keep clear', W / 2, H - 35)
+    x.fillStyle = 'rgba(255,0,255,0.10)'; x.fillRect(0, 0, W, 90); x.fillRect(0, H - 70, W, 70)
+    x.fillStyle = '#f0f'; x.fillRect(0, 89, W, 2); x.fillRect(0, H - 71, W, 2)
+    x.font = '600 26px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Keep clear', W / 2, 45); x.fillText('Keep clear', W / 2, H - 35)
   }
   if (guides?.v) { x.fillStyle = '#f0f'; x.fillRect(W / 2 - 1, 0, 2, H) }
   if (guides?.h) { x.fillStyle = '#f0f'; x.fillRect(0, H / 2 - 1, W, 2) }
@@ -412,7 +412,7 @@ export function PostEditor({ gender }: { gender: 'M' | 'F' }) {
           <canvas ref={canvas} tabIndex={0} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}
             className="block w-full border border-slate-300 bg-slate-100 outline-none" style={{ touchAction: 'none', aspectRatio: `${W} / ${H}` }} />
         </div>
-        {design.size === 'story' && <p className="text-xs text-fuchsia-700">The pink strip at the top is where Instagram puts its own buttons on a story; the thin one at the bottom is a small buffer. They are not in the download; keep words and logos between them.</p>}
+        {design.size === 'story' && <p className="text-xs text-fuchsia-700">The thin pink strips are a small buffer at the top and bottom of a story. They are not in the download; keep words and logos between them.</p>}
         <p className="text-xs text-slate-500">Press a piece to pick it, drag to move it (it catches on the middle). The square corner sizes it, the round knob turns it. Two fingers size it on a phone.</p>
       </div>
 

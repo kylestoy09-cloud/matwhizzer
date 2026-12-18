@@ -18,7 +18,8 @@ export const THEMES: Theme[] = [
 ]
 /** Instagram's own buttons cover the top and bottom of a story */
 // (bottom: a small buffer only, no taller than the MAT WHIZZER lettering — Kyle 2026-12-18: "too much at the bottom")
-export const STORY_SAFE = { top: 250, bottom: 70 }
+// (top: cut to 90 the same day — "the graphics start way too low, they need to be stretched to the top")
+export const STORY_SAFE = { top: 90, bottom: 70 }
 // strong: bold on a highlight band (in-state on a podium); dim: faded (out of state); head: a section line (a weight)
 export type GRow = { cells: string[]; strong?: boolean; dim?: boolean; head?: boolean; group?: string }
 export type GTable = { kicker: string; title: string; sub?: string; headers?: string[]; rows: GRow[]; note?: string }
@@ -36,13 +37,27 @@ async function frame(x: CanvasRenderingContext2D, size: PostSize, th: Theme, f: 
   const top = size === 'story' ? STORY_SAFE.top : 0, bottom = size === 'story' ? STORY_SAFE.bottom : 0
   x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.fillStyle = th.bg; x.fillRect(0, 0, W, H)
   let L = 70, R = W - 70, y = top + 64, foot = H - bottom - 56
+  let hL: number | undefined, hR: number | undefined, bodyTop = 0   // a title range apart from the list's, and where the list may start
   if (th.tpl) {
     // the template's tall copy; the type goes in the template's own open space (clear of its badge and bar)
     try { const im = await loadImg(size === 'square' ? th.tpl.src : th.tpl.src.replace('/social/', `/social/${size}/`)); x.drawImage(im, 0, 0, W, H) } catch { /* the color stays */ }
-    const a = th.tpl.area
+    const a = th.tpl.area, rk = th.tpl.rank
     L = a.left; R = a.right; y = top + a.top + 10; foot = H - bottom - (1080 - a.bottom) + 44
-    if (th.panel) { x.fillStyle = th.panel; x.fillRect(L - 30, y - 26, R - L + 60, foot - 58 - y + 52) }
+    // Keeping the title off the Jersey stamp (Kyle 2026-12-18: "the nj stamps is overlapping on titles") and the list
+    // up near the top ("the graphics start way too low"): the title sits beside a top-corner stamp, not under it,
+    // and the list starts below the stamp at full width.
+    if (rk) { hL = rk.titleLeft + (rk.titleLeft > 200 ? 50 : 0); hR = rk.titleRight; y = top + rk.titleTop; L = rk.left; R = rk.right; bodyTop = top + rk.rowsTop - 40 }
+    else if (a.top >= 250) {
+      const navy = (px: number, py: number) => { const d = x.getImageData(px, py, 1, 1).data; return d[0] < 45 && d[1] < 55 && d[2] < 95 }
+      const mid = navy(W / 2, top + 60), left = !mid && navy(60, top + 60), right = !mid && navy(W - 60, top + 60)
+      hL = left ? 330 : a.left; hR = right ? W - 330 : a.right; y = top + 56; bodyTop = left || right ? top + 300 : 0
+    }
+    // a photo's dark panel goes behind the title only as wide as the title (the stamp stays clear), then full width behind the list
+    if (th.panel) { const split = Math.max(bodyTop, y + 236) - 14; x.fillStyle = th.panel; x.fillRect((hL ?? L) - 30, y - 26, (hR ?? R) - (hL ?? L) + 60, split - (y - 26)); x.fillRect(L - 30, split, R - L + 60, foot - 32 - split) }
   }
+  const bL = L, bR = R
+  if (hL !== undefined) L = hL
+  if (hR !== undefined) R = hR
   x.textBaseline = 'alphabetic'; x.textAlign = 'left'
   x.fillStyle = th.kicker ?? th.accent; x.font = `700 34px ${f.body}`; x.fillText(head.kicker.toUpperCase().split('').join(' '), L, y + 30); y += 52
   let px = 92; x.font = `700 ${px}px ${f.title}`
@@ -52,9 +67,9 @@ async function frame(x: CanvasRenderingContext2D, size: PostSize, th: Theme, f: 
   x.fillStyle = th.accent; x.fillRect(L, y + 10, R - L, 8); y += 40
   // the foot: hat left, site name right
   const fy = foot
-  if (!th.tpl) try { const hat = await loadImg(th.hat); const hh = 64, hw = (hh * hat.width) / hat.height; x.drawImage(hat, L, fy - hh / 2 - 4, hw, hh) } catch { /* the hat is decoration */ }
-  if (!th.tpl) { x.fillStyle = th.text; x.font = `700 38px ${f.title}`; x.textAlign = 'right'; x.fillText('MATWHIZZER.COM', R, fy + 10); x.textAlign = 'left' }
-  return { L, R, top: y, bottom: fy - 58, W, H }
+  if (!th.tpl) try { const hat = await loadImg(th.hat); const hh = 64, hw = (hh * hat.width) / hat.height; x.drawImage(hat, bL, fy - hh / 2 - 4, hw, hh) } catch { /* the hat is decoration */ }
+  if (!th.tpl) { x.fillStyle = th.text; x.font = `700 38px ${f.title}`; x.textAlign = 'right'; x.fillText('MATWHIZZER.COM', bR, fy + 10); x.textAlign = 'left' }
+  return { L: bL, R: bR, top: Math.max(y, bodyTop), bottom: fy - 58, W, H }
 }
 
 /** rows that fit one page at a readable size; pages break between groups when rows carry one */

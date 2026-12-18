@@ -167,7 +167,6 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
           {ready ? <canvas ref={canvas} className="block w-full border border-slate-300" style={{ aspectRatio: `${W} / ${H}` }} />
             : <div className="flex items-center justify-center border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500" style={{ aspectRatio: `${W} / ${H}` }}>{source === 'schedule' ? 'Check the matches to list.' : source === 'report' ? 'Pick an edition with a completed Daily Report.' : source === 'tournament' ? 'Pick a tournament with results in.' : 'Loading…'}</div>}
         </div>
-        {size === 'story' && <p className="text-xs text-slate-500">Story: the top strip is left plain on purpose. Instagram puts its own buttons there.</p>}
       </div>
 
       <div className="min-w-0 space-y-4">
