@@ -22,7 +22,7 @@ export const THEMES: Theme[] = [
 export const STORY_SAFE = { top: 90, bottom: 70 }
 // strong: bold on a highlight band (in-state on a podium); dim: faded (out of state); head: a section line (a weight)
 export type GRow = { cells: string[]; strong?: boolean; dim?: boolean; head?: boolean; group?: string }
-export type GTable = { kicker: string; title: string; sub?: string; headers?: string[]; rows: GRow[]; note?: string }
+export type GTable = { kicker: string; title: string; sub?: string; headers?: string[]; rows: GRow[]; note?: string; dense?: boolean }
 export type Fonts = { title: string; body: string }
 
 const imgs = new Map<string, HTMLImageElement>()
@@ -73,10 +73,12 @@ async function frame(x: CanvasRenderingContext2D, size: PostSize, th: Theme, f: 
 }
 
 /** rows that fit one page at a readable size; pages break between groups when rows carry one */
-export function paginate(rows: GRow[], size: PostSize, onePerGroup = false): GRow[][] {
+export function paginate(rows: GRow[], size: PostSize, onePerGroup = false, dense = false): GRow[][] {
   // a podium: one weight to a graphic (Kyle 2026-12-18: "entire podium for tournaments should only be one weight")
   if (onePerGroup) { const by: GRow[][] = []; for (const r of rows) { const g = by[by.length - 1]; if (g && g[0].group === r.group) g.push(r); else by.push([r]) } return by.length ? by : [[]] }
-  const cap = size === 'story' ? 18 : size === 'portrait' ? 16 : 14   // a full set of weight classes fits one page
+  // a full set of weight classes fits one page; a dense list (the night schedule) packs in far more — a night can have
+  // 10-15 ranked matches (Kyle 2026-12-18: "needs to be able to handle way more volume that is way too spread out")
+  const cap = dense ? (size === 'story' ? 28 : size === 'portrait' ? 22 : 17) : size === 'story' ? 18 : size === 'portrait' ? 16 : 14
   if (rows.length <= cap) return [rows]
   const groups: GRow[][] = []
   for (const r of rows) { const g = groups[groups.length - 1]; if (g && r.group !== undefined && g[0].group === r.group) g.push(r); else groups.push([r]) }
@@ -94,11 +96,11 @@ export async function drawTable(c: HTMLCanvasElement, size: PostSize, th: Theme,
   const x = c.getContext('2d')!
   const box = await frame(x, size, th, f, { kicker: t.kicker, title: t.title, sub: [t.sub, pages > 1 && !page[0]?.head ? `${pageNo} of ${pages}` : ''].filter(Boolean).join('  ·  ') })
   const n = page.length + (t.headers ? 0.7 : 0) + (t.note ? 0.8 : 0)
-  const rowH = Math.min(104, Math.max(40, (box.bottom - box.top) / Math.max(n, 1)))
+  const rowH = Math.min(t.dense ? 60 : 104, Math.max(40, (box.bottom - box.top) / Math.max(n, 1)))   // dense rows stay tight, never stretched to fill
   const cols = Math.max(...page.filter(r => !r.head).map(r => r.cells.length), t.headers?.length ?? 0, 1)
   const numeric = Array.from({ length: cols }, (_, i) => i > 0 && page.filter(r => !r.head).every(r => NUMERIC.test(r.cells[i] ?? '')))
   // the type shrinks until the columns fit; past that the widest column is cut with …
-  let px = Math.round(rowH * 0.56), widths: number[] = []
+  let px = Math.round(rowH * (t.dense ? 0.62 : 0.56)), widths: number[] = []
   const gap = () => px * 0.7
   const measure = () => { widths = Array.from({ length: cols }, (_, i) => Math.max(...page.filter(r => !r.head).map(r => { x.font = `${r.strong ? 800 : 600} ${px}px ${f.body}`; return x.measureText(r.cells[i] ?? '').width }), (() => { x.font = `700 ${px * 0.62}px ${f.body}`; return t.headers?.[i] ? x.measureText(t.headers[i].toUpperCase()).width : 0 })())); return widths.reduce((a, b) => a + b, 0) + gap() * (cols - 1) }
   while (measure() > box.R - box.L && px > 26) px -= 1

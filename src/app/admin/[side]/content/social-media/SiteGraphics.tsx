@@ -133,7 +133,7 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
   const table: GTable | null = useMemo(() => {
     if (source === 'schedule' && night) return {
       kicker: `${side} wrestling  ·  ${dayLabel(night.date)}`, title: title || nightHeading(night.date, night.today ?? null).replace(' in Jersey', "'s Schedule"),
-      rows: split ? splitRows : picked.map(e => line(e)), note: picked.length < events.length ? `${events.length} events in all at matwhizzer.com` : undefined,
+      dense: true, rows: split ? splitRows : picked.map(e => line(e)), note: picked.length < events.length ? `${events.length} events in all at matwhizzer.com` : undefined,
     }
     if (source === 'report' && tbl) {
       const keep = tbl.headers.map((_, i) => i).filter(i => !off.has(i))
@@ -153,7 +153,7 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
     return null
   }, [source, night, picked, events.length, tbl, off, count, ed, trn, mode, fade, title, side, split, ranks, sections])
   const byWeight = source === 'tournament' && mode !== 'champs'   // a podium is one weight to a graphic
-  const pages = useMemo(() => (table ? paginate(table.rows, size, byWeight) : [[]]), [table, size, byWeight])
+  const pages = useMemo(() => (table ? paginate(table.rows, size, byWeight, !!table.dense) : [[]]), [table, size, byWeight])
   const pageNo = Math.min(page, pages.length - 1)
 
   const draw = async (c: HTMLCanvasElement, p = pageNo) => {
