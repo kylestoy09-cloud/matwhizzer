@@ -9,7 +9,7 @@ import map from '@/data/njMap.json'
 import { fontsCss } from '@/lib/siteLook'
 import type { MapEvent, MapPoint, NightMap as Data } from '@/lib/nightMap'
 
-const RED = '#d4192a', NAVY = '#0b1f3f', PAPER = '#f4efe2'
+const RED = '#d4192a', NAVY = '#0b1f3f'
 const HEAD = "'Stardos Stencil', sans-serif", TEXT = "'Roboto Condensed', sans-serif"
 const KIND: Record<MapEvent['kind'], string> = { dual: 'Dual', tri: 'Tri', quad: 'Quad', dual_tournament: 'Dual tournament', tournament: 'Tournament' }
 const big = (e: MapEvent) => e.kind === 'tournament' || e.kind === 'dual_tournament'
@@ -67,26 +67,24 @@ function EventCard({ e }: { e: MapEvent }) {
 export function NightMap({ data, mobile }: { data: Data; mobile?: boolean }) {
   const [open, setOpen] = useState<string | null>(null)
   const point = data.points.find(p => p.key === open) ?? null
+  // Each place is a Mat Whizzer hat in light blue (Kyle 2026-12-17: "use the light blue logos"); several close together
+  // are one hat filled in whole, with the count in it ("just fill in the entire hat and put the number in it")
+  const HAT = map.hat as { w: number; h: number; blue: string }
   const mark = (p: MapPoint) => {
-    const n = p.events.length, on = p.key === open, tourn = p.events.some(big)
-    const r = n > 1 ? 15 : 10
+    const n = p.events.length, on = p.key === open
+    const w = (n > 1 ? 50 : 36) * (on ? 1.25 : 1), h = w * HAT.h / HAT.w
     return (
       <g key={p.key} transform={`translate(${p.x} ${p.y})`} onClick={() => setOpen(on ? null : p.key)} className="cursor-pointer" role="button" aria-label={p.events.map(e => e.title).join('; ')}>
-        <circle r={24} fill="transparent" />{/* a finger-sized target */}
-        {tourn && n === 1
-          ? <rect x={-r} y={-r} width={r * 2} height={r * 2} transform="rotate(45)" fill={on ? '#000' : NAVY} stroke="#000" strokeWidth={3} />
-          : <circle r={r} fill={on ? '#000' : tourn ? NAVY : RED} stroke="#000" strokeWidth={3} />}
-        {n > 1 && <text textAnchor="middle" dy={6} fontSize={17} fontWeight={700} fill="#fff" style={{ fontFamily: TEXT, pointerEvents: 'none' }}>{n}</text>}
+        <circle r={26} fill={on ? '#fff' : 'transparent'} fillOpacity={on ? 0.35 : 0} />{/* a finger-sized target; lit when open */}
+        <image href={n > 1 ? '/images/night-hat-solid.png' : '/images/night-hat.png'} x={-w / 2} y={-h / 2} width={w} height={h} />
+        {n > 1 && <text textAnchor="middle" x={-w * 0.03} y={h * 0.27} fontSize={w * 0.36} fontWeight={700} fill={NAVY} style={{ fontFamily: TEXT, pointerEvents: 'none' }}>{n}</text>}
       </g>
     )
   }
   const stateSvg = (
-    <svg viewBox="150 70 570 1075" className="block h-auto w-full select-none" role="img" aria-label="New Jersey, with a point for each place there is wrestling">
-      <polygon points={(map.fill as number[][]).map(p => p.join(',')).join(' ')} fill={PAPER} />
-      {/* Kyle's own outline (Graphics/New Jersey.svg, 2026-12-17), drawn exactly as the file has it */}
-      {(map.outline as string[]).map((d, i) => (map.stroked as boolean[])[i]
-        ? <path key={i} d={d} fill="#000" fillRule="evenodd" stroke="#000" strokeWidth={1} strokeLinejoin="round" />
-        : <path key={i} d={d} fill="#000" />)}
+    <svg viewBox="150 70 570 1075" className="block h-auto w-full select-none" role="img" aria-label="New Jersey, with a hat for each place there is wrestling">
+      {/* Kyle's own drawing of the state with its counties (Graphics/NJ w- Counties.svg, 2026-12-17), exactly as the file has it */}
+      {(map.paths as { d: string; fill: string; rule: string }[]).map((q, i) => <path key={i} d={q.d} fill={q.fill} fillRule={q.rule as 'nonzero' | 'evenodd'} />)}
       {[...data.points].sort((a, b) => a.events.length - b.events.length).map(mark)}
     </svg>
   )
@@ -118,11 +116,7 @@ export function NightMap({ data, mobile }: { data: Data; mobile?: boolean }) {
         : mobile
           ? <div className="space-y-3"><div className="mx-auto max-w-[300px]">{stateSvg}</div>{side}</div>
           : <div className="grid grid-cols-[minmax(0,380px)_minmax(0,1fr)] items-start gap-6">{stateSvg}{side}</div>}
-      <p className="mt-2 flex flex-wrap gap-x-4 text-[11px] text-slate-500">
-        <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full border border-black align-middle" style={{ background: RED }} />Dual, tri or quad</span>
-        <span><span className="mr-1 inline-block h-2.5 w-2.5 rotate-45 border border-black align-middle" style={{ background: NAVY }} />Tournament</span>
-        <span>A number = that many close together</span>
-      </p>
+      <p className="mt-2 text-[11px] text-slate-500">A hat is a place with wrestling that night. A filled hat with a number is that many close together.</p>
     </section>
   )
 }
