@@ -18,6 +18,19 @@ const big = (e: MapEvent) => e.kind === 'tournament' || e.kind === 'dual_tournam
 const clock = (t: string | null) => { const m = /^(\d{1,2}):(\d{2})/.exec(t ?? ''); if (!m) return null; const h = +m[1]; return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}` }
 const dayLabel = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
 
+// The heading by day (Kyle 2026-12-18): "Tonight in Jersey"; the day before "Yesterday in Jersey", the day after
+// "Tomorrow in Jersey"; any other day its date, "Dec. 12th in Jersey".
+const MONTHS = ['Jan.', 'Feb.', 'March', 'April', 'May', 'June', 'July', 'Aug.', 'Sept.', 'Oct.', 'Nov.', 'Dec.']
+const nth = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
+function heading(date: string, today: string | null): string {
+  const days = today ? Math.round((Date.parse(`${date}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400000) : 0
+  if (days === 0) return 'Tonight in Jersey'
+  if (days === -1) return 'Yesterday in Jersey'
+  if (days === 1) return 'Tomorrow in Jersey'
+  const [, m, d] = date.split('-').map(Number)
+  return `${MONTHS[m - 1]} ${nth(d)} in Jersey`
+}
+
 function Wrestlers({ list }: { list: MapEvent['field'] }) {
   if (!list.length) return <p className="text-[11px] text-slate-400">No rated wrestlers yet</p>
   return (
@@ -130,7 +143,7 @@ export function NightMap({ data: first, mobile }: { data: Data; mobile?: boolean
     <section style={{ fontFamily: TEXT }}>
       <style>{fontsCss(['Stardos Stencil', 'Roboto Condensed'])}</style>
       <div className="mb-2 text-center">
-        <h2 className="text-2xl uppercase leading-none text-slate-900" style={{ fontFamily: HEAD }}>{!today || data.date === today ? 'Tonight in Jersey' : 'In Jersey'}</h2>
+        <h2 className="text-2xl uppercase leading-none text-slate-900" style={{ fontFamily: HEAD }}>{heading(data.date, today)}</h2>
         <div className="mt-1.5 flex items-center justify-center gap-2.5">
           {arrow('prev')}
           <span className={`min-w-[190px] text-[13px] text-slate-700 ${busy ? 'opacity-50' : ''}`}>{dayLabel(data.date)} · {data.total} {data.total === 1 ? 'event' : 'events'}</span>
