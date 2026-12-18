@@ -97,7 +97,7 @@ export function NightMap({ data, mobile }: { data: Data; mobile?: boolean }) {
             {point.events.length > 1 && <p className="text-[11px] font-bold uppercase tracking-widest text-slate-500">{point.events.length} here</p>}
             {point.events.map(e => <EventCard key={e.id} e={e} />)}
           </>
-        : <p className="border-2 border-dashed border-slate-300 px-3 py-6 text-center text-[13px] text-slate-500">Tap a point to see the match-up and each team&apos;s highest rated wrestlers.</p>}
+        : <p className="border-2 border-dashed border-slate-300 px-3 py-6 text-center text-[13px] text-slate-500">Tap a hat to see the match-up and each team&apos;s highest rated wrestlers.</p>}
       {data.unplaced.length > 0 && (
         <details className="text-[12px] text-slate-600">
           <summary className="cursor-pointer font-semibold">Also on the schedule, site not on the map ({data.unplaced.length})</summary>
