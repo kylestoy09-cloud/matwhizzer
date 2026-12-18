@@ -1,5 +1,5 @@
-// A picture for a 7 Things box (Kyle 2026-12-18): POST form { gender, file } → uploaded to the public article-photos
-// bucket (docs/migrations/20261218_article_photos_bucket.sql) → { url }. The hub keeps the url on the box and saves it
+// A picture for a 7 Things article (Kyle 2026-12-18): POST form { gender, file } → uploaded to the public article-photos
+// bucket (docs/migrations/20261218_article_photos_bucket.sql) → { url }. The hub keeps the url on the edition and saves it
 // with the edition; nothing is saved here. Admin only.
 import { NextRequest, NextResponse } from 'next/server'
 import { randomUUID } from 'crypto'

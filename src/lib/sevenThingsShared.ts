@@ -57,26 +57,27 @@ export function weekRowOrder(headers: string[], rows: string[][]): number[] {
 // refs (the hub's This Week's Report only): each row's edition and line, so a box there can take the line off (Kyle 2026-12-08)
 export type Report = { completed_at: string; tables: { panel: string; headers: string[]; rows: string[][]; refs?: { edition: string; pick: string }[] }[] }
 // tags: one list per box, the locked #tags (Kyle 2026-12-09; unset on tabs saved before)
-// photos: one list per box, the pictures shown under that box's words (Kyle 2026-12-18: "the option to add a picture or
-// pictures to the 7 things article"; unset on tabs saved before)
+// The article's pictures (Kyle 2026-12-18: "the option to add a picture or pictures to the 7 things article … pictures for
+// the entire article not for each line - it should go under the header box above the daily report buttons"): one list
+// per edition, shown under the header on every tab. Optional; most editions have none.
 export type Photo = { url: string; caption?: string }
-export const MAX_PHOTOS = 6   // per box
+export const MAX_PHOTOS = 6   // per edition
 export const PHOTO_BUCKET = 'article-photos'
-export type Tab = { key: string; label: string; on: boolean; things: string[]; report_on: boolean; picks: Pick[]; report: Report | null; tags?: BoxTag[][]; photos?: Photo[][] }
-/** a tab's pictures as saved: one list per box, only pictures in our own article-photos bucket, captions as plain text */
-export function cleanPhotos(raw: unknown, boxes: number): Photo[][] {
-  const lists = Array.isArray(raw) ? raw : []
-  return Array.from({ length: boxes }, (_, i) => (Array.isArray(lists[i]) ? lists[i] : []).slice(0, MAX_PHOTOS).flatMap((p: Partial<Photo>): Photo[] => {
+export type Tab = { key: string; label: string; on: boolean; things: string[]; report_on: boolean; picks: Pick[]; report: Report | null; tags?: BoxTag[][] }
+/** an edition's pictures as saved: only pictures in our own article-photos bucket, captions as plain text */
+export function cleanPhotos(raw: unknown): Photo[] {
+  return (Array.isArray(raw) ? raw : []).slice(0, MAX_PHOTOS).flatMap((p: Partial<Photo>): Photo[] => {
     const url = String(p?.url ?? '')
     if (!new RegExp(`^https://[a-z0-9]+\\.supabase\\.co/storage/v1/object/public/${PHOTO_BUCKET}/[A-Za-z0-9/_.-]+$`).test(url)) return []
     const caption = String(p?.caption ?? '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, 200)
     return [{ url, ...(caption ? { caption } : {}) }]
-  }))
+  })
 }
 export type Edition = {
   id: string; season_id: number; kind: Kind; title: string; covers_date: string | null
   status: 'draft' | 'scheduled'; publish_at: string | null; issue: number | null; tabs: Tab[]
   author?: string | null   // the author line (Kyle 2026-12-10); empty = DEFAULT_AUTHOR
+  photos?: Photo[] | null   // the article's pictures (Kyle 2026-12-18); none on most editions
   created_at: string; updated_at: string; created_by: string | null; published_by: string | null
 }
 
@@ -285,11 +286,10 @@ export function cleanTags(raw: unknown, things: string[]): BoxTag[][] {
 
 // ── the reader's view ─────────────────────────────────────────────────────────────────────────────────────────────
 
-// photos: the pictures under each shown box, in step with `things` (absent when the tab has none)
-export type PublicTab = { key: string; label: string; things: string[]; report: Report | null; photos?: Photo[][] }
+export type PublicTab = { key: string; label: string; things: string[]; report: Report | null }
 // covers: the match day (From Yesterday) / report day; tournaments: that day's Tournament Report is in the edition and has
 // results to show (set where the edition is read for a page: src/lib/sevenThingsPublic.ts withTournaments)
-export type PublicEdition = { id: string; title: string; issue: number | null; date: string; publish_at: string | null; live: boolean; author?: string; tabs: PublicTab[]; covers?: string | null; tournaments?: boolean }
+export type PublicEdition = { id: string; title: string; issue: number | null; date: string; publish_at: string | null; live: boolean; author?: string; tabs: PublicTab[]; covers?: string | null; tournaments?: boolean; photos?: Photo[] }
 
 /** What a reader sees: the tabs that are on, their filled boxes in order, and the report when it's on and completed */
 export function publicShape(e: Edition, g: Side, now = new Date()): PublicEdition {
@@ -300,12 +300,8 @@ export function publicShape(e: Edition, g: Side, now = new Date()): PublicEditio
     // the tab's report: the completed one, else its checked lines as they stand (Kyle 2026-12-08: Preview showed no
     // report for 32 checked lines because Complete Report hadn't been clicked)
     // tagged names (#tags) link to their profiles
-    // a box shows when it has words or a picture; its pictures ride beside it
-    tabs: e.tabs.filter(t => t.on).map(t => {
-      const shown = t.things.map((x, i) => ({ x, i })).filter(({ x, i }) => plain(x) || (t.photos?.[i]?.length ?? 0) > 0)
-      const photos = shown.map(({ i }) => t.photos?.[i] ?? [])
-      return { key: t.key, label: t.label, things: shown.map(({ x, i }) => (plain(x) ? linkTags(x, t.tags?.[i], g) : '')), report: !t.report_on ? null : t.report ?? (t.picks?.length ? buildReport(t.picks, now) : null), ...(photos.some(l => l.length) ? { photos } : {}) }
-    }),
+    tabs: e.tabs.filter(t => t.on).map(t => ({ key: t.key, label: t.label, things: t.things.flatMap((x, i) => (plain(x) ? [linkTags(x, t.tags?.[i], g)] : [])), report: !t.report_on ? null : t.report ?? (t.picks?.length ? buildReport(t.picks, now) : null) })),
+    ...(e.photos?.length ? { photos: cleanPhotos(e.photos) } : {}),
   }
 }
 

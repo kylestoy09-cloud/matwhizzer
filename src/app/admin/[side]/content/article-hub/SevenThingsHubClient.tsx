@@ -95,7 +95,7 @@ export function SevenThingsHubClient({ gender, matchDay }: { gender: 'M' | 'F'; 
       savingRef.current = true
       const v = verRef.current, id = ed.id
       try {
-        await call({ gender, action: 'save', id, title: ed.title, author: ed.author ?? DEFAULT_AUTHOR, covers_date: ed.covers_date, tabs: ed.tabs })
+        await call({ gender, action: 'save', id, title: ed.title, author: ed.author ?? DEFAULT_AUTHOR, photos: ed.photos ?? [], covers_date: ed.covers_date, tabs: ed.tabs })
         if (verRef.current === v) setEd(cur => { if (cur?.id === id) setDirty(false); return cur })
         setAutoState({ ok: true, at: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) })
       } catch {
@@ -127,7 +127,7 @@ export function SevenThingsHubClient({ gender, matchDay }: { gender: 'M' | 'F'; 
   const save = (complete?: { key: string; report: true | null }) => run(async () => {
     if (!ed) return
     const tabs = ed.tabs.map(t => (complete && t.key === complete.key ? { ...t, report: complete.report } : t))
-    const { edition } = await call<{ edition: Edition }>({ gender, action: 'save', id: ed.id, title: ed.title, author: ed.author ?? DEFAULT_AUTHOR, covers_date: ed.covers_date, tabs })
+    const { edition } = await call<{ edition: Edition }>({ gender, action: 'save', id: ed.id, title: ed.title, author: ed.author ?? DEFAULT_AUTHOR, photos: ed.photos ?? [], covers_date: ed.covers_date, tabs })
     setEd(edition); setDirty(false); setMsg(complete ? (complete.report ? 'Report completed.' : 'Report cleared.') : 'Saved.')
   })
 
@@ -138,7 +138,7 @@ export function SevenThingsHubClient({ gender, matchDay }: { gender: 'M' | 'F'; 
 
   const publish = () => run(async () => {
     if (!ed) return
-    if (dirty) await call({ gender, action: 'save', id: ed.id, title: ed.title, author: ed.author ?? DEFAULT_AUTHOR, covers_date: ed.covers_date, tabs: ed.tabs })
+    if (dirty) await call({ gender, action: 'save', id: ed.id, title: ed.title, author: ed.author ?? DEFAULT_AUTHOR, photos: ed.photos ?? [], covers_date: ed.covers_date, tabs: ed.tabs })
     if (!confirm('Publish this 7 Things? It goes on the site right away.')) return
     const { edition } = await call<{ edition: Edition }>({ gender, action: 'publish', id: ed.id })
     await refresh(edition)
@@ -378,6 +378,7 @@ function Workspace({ ed, gender, options, days, patchEd, patchTab, active: kept,
           <label className="text-slate-600">Report day <input type="date" disabled={!draft} value={ed.covers_date ?? ''} onChange={e => patchEd(x => ({ ...x, covers_date: e.target.value }))} className="ml-1 border border-slate-300 px-2 py-1 font-mono text-sm" /></label>
         </div>
       )}
+      <ArticlePhotos list={ed.photos ?? []} gender={gender} locked={false} onChange={list => patchEd(x => ({ ...x, photos: list }))} />
 
       {/* the tabs: on / silent; blank adds and removes, and turns each report on or off */}
       <div className="border border-slate-200">
@@ -425,7 +426,7 @@ function Workspace({ ed, gender, options, days, patchEd, patchTab, active: kept,
                 })} />
               <Boxes key={`${ed.id}-${tab.key}`} tab={tab} gender={gender} date={ed.covers_date} box={box} setBox={setBox}
                 tray={i => trays[trayKey(i)] ?? null} clearTray={i => setTrays(t => { const n = { ...t }; delete n[trayKey(i)]; return n })}
-                onChange={(things, tags, photos) => patchTab(tab.key, t => ({ ...t, things, tags, photos }))} />
+                onChange={(things, tags) => patchTab(tab.key, t => ({ ...t, things, tags }))} />
             </div>
             <ReportSide tab={tab} box={box} note={picking} onPick={pick} />
           </div>
@@ -461,12 +462,10 @@ function ReportSide({ tab, box, note, onPick }: { tab: Tab; box: number | null; 
 /** the 7 boxes, ranked: ▲ ▼ move a box (its tags go with it); the number is its place; under each box a card per #tag */
 function Boxes({ tab, gender, date, box, setBox, tray, clearTray, onChange }: {
   tab: Tab; gender: 'M' | 'F'; date: string | null; box: number | null; setBox: (i: number | null) => void
-  tray: (i: number) => People | null; clearTray: (i: number) => void; onChange: (things: string[], tags: BoxTag[][], photos: Photo[][]) => void
+  tray: (i: number) => People | null; clearTray: (i: number) => void; onChange: (things: string[], tags: BoxTag[][]) => void
 }) {
   const tags = tab.things.map((_, i) => tab.tags?.[i] ?? [])
-  // each box's pictures (Kyle 2026-12-18); they move with the box
-  const photos = tab.things.map((_, i) => tab.photos?.[i] ?? [])
-  const change = (things: string[], t: BoxTag[][], ph: Photo[][] = photos) => onChange(things, t, ph)
+  const change = onChange
   // each box's "put this in where the cursor was" (RichBox registers it)
   const inserters = useRef<Record<number, (frag: string) => string | null>>({})
   const put = (i: number, frag: string, tag?: BoxTag) => {
@@ -478,7 +477,7 @@ function Boxes({ tab, gender, date, box, setBox, tray, clearTray, onChange }: {
   }
   const move = (i: number, d: number) => {
     const j = i + d; if (j < 0 || j >= tab.things.length) return
-    const n = [...tab.things], t = [...tags], ph = [...photos]; [n[i], n[j]] = [n[j], n[i]]; [t[i], t[j]] = [t[j], t[i]]; [ph[i], ph[j]] = [ph[j], ph[i]]; change(n, t, ph)
+    const n = [...tab.things], t = [...tags]; [n[i], n[j]] = [n[j], n[i]]; [t[i], t[j]] = [t[j], t[i]]; change(n, t)
   }
   return (
     <div className="divide-y divide-slate-100">
@@ -505,11 +504,10 @@ function Boxes({ tab, gender, date, box, setBox, tray, clearTray, onChange }: {
               onPut={(t, text) => put(i, `${markTagHtml(t, text)}&nbsp;`, { kind: t.kind, id: t.id, text, name: t.name, mark: true })}
               onMatch={id => put(i, `${meetMarkHtml(id, 'match card')}&nbsp;`)} />}
             <TagCards html={html} tags={tags[i]} gender={gender} locked={!tab.on} onChange={(h, list) => { const n = [...tab.things], t = [...tags]; n[i] = h; t[i] = list; change(n, t) }} />
-            <BoxPhotos list={photos[i]} gender={gender} locked={!tab.on} onChange={list => { const ph = [...photos]; ph[i] = list; change(tab.things, tags, ph) }} />
           </div>
         </div>
       ))}
-      <p className="px-3 py-1.5 text-xs text-slate-400">{tab.things.filter((t, i) => plain(t) || photos[i].length > 0).length} of {THINGS} written · empty boxes don&apos;t show · a box with only a picture shows · click a box&apos;s number, then report lines, to drop in names as tags (edit the words inside the highlight freely) · or type # in front of a name (#Collingswood)</p>
+      <p className="px-3 py-1.5 text-xs text-slate-400">{tab.things.filter(t => plain(t)).length} of {THINGS} written · empty boxes don&apos;t show · click a box&apos;s number, then report lines, to drop in names as tags (edit the words inside the highlight freely) · or type # in front of a name (#Collingswood)</p>
     </div>
   )
 }
@@ -517,10 +515,10 @@ function Boxes({ tab, gender, date, box, setBox, tray, clearTray, onChange }: {
 /** Tags (Kyle 2026-12-09: "a # forces a box to pop up for that hashtag under the text box … whatever was #'ed gets searched
  *  and matched to a school or wrestler. if it can't match, i'll just finish up the search … give me a check to lock em
  *  in"). A card per # in the box, in order; a locked one shows who it links to. */
-/** A box's pictures (Kyle 2026-12-18: "the option to add a picture or pictures … i won't be adding a picture to every
- *  article"): a quiet "+ Add picture" under the box; each picture has a caption line and Remove. Shown under the box's
- *  words on the site, in this order. */
-function BoxPhotos({ list, gender, locked, onChange }: { list: Photo[]; gender: 'M' | 'F'; locked: boolean; onChange: (list: Photo[]) => void }) {
+/** The article's pictures (Kyle 2026-12-18: "pictures for the entire article not for each line - it should go under the
+ *  header box above the daily report buttons"; "i won't be adding a picture to every article"): an Add pictures button
+ *  beside the title; each picture has a caption line, its place in the row, and Remove. */
+function ArticlePhotos({ list, gender, locked, onChange }: { list: Photo[]; gender: 'M' | 'F'; locked: boolean; onChange: (list: Photo[]) => void }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const add = async (files: FileList | null) => {
@@ -528,7 +526,7 @@ function BoxPhotos({ list, gender, locked, onChange }: { list: Photo[]; gender: 
     setBusy(true); setError(null)
     let next = [...list]
     for (const file of Array.from(files)) {
-      if (next.length >= MAX_PHOTOS) { setError(`Up to ${MAX_PHOTOS} pictures in one box`); break }
+      if (next.length >= MAX_PHOTOS) { setError(`Up to ${MAX_PHOTOS} pictures in one article`); break }
       const form = new FormData(); form.set('gender', gender); form.set('file', file)
       const d = await fetch('/api/admin/seven-things/photo', { method: 'POST', body: form }).then(r => r.json()).catch(() => ({ error: 'The picture could not be sent' }))
       if (d.error || !d.url) { setError(`${file.name}: ${d.error ?? 'could not be added'}`); break }
@@ -541,7 +539,7 @@ function BoxPhotos({ list, gender, locked, onChange }: { list: Photo[]; gender: 
   const swap = (i: number, j: number) => { const n = [...list]; [n[i], n[j]] = [n[j], n[i]]; onChange(n) }
   if (locked && !list.length) return null
   return (
-    <div className="mt-1.5">
+    <div>
       {list.length > 0 && (
         <div className="mb-1.5 flex flex-wrap gap-2">
           {list.map((p, i) => (
@@ -560,7 +558,8 @@ function BoxPhotos({ list, gender, locked, onChange }: { list: Photo[]; gender: 
       )}
       {!locked && list.length < MAX_PHOTOS && <>
         <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={e => add(e.target.files)} />
-        <button onClick={() => input.current?.click()} disabled={busy} className="text-[11px] text-slate-500 underline hover:text-slate-800 disabled:opacity-50">{busy ? 'Adding…' : list.length ? '+ Add another picture' : '+ Add picture'}</button>
+        <button onClick={() => input.current?.click()} disabled={busy} className="border border-slate-400 bg-white px-2.5 py-1 text-sm font-semibold text-slate-800 hover:border-black disabled:opacity-50">{busy ? 'Adding…' : list.length ? '+ Add another picture' : '+ Add pictures'}</button>
+        <span className="ml-2 text-xs text-slate-500">Optional. They show under the article&apos;s header, above the Article / Daily Report buttons.</span>
       </>}
       {error && <p className="text-[11px] text-red-600">{error}</p>}
     </div>

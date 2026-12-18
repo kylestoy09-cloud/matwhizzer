@@ -35,8 +35,7 @@ export async function sevenThingsNews(g: Side, kind: 'wrestler' | 'school', id: 
     if (!t || !html || !plain(html)) continue
     const pub = publicShape(e, g, now)
     // its number as the edition shows it: empty boxes don't show, so the filled ones are numbered in order
-    // (a box with only a picture shows too, so it counts — Kyle 2026-12-18)
-    const place = t.things.slice(0, box + 1).filter((x, i) => plain(x) || (t.photos?.[i]?.length ?? 0) > 0).length
+    const place = t.things.slice(0, box + 1).filter(x => plain(x)).length
     out.push({ editionId: e.id, title: pub.title, issue: pub.issue, date: pub.date, tab: t.label, place, html: ordinals(linkTags(html, t.tags?.[box], g)), href: `/${side}/insight/daily-report?date=${pub.date}` })
   }
   return out.sort((a, b) => b.date.localeCompare(a.date) || a.place - b.place)

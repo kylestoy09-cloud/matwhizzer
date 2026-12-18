@@ -2,10 +2,17 @@
 
 ---
 
+## 2026-12-18 — seven_things.photos (pictures for the whole 7 Things article)
+
+- **Migration:** `docs/migrations/20261218_seven_things_photos.sql`
+- **Change:** `photos jsonb` on `boys_seven_things` and `girls_seven_things`: the edition's pictures, `[{ url, caption? }]`, files in the `article-photos` bucket. Replaces the per-box `photos` first written into the `tabs` JSON the same day (never used; no edition has any).
+- **Readers / writers:** `/api/admin/seven-things` save (`cleanPhotos`; saves the rest if the column is missing), `publicShape` → `PublicEdition.photos`, `SevenThingsEdition.tsx` (under the header, above the tab buttons), the hub's Add pictures area.
+- **Status:** written 2026-12-18; NOT run yet (pictures can be uploaded but are not kept until it is).
+
 ## 2026-12-18 — article-photos bucket (pictures in the 7 Things article)
 
 - **Migration:** `docs/migrations/20261218_article_photos_bucket.sql`
-- **Change:** new public storage bucket `article-photos` (JPG / PNG / WebP, 4 MB each). No table change: a box's pictures are kept in the edition's `tabs` JSON (`photos`, one list per box: `{ url, caption? }`) in `boys_seven_things` / `girls_seven_things`.
+- **Change:** new public storage bucket `article-photos` (JPG / PNG / WebP, 4 MB each). The pictures' list is the edition's `photos` column (entry above).
 - **Readers / writers:** `/api/admin/seven-things/photo` (upload), `/api/admin/seven-things` (saves `photos`, only urls in this bucket), `src/lib/sevenThingsShared.ts` (`cleanPhotos`, `publicShape`), `SevenThingsEdition.tsx` (shows them), the 7 Things Hub boxes.
 - **Status:** run by Kyle 2026-12-18 (verify returned the bucket: public, JPG/PNG/WebP, 4194304).
 
