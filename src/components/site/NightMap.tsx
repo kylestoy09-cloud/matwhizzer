@@ -83,8 +83,10 @@ export function NightMap({ data, mobile }: { data: Data; mobile?: boolean }) {
   const stateSvg = (
     <svg viewBox="150 70 570 1075" className="block h-auto w-full select-none" role="img" aria-label="New Jersey, with a point for each place there is wrestling">
       <polygon points={(map.fill as number[][]).map(p => p.join(',')).join(' ')} fill={PAPER} />
-      {(map.outline as string[]).map((d, i) => <path key={i} d={d} fill="#000" />)}
-      {(map.bridges as string[]).map((d, i) => <path key={`b${i}`} d={d} fill="none" stroke="#000" strokeWidth={6} strokeLinecap="round" />)}
+      {/* Kyle's own outline (Graphics/New Jersey.svg, 2026-12-17), drawn exactly as the file has it */}
+      {(map.outline as string[]).map((d, i) => (map.stroked as boolean[])[i]
+        ? <path key={i} d={d} fill="#000" fillRule="evenodd" stroke="#000" strokeWidth={1} strokeLinejoin="round" />
+        : <path key={i} d={d} fill="#000" />)}
       {[...data.points].sort((a, b) => a.events.length - b.events.length).map(mark)}
     </svg>
   )

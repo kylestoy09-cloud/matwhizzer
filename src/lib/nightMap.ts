@@ -1,5 +1,5 @@
 // The night map (Kyle 2026-12-17, mock only for now: Aesthetic Tool → Home): the state as Kyle drew it for "Wrestle like
-// you're from Jersey" (its outline without the words, src/data/njMap.json) with a point wherever there is wrestling
+// you're from Jersey" (his outline, Graphics/New Jersey.svg → src/data/njMap.json) with a point wherever there is wrestling
 // that night — a dual at the home team, a tri / quad / tournament at its host. A point opens the match-up and each
 // team's highest rated wrestlers ("ranked wrestlers would be highest rated on the team"). School positions were made
 // once from the schools' addresses and fitted to the drawing, which is not a true map: a point is in the right part
