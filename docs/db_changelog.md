@@ -7,7 +7,7 @@
 - **Migration:** `docs/migrations/20261218_seven_things_photos.sql`
 - **Change:** `photos jsonb` on `boys_seven_things` and `girls_seven_things`: the edition's pictures, `[{ url, caption? }]`, files in the `article-photos` bucket. Replaces the per-box `photos` first written into the `tabs` JSON the same day (never used; no edition has any).
 - **Readers / writers:** `/api/admin/seven-things` save (`cleanPhotos`; saves the rest if the column is missing), `publicShape` → `PublicEdition.photos`, `SevenThingsEdition.tsx` (under the header, above the tab buttons), the hub's Add pictures area.
-- **Status:** written 2026-12-18; NOT run yet (pictures can be uploaded but are not kept until it is).
+- **Status:** run by Kyle 2026-12-18 (verify returned photos_columns = 2).
 
 ## 2026-12-18 — article-photos bucket (pictures in the 7 Things article)
 
