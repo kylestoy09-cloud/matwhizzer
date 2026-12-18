@@ -14,6 +14,7 @@ import { THEMES, templateTheme, dayLabel, drawNight, drawTable, nightHeading, pa
 import type { MapEvent, NightMap } from '@/lib/nightMap'
 import type { Tab } from '@/lib/sevenThingsShared'
 
+type Rank = { state: number | null; sec: string | null; secRank: number | null }
 type Source = 'map' | 'schedule' | 'report' | 'tournament'
 type Listed = { id: string; title: string; issue: number | null; status: string; covers_date: string | null }
 type TRow = { weight: number; place: number; name: string; school: string; nj: boolean }
@@ -39,29 +40,39 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
   const [date, setDate] = useState('')
   const [night, setNight] = useState<NightMap | null>(null)
   const [picks, setPicks] = useState<Set<string>>(new Set())
-  const [ranks, setRanks] = useState<Record<number, number>>({})
+  const [ranks, setRanks] = useState<Record<number, Rank>>({})
+  const [sections, setSections] = useState<string[]>([])
+  const [split, setSplit] = useState(false)       // the schedule as a State-ranked list, then a list for each section
   useEffect(() => {
     if (source !== 'map' && source !== 'schedule') return
     setNight(null)
-    fetch(`/api/admin/social-data?kind=night&gender=${gender}${date ? `&date=${date}` : ''}`).then(r => r.json()).then(j => { if (j.error) { setNote(j.error); return } setNight(j.map); setRanks(j.ranks ?? {}); setPicks(new Set()); if (!date) setDate(j.map.date) }).catch(() => setNote('Could not load that day'))
+    fetch(`/api/admin/social-data?kind=night&gender=${gender}${date ? `&date=${date}` : ''}`).then(r => r.json()).then(j => { if (j.error) { setNote(j.error); return } setNight(j.map); setRanks(j.ranks ?? {}); setSections(j.sections ?? []); setPicks(new Set()); if (!date) setDate(j.map.date) }).catch(() => setNote('Could not load that day'))
   }, [gender, date, source])
-  // a match's State-ranked teams: the best rank (for the order) and the note beside it in the list
-  const best = useMemo(() => (e: MapEvent) => Math.min(999, ...e.teams.map(t => ranks[t.id] ?? 999)), [ranks])
-  const rankNote = (e: MapEvent) => { const r = e.teams.filter(t => ranks[t.id]).sort((a, b) => ranks[a.id] - ranks[b.id]); return r.length ? `State ${r.slice(0, 4).map(t => `#${ranks[t.id]} ${t.name}`).join(', ')}${r.length > 4 ? ` +${r.length - 4}` : ''}` : '' }
-  // the match-up as printed on a graphic: "#4 Bergen Catholic at #12 Don Bosco" — a State-ranked team gets its rank in
-  // front of its name (Kyle 2026-12-18: "add rank"); a tournament's own name is left alone
+  // a team's rank: its State rank comes first; a team off the State list shows its section rank (Kyle 2026-12-18:
+  // "state ranking is highest, but we should also include the opposing team's sectional ranking if they have it")
+  const duals = (e: MapEvent) => e.kind !== 'tournament' && e.kind !== 'dual_tournament'
+  const inState = (e: MapEvent) => e.teams.some(t => ranks[t.id]?.state)
+  const inSection = (e: MapEvent, sec: string) => e.teams.some(t => ranks[t.id]?.sec === sec)
+  const best = useMemo(() => (e: MapEvent) => Math.min(999, ...e.teams.map(t => ranks[t.id]?.state ?? (ranks[t.id]?.secRank ? 100 + ranks[t.id].secRank! : 999))), [ranks])
+  const stateNote = (e: MapEvent) => { const r = e.teams.filter(t => ranks[t.id]?.state).sort((a, b) => ranks[a.id].state! - ranks[b.id].state!); return r.length ? `State ${r.slice(0, 4).map(t => `#${ranks[t.id].state} ${t.name}`).join(', ')}${r.length > 4 ? ` +${r.length - 4}` : ''}` : '' }
+  const sectionNote = (e: MapEvent) => { const r = e.teams.filter(t => !ranks[t.id]?.state && ranks[t.id]?.secRank).sort((a, b) => ranks[a.id].secRank! - ranks[b.id].secRank!); return r.length ? r.slice(0, 4).map(t => `${ranks[t.id].sec} #${ranks[t.id].secRank} ${t.name}`).join(', ') + (r.length > 4 ? ` +${r.length - 4}` : '') : '' }
+  // the match-up as printed on a graphic: "#4 Bergen Catholic at Don Bosco (North I #6)" — a State-ranked team gets its
+  // rank in front of its name (Kyle 2026-12-18: "add rank"), a team ranked only in its section gets that after it; a
+  // tournament's own name is left alone
   const printed = (e: MapEvent) => {
-    if (e.kind === 'tournament' || e.kind === 'dual_tournament') return e.title
+    if (!duals(e)) return e.title
     let t = e.title
-    for (const team of [...e.teams].filter(x => ranks[x.id]).sort((a, b) => b.name.length - a.name.length))
-      t = t.replace(new RegExp(`(?<![\\w#/-])${team.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w/-])`), `#${ranks[team.id]} ${team.name}`)
+    for (const team of [...e.teams].filter(x => ranks[x.id]).sort((a, b) => b.name.length - a.name.length)) {
+      const r = ranks[team.id]
+      t = t.replace(new RegExp(`(?<![\\w#/-])${team.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w/-])`), r.state ? `#${r.state} ${team.name}` : `${team.name} (${r.sec} #${r.secRank})`)
+    }
     return t
   }
   const events = useMemo(() => {
     const seen = new Set<string>(), out: MapEvent[] = []
     for (const e of [...(night?.points.flatMap(p => p.events) ?? []), ...(night?.unplaced ?? [])]) if (!seen.has(e.id)) { seen.add(e.id); out.push(e) }
     const big = (e: MapEvent) => (e.kind === 'tournament' || e.kind === 'dual_tournament' ? 0 : 1)
-    // tournaments first, then the matches with State-ranked teams (best rank first), then by time
+    // tournaments first, then the matches with State-ranked teams (best rank first), then section-ranked, then by time
     return out.sort((a, b) => big(a) - big(b) || best(a) - best(b) || (a.time ?? '99').localeCompare(b.time ?? '99') || a.title.localeCompare(b.title))
   }, [night, best])
   const picked = events.filter(e => picks.has(e.id))
@@ -105,11 +116,24 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
   }, [gender, tid, source])
 
   // ── what gets drawn
+  const line = (e: MapEvent, group?: string): GRow => ({ cells: [printed(e), e.score ? 'Final' : timeLabel(e.time)], group })
+  // the schedule split up: the State-ranked list, then each section's ranked teams in action (a match is listed in
+  // every list it belongs to, so each list is whole by itself), then whatever else was checked
+  const splitRows: GRow[] = []
+  if (split) {
+    const add = (name: string, list: MapEvent[]) => { if (list.length) { splitRows.push({ cells: [name], head: true, group: name }); for (const e of list) splitRows.push(line(e, name)) } }
+    const d = picked.filter(duals), used = new Set<string>()
+    const take = (list: MapEvent[]) => { for (const e of list) used.add(e.id); return list }
+    add('State Ranked', take(d.filter(inState)))
+    for (const sec of sections) add(sec, take(d.filter(e => inSection(e, sec))))
+    add('Tournaments', picked.filter(e => !duals(e)))
+    add('More Matches', d.filter(e => !used.has(e.id)))
+  }
   const side = gender === 'F' ? 'Girls' : 'Boys'
   const table: GTable | null = useMemo(() => {
     if (source === 'schedule' && night) return {
       kicker: `${side} wrestling  ·  ${dayLabel(night.date)}`, title: title || nightHeading(night.date, night.today ?? null).replace(' in Jersey', "'s Schedule"),
-      rows: picked.map(e => ({ cells: [printed(e), e.score ? 'Final' : timeLabel(e.time)] })), note: picked.length < events.length ? `${events.length} events in all at matwhizzer.com` : undefined,
+      rows: split ? splitRows : picked.map(e => line(e)), note: picked.length < events.length ? `${events.length} events in all at matwhizzer.com` : undefined,
     }
     if (source === 'report' && tbl) {
       const keep = tbl.headers.map((_, i) => i).filter(i => !off.has(i))
@@ -127,7 +151,7 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
       return { kicker: `${side} wrestling  ·  ${dayLabel(trn.date)}`, title: title || trn.name, sub: mode === 'champs' ? 'Champions' : mode === 'podium' ? 'The podium' : 'New Jersey place winners', headers: mode === 'champs' ? ['Wt', 'Champion', 'School'] : undefined, rows }
     }
     return null
-  }, [source, night, picked, events.length, tbl, off, count, ed, trn, mode, fade, title, side])
+  }, [source, night, picked, events.length, tbl, off, count, ed, trn, mode, fade, title, side, split, ranks, sections])
   const byWeight = source === 'tournament' && mode !== 'champs'   // a podium is one weight to a graphic
   const pages = useMemo(() => (table ? paginate(table.rows, size, byWeight) : [[]]), [table, size, byWeight])
   const pageNo = Math.min(page, pages.length - 1)
@@ -183,16 +207,20 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
               <span className="text-slate-500">{night ? `${events.length} on the schedule` : 'loading…'}</span>
               <button onClick={() => setPicks(new Set(events.map(e => e.id)))} className={btn}>All</button>
               <button onClick={() => setPicks(new Set(events.filter(e => e.kind === 'tournament' || e.kind === 'dual_tournament').map(e => e.id)))} className={btn}>Tournaments</button>
-              <button onClick={() => setPicks(new Set(events.filter(e => best(e) < 999).map(e => e.id)))} className={btn}>State-ranked</button>
+              <button onClick={() => setPicks(new Set(events.filter(e => duals(e) && inState(e)).map(e => e.id)))} className={btn}>State-ranked</button>
+              {sections.map(sec => <button key={sec} onClick={() => setPicks(new Set(events.filter(e => duals(e) && inSection(e, sec)).map(e => e.id)))} className={btn}>{sec}</button>)}
+              <button onClick={() => setPicks(new Set(events.filter(e => duals(e) && best(e) < 999).map(e => e.id)))} className={btn}>All ranked</button>
               <button onClick={() => setPicks(new Set())} className={btn}>None</button>
             </div>
             <p className="text-xs text-slate-500">{source === 'map' ? `Every site gets a hat. Check up to ${MAP_PICKS} match-ups to list beside the state (${Math.min(picked.length, MAP_PICKS)} listed); none checked = the state by itself.` : `${picked.length} checked. A long list runs onto more pages.`}</p>
+            {source === 'schedule' && <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={split} onChange={e => { setSplit(e.target.checked); setPage(0) }} />Split into lists: State Ranked, then each section's ranked teams in action</label>}
             <div className="max-h-72 overflow-y-auto border border-slate-200">
               {events.map(e => (
                 <label key={e.id} className="flex cursor-pointer items-center gap-2 border-b border-slate-100 px-2 py-1 text-sm hover:bg-slate-50">
                   <input type="checkbox" checked={picks.has(e.id)} onChange={() => toggle(e.id)} />
                   <span className="min-w-0 flex-1 truncate">{e.title}</span>
-                  {rankNote(e) && <span className="shrink-0 bg-slate-900 px-1.5 py-0.5 text-[11px] font-semibold text-white">{rankNote(e)}</span>}
+                  {stateNote(e) && <span className="shrink-0 bg-slate-900 px-1.5 py-0.5 text-[11px] font-semibold text-white">{stateNote(e)}</span>}
+                  {sectionNote(e) && <span className="shrink-0 border border-slate-400 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">{sectionNote(e)}</span>}
                   <span className="shrink-0 text-xs text-slate-500">{e.kind === 'dual' ? '' : `${e.kind.replace('_', ' ')} · `}{e.score ? 'final' : timeLabel(e.time)}</span>
                 </label>
               ))}

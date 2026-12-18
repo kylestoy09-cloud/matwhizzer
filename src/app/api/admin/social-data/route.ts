@@ -1,5 +1,5 @@
 // The site data behind Social Media → From the site (Kyle 2026-12-18). Admin only.
-//   GET ?kind=night&gender&date        → { map, ranks }  that day's schedule as the home page's night map has it; ranks = school id → State team rank
+//   GET ?kind=night&gender&date        → { map, ranks }  that day's schedule as the home page's night map has it; ranks = school id → { state, sec, secRank } team ranks; sections = the side's sections
 //   GET ?kind=tournaments&gender       → { tournaments: [{ id, name, date, depth, placed }] }  newest first
 //   GET ?kind=tournament&gender&id     → { name, date, depth, rows: [{ weight, place, name, school, nj }] }
 // Names come from the wrestler and school records only (an unresolved one is "TBD"; raw imported text never shows).
@@ -11,6 +11,7 @@ import { easternDate } from '@/lib/challenge'
 import { teamRanks } from '@/lib/publicRankings'
 
 export const dynamic = 'force-dynamic'
+import { WHIZ_SECTIONS } from '@/lib/whizRank'
 const bad = (m: string, status = 400) => NextResponse.json({ error: m }, { status })
 
 export async function GET(req: NextRequest) {
@@ -23,9 +24,11 @@ export async function GET(req: NextRequest) {
       // ranks: each school's place on the published State team list (Kyle 2026-12-18: "where i can check off matches,
       // can you put state rank in there too")
       const all = await teamRanks(g).catch(() => ({} as Awaited<ReturnType<typeof teamRanks>>))
-      const ranks: Record<number, number> = {}
-      for (const [id, r] of Object.entries(all)) if (r.state) ranks[Number(id)] = r.state
-      return NextResponse.json({ map: { ...(await dayMap(g, date)), today: easternDate() }, ranks })
+      // + its section rank (Kyle 2026-12-18: "state ranking is highest, but we should also include the opposing team's
+      // sectional ranking if they have it. then there will be a state ranked list then each section")
+      const ranks: Record<number, { state: number | null; sec: string | null; secRank: number | null }> = {}
+      for (const [id, r] of Object.entries(all)) if (r.state || r.section) ranks[Number(id)] = { state: r.state, sec: r.section?.name ?? null, secRank: r.section?.rank ?? null }
+      return NextResponse.json({ map: { ...(await dayMap(g, date)), today: easternDate() }, ranks, sections: WHIZ_SECTIONS[g] })
     }
     if (kind === 'tournaments') {
       const { data, error } = await db.from(T).select('id, name, start_date, podium_depth').lte('start_date', easternDate()).is('inactive_at', null).order('start_date', { ascending: false }).limit(80)
