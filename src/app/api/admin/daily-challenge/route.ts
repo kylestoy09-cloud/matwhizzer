@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminUser } from '@/lib/auth/isAdminUser'
 import { createSupabaseAdmin } from '@/lib/supabase/service'
-import { easternDate, validAnswer, type Kind } from '@/lib/challenge'
+import { easternDate, validAnswer, type Kind, CHALLENGE_ABOUT_DEFAULT, CHALLENGE_ABOUT_KEY } from '@/lib/challenge'
 
 export const dynamic = 'force-dynamic'
 const bad = (m: string, s = 400) => NextResponse.json({ error: m }, { status: s })
@@ -25,12 +25,22 @@ export async function GET(req: NextRequest) {
     const { data: p } = await db.from('daily_challenge_plays').select('challenge_id, is_correct').in('challenge_id', ids).not('answered_at', 'is', null)
     for (const r of p ?? []) { const x = plays.get(r.challenge_id) ?? { plays: 0, correct_count: 0 }; x.plays++; if (r.is_correct) x.correct_count++; plays.set(r.challenge_id, x) }
   }
-  return NextResponse.json({ rows: (data ?? []).map(q => ({ ...q, ...(plays.get(q.id) ?? { plays: 0, correct_count: 0 }) })), today: easternDate() })
+  // the opener wording above the question on the card (edited at the top of the Questions tab)
+  const { data: ab } = await db.from('site_content').select('body_md').eq('key', CHALLENGE_ABOUT_KEY).maybeSingle()
+  return NextResponse.json({ rows: (data ?? []).map(q => ({ ...q, ...(plays.get(q.id) ?? { plays: 0, correct_count: 0 }) })), today: easternDate(), about: (ab?.body_md as string | undefined)?.trim() || CHALLENGE_ABOUT_DEFAULT, aboutDefault: CHALLENGE_ABOUT_DEFAULT })
 }
 
 export async function PUT(req: NextRequest) {
   if (!(await getAdminUser())) return bad('Forbidden', 403)
   const b = await req.json().catch(() => null)
+  // { about }: the opener wording (empty = back to the standing text)
+  if (typeof b?.about === 'string') {
+    const admin = await getAdminUser(), db0 = createSupabaseAdmin(), text = b.about.replace(/\s+/g, ' ').trim().slice(0, 1200)
+    const { error } = await db0.from('site_content').upsert({ key: CHALLENGE_ABOUT_KEY, body_md: text, updated_by: admin?.email ?? null, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    if (error) return bad(error.message, 500)
+    try { await db0.rpc('log_admin_activity', { p_admin_email: admin?.email ?? null, p_action: 'challenge_about_save', p_entity_type: 'site_content', p_entity_id: CHALLENGE_ABOUT_KEY, p_details: { text } }) } catch { /* non-fatal */ }
+    return NextResponse.json({ ok: true, about: text || CHALLENGE_ABOUT_DEFAULT })
+  }
   const sandbox = b?.sandbox === true
   if (!isDate(b?.challenge_date)) return bad('Pick a date')
   const kind: Kind = b.kind === 'rank' ? 'rank' : 'choice'

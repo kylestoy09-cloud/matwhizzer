@@ -105,10 +105,18 @@ function QuestionsTab({ sandbox }: { sandbox: boolean }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [days, setDays] = useState(30)
   const [showPast, setShowPast] = useState(false)
+  // the opener: the wording players see at the top of the challenge card, above the question (Kyle 2026-12-17)
+  const [about, setAbout] = useState(''), [aboutSaved, setAboutSaved] = useState(''), [aboutDefault, setAboutDefault] = useState(''), [aboutMsg, setAboutMsg] = useState('')
+  const saveAbout = async (text: string) => {
+    setAboutMsg('Saving…')
+    const d = await fetch('/api/admin/daily-challenge', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ about: text }) }).then(r => r.json()).catch(() => ({ error: 'Could not save' }))
+    if (d.error) { setAboutMsg(d.error); return }
+    setAbout(d.about); setAboutSaved(d.about); setAboutMsg('Saved. Players see it the next time the card loads.')
+  }
 
   const load = useCallback(() => {
     fetch(`/api/admin/daily-challenge${sandbox ? '?sandbox=1' : ''}`).then(r => r.json())
-      .then(d => { if (d.error) setError(d.error); else { setRows(d.rows); setToday(d.today) } })
+      .then(d => { if (d.error) setError(d.error); else { setRows(d.rows); setToday(d.today); if (typeof d.about === 'string') { setAbout(d.about); setAboutSaved(d.about); setAboutDefault(d.aboutDefault ?? '') } } })
       .catch(() => setError('Could not load the questions'))
   }, [sandbox])
   useEffect(() => { load() }, [load])
@@ -124,6 +132,19 @@ function QuestionsTab({ sandbox }: { sandbox: boolean }) {
 
   return (
     <div>
+      {!sandbox && (
+        <div className="mb-5 border border-slate-300 bg-slate-50 p-3">
+          <label htmlFor="challenge-about" className="text-sm font-semibold text-slate-900">Opener message</label>
+          <p className="mb-2 text-xs text-slate-500">The wording at the top of the Daily Challenge card, above the question, on the home pages and Insight. Everyone sees it, signed in or not.</p>
+          <textarea id="challenge-about" value={about} onChange={e => { setAbout(e.target.value); setAboutMsg('') }} rows={4} maxLength={1200} className="w-full border border-slate-300 bg-white px-2 py-1.5 text-sm" />
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+            <button onClick={() => saveAbout(about)} disabled={!about.trim() || about.trim() === aboutSaved} className="bg-black px-3 py-1 font-semibold text-white disabled:opacity-40">Save</button>
+            {about !== aboutSaved && <button onClick={() => { setAbout(aboutSaved); setAboutMsg('') }} className="text-slate-600 underline">Undo changes</button>}
+            {aboutDefault && aboutSaved !== aboutDefault && <button onClick={() => { if (confirm('Put the original wording back?')) saveAbout('') }} className="text-slate-600 underline">Back to the original wording</button>}
+            <span className="text-xs text-slate-500">{about.length} of 1,200 characters{aboutMsg ? ` · ${aboutMsg}` : ''}</span>
+          </div>
+        </div>
+      )}
       <p className="text-sm text-slate-600 mb-3">
         {sandbox ? 'Sandbox questions: set them on any dates, then play them on the sandbox page. ' : 'One question per day, shown 12:00 AM – 11:59 PM Eastern. '}
         {filled} of {upcoming.length} days listed have one.

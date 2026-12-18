@@ -178,3 +178,9 @@ export async function finalizeWeeks(db: Db, sandbox: boolean, today: string, not
   }
   return finalized
 }
+
+// The opener: the wording at the top of the Daily Challenge card, above the question (Kyle 2026-12-17: "i need to be able
+// to edit the wording on the daily challenge opener page"). Edited at the top of Daily Challenge → Questions and kept
+// in site_content under this key; this is what shows until it is first saved.
+export const CHALLENGE_ABOUT_KEY = 'challenge_about'
+export const CHALLENGE_ABOUT_DEFAULT = 'The Daily Challenge tests your knowledge of NJSIAA wrestling. Log in each day and take the Daily Challenge for chances to win prizes. At the end of the week, the player with the best score (most correct answers in the fastest time) and one random player win Mat Whizzer merch!'

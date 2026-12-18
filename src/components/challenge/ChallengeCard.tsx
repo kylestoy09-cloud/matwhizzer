@@ -11,9 +11,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { fontsCss } from '@/lib/siteLook'
+import { CHALLENGE_ABOUT_DEFAULT } from '@/lib/challenge'
 
 export type SandboxOpts = { asOf: string; player: string }
 type State = {
+  about?: string   // the opener wording (Daily Challenge → Questions)
   signedIn: boolean; available?: boolean; status?: 'ready' | 'playing' | 'done'; topic?: string; kind?: 'choice' | 'rank'
   question?: string; options?: string[]; time_limit_sec?: number; ms_left?: number; picks?: number
   is_correct?: boolean | null; timed_out?: boolean; answer?: number[] | null; correct?: number[]; elapsed_ms?: number | null; error?: string; details?: string[] | null
@@ -24,7 +26,6 @@ type State = {
 // Kyle 2026-12-07: a deeper light blue body, "almost like the chargers powder blue", and the header letters in it
 const RED = '#d4192a', SKY = '#b3d8f2', SKY_LINE = '#7fb2da', POWDER = '#8cc8f2', NAVY = '#0b1f3f'   // the record-and-rank bar: navy, light blue letters (Kyle 2026-12-07)
 const HEAD = "'Stardos Stencil', sans-serif", TEXT = "'Roboto Condensed', sans-serif"
-const ABOUT = 'The Daily Challenge tests your knowledge of NJSIAA wrestling. Log in each day and take the Daily Challenge for chances to win prizes. At the end of the week, the player with the best score (most correct answers in the fastest time) and one random player win Mat Whizzer merch!'
 
 export const sandboxQuery = (s?: SandboxOpts) => s ? `?sandbox=1&asOf=${s.asOf}&player=${encodeURIComponent(s.player)}` : ''
 export const sandboxBody = (s?: SandboxOpts) => s ? { sandbox: true, asOf: s.asOf, player: s.player } : {}
@@ -38,8 +39,10 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
   const [left, setLeft] = useState(demo?.ms_left ?? 0)
   const deadline = useRef(0)
 
+  const [aboutText, setAboutText] = useState(demo?.about ?? CHALLENGE_ABOUT_DEFAULT)
   const apply = useCallback((d: State) => {
     setS(d)
+    if (d.about) setAboutText(d.about)
     if (d.status === 'playing') { deadline.current = Date.now() + (d.ms_left ?? 0); setLeft(d.ms_left ?? 0) }
   }, [])
   const load = useCallback(() => {
@@ -99,7 +102,7 @@ export function ChallengeCard({ sandbox, onAnswered, demo }: { sandbox?: Sandbox
       <div className="px-4 py-3">{body}</div>
     </section>
   )
-  const about = <p className="mb-3 text-[13px] leading-snug text-slate-800">{ABOUT}</p>
+  const about = <p className="mb-3 text-[13px] leading-snug text-slate-800">{aboutText}</p>
   const rec = s?.record && (
     <div className="grid grid-cols-2 border-b bg-white text-center" style={{ borderColor: SKY_LINE }}>
       {([['This week', s.record.week], ['All time', s.record.all]] as const).map(([l, r], k) => (

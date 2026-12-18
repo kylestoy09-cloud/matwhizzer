@@ -3,6 +3,8 @@
 // the correct answer. Sandbox (admin test page): { sandbox: true, asOf, player }.
 import { shortMemo } from '@/lib/shortMemo'
 import { NextRequest, NextResponse } from 'next/server'
+import { createSupabaseAdmin } from '@/lib/supabase/service'
+import { CHALLENGE_ABOUT_DEFAULT, CHALLENGE_ABOUT_KEY } from '@/lib/challenge'
 import { challengeContext, notifyWinner, type Ctx } from '@/lib/challengeServer'
 import { finalizeWeeks, isCorrect, validAnswer, GRACE_MS, standings, dayStandings, allTimeStandings, weekStart, type Kind } from '@/lib/challenge'
 
@@ -74,11 +76,17 @@ async function state(ctx: Ctx) {
   return { ...base, ...shown, status: 'done', is_correct: play.is_correct, timed_out: play.timed_out, answer: play.answer, elapsed_ms: play.elapsed_ms, correct: q.correct, details: q.option_details ?? null, ranks: await ranks(ctx) }
 }
 
+/** the opener wording as saved (Daily Challenge → Questions), else the standing text */
+async function aboutText(): Promise<string> {
+  try { const { data } = await createSupabaseAdmin().from('site_content').select('body_md').eq('key', CHALLENGE_ABOUT_KEY).maybeSingle(); return (data?.body_md as string | undefined)?.trim() || CHALLENGE_ABOUT_DEFAULT } catch { return CHALLENGE_ABOUT_DEFAULT }
+}
+
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams
   const ctx = await challengeContext({ sandbox: sp.get('sandbox'), asOf: sp.get('asOf'), player: sp.get('player') })
-  if (!ctx) return NextResponse.json({ signedIn: false })
-  try { return NextResponse.json({ signedIn: true, ...(await state(ctx)) }) } catch (e) { return bad((e as Error).message, 500) }
+  const about = await aboutText()
+  if (!ctx) return NextResponse.json({ signedIn: false, about })
+  try { return NextResponse.json({ signedIn: true, ...(await state(ctx)), about }) } catch (e) { return bad((e as Error).message, 500) }
 }
 
 export async function POST(req: NextRequest) {
