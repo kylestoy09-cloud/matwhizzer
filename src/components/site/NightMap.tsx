@@ -90,22 +90,24 @@ export function NightMap({ data, mobile }: { data: Data; mobile?: boolean }) {
       {[...data.points].sort((a, b) => a.events.length - b.events.length).map(mark)}
     </svg>
   )
-  const side = (
-    <div className="min-w-0 space-y-2">
-      {point
-        ? <>
-            {point.events.length > 1 && <p className="text-[11px] font-bold uppercase tracking-widest text-slate-500">{point.events.length} here</p>}
-            {point.events.map(e => <EventCard key={e.id} e={e} />)}
-          </>
-        : <p className="border-2 border-dashed border-slate-300 px-3 py-6 text-center text-[13px] text-slate-500">Tap a hat to see the match-up and each team&apos;s highest rated wrestlers.</p>}
-      {data.unplaced.length > 0 && (
-        <details className="text-[12px] text-slate-600">
-          <summary className="cursor-pointer font-semibold">Also on the schedule, site not on the map ({data.unplaced.length})</summary>
-          <div className="mt-2 space-y-2">{data.unplaced.map(e => <EventCard key={e.id} e={e} />)}</div>
-        </details>
-      )}
-    </div>
-  )
+  // The cards open right at the hat (Kyle 2026-12-17: "can we have that popup right there and then you can x out"):
+  // under it in the top of the state, over it in the bottom, kept inside the section's width; × (or Esc) closes it.
+  const MW = mobile ? 'min(100%, 300px)' : 'min(100%, 380px)', PW = 'min(100%, 360px)'
+  const popup = point && (() => {
+    const fx = (point.x - 150) / 570, fy = (point.y - 70) / 1075, up = fy > 0.55
+    return (
+      <div role="dialog" aria-label={point.events.map(e => e.title).join('; ')} className="absolute z-20 shadow-xl"
+        style={{ width: PW, left: `clamp(0px, calc((100% - ${MW}) / 2 + ${MW} * ${fx.toFixed(4)} - ${PW} / 2), calc(100% - ${PW}))`, ...(up ? { bottom: `calc(${((1 - fy) * 100).toFixed(2)}% + 16px)` } : { top: `calc(${(fy * 100).toFixed(2)}% + 16px)` }) }}>
+        <div className="flex items-center justify-between bg-black px-2.5 py-1 text-white">
+          <span className="text-[11px] font-bold uppercase tracking-widest">{point.events.length > 1 ? `${point.events.length} here` : 'Tonight'}</span>
+          <button type="button" onClick={() => setOpen(null)} aria-label="Close" className="-mr-1 px-2 text-lg leading-none">×</button>
+        </div>
+        <div className="max-h-[70vh] space-y-2 overflow-y-auto bg-white">
+          {point.events.map(e => <EventCard key={e.id} e={e} />)}
+        </div>
+      </div>
+    )
+  })()
   return (
     <section style={{ fontFamily: TEXT }}>
       <style>{fontsCss(['Stardos Stencil', 'Roboto Condensed'])}</style>
@@ -115,12 +117,19 @@ export function NightMap({ data, mobile }: { data: Data; mobile?: boolean }) {
       </div>
       {data.total === 0
         ? <p className="border-2 border-dashed border-slate-300 px-3 py-8 text-center text-sm text-slate-500">Nothing on the schedule this night.</p>
-        // stacked on a phone (and in the Aesthetic Tool's Mobile view), the state beside the cards on a wider screen
-        : <div className={mobile ? 'space-y-3' : 'grid grid-cols-1 items-start gap-3 md:grid-cols-[minmax(0,340px)_minmax(0,1fr)] md:gap-6'}>
-            <div className={mobile ? 'mx-auto max-w-[300px]' : 'mx-auto w-full max-w-[300px] md:max-w-none'}>{stateSvg}</div>
-            {side}
-          </div>}
-      <p className="mt-2 text-[11px] text-slate-500">A hat is a place with wrestling that night. A filled hat with a number is that many close together.</p>
+        : <>
+            <div className="relative" onKeyDown={e => { if (e.key === 'Escape') setOpen(null) }}>
+              <div className="mx-auto" style={{ width: MW }}>{stateSvg}</div>
+              {popup}
+            </div>
+            {data.unplaced.length > 0 && (
+              <details className="mx-auto mt-2 max-w-md text-[12px] text-slate-600">
+                <summary className="cursor-pointer text-center font-semibold">Also on the schedule, site not on the map ({data.unplaced.length})</summary>
+                <div className="mt-2 space-y-2">{data.unplaced.map(e => <EventCard key={e.id} e={e} />)}</div>
+              </details>
+            )}
+          </>}
+      <p className="mt-2 text-center text-[11px] text-slate-500">Tap a hat to see the match-up and each team&apos;s highest rated wrestlers. A filled hat with a number is that many close together.</p>
     </section>
   )
 }
