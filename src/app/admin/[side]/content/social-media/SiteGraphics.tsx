@@ -48,6 +48,15 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
   // a match's State-ranked teams: the best rank (for the order) and the note beside it in the list
   const best = useMemo(() => (e: MapEvent) => Math.min(999, ...e.teams.map(t => ranks[t.id] ?? 999)), [ranks])
   const rankNote = (e: MapEvent) => { const r = e.teams.filter(t => ranks[t.id]).sort((a, b) => ranks[a.id] - ranks[b.id]); return r.length ? `State ${r.slice(0, 4).map(t => `#${ranks[t.id]} ${t.name}`).join(', ')}${r.length > 4 ? ` +${r.length - 4}` : ''}` : '' }
+  // the match-up as printed on a graphic: "#4 Bergen Catholic at #12 Don Bosco" — a State-ranked team gets its rank in
+  // front of its name (Kyle 2026-12-18: "add rank"); a tournament's own name is left alone
+  const printed = (e: MapEvent) => {
+    if (e.kind === 'tournament' || e.kind === 'dual_tournament') return e.title
+    let t = e.title
+    for (const team of [...e.teams].filter(x => ranks[x.id]).sort((a, b) => b.name.length - a.name.length))
+      t = t.replace(new RegExp(`(?<![\\w#/-])${team.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w/-])`), `#${ranks[team.id]} ${team.name}`)
+    return t
+  }
   const events = useMemo(() => {
     const seen = new Set<string>(), out: MapEvent[] = []
     for (const e of [...(night?.points.flatMap(p => p.events) ?? []), ...(night?.unplaced ?? [])]) if (!seen.has(e.id)) { seen.add(e.id); out.push(e) }
@@ -100,7 +109,7 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
   const table: GTable | null = useMemo(() => {
     if (source === 'schedule' && night) return {
       kicker: `${side} wrestling  ·  ${dayLabel(night.date)}`, title: title || nightHeading(night.date, night.today ?? null).replace(' in Jersey', "'s Schedule"),
-      rows: picked.map(e => ({ cells: [e.title, e.score ? 'Final' : timeLabel(e.time)] })), note: picked.length < events.length ? `${events.length} events in all at matwhizzer.com` : undefined,
+      rows: picked.map(e => ({ cells: [printed(e), e.score ? 'Final' : timeLabel(e.time)] })), note: picked.length < events.length ? `${events.length} events in all at matwhizzer.com` : undefined,
     }
     if (source === 'report' && tbl) {
       const keep = tbl.headers.map((_, i) => i).filter(i => !off.has(i))
@@ -125,7 +134,7 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
 
   const draw = async (c: HTMLCanvasElement, p = pageNo) => {
     await Promise.all([document.fonts.load(`700 40px ${fonts.title}`), document.fonts.load(`700 40px ${fonts.body}`)]).catch(() => {})
-    if (source === 'map') { if (night) await drawNight(c, size, th, fonts, night, picked.slice(0, MAP_PICKS).map(e => ({ title: e.title, time: e.score ? 'Final' : timeLabel(e.time) }))) }
+    if (source === 'map') { if (night) await drawNight(c, size, th, fonts, night, picked.slice(0, MAP_PICKS).map(e => ({ title: printed(e), time: e.score ? 'Final' : timeLabel(e.time) }))) }
     else if (table) await drawTable(c, size, th, fonts, table, pages[p] ?? [], p + 1, pages.length)
   }
   const ready = source === 'map' ? !!night : !!table && table.rows.length > 0
