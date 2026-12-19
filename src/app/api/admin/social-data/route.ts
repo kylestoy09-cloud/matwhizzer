@@ -1,5 +1,6 @@
 // The site data behind Social Media → From the site (Kyle 2026-12-18). Admin only.
 //   GET ?kind=night&gender&date        → { map, ranks }  that day's schedule as the home page's night map has it; ranks = school id → { state, sec, secRank } team ranks; sections = the side's sections
+//   GET ?kind=card&gender&date&home&away → { card: { homePts, awayPts, bouts } | null }  a dual's predicted lineups (null = no roster to project)
 //   GET ?kind=tournaments&gender       → { tournaments: [{ id, name, date, depth, placed }] }  newest first
 //   GET ?kind=tournament&gender&id     → { name, date, depth, rows: [{ weight, place, name, school, nj }] }
 // Names come from the wrestler and school records only (an unresolved one is "TBD"; raw imported text never shows).
@@ -12,6 +13,8 @@ import { teamRanks } from '@/lib/publicRankings'
 
 export const dynamic = 'force-dynamic'
 import { WHIZ_SECTIONS } from '@/lib/whizRank'
+import { getWorkingSeason } from '@/lib/season-context'
+import { predictUpcoming } from '@/lib/dualPredictions'
 const bad = (m: string, status = 400) => NextResponse.json({ error: m }, { status })
 
 export async function GET(req: NextRequest) {
@@ -29,6 +32,16 @@ export async function GET(req: NextRequest) {
       const ranks: Record<number, { state: number | null; sec: string | null; secRank: number | null }> = {}
       for (const [id, r] of Object.entries(all)) if (r.state || r.section) ranks[Number(id)] = { state: r.state, sec: r.section?.name ?? null, secRank: r.section?.rank ?? null }
       return NextResponse.json({ map: { ...(await dayMap(g, date)), today: easternDate() }, ranks, sections: WHIZ_SECTIONS[g] })
+    }
+    if (kind === 'card') {
+      // one dual's predicted lineups and score (the lineup game); names from the wrestler records
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(p.get('date') ?? '') ? p.get('date')! : easternDate()
+      const homeId = Number(p.get('home')), awayId = Number(p.get('away'))
+      if (!Number.isInteger(homeId) || !Number.isInteger(awayId) || homeId <= 0 || awayId <= 0) return bad('Pick a dual')
+      const season = await getWorkingSeason(g)
+      const x = (await predictUpcoming(db as never, g, season.id, [{ key: 'k', date, homeId, awayId }])).get('k')
+      if (!x) return NextResponse.json({ card: null })
+      return NextResponse.json({ card: { homePts: x.home, awayPts: x.away, bouts: x.lineup.map(b => ({ weight: b.weight, home: b.home?.name ?? null, away: b.away?.name ?? null, winner: b.winner, kind: b.kind, pts: b.pts })) } })
     }
     if (kind === 'tournaments') {
       const { data, error } = await db.from(T).select('id, name, start_date, podium_depth').lte('start_date', easternDate()).is('inactive_at', null).order('start_date', { ascending: false }).limit(80)

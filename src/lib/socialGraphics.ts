@@ -142,15 +142,22 @@ export function nightHeading(date: string, today: string | null) {
 export const timeLabel = (t: string | null) => { const m = /^(\d{1,2}):(\d\d)/.exec(t ?? ''); if (!m) return ''; const h = Number(m[1]); if (h < 7) return ''; return `${((h + 11) % 12) + 1}:${m[2]} ${h < 12 ? 'AM' : 'PM'}` }
 
 /** Tonight in Jersey: Kyle's drawing of the state with a hat at every place there is wrestling, and the picked match-ups beside it */
-export async function drawNight(c: HTMLCanvasElement, size: PostSize, th: Theme, f: Fonts, night: NightMap, picked: { title: string; time: string }[]) {
+// One line of the Tonight in Jersey list: a section label, a dual in columns (rank, team, "at", rank, team, time), or
+// a tournament / tri / quad by its name. tag: "#5" (State, st true) or "N1 #8" (section only).
+export type NightTeam = { tag: string; st: boolean; name: string }
+export type NightLine = { head: string } | { a: NightTeam; b: NightTeam; time: string } | { title: string; time: string }
+export async function drawNight(c: HTMLCanvasElement, size: PostSize, th: Theme, f: Fonts, night: NightMap, picked: NightLine[]) {
   const { w: W, h: H } = POST_SIZES[size]; c.width = W; c.height = H
   const x = c.getContext('2d')!
   const places = night.points.length + (night.unplaced.length ? 1 : 0)
   const box = await frame(x, size, th, f, { kicker: `${night.gender === 'F' ? 'Girls' : 'Boys'} wrestling  ·  ${new Date(`${night.date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })}, ${dayLabel(night.date)}`, title: nightHeading(night.date, night.today ?? null), sub: `${night.total} ${night.total === 1 ? 'event' : 'events'} on the schedule${places > 1 ? `  ·  ${night.points.length} sites` : ''}` })
-  // the state: all of the open height; beside it the picked match-ups (or centered when none are picked)
+  // the state on top, the list under it at full width so both team names always fit (Kyle 2026-12-18: the list beside
+  // the state "doesn't even show both teams names"); the list takes what its lines need, the state the rest
   const VB = { x: 150, y: 70, w: 570, h: 1075 }
-  const mh = box.bottom - box.top, k = Math.min(mh / VB.h, (picked.length ? (box.R - box.L) * 0.56 : box.R - box.L) / VB.w), mw = VB.w * k
-  const mx = picked.length ? box.L : (W - mw) / 2, my = box.top + (mh - VB.h * k) / 2
+  const mh = box.bottom - box.top, units = picked.reduce((n, l) => n + ('head' in l ? 0.85 : 1), 0)
+  const rowH = units ? Math.min(58, (mh * 0.66) / units) : 0, listH = units * rowH
+  const mapH = mh - listH - (units ? 18 : 0), k = Math.min(mapH / VB.h, (box.R - box.L) / VB.w), mw = VB.w * k
+  const mx = (box.L + box.R - mw) / 2, my = box.top + (mapH - VB.h * k) / 2
   x.save(); x.translate(mx, my); x.scale(k, k); x.translate(-VB.x, -VB.y)
   const HAT = map.hat as { w: number; h: number; blue: string }
   for (const q of map.paths as { d: string; fill: string; rule: string }[]) { x.fillStyle = night.gender === 'F' && q.fill === HAT.blue ? '#db99b0' : q.fill; x.fill(new Path2D(q.d), q.rule as CanvasFillRule) }
@@ -162,18 +169,81 @@ export async function drawNight(c: HTMLCanvasElement, size: PostSize, th: Theme,
   }
   x.restore()
   if (picked.length) {
-    const cx = mx + mw + 36, cw = box.R - cx
-    const rowH = Math.min(120, mh / picked.length)
-    let px = Math.min(40, rowH * 0.36)
-    x.textAlign = 'left'; x.textBaseline = 'middle'
-    x.font = `700 ${px}px ${f.body}`
-    while (px > 22 && picked.some(p => x.measureText(p.title).width > cw)) { px -= 1; x.font = `700 ${px}px ${f.body}` }
-    let y = box.top + (mh - rowH * picked.length) / 2
-    for (const p of picked) {
-      x.fillStyle = th.accent; x.fillRect(cx, y + rowH * 0.18, 6, rowH * 0.64)
-      x.font = `700 ${px}px ${f.body}`; x.fillStyle = th.text; x.fillText(clip(x, p.title, cw - 22), cx + 22, y + rowH * (p.time ? 0.38 : 0.5))
-      if (p.time) { x.font = `600 ${px * 0.7}px ${f.body}`; x.fillStyle = th.sub; x.fillText(p.time, cx + 22, y + rowH * 0.7) }
+    const px = Math.min(36, rowH * 0.62), Wd = box.R - box.L
+    const tagW = px * 2.9, timeW = px * 3.3, atW = px * 1.5, half = (Wd - timeW - atW) / 2
+    const body = (w: number, k2 = 1) => `${w} ${px * k2}px ${f.body}`
+    x.textBaseline = 'middle'
+    let y = box.top + mapH + 18
+    const team = (t: NightTeam, x0: number, mid: number) => {
+      x.textAlign = 'left'
+      if (t.tag) { x.font = body(700, t.st ? 1 : 0.74); x.fillStyle = t.st ? (th.kicker ?? th.accent) : th.sub; x.fillText(t.tag, x0, mid) }
+      x.font = body(t.st ? 700 : 600); x.fillStyle = th.text; x.fillText(clip(x, t.name, half - tagW - 6), x0 + tagW, mid)
+    }
+    for (const l of picked) {
+      if ('head' in l) {
+        const h = rowH * 0.85
+        x.textAlign = 'left'; x.font = body(700, 0.72); x.fillStyle = th.kicker ?? th.accent; x.fillText(l.head.toUpperCase(), box.L, y + h * 0.58)
+        x.fillStyle = th.accent; x.fillRect(box.L, y + h - 3, Wd, 3)
+        y += h; continue
+      }
+      const mid = y + rowH / 2 + 2
+      if ('a' in l) {
+        team(l.a, box.L, mid)
+        x.textAlign = 'center'; x.font = body(600, 0.74); x.fillStyle = th.sub; x.fillText('at', box.L + half + atW / 2, mid)
+        team(l.b, box.L + half + atW, mid)
+      } else { x.textAlign = 'left'; x.font = body(700); x.fillStyle = th.text; x.fillText(clip(x, l.title, Wd - timeW - 6), box.L, mid) }
+      x.textAlign = 'right'; x.font = body(600, 0.74); x.fillStyle = th.sub; x.fillText(l.time, box.R, mid)
+      x.fillStyle = th.line; x.fillRect(box.L, y + rowH - 1, Wd, 1)
       y += rowH
     }
+    x.textAlign = 'left'
   }
+}
+
+// The match card (Kyle 2026-12-18: "a way to share match cards with predicted lineups … share high ranked matches like
+// southern delsea tonight"): one dual, each weight's projected wrestlers either side of the weight, our pick marked,
+// and the predicted team score. The lineups and picks are the lineup game's (src/lib/dualPredictions.ts).
+export type CardBout = { weight: number; home: string | null; away: string | null; winner: 'home' | 'away' | 'even' | null; kind: string | null; pts: number }
+export type Card = { kicker: string; title?: string; away: string; home: string; awayPts: number; homePts: number; bouts: CardBout[] }
+const KIND: Record<string, string> = { pin: 'Fall', tech: 'Tech', major: 'Major', dec: 'Dec', ot: 'Dec', forfeit: 'FF' }
+export async function drawCard(c: HTMLCanvasElement, size: PostSize, th: Theme, f: Fonts, card: Card) {
+  const { w: W, h: H } = POST_SIZES[size]; c.width = W; c.height = H
+  const x = c.getContext('2d')!
+  const box = await frame(x, size, th, f, { kicker: card.kicker, title: card.title || `${card.away} at ${card.home}`, sub: 'Predicted lineups' })
+  const Wd = box.R - box.L, n = card.bouts.length, mh = box.bottom - box.top
+  const rowH = Math.min(86, mh / (n + 2.9)), px = Math.min(38, rowH * 0.56), cw = px * 2.7, cx = (box.L + box.R) / 2, tagW = px * 2.4
+  const half = (Wd - cw) / 2 - 10
+  x.textBaseline = 'middle'
+  // the two teams over their columns
+  let y = box.top
+  x.font = `700 ${px * 1.05}px ${f.title}`; x.fillStyle = th.text
+  x.textAlign = 'left'; x.fillText(clip(x, card.away, half), box.L, y + rowH * 0.5)
+  x.textAlign = 'right'; x.fillText(clip(x, card.home, half), box.R, y + rowH * 0.5)
+  x.fillStyle = th.accent; x.fillRect(box.L, y + rowH - 5, Wd, 4)
+  y += rowH
+  for (const b of card.bouts) {
+    const mid = y + rowH / 2 + 2
+    const side = (who: 'away' | 'home') => {
+      const name = b[who] ?? '—', won = b.winner === who, lost = b.winner != null && b.winner !== 'even' && !won, left = who === 'away'
+      if (won) { x.globalAlpha = 1; x.fillStyle = th.band; x.fillRect(left ? box.L - 12 : cx + cw / 2, y + 3, half + 22, rowH - 6) }
+      x.globalAlpha = lost ? 0.5 : 1
+      x.font = `${won ? 800 : 600} ${px}px ${f.body}`; x.fillStyle = th.text; x.textAlign = left ? 'left' : 'right'
+      x.fillText(clip(x, name, half - (won ? tagW : 0)), left ? box.L : box.R, mid)
+      if (won && b.kind) { x.font = `700 ${px * 0.66}px ${f.body}`; x.fillStyle = th.text; x.textAlign = left ? 'right' : 'left'; x.fillText(KIND[b.kind] ?? '', left ? cx - cw / 2 - 12 : cx + cw / 2 + 12, mid) }
+      x.globalAlpha = 1
+    }
+    side('away'); side('home')
+    x.fillStyle = th.accent; x.fillRect(cx - cw / 2, y + rowH * 0.14, cw, rowH * 0.72)
+    x.fillStyle = th.headText ?? (th.accent === '#8cc8f2' ? '#0b1f3f' : '#ffffff'); x.textAlign = 'center'; x.font = `800 ${px * 0.9}px ${f.body}`; x.fillText(String(b.weight), cx, mid)
+    x.fillStyle = th.line; x.fillRect(box.L, y + rowH - 1, Wd, 1)
+    y += rowH
+  }
+  // our pick
+  const even = card.awayPts === card.homePts, win = card.awayPts > card.homePts ? card.away : card.home
+  const hi = Math.max(card.awayPts, card.homePts), lo = Math.min(card.awayPts, card.homePts)
+  y += rowH * 0.3
+  x.textAlign = 'center'; x.font = `700 ${px * 0.7}px ${f.body}`; x.fillStyle = th.kicker ?? th.accent; x.fillText('THE WHIZZER PICK', cx, y + rowH * 0.3)
+  x.font = `700 ${px * 1.35}px ${f.title}`; x.fillStyle = th.text
+  x.fillText(clip(x, even ? `Even, ${hi}–${lo}` : `${win} ${hi}–${lo}`, Wd), cx, y + rowH * 1.05)
+  x.textAlign = 'left'
 }

@@ -1,6 +1,6 @@
 'use client'
 // From the site (Kyle 2026-12-18): graphics made from what the site already knows, all in one look and one screen —
-//   Tonight in Jersey   the map as a full-phone graphic, with the match-ups picked for it listed beside the state
+//   Tonight in Jersey   the map as a full-phone graphic, with the match-ups picked for it listed under the state
 //   Night schedule      "night schedules where they can choose the matches they want to list"
 //   Daily Report        "once a daily report is run - they can choose stuff to add": any table of a completed report
 //   Tournament          "tournament winner lists … show the entire podium and fade out of state guys and keep in state
@@ -10,18 +10,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { POST_SIZES, type PostSize } from '@/lib/socialDesign'
 import { templatesFor } from '@/lib/socialTemplates'
-import { THEMES, templateTheme, dayLabel, drawNight, drawTable, nightHeading, paginate, timeLabel, type Fonts, type GRow, type GTable } from '@/lib/socialGraphics'
+import { THEMES, templateTheme, dayLabel, drawCard, drawNight, drawTable, nightHeading, paginate, timeLabel, type CardBout, type Fonts, type GRow, type GTable, type NightLine, type NightTeam } from '@/lib/socialGraphics'
 import type { MapEvent, NightMap } from '@/lib/nightMap'
 import type { Tab } from '@/lib/sevenThingsShared'
 
 type Rank = { state: number | null; sec: string | null; secRank: number | null }
-type Source = 'map' | 'schedule' | 'report' | 'tournament'
+type Source = 'map' | 'schedule' | 'card' | 'report' | 'tournament'
 type Listed = { id: string; title: string; issue: number | null; status: string; covers_date: string | null }
 type TRow = { weight: number; place: number; name: string; school: string; nj: boolean }
 type Tourn = { id: string; name: string; date: string; depth: number | null; placed: boolean }
 const text = (s: string) => String(s ?? '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
-const SOURCES: [Source, string][] = [['map', 'Tonight in Jersey map'], ['schedule', 'Night schedule'], ['report', 'Daily Report'], ['tournament', 'Tournament']]
-const MAP_PICKS = 10
+const SOURCES: [Source, string][] = [['map', 'Tonight in Jersey map'], ['schedule', 'Night schedule'], ['card', 'Match card'], ['report', 'Daily Report'], ['tournament', 'Tournament']]
+const MAP_PICKS = 18
+const SHORT: Record<string, string> = { 'North I': 'N1', 'North II': 'N2', Central: 'C', South: 'S', North: 'N' }
 
 export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; fonts: Fonts; start?: { source?: Source; edition?: string } }) {
   const [source, setSource] = useState<Source>(start?.source ?? 'map')
@@ -44,7 +45,7 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
   const [sections, setSections] = useState<string[]>([])
   const [split, setSplit] = useState(false)       // the schedule as a State-ranked list, then a list for each section
   useEffect(() => {
-    if (source !== 'map' && source !== 'schedule') return
+    if (source !== 'map' && source !== 'schedule' && source !== 'card') return
     setNight(null)
     fetch(`/api/admin/social-data?kind=night&gender=${gender}${date ? `&date=${date}` : ''}`).then(r => r.json()).then(j => { if (j.error) { setNote(j.error); return } setNight(j.map); setRanks(j.ranks ?? {}); setSections(j.sections ?? []); setPicks(new Set()); if (!date) setDate(j.map.date) }).catch(() => setNote('Could not load that day'))
   }, [gender, date, source])
@@ -76,6 +77,41 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
     return out.sort((a, b) => big(a) - big(b) || best(a) - best(b) || (a.time ?? '99').localeCompare(b.time ?? '99') || a.title.localeCompare(b.title))
   }, [night, best])
   const picked = events.filter(e => picks.has(e.id))
+
+  // The list in groups, each match once (Kyle 2026-12-18: "group them properly"): the State-ranked matches by best rank,
+  // then each section's ranked matches (a match with no State team goes under its best-ranked team's section), then
+  // the tournaments and whatever else was hand-picked
+  const grouped = (list: MapEvent[]) => {
+    const out: { name: string; items: MapEvent[] }[] = [], d = list.filter(duals)
+    const secOf = (e: MapEvent) => [...e.teams].filter(t => ranks[t.id]?.secRank).sort((a, b) => ranks[a.id].secRank! - ranks[b.id].secRank!)[0]
+    const add = (name: string, items: MapEvent[]) => { if (items.length) out.push({ name, items }) }
+    add('State Ranked', d.filter(inState).sort((a, b) => best(a) - best(b)))
+    for (const sec of sections) add(sec, d.filter(e => !inState(e) && secOf(e) && ranks[secOf(e).id].sec === sec).sort((a, b) => best(a) - best(b)))
+    add('Tournaments', list.filter(e => !duals(e)))
+    add('More Matches', d.filter(e => !inState(e) && !secOf(e)))
+    return out
+  }
+  const teamTag = (id: number) => { const r = ranks[id]; return r?.state ? `#${r.state}` : r?.secRank ? `${SHORT[r.sec ?? ''] ?? r.sec} #${r.secRank}` : '' }
+  const when = (e: MapEvent) => (e.score ? 'Final' : timeLabel(e.time))
+  const mapLines = (): NightLine[] => {
+    const g = grouped(picked.slice(0, MAP_PICKS)), heads = g.some(x => x.name === 'State Ranked' || sections.includes(x.name))
+    const side = (t: MapEvent['teams'][number]): NightTeam => ({ tag: teamTag(t.id), st: !!ranks[t.id]?.state, name: t.name })
+    return g.flatMap(x => [...(heads ? [{ head: x.name }] : []), ...x.items.map(e => (e.kind === 'dual' && e.teams.length === 2 ? { a: side(e.teams[0]), b: side(e.teams[1]), time: when(e) } : { title: e.title, time: when(e) }))])
+  }
+
+  // ── the match card: one dual's predicted lineups
+  const cardDuals = events.filter(e => e.kind === 'dual' && e.teams.length === 2)
+  const [cardId, setCardId] = useState('')
+  const [card, setCard] = useState<{ homePts: number; awayPts: number; bouts: CardBout[] } | null>(null)
+  const [cardNote, setCardNote] = useState('')
+  const cardEv = cardDuals.find(e => e.id === cardId) ?? cardDuals[0]
+  useEffect(() => {
+    if (source !== 'card' || !cardEv || !night) return
+    setCard(null); setCardNote('Working out the lineups…')
+    let live = true
+    fetch(`/api/admin/social-data?kind=card&gender=${gender}&date=${night.date}&away=${cardEv.teams[0].id}&home=${cardEv.teams[1].id}`).then(r => r.json()).then(j => { if (!live) return; if (j.error) { setCardNote(j.error); return } setCard(j.card); setCardNote(j.card ? '' : 'No lineup to project for that dual yet (a team has no roster on file).') }).catch(() => live && setCardNote('Could not load that dual'))
+    return () => { live = false }
+  }, [gender, source, cardEv?.id, night?.date])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── the Daily Report
   const [editions, setEditions] = useState<Listed[]>([])
@@ -117,18 +153,9 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
 
   // ── what gets drawn
   const line = (e: MapEvent, group?: string): GRow => ({ cells: [printed(e), e.score ? 'Final' : timeLabel(e.time)], group })
-  // the schedule split up: the State-ranked list, then each section's ranked teams in action (a match is listed in
-  // every list it belongs to, so each list is whole by itself), then whatever else was checked
+  // the schedule split up: the State-ranked list, then each section's ranked teams in action, each match once
   const splitRows: GRow[] = []
-  if (split) {
-    const add = (name: string, list: MapEvent[]) => { if (list.length) { splitRows.push({ cells: [name], head: true, group: name }); for (const e of list) splitRows.push(line(e, name)) } }
-    const d = picked.filter(duals), used = new Set<string>()
-    const take = (list: MapEvent[]) => { for (const e of list) used.add(e.id); return list }
-    add('State Ranked', take(d.filter(inState)))
-    for (const sec of sections) add(sec, take(d.filter(e => inSection(e, sec))))
-    add('Tournaments', picked.filter(e => !duals(e)))
-    add('More Matches', d.filter(e => !used.has(e.id)))
-  }
+  if (split) for (const g of grouped(picked)) { splitRows.push({ cells: [g.name], head: true, group: g.name }); for (const e of g.items) splitRows.push(line(e, g.name)) }
   const side = gender === 'F' ? 'Girls' : 'Boys'
   const table: GTable | null = useMemo(() => {
     if (source === 'schedule' && night) return {
@@ -158,13 +185,14 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
 
   const draw = async (c: HTMLCanvasElement, p = pageNo) => {
     await Promise.all([document.fonts.load(`700 40px ${fonts.title}`), document.fonts.load(`700 40px ${fonts.body}`)]).catch(() => {})
-    if (source === 'map') { if (night) await drawNight(c, size, th, fonts, night, picked.slice(0, MAP_PICKS).map(e => ({ title: printed(e), time: e.score ? 'Final' : timeLabel(e.time) }))) }
+    if (source === 'map') { if (night) await drawNight(c, size, th, fonts, night, mapLines()) }
+    else if (source === 'card') { if (card && cardEv && night) { const nm = (t: MapEvent['teams'][number]) => [teamTag(t.id), t.name].filter(Boolean).join(' '); await drawCard(c, size, th, fonts, { kicker: `${side} wrestling  ·  ${dayLabel(night.date)}${cardEv.time && timeLabel(cardEv.time) ? `  ·  ${timeLabel(cardEv.time)}` : ''}`, title, away: nm(cardEv.teams[0]), home: nm(cardEv.teams[1]), awayPts: card.awayPts, homePts: card.homePts, bouts: card.bouts }) } }
     else if (table) await drawTable(c, size, th, fonts, table, pages[p] ?? [], p + 1, pages.length)
   }
-  const ready = source === 'map' ? !!night : !!table && table.rows.length > 0
+  const ready = source === 'map' ? !!night : source === 'card' ? !!card && !!cardEv : !!table && table.rows.length > 0
   useEffect(() => { if (canvas.current && ready) draw(canvas.current).catch(() => setNote('Could not draw it')) })
 
-  const fileName = (p: number) => `mat-whizzer-${source}-${(source === 'map' || source === 'schedule' ? night?.date : table?.title ?? '')?.toString().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}${pages.length > 1 ? `-${byWeight ? pages[p]?.[0]?.group ?? p + 1 : p + 1}` : ''}.png`
+  const fileName = (p: number) => `mat-whizzer-${source}-${(source === 'map' || source === 'schedule' ? night?.date : source === 'card' ? cardEv?.title : table?.title ?? '')?.toString().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}${pages.length > 1 ? `-${byWeight ? pages[p]?.[0]?.group ?? p + 1 : p + 1}` : ''}.png`
   async function blobOf(p: number) { const c = document.createElement('canvas'); await draw(c, p); return await new Promise<Blob | null>(res => c.toBlob(res, 'image/png')) }
   async function download(all: boolean) {
     const list = all ? pages.map((_, i) => i) : [pageNo]
@@ -176,7 +204,7 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
   }
   async function toCreate() {
     const b = await blobOf(pageNo); if (!b) return
-    window.dispatchEvent(new CustomEvent('mw-social-add', { detail: { src: URL.createObjectURL(b), label: table?.title ?? 'Tonight in Jersey', size } }))
+    window.dispatchEvent(new CustomEvent('mw-social-add', { detail: { src: URL.createObjectURL(b), label: table?.title ?? (source === 'card' ? 'Match card' : 'Tonight in Jersey'), size } }))
   }
 
   const input = 'border border-slate-300 bg-white px-2 py-1.5 text-sm'
@@ -189,7 +217,7 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
       <div className="space-y-2">
         <div style={{ width: `min(100%, calc(76vh * ${W} / ${H}))` }}>
           {ready ? <canvas ref={canvas} className="block w-full border border-slate-300" style={{ aspectRatio: `${W} / ${H}` }} />
-            : <div className="flex items-center justify-center border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500" style={{ aspectRatio: `${W} / ${H}` }}>{source === 'schedule' ? 'Check the matches to list.' : source === 'report' ? 'Pick an edition with a completed Daily Report.' : source === 'tournament' ? 'Pick a tournament with results in.' : 'Loading…'}</div>}
+            : <div className="flex items-center justify-center border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500" style={{ aspectRatio: `${W} / ${H}` }}>{source === 'schedule' ? 'Check the matches to list.' : source === 'card' ? (cardNote || 'Pick a dual.') : source === 'report' ? 'Pick an edition with a completed Daily Report.' : source === 'tournament' ? 'Pick a tournament with results in.' : 'Loading…'}</div>}
         </div>
       </div>
 
@@ -201,6 +229,16 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
 
         <section className="space-y-2">
           <p className={head}>2 · What goes on it</p>
+          {source === 'card' && <>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <label className="text-slate-600">Day <input type="date" value={date} onChange={e => setDate(e.target.value)} className={`${input} ml-1 font-mono`} /></label>
+              <select value={cardEv?.id ?? ''} onChange={e => { setCardId(e.target.value); setTitle('') }} className={`${input} max-w-full`}>
+                {!cardDuals.length && <option value="">{night ? 'No duals that day' : 'loading…'}</option>}
+                {cardDuals.map(e => <option key={e.id} value={e.id}>{printed(e)}{timeLabel(e.time) ? ` · ${timeLabel(e.time)}` : ''}</option>)}
+              </select>
+            </div>
+            <p className="text-xs text-slate-500">Ranked duals are listed first. The lineups, picks and score are our lineup game&apos;s prediction.{cardNote ? ` ${cardNote}` : ''}</p>
+          </>}
           {(source === 'map' || source === 'schedule') && <>
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <label className="text-slate-600">Day <input type="date" value={date} onChange={e => setDate(e.target.value)} className={`${input} ml-1 font-mono`} /></label>
@@ -212,7 +250,7 @@ export function SiteGraphics({ gender, fonts, start }: { gender: 'M' | 'F'; font
               <button onClick={() => setPicks(new Set(events.filter(e => duals(e) && best(e) < 999).map(e => e.id)))} className={btn}>All ranked</button>
               <button onClick={() => setPicks(new Set())} className={btn}>None</button>
             </div>
-            <p className="text-xs text-slate-500">{source === 'map' ? `Every site gets a hat. Check up to ${MAP_PICKS} match-ups to list beside the state (${Math.min(picked.length, MAP_PICKS)} listed); none checked = the state by itself.` : `${picked.length} checked. A long list runs onto more pages.`}</p>
+            <p className="text-xs text-slate-500">{source === 'map' ? `Every site gets a hat. Check up to ${MAP_PICKS} match-ups to list under the state (${Math.min(picked.length, MAP_PICKS)} listed); none checked = the state by itself.` : `${picked.length} checked. A long list runs onto more pages.`}</p>
             {source === 'schedule' && <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={split} onChange={e => { setSplit(e.target.checked); setPage(0) }} />Split into lists: State Ranked, then each section's ranked teams in action</label>}
             <div className="max-h-72 overflow-y-auto border border-slate-200">
               {events.map(e => (
